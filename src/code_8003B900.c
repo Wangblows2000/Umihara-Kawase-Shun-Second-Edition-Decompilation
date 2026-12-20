@@ -665,9 +665,17 @@ short func_8003CB48(unsigned char *name, short slot)
 }
 
 #ifdef NON_MATCHING
-/* logic matches; orig keeps n<<16 in an extra callee-saved reg (s5) so the frame is 0x38 and every reg shifts */
+/* 19 insns (aligned): r is kept raw in s6 for `i = r` (orig: r only in s4,
+ * i starts from the known-zero sum reg), and orig holds the n<<16 temp in
+ * s5 with n in s1. The inline helper reproduces the unfolded
+ * (slot<<4)+D_800B5190+8 address; pad[] gives the 0x38 frame. */
 extern short D_800B3190[];
 int func_80050434();
+
+static inline Unk800B5190 *card_entry(short i)
+{
+    return &D_800B5190[i];
+}
 
 short func_8003CF88(short slot)
 {
@@ -679,6 +687,7 @@ short func_8003CF88(short slot)
     int len;
     int p;
     int fd;
+    char pad[8];
 
     if (D_8007F4A8) {
         do {
@@ -713,7 +722,7 @@ short func_8003CF88(short slot)
     if (r != 0) {
         return -1;
     }
-    if (slot >= D_8007F4A6 || !(p = func_8003B654(D_800B5190[slot].unk8, D_800B3170[slot]))) {
+    if (slot >= D_8007F4A6 || !(p = func_8003B654(card_entry(slot)->unk8, D_800B3170[slot]))) {
         return -1;
     }
     fd = func_80050424(p, 1);
@@ -731,7 +740,7 @@ short func_8003CF88(short slot)
                 }
             }
             sum = 0;
-            for (i = 0; i < (n >> 1) - 1; i++) {
+            for (i = r; i < (n >> 1) - 1; i++) {
                 sum += D_800B3190[i];
             }
             err = (D_800B3190[i] != sum) ? 4 : 0;
@@ -1048,49 +1057,47 @@ void func_8003DB00(void)
     }
 }
 
-#ifdef NON_MATCHING
-/* ~116 insns: wrap-loop entry duplication and idx/old register choice differ; orig keeps the new index in the idx register */
 extern u16 D_800B5280[]; /* 0x1000-entry ring buffer */
 extern short D_8007F368;
 extern u16 D_8007F330;
 u16 D_8007F4D8;
 
-static inline short rb_wrap(int j)
-{
-    while ((u16)j >= 0x1000) {
-        if ((short)j >= 0) {
-            j = (short)j - (((short)j >> 12) << 12);
-        } else {
-            j += 0x1000;
-        }
-    }
-    return j;
-}
+/* ring-buffer element with index wrapped into 0..0xFFF; a statement
+ * expression gives each use its own short temp (an inline function or a
+ * function-wide temp allocate differently) */
+#define RB(e) (*({                                  \
+    short t = (e);                                  \
+    while ((u16)t >= 0x1000) {                      \
+        if (t >= 0) {                               \
+            t = t % 0x1000;                         \
+        } else {                                    \
+            t += 0x1000;                            \
+        }                                           \
+    }                                               \
+    &D_800B5280[t];                                 \
+}))
 
 short func_8003DBA4(void)
 {
     u16 idx = D_8007F4D8;
-    u16 n;
+    u16 old;
 
     for (;;) {
         if (D_800B5280[idx] == 0xFFFF) {
-            if (D_800B5280[rb_wrap(idx + 3)] & 0x8000) {
+            if (RB(idx + 3) & 0x8000) {
                 return idx;
             }
-            n = idx + D_800B5280[rb_wrap(idx + 1)];
-            if (n >= 0x1000) {
-                n -= 0x1000;
+            old = idx;
+            if ((idx += RB(idx + 1)) >= 0x1000) {
+                idx -= 0x1000;
             }
-            D_800B5280[rb_wrap(idx)] = n;
-            D_800B5280[rb_wrap(n)] = 0xFFFF;
-            D_800B5280[rb_wrap(n + 1)] = 6;
-            D_800B5280[rb_wrap(n + 2)] = D_8007F368;
-            D_800B5280[rb_wrap(n + 3)] = D_8007F330 & 1;
-            return n;
+            RB(old) = idx;
+            RB(idx) = 0xFFFF;
+            RB(idx + 1) = 6;
+            RB(idx + 2) = D_8007F368;
+            RB(idx + 3) = D_8007F330 & 1;
+            return idx;
         }
-        idx = D_800B5280[rb_wrap(idx)];
+        idx = RB(idx);
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003DBA4);
-#endif

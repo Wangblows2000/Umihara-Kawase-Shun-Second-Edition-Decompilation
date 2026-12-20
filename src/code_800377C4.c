@@ -541,7 +541,102 @@ short func_80038680(RECT *rc)
     return w + D_8007F440;
 }
 
-INCLUDE_ASM("asm/nonmatchings/code_800377C4", func_8003880C);
+typedef struct {
+    short x, y;
+} Pt;
+
+/* Finds a free VRAM area of w x h (w in pixels at the given depth mode). */
+RECT *func_8003880C(short w, short h, short mode)
+{
+    Pt pts[1025];
+    short flags[1025];
+    short n;
+    short x, y;
+    short i, j, k;
+    RECT *r;
+    int s;
+
+    D_8007F43C = mode;
+    s = D_8007F2C0[mode];
+    pts[0].x = 0x400;
+    pts[0].y = 0x1FF;
+    D_8007F440 = h;
+    flags[0] = 0;
+    D_8007F442 = (w + (1 << s) - 1) >> s;
+    n = 1;
+    x = y = 0;
+    for (i = 0; i < D_8007F43A; i++) {
+        x = D_8007F2BC[i].x + D_8007F2BC[i].w;
+        y = D_8007F2BC[i].y;
+        if (D_8007F2BC[i].y - (short)D_8007F440 >= 0x100) {
+            for (j = 0; j < n; j++) {
+                if (pts[j].x < x) {
+                    break;
+                }
+                if (x == pts[j].x && pts[j].y < y) {
+                    break;
+                }
+            }
+            for (k = n; k > j; k--) {
+                pts[k] = pts[k - 1];
+                flags[k] = flags[k - 1];
+            }
+            n++;
+            pts[j].x = x;
+            pts[j].y = y;
+            flags[j] = 0;
+        }
+        y = D_8007F2BC[i].y + D_8007F2BC[i].h;
+        x = D_8007F2BC[i].x;
+        if (D_8007F2BC[i].x - (short)D_8007F442 >= 0x200) {
+            for (j = 0; j < n; j++) {
+                if (pts[j].x < x) {
+                    break;
+                }
+                if (x == pts[j].x && pts[j].y < y) {
+                    break;
+                }
+            }
+            for (k = n; k > j; k--) {
+                pts[k] = pts[k - 1];
+                flags[k] = flags[k - 1];
+            }
+            n++;
+            pts[j].x = x;
+            pts[j].y = y;
+            flags[j] = 1;
+        }
+    }
+    for (i = 0; i < n; i++) {
+        if (flags[i] == 0) {
+            x = func_80038514((RECT *)&pts[i]);
+            if (x != 0) {
+                y = pts[i].y;
+                break;
+            }
+        } else {
+            y = func_80038680((RECT *)&pts[i]);
+            if (y != 0) {
+                x = pts[i].x;
+                break;
+            }
+        }
+    }
+    if (i < n) {
+        if (D_8007F43A >= 0x200) {
+            func_80013AF8();
+            return NULL;
+        }
+        i = D_8007F43A++;
+        D_8007F2BC[i].x = x - D_8007F442;
+        D_8007F2BC[i].y = y - D_8007F440;
+        D_8007F2BC[i].w = D_8007F442;
+        D_8007F2BC[i].h = D_8007F440;
+        return &D_8007F2BC[D_8007F43A - 1];
+    }
+    func_80013AF8();
+    return NULL;
+}
 
 /* Allocates a 16px-granular slot in CLUT rows 0x1F2..0x1FE (bitmap D_800AA478). */
 RECT *func_80038CC8(short w)
@@ -575,7 +670,114 @@ RECT *func_80038CC8(short w)
     return NULL;
 }
 
+#ifdef NON_MATCHING
+typedef struct {
+    char data[16];
+} Spr16;
+
+extern Spr16 D_80080390[];
+short D_8007F2C8[4];
+
+typedef struct {
+    short u, v;
+    short w, h;
+    short x;
+    short y;
+    short tpage;
+    short clut;
+} SprEnt;
+
+/* Uploads a sprite set (CLUTs + images) to VRAM, appends entries to D_80080390.
+ * Returns the index of the first new entry. */
+short func_80038DDC(short *p)
+{
+    short count;
+    short first;
+    short clut;
+    int mode;
+    int x;
+    short ncol, per, n;
+    short i;
+    short *q;
+    int ofs;
+    RECT *r;
+    SprEnt *e;
+    short u, v, w, h;
+    unsigned short *src;
+
+    count = (*(short *)(p + 2) - 8) / 12;
+    first = D_8007F43E;
+    switch (p[0]) {
+    default:
+        mode = 1;
+        break;
+    case 4:
+        mode = 0;
+        break;
+    case 8:
+        mode = 1;
+        break;
+    case 16:
+    case 24:
+        mode = 2;
+        break;
+    }
+    clut = 0;
+    ncol = p[1];
+    if (ncol != 0) {
+        per = 1 << p[0];
+        src = (unsigned short *)((char *)p + *(int *)(p + 2));
+        while (ncol > 0) {
+            n = ncol;
+            if (per < ncol) {
+                n = per;
+            }
+            r = func_80038CC8(n);
+            func_8005311C(r, src);
+            src += n;
+            clut = func_80055BB4(r->x, r->y);
+            ncol -= n;
+        }
+    }
+    q = p + 4;
+    for (i = 0; i < count; i++) {
+        u = *q++;
+        v = *q++;
+        w = *q++;
+        h = *q++;
+        ofs = *(int *)q;
+        q += 2;
+        if (ofs < 0) {
+            if (D_8007F43E >= 0x100) {
+                func_80013AF8();
+            }
+            D_80080390[D_8007F43E] = D_80080390[first + (unsigned short)ofs];
+            D_8007F43E++;
+        } else {
+            r = func_8003880C(w, h, mode);
+            func_8005311C(r, (char *)p + ofs);
+            if (D_8007F43E >= 0x100) {
+                func_80013AF8();
+            }
+            e = (SprEnt *)&D_80080390[D_8007F43E];
+            e->u = u;
+            e->v = v;
+            e->w = w;
+            e->h = h;
+            x = r->x;
+            v = r->y;
+            D_8007F43E++;
+            e->tpage = func_80055B74(mode, 0, x & 0xFFC0, r->y & 0xFF00);
+            e->y = v & 0xFF;
+            e->clut = clut;
+            e->x = (x - (x & 0xFFC0)) * D_8007F2C8[mode];
+        }
+    }
+    return first;
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_800377C4", func_80038DDC);
+#endif
 
 void func_80039160(short n)
 {

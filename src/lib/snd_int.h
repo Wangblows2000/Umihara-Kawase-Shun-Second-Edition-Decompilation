@@ -79,6 +79,16 @@ extern SVM_CUR D_800BC940; /* _svm_cur */
 
 extern VagAtr *D_800BC930; /* _svm_tn */
 
+/* SPU memory allocation list (SpuInitMalloc / SpuMalloc / SpuFree) */
+typedef struct {
+    u_long addr;
+    u_long size;
+} SPU_MALLOC;
+extern long D_8007E878;        /* _spu_AllocBlockNum */
+extern long D_8007E87C;        /* _spu_AllocLastNum */
+extern SPU_MALLOC *D_8007E880; /* _spu_memList */
+extern long D_8007E7C0;        /* _spu_mem_mode_plus */
+
 /* SPU hardware registers (0x1F801C00), reached through _spu_RXX */
 typedef struct {
     u_short volL;     /* 0x0 */
@@ -151,7 +161,9 @@ typedef struct {
     char pad5C[0x60 - 0x5C];
     u_short vol[16];     /* 0x60 */
     short channel_mute;  /* 0x80 */
-    char pad82[0x90 - 0x82];
+    char pad82[0x88 - 0x82];
+    long unk88;          /* 0x88 total delta time */
+    char pad8C[0x90 - 0x8C];
     long delta_value;    /* 0x90 */
     char pad94[0x98 - 0x94];
     long flags;          /* 0x98 */

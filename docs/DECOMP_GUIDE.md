@@ -73,5 +73,32 @@
 - Helper: `tools/promote.py src/<tu>.c` re-tests NON_MATCHING blocks and
   promotes those that now match.
 
+## Round 2-3 tricks (game, GCC 2.8.1)
+- Register allocation: reuse one `short` local for unrelated values when the
+  target shares a register; `register int t asm("a1");` pins a temp or
+  pointer (use int, not short). Declaration order does not change
+  allocation; it does change stack slot order (ascending) in big frames.
+- Unused call arguments are a clue: pass the real (even unused) arguments.
+- Repeated blocks are usually inlined `static inline` helpers; statement
+  order inside the helper changes scheduling at the call site.
+- Short locals stay HImode (sll/sra at each use, sh/lhu for spills); an int
+  copy (`int jj = j;`) keeps a sign extension the target shows.
+- Storing into a short field narrows the expression: compute into an int
+  temp first to get `lh` + `andi` instead of `lhu`.
+- `&A[i][j]` vs `(A[i] + j)->f` vs `*(p + i)` vs `p[i]` change addu operand
+  order; `(T *)(i * 5 + (int)buf)` gives `addu idx, base`.
+- `(short)(tbl[z] - 0xA0)` / `(short)(a + 1)` stop reassociation.
+- `(char)(x >> 8) < 0` gives sll+bgez without CSE with `(short)x`.
+- `default:` first in a switch puts its block first; a jump table needs
+  >= 5 case labels.
+- `do { if (a) { ...; break; } ... } while (0)` moves then-blocks out of a loop.
+- Small extern scalars near each other: one extern each (else GCC shares a
+  base register). A symbol read both absolutely and via $gp in one TU: read
+  the absolute one through a neighbouring undefined extern array.
+- Projection: `PRJX(x, z) = x * (z + 0x20) / 64 - (short)(D_800A4030[z] - 0xA0)`
+  (Y: D_800A40B8, 0x70). OT slot: `&D_8007FC30[D_8007F364].ot[n]`.
+- fdiff prints an aligned diff count; in long functions the column count
+  overstates the distance.
+
 ## Progress
 `make progress` (ELF based; asm functions carry a `.NON_MATCHING` marker).

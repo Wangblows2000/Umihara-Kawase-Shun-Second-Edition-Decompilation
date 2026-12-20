@@ -61,7 +61,11 @@ extern short D_800B7570[5];
 typedef struct {
     short unk0;
     unsigned char unk2;
-    unsigned char pad3[0x25];
+    unsigned char pad3[5];
+    signed char b8, b9, b10;
+    unsigned char padB[0xC];
+    unsigned char b17;
+    unsigned char pad18[0x10];
 } StageInfo; /* 0x28 */
 extern StageInfo D_800696D8[];
 
@@ -278,6 +282,125 @@ short num;
     func_80052E70(0);
 }
 
+typedef struct {
+    short x, y, z;
+} SVEC3;
+typedef struct {
+    short x, y, z;
+    short idx;
+    short pad;
+} Pos10;
+typedef struct {
+    unsigned int tag;
+    unsigned char r0, g0, b0, code;
+    short x0, y0;
+    unsigned char u0, v0;
+    unsigned short clut;
+    short x1, y1;
+    unsigned char u1, v1;
+    unsigned short tpage;
+    short x2, y2;
+    unsigned char u2, v2;
+    unsigned short pad1;
+    short x3, y3;
+    unsigned char u3, v3;
+    unsigned short pad2;
+} QUAD4;
+typedef struct {
+    short ang;
+    Pos10 pos;
+    QUAD4 poly[2][2][16];
+    short phase;
+    short padA0E;
+} Panel; /* 0xA10 */
+extern short D_8006A0D8[];
+void func_80043074(SVEC3 a, SVEC3 b, SVEC3 c, SVEC3 d, QUAD4 *p);
+void func_80042CDC(SVEC3 a, SVEC3 b, SVEC3 c, SVEC3 d, SVEC3 n, Pos10 l, QUAD4 *p);
+void func_80055CD4(void *);
+void func_80055C84(void *, int);
+unsigned short func_80055BB4(int, int);
+unsigned short func_80055B74(int, int, int, int);
+void func_80055BD4(void *, void *);
+
 INCLUDE_ASM("asm/nonmatchings/code_8004184C", func_80041E4C);
 
-INCLUDE_ASM("asm/nonmatchings/code_8004184C", func_80042610);
+void func_80042610(Panel *o, int x, int y, int z, short size) {
+    SVEC3 va, vb, vc, vd;
+    SVEC3 n;
+    QUAD4 q;
+    short bx, by, bz;
+    int dz, dx;
+    short flag;
+    int i, j;
+    QUAD4 *p;
+    QUAD4 *p2;
+    short u, w;
+    short t, h;
+    int d;
+
+    n.x = -D_8006A0D8[o->ang];
+    n.y = 0;
+    n.z = -D_8006A0D8[(o->ang + 0x100) & 0x3FF];
+    dx = D_8006A0D8[(o->ang + 0x100) & 0x3FF] * size / 1024;
+    dz = D_8006A0D8[o->ang] * size / 2048;
+    va.x = vc.x = x - dx;
+    va.y = vb.y = y - size;
+    va.z = vc.z = z - dz;
+    vb.x = vd.x = va.x + dx * 2;
+    vb.z = vd.z = va.z + dz * 2;
+    vc.y = vd.y = va.y + size * 2;
+    bx = va.x;
+    by = va.y;
+    bz = va.z;
+    func_80043074(va, vb, vc, vd, &q);
+    flag = 0;
+    if ((q.x1 - q.x0) * (q.y3 - q.y0) - (q.x3 - q.x0) * (q.y1 - q.y0) < 0) {
+        flag = -1;
+    }
+    for (i = 0; i != 4; i++) {
+        for (j = 0; j != 4; j++) {
+            p = &o->poly[D_8007F364][0][i * 4 + j];
+            va.x = vc.x = bx + dx * (j << 1) / 4;
+            va.y = vb.y = by + size * (i << 1) / 4;
+            va.z = vc.z = bz + dz * (j << 1) / 4;
+            vb.x = vd.x = bx + dx * (j * 2 + 2) / 4;
+            vb.z = vd.z = bz + dz * (j * 2 + 2) / 4;
+            vc.y = vd.y = by + size * ((i + 1) << 1) / 4;
+            func_80055CD4(p);
+            p->tpage = func_80055B74(1, 0, D_8006B6A0[o->pos.idx].x, D_8006B6A0[o->pos.idx].y);
+            func_80055C84(p, 0);
+            func_80042CDC(va, vb, vc, vd, n, o->pos, p);
+            t = D_8006A0D8[o->ang] / 512;
+            if (flag) {
+                u = D_8006B6A0[o->pos.idx].w + 0x50;
+                t = -t;
+            } else {
+                u = D_8006B6A0[o->pos.idx].w;
+            }
+            w = D_8006B6A0[o->pos.idx].h;
+            p->u0 = u + j * 20;
+            p->v0 = w + i * 20;
+            p->u1 = u + (j + 1) * 20 - 1;
+            p->v1 = w + i * 20;
+            p->u2 = u + j * 20;
+            p->v2 = w + (i + 1) * 20 - 1;
+            p->u3 = u + (j + 1) * 20 - 1;
+            p->v3 = w + (i + 1) * 20 - 1;
+            p2 = &o->poly[D_8007F364][1][i * 4 + j];
+            *p2 = *p;
+            h = t / 2;
+            d = t - h;
+            p->x0 += d;
+            p->x1 += d;
+            p->x2 += d;
+            p->x3 += d;
+            p2->x0 -= h;
+            p2->x1 -= h;
+            p2->x2 -= h;
+            p2->x3 -= h;
+            p2->clut = func_80055BB4(0x300, 0x1FF);
+            func_80055BD4(&D_8007FC30[D_8007F364].ot[2], p);
+            func_80055BD4(&D_8007FC30[D_8007F364].ot[1], p2);
+        }
+    }
+}

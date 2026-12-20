@@ -287,10 +287,9 @@ void func_8003E63C(unsigned short v) {
     *inl_ListEntry(D_8007F4E4 + 1) = d + 2;
 }
 
-#ifdef NON_MATCHING
 short func_8003E9E4(short idx) {
     short n = inl_ListCount();
-    int i;
+    unsigned short i;
     short k;
 
     if (idx < n) {
@@ -301,18 +300,14 @@ short func_8003E9E4(short idx) {
     }
     i = D_8007F4D8;
     for (k = 0; k < idx; k++) {
-        if (D_800B5280[i & 0xFFFF] == 0xFFFF) {
+        if (D_800B5280[i] == 0xFFFF) {
             return -1;
         }
-        i = D_800B5280[i & 0xFFFF];
+        i = D_800B5280[i];
     }
     return i;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8003DE50", func_8003E9E4);
-#endif
 
-#ifdef NON_MATCHING
 static inline short inl_Add(short a, short b) {
     short r;
 
@@ -331,7 +326,8 @@ static inline short inl_Add(short a, short b) {
 }
 
 short *func_8003EAD8(short a) {
-    short r = func_8003E9E4(a); short t;
+    short r = func_8003E9E4(a);
+    short t;
     unsigned short v;
 
     v = D_800B5280[inl_Add(r, 3)];
@@ -342,15 +338,17 @@ short *func_8003EAD8(short a) {
         D_8007F4D4 = 0;
     } else {
         D_8007F4D0 = D_800B5280[inl_Add(r, 2)];
-        r++; t = r; if (t >= 0x1000) t = r - 0x1000; D_8007F4D2 = D_800B5280[t];
+        t = r;
+        t++;
+        if (t >= 0x1000) {
+            t -= 0x1000;
+        }
+        D_8007F4D2 = D_800B5280[t];
         D_8007F4D4 = (v >> 8) & 3;
         D_8007F4D6 = (D_8007F4D2 + 0x2101) / 0x2000;
     }
     return &D_8007F4D0;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8003DE50", func_8003EAD8);
-#endif
 
 void func_8003EBF0(void) {
     D_800B5280[0] = 0xFFFF;

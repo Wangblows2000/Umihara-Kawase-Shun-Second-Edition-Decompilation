@@ -836,7 +836,8 @@ void func_80024E18(Obj *o);
 void *func_80024864(void *ot, short x, short y, short z, void *p, short a, short b);
 
 #ifdef NON_MATCHING
-/* 5 insns differ: regalloc of the unk24/unk38 temporaries (a2/a1 vs v0/v1).
+/* 2 insns differ: target holds o->unk24 in a2 (we get v0); `register asm("a1")`
+ * fixes the unk38 temp, but forcing a2 too lets sched hoist the lh a2 one slot.
  * `pri` must be a variable: its REG_EQUIV constant is rematerialised
  * (li 0x20; sll; sra) in the join block, folded in the fallthrough one. */
 void func_8002D104(Obj *o) {
@@ -844,13 +845,14 @@ void func_8002D104(Obj *o) {
     short x, y;
     int cy;
     short pri;
+    register int m asm("a1");
 
     pri = 0x20;
     p = &D_80080390[o->unk28->unk2];
     x = ((o->unk4 >> 8) - D_800A4070[0]) * 60 / 64 + 0xA0;
     y = ((o->unk8 >> 8) - (cy = D_800A40F8[0] - 16)) * 60 / 64 + 0x62;
-    if (o->unk24 != 0 && o->unk28->unk38 != 1) {
-        if (o->unk28->unk38 != 0) {
+    if (o->unk24 != 0 && (m = o->unk28->unk38) != 1) {
+        if (m != 0) {
             func_80024E18(o);
         }
         if ((unsigned short)o->unk24 >= 0x40 || (o->unk24 & 8)) {
@@ -1189,8 +1191,6 @@ void func_8002DF84(Obj *o) {
     }
 }
 
-#ifdef NON_MATCHING
-/* 1 insn differs: target loads o->unk0 with lh (sign-extended) before the & 0xFFFE; every C form tried gives lhu */
 int func_8001D720(Obj *o);
 
 #define TOWARD(v, t, d)                                     \
@@ -1403,7 +1403,8 @@ int func_8002E224(Obj *o) {
             pl = (Obj *)D_80081430;
             a = func_80022D34((pl->unk4 - o->unk4) >> 8, (pl->unk8 - o->unk8) >> 8);
             if (o->unk32 == 0x3C) {
-                o->unk0 = (o->unk0 & ~1) | ((unsigned short)a >> 9 & 1);
+                int f = ((short)o->unk0 & 0xFFFE) | ((unsigned short)a >> 9 & 1);
+                o->unk0 = f;
             }
             a = a + ((o->unk0 & 1) ? 0x100 : -0x100);
             if (o->unk2E != a) {
@@ -1482,11 +1483,6 @@ int func_8002E224(Obj *o) {
     }
     return 0;
 }
-#else
-INCLUDE_RODATA("asm/nonmatchings/code_8002ABA8", jtbl_800106C4);
-
-INCLUDE_ASM("asm/nonmatchings/code_8002ABA8", func_8002E224);
-#endif
 
 int func_8002F11C(Obj *o, short a1) {
     if (a1 == 0) {

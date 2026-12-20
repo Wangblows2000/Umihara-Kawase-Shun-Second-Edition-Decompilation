@@ -10,7 +10,8 @@ extern short D_800B7370[0x100];
 extern short D_800B7570[5];
 
 void func_80041E4C();
-void func_800439A4();
+void func_800439A4(short id);
+void func_80043DE0(short x, short y, unsigned short *str);
 void func_80043FE8();
 void func_8004C5B0(unsigned short *dst, short w, short h, int pal);
 void func_8004C6D8();
@@ -85,6 +86,21 @@ short D_8007F5A0;
 short D_8007F5DC;
 short func_8004D5D8(void);
 short D_8007F5A4;
+typedef struct {
+    short num;
+    unsigned char pad2[4];
+    unsigned char b6, b7;
+    unsigned char pad8[0xC];
+    unsigned char b14, b15, b16;
+    unsigned char pad17[0x11];
+} StageInfo; /* 0x28 */
+extern StageInfo D_800696D8[];
+extern unsigned short D_8006B6C8[];
+extern unsigned short D_8006B6D4[];
+extern unsigned short D_8006B6E0[];
+extern unsigned short D_8006B6F0[];
+extern unsigned short D_8006B6F4[];
+short D_8007F308;
 short D_8007F5AE;
 short D_8007F5CC;
 short D_8007F59E;
@@ -137,7 +153,51 @@ INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_80043074);
 
 INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_80043344);
 
-INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_800439A4);
+void func_800439A4(short id) {
+    unsigned short buf[4];
+    short t;
+
+    func_80043DE0(0xA5, 0x28, D_8006B6C8);
+    if (D_800696D8[id].num < 10) {
+        buf[0] = D_800696D8[id].num + 0x2510;
+        buf[1] = 0;
+        func_80043DE0(0xFF, 0x28, buf);
+    } else {
+        buf[0] = D_800696D8[id].num / 10 + 0x1510;
+        buf[1] = D_800696D8[id].num % 10 + 0x1510;
+        buf[2] = 0;
+        func_80043DE0(0xFA, 0x28, buf);
+    }
+    func_80043DE0(0xA5, 0x50, D_8006B6D4);
+    buf[0] = D_800696D8[id].b6 / 10 + 0x1110;
+    buf[1] = D_800696D8[id].b6 % 10 + 0x1110;
+    buf[2] = 0;
+    func_80043DE0(0xC3, 0x64, buf);
+    func_80043DE0(0xDB, 0x64, D_8006B6F0);
+    buf[0] = D_800696D8[id].b7 / 10 + 0x1110;
+    buf[1] = D_800696D8[id].b7 % 10 + 0x1110;
+    buf[2] = 0;
+    func_80043DE0(0xE7, 0x64, buf);
+    func_80043DE0(0xA5, 0x7F, D_8006B6E0);
+    buf[0] = D_800696D8[id].b14 / 10 + 0x1110;
+    buf[1] = D_800696D8[id].b14 % 10 + 0x1110;
+    buf[2] = 0;
+    func_80043DE0(0xC3, 0x93, buf);
+    func_80043DE0(0xDB, 0x93, D_8006B6F0);
+    buf[0] = D_800696D8[id].b15 / 10 + 0x1110;
+    buf[1] = D_800696D8[id].b15 % 10 + 0x1110;
+    buf[2] = 0;
+    func_80043DE0(0xE7, 0x93, buf);
+    func_80043DE0(0xFF, 0x93, D_8006B6F4);
+    t = D_800696D8[id].b16 * 100 / 60;
+    buf[0] = t / 10 + 0x1110;
+    buf[1] = t % 10 + 0x1110;
+    buf[2] = 0;
+    func_80043DE0(0x10B, 0x93, buf);
+    func_80055D54(&D_8007F58C[D_8007F364][D_8007F578], 0, 0, D_8007F308, 0);
+    func_80055BD4(&D_8007FC30[D_8007F364].ot[3], &D_8007F58C[D_8007F364][D_8007F578]);
+    D_8007F578++;
+}
 
 void func_80043DE0(short x, short y, unsigned short *str) {
     int w, h, v;

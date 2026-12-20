@@ -94,7 +94,7 @@ typedef struct {
     s16 unk1C;
     s16 unk1E;
     s16 unk20;
-    u16 pad22;
+    s16 unk22;
     s16 unk24;
     s16 unk26;
     s16 unk28;
@@ -132,7 +132,7 @@ typedef struct {
     s16 unk78;
     u16 unk7A;
     u8 pad7C[0x4];
-    u16 unk80;
+    s16 unk80;
     u8 pad82[0x1E];
     s16 unkA0;
     s16 unkA2;
@@ -365,7 +365,236 @@ void func_8001435C(Player *o) {
 
 INCLUDE_ASM("asm/nonmatchings/code_800141B0", func_80014864);
 
+#ifdef NON_MATCHING
+/* Draft: control flow/structure right; scheduling, regalloc (f/k/x/y) and prim address forms (&o->ft4b[cur] as idx*40+o) still differ. */
+void func_80016DD0(Player *o) {
+    short f;
+    short s;
+    short k;
+    short dx;
+    short dy;
+    short d;
+    short y;
+    short x;
+    int m;
+    int cy;
+    int t;
+    short px;
+    short py;
+    u16 w;
+    u16 h;
+    u8 u;
+    SprEnt *e;
+    s16 *ofs;
+    int off;
+
+    if (!(o->unk0 & 0x8000)) {
+        return;
+    }
+    f = o->unk20;
+    if (o->unk5C != 0 || o->unk50 != 0) {
+        if (o->unk0 & 0x2000) {
+            o->unk78 = 0x20;
+        }
+    } else if ((o->unk62 != 0 && o->unk64 != 0) || (o->unk0 & 0x3000)) {
+        if (o->unk0 & 0x2000) {
+            o->unk78 = 0x20;
+        }
+        if (o->unk0 & 0x1000) {
+            o->unk78 = 0x21;
+        }
+    } else if (o->unk80 != 0) {
+        s = (o->unk80 >> 5) & 0x7F;
+        if (s < 4) {
+            s = 4;
+        }
+        if (s > 0x10) {
+            s = 0x10;
+        }
+        o->unk78 = s;
+        f = s + 0x3B;
+    } else if (o->unk6C & 0x8000) {
+        if (!(D_8007F342 & 1)) {
+            s = o->unkA4;
+            if (s == 1 && o->unkC0 < 8) {
+                s = 0;
+            }
+            dx = o->unkA6[s].x - o->unk38;
+            dy = o->unkA6[s].y - o->unk3A;
+            if (o->unk0 & 1) {
+                dx = 1 - dx;
+            }
+            if (o->unk76 < 4) {
+                t = func_80022D34(dx, dy - 8);
+            } else {
+                t = func_80022D34(dx, dy);
+            }
+            s = ((t + 0x110) >> 5) & 0x1F;
+            if (o->unk78 < 0x20) {
+                d = o->unk78 - s;
+                if (d & 0x10) {
+                    d = -d;
+                }
+                if ((d & 0xF) >= 2) {
+                    if ((o->unk78 - s) & 0x10) {
+                        s = (o->unk78 + 2) & 0x1F;
+                    } else {
+                        s = (o->unk78 - 2) & 0x1F;
+                    }
+                }
+            }
+            o->unk78 = s;
+            f = s + 0x3B;
+            if ((o->unk7A & 4) && s < 0x20) {
+                o->unk78 = (s - 2) & 0x1F;
+                f = o->unk78 + 0x3B;
+            }
+        } else {
+            s = o->unk78;
+            f = s + 0x3B;
+        }
+        if (!(o->unk0 & 0x3002) && o->unk28 >= 0xF && (o->unk6C & 0xC000) == 0xC000) {
+            o->unk20 = s + ((o->unk68 << 5) + 0x3B);
+        }
+    }
+    if (D_800671A0[o->unk20] < 0) {
+        return;
+    }
+    if (o->unk6A != 0) {
+        m = o->unk6A + 0x3C;
+        x = ((o->unk4 >> 8) - D_800A4070[0]) * m / 64 + 0xA0;
+        y = ((o->unk8 >> 8) - (cy = D_800A40F8[0] - 16)) * m / 64 + 0x62;
+    } else {
+        x = ((o->unk4 >> 8) - D_800A4070[0]) * 60 / 64 + 0xA0;
+        y = ((o->unk8 >> 8) - (cy = D_800A40F8[0] - 16)) * 60 / 64 + 0x62;
+    }
+    o->unk22 = f;
+    e = &((SprEnt *)(D_8007F3B0 + 8))[D_800673A0[f]];
+    w = e->w;
+    h = e->h;
+    ofs = D_800675A0[D_800671A0[o->unk20]];
+    o->unkA2 = o->unk3A + (ofs[1] + 2);
+    py = e->y + (y + ofs[1]);
+    if (o->unk0 & 0x2001) {
+        o->unkA0 = o->unk38 + ofs[0];
+        px = e->x + (x + ofs[0]);
+        o->ft4b[D_8007F364].x0 = px;
+        o->ft4b[D_8007F364].y0 = py;
+        o->ft4b[D_8007F364].x1 = px + w;
+        o->ft4b[D_8007F364].y1 = py;
+        o->ft4b[D_8007F364].x2 = px;
+        o->ft4b[D_8007F364].y2 = py + h;
+        o->ft4b[D_8007F364].x3 = px + w;
+        o->ft4b[D_8007F364].y3 = py + h;
+        u = 0xA0;
+    } else {
+        o->unkA0 = o->unk38 - ofs[0];
+        px = x - ofs[0] - e->x;
+        o->ft4b[D_8007F364].x0 = px;
+        o->ft4b[D_8007F364].y0 = py;
+        o->ft4b[D_8007F364].x1 = px - w;
+        o->ft4b[D_8007F364].y1 = py;
+        o->ft4b[D_8007F364].x2 = px;
+        o->ft4b[D_8007F364].y2 = py + h;
+        o->ft4b[D_8007F364].x3 = px - w;
+        o->ft4b[D_8007F364].y3 = py + h;
+        u = 0x9F;
+    }
+    o->ft4b[D_8007F364].u0 = u;
+    o->ft4b[D_8007F364].v0 = 0;
+    o->ft4b[D_8007F364].u1 = u + w;
+    o->ft4b[D_8007F364].v1 = 0;
+    o->ft4b[D_8007F364].u2 = u;
+    o->ft4b[D_8007F364].v2 = h;
+    o->ft4b[D_8007F364].u3 = u + w;
+    o->ft4b[D_8007F364].v3 = h;
+    if (D_800673A0[o->unk22] >= 0 && o->unk22 != o->unk26) {
+        RECT r;
+
+        o->unk26 = o->unk22;
+        r.x = 0x1D0;
+        r.y = 0x100;
+        r.w = (e->w + 1) >> 1;
+        r.h = e->h;
+        off = e->off;
+        if (off < 0) {
+            off = ((SprEnt *)(D_8007F3B0 + 8))[off & 0xFFFF].off;
+        }
+        func_8005311C(&r, D_8007F3B0 + off);
+    }
+    e = &((SprEnt *)(D_8007F3AC + 8))[D_800671A0[o->unk20]];
+    w = e->w;
+    h = e->h;
+    if ((o->unk0 & 0x2001) || (o->unk50 != 0 && o->unk52 == 0xFF)) {
+        u = 0x40;
+        px = x + e->x;
+        py = y + e->y;
+        o->ft4a[D_8007F364].x0 = px;
+        o->ft4a[D_8007F364].y0 = py;
+        o->ft4a[D_8007F364].x1 = px + w;
+        o->ft4a[D_8007F364].y1 = py;
+        o->ft4a[D_8007F364].x2 = px;
+        o->ft4a[D_8007F364].y2 = py + h;
+        o->ft4a[D_8007F364].x3 = px + w;
+        o->ft4a[D_8007F364].y3 = py + h;
+    } else {
+        u = 0x3F;
+        px = x - e->x;
+        py = y + e->y;
+        o->ft4a[D_8007F364].x0 = px;
+        o->ft4a[D_8007F364].y0 = py;
+        o->ft4a[D_8007F364].x1 = px - w;
+        o->ft4a[D_8007F364].y1 = py;
+        o->ft4a[D_8007F364].x2 = px;
+        o->ft4a[D_8007F364].y2 = py + h;
+        o->ft4a[D_8007F364].x3 = px - w;
+        o->ft4a[D_8007F364].y3 = py + h;
+    }
+    o->ft4a[D_8007F364].u0 = u;
+    o->ft4a[D_8007F364].v0 = 0;
+    o->ft4a[D_8007F364].u1 = u + w;
+    o->ft4a[D_8007F364].v1 = 0;
+    o->ft4a[D_8007F364].u2 = u;
+    o->ft4a[D_8007F364].v2 = h;
+    o->ft4a[D_8007F364].u3 = u + w;
+    o->ft4a[D_8007F364].v3 = h;
+    if (o->unk50 != 0 && o->unk52 == 1) {
+        o->ft4a[D_8007F364].y0 = o->ft4a[D_8007F364].y1 = py + h - o->unk58;
+        d = (0x20 - o->unk58) / 4;
+        if (!(o->unk0 & 0x2001)) {
+            d = -d;
+        }
+        o->ft4a[D_8007F364].x0 = o->ft4a[D_8007F364].x2 = o->ft4a[D_8007F364].x0 - d;
+        o->ft4a[D_8007F364].x1 = o->ft4a[D_8007F364].x3 = o->ft4a[D_8007F364].x1 + d;
+    }
+    if (o->unk20 != o->unk24) {
+        RECT r;
+
+        o->unk24 = o->unk20;
+        r.x = 0x1A0;
+        r.y = 0x100;
+        r.w = (e->w + 1) >> 1;
+        r.h = e->h;
+        off = e->off;
+        if (off < 0) {
+            off = ((SprEnt *)(D_8007F3AC + 8))[off & 0xFFFF].off;
+        }
+        func_8005311C(&r, D_8007F3AC + off);
+    }
+    func_80019CF0(o);
+    if (o->unk6A == 0) {
+        s = 0x21;
+    } else {
+        s = o->unk6A + 0x20;
+    }
+    if (D_800673A0[o->unk20] >= 0 && D_800673A0[o->unk22] >= 0) {
+        func_80055BD4(&D_8007FC30[D_8007F364].ot[s], &o->ft4b[D_8007F364]);
+    }
+    func_80055BD4(&D_8007FC30[D_8007F364].ot[s], &o->ft4a[D_8007F364]);
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_800141B0", func_80016DD0);
+#endif
 
 void func_80017894(void) {
     RECT r;

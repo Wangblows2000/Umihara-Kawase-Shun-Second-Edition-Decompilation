@@ -736,20 +736,23 @@ void func_800228E4(void)
 }
 
 #ifdef NON_MATCHING
-/* Blocked by tools/maspsx.py: the original's signed divide is the
- * "div $0,a,b; bnez b; nop; break 7; ..." form, maspsx emits the
- * "bnez b; div (delay slot); break 7" form. Also first load is lh not lhu. */
+/* Matches with a maspsx fix: ASPSX treats the mflo ending its div macro
+ * like a load (nop if the next insn reads it, nop after a label if the
+ * delay crosses one). Only the two nops after mflo differ now. */
 void func_80022A70(void)
 {
     short d;
+    int t;
 
-    d = (D_8007F3D2 << 4) - 0x140;
+    t = D_8007F3D2;
+    d = t * 16 - 0x140;
     if (d) {
         D_8007F3D8 = (D_8007F3D4 << 12) / d;
     } else {
         D_8007F3D8 = 0x800;
     }
-    d = (D_8007F3CE << 4) - 0xE0;
+    t = D_8007F3CE;
+    d = t * 16 - 0xE0;
     if (d) {
         D_8007F3DA = (D_8007F3D6 << 12) / d;
     } else {

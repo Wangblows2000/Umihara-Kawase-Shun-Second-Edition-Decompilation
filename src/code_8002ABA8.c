@@ -21,7 +21,8 @@ typedef struct Obj {
     int unkC;               /* 0x0C */
     int unk10;              /* 0x10 */
     int unk14;              /* 0x14 */
-    int unk18;              /* 0x18 */
+    short unk18;            /* 0x18 */
+    short unk1A;            /* 0x1A */
     short unk1C;            /* 0x1C */
     short unk1E;            /* 0x1E */
     short unk20;            /* 0x20 */
@@ -75,7 +76,12 @@ static inline unsigned int *getot(short pri) {
 }
 
 int func_80027884(void);
-void func_8002AE64(Obj *o, int mode);
+void func_8002AE64(Obj *o, short mode);
+
+extern short D_8007F3F4;
+short D_8007F388;           /* map width */
+unsigned char *D_8007F310;  /* collision map */
+unsigned char *D_8007F318;
 
 void func_8002ABA8(Obj *o) {
     o->unk2E = 0;
@@ -316,10 +322,6 @@ void func_8002B50C(Obj *o) {
 
 INCLUDE_ASM("asm/nonmatchings/code_8002ABA8", func_8002B994);
 
-extern short D_8007F3F4;
-short D_8007F388;
-unsigned char *D_8007F310;
-unsigned char *D_8007F318;
 Obj *func_80026428(int x, int y, short type);
 
 void func_8002C014(Obj *o) {
@@ -344,7 +346,113 @@ INCLUDE_RODATA("asm/nonmatchings/code_8002ABA8", jtbl_80010684);
 
 INCLUDE_ASM("asm/nonmatchings/code_8002ABA8", func_8002C0F8);
 
-INCLUDE_ASM("asm/nonmatchings/code_8002ABA8", func_8002CC0C);
+extern Obj D_800A4940[];    /* object pool, 16 used here */
+extern unsigned short D_8008144A[];
+extern short D_800A4D80[];
+extern short D_8007F3F6;
+short D_8007F30A;
+short D_8007F30C;
+int func_8001D0F8(int x, int y);
+void func_800275F8(Obj *o);
+
+void func_8002CC0C(Obj *o) {
+    Obj *p;
+    Obj *e;
+    Obj *q;
+    short kind;
+    short i;
+    int best;
+    int x, y;
+
+    kind = o->unk2C & 0xF000;
+    switch (kind) {
+    case -0x1000:
+        if (D_8008144A[0] == 5 || D_8008144A[0] == 6) {
+            o->unk2C &= 0xFFF;
+        }
+        return;
+    case 0:
+    case 0x1000:
+    case 0x2000:
+        break;
+    default:
+        return;
+    }
+    if ((o->unk2C & 0xFFF) < 6) {
+        if (--o->unk2E == 0) {
+            o->unk2E = 0x14;
+            p = func_80026428(o->unk4, o->unk8, (o->unk22 + 1) | 0x8000);
+            if (p != 0) {
+                func_8003AD78(0x1C);
+                switch (kind) {
+                case 0:
+                case 0x1000:
+                    if ((o->unk2C & 0xFFF) == 0) {
+                        D_800A4D80[0] = p->unk2E;
+                        o->unk30 = p - D_800A4940;
+                    } else {
+                        p->unk2E = D_800A4D80[0];
+                    }
+                    break;
+                case 0x2000:
+                    p->unk2E += 0xE0 + (o->unk2C & 0xFFF) * 0xC0;
+                    o->unk30 = o - D_800A4940;
+                    break;
+                }
+                p->unk2C = (kind | 1) | (o->unk2C << 8);
+            }
+            o->unk2C++;
+            if ((o->unk2C & 0xFFF) < 6) {
+                o->unk2E = 0x14;
+            } else {
+                o->unk2C |= 0xFFF;
+            }
+        }
+    }
+    if (o->unk30 < 0) {
+        return;
+    }
+    p = &D_800A4940[o->unk30];
+    if (p != o) {
+        if (!(((short)p->unk0 & 0x8000) && ((p->unk22 == 6 && p->unk32 != 0) || p->unk22 == o->unk22 + 1)
+              && (p->unk2C & 0xFF00) == kind && p->unk24 == 0)) {
+            best = 0x1000;
+            q = p;
+            for (i = 0; i < 16; i++) {
+                e = &D_800A4940[i];
+                if (((short)e->unk0 & 0x8000) && ((e->unk22 == 6 && e->unk32 != 0) || e->unk22 == o->unk22 + 1)
+                    && (e->unk2C & 0xF000) == kind && e->unk24 == 0 && (e->unk2C & 0xF00) < best) {
+                    best = e->unk2C & 0xF00;
+                    q = e;
+                }
+            }
+            if (best < 0x1000) {
+                q->unk2C &= 0xF0FF;
+                o->unk30 = q - D_800A4940;
+            }
+        } else if ((o->unk2C & 0xFFF) >= 6) {
+            x = p->unk4 >> 8;
+            if (x >= 8 && x < D_8007F30A - 8) {
+                y = p->unk8 >> 8;
+                if (y >= 8 && y < D_8007F30C - 8 && !func_8001D0F8(x, y)) {
+                    o->unk4 = p->unk4;
+                    o->unk8 = p->unk8;
+                }
+            }
+        }
+    }
+    if (D_8007F3F6 == 0) {
+        if (kind >= 0x2000) {
+            func_8003A7EC(D_80081430, o->unk28->unk2A);
+            D_8007F3F4++;
+            func_800275F8(o);
+        } else {
+            o->unk2E = 0xF0;
+            o->unk30 = -1;
+            o->unk2C = (o->unk2C + 0x1000) & 0xF000;
+        }
+    }
+}
 
 extern unsigned short D_800814B0;
 void func_80024E18(Obj *o);

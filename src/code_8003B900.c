@@ -140,9 +140,110 @@ static inline int cardB_wait(void)
     }
 }
 
-INCLUDE_RODATA("asm/nonmatchings/code_8003B900", D_80010890);
 
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003B900);
+struct DIRENTRY {
+    char name[20];
+    int attr;
+    int size;
+    struct DIRENTRY *next;
+    int head;
+    char system[4];
+};
+
+typedef struct {
+    char magic[4];
+    u16 unk4;
+    u16 unk6;
+    char pad[0x78];
+} CardHdr;
+
+char D_8007F2DC[8];
+struct DIRENTRY *func_800504A4(char *name, struct DIRENTRY *d);
+struct DIRENTRY *func_80050474(struct DIRENTRY *d);
+int func_80050884(char *a, char *b, int n);
+int func_800507C4(char *a, char *b);
+int func_80050434();
+
+static inline unsigned char card_char(unsigned char c)
+{
+    if ((unsigned char)(c - 0x20) >= 0x5F) {
+        return 0;
+    }
+    return D_8006AE84[c - 0x20];
+}
+
+void func_8003B900(void)
+{
+    struct DIRENTRY de;
+    CardHdr hdr;
+    short blocks;
+    short n;
+    short i;
+    unsigned char c;
+    unsigned char *q;
+    int mask;
+    int j;
+    int fd;
+
+    blocks = 0;
+    n = 0;
+    if (func_800504A4(D_8007F2DC, &de) == &de) {
+        do {
+            blocks += (de.size + 0x1FFF) / 0x2000;
+            if (func_80050884(de.name, "BISLPS-00643", 12) == 0 && func_800507C4(de.name, "BISLPS-00643") != 0) {
+                for (i = 0; i < 8; i++) {
+                    c = de.name[12 + i];
+                    if (c < 0x20) {
+                        break;
+                    }
+                    D_800B5190[n].unk8[i] = card_char(c);
+                }
+                for (; i < 8; i++) {
+                    D_800B5190[n].unk8[i] = 0;
+                }
+                D_800B5190[n].unk2 = de.size;
+                D_800B5190[n].unk6 = (de.size + 0x1FFF) / 0x2000;
+                if (n >= 15) {
+                    break;
+                }
+                n++;
+            }
+        } while (func_80050474(&de) == &de);
+    }
+    for (i = 0; i < n; i++) {
+        D_800B5190[i].unk0 = 0;
+        D_800B5190[i].unk4 = 0;
+        fd = func_80050424(func_8003B654(D_800B5190[i].unk8, -1), 1);
+        if (fd != -1) {
+            if (func_80050434(fd, 0x100, 0) != -1 && func_80050444(fd, &hdr, 0x80) == 0x80) {
+                D_800B5190[i].unk0 = hdr.unk4;
+                D_800B5190[i].unk4 = (hdr.unk6 >> 8) & 3;
+                D_800B3170[i] = hdr.unk6 & 0x400;
+            }
+            func_80050464(fd);
+        }
+        if (D_800B3170[i] != 0) {
+            q = D_800B5190[i].unk8;
+            if ((unsigned char)(q[6] - 0x10) < 8 && (c = q[7]) >= 0x10 && c < 0x18) {
+                mask = ((q[6] - 0x10) << 3) + (c - 0x10);
+                for (j = 0; j < 6; j++) {
+                    if (mask & 0x20) {
+                        if (q[j] == 0x62) {
+                            q[j] = 0x4F;
+                        }
+                        if (q[j] == 0x59) {
+                            q[j] = 0x5A;
+                        }
+                    }
+                    mask <<= 1;
+                }
+                q[6] = q[7] = q[8] = 0;
+            }
+        }
+    }
+    D_8007F4A4 = blocks;
+    D_8007F4A6 = n;
+}
 
 int func_8003BCC4(void)
 {

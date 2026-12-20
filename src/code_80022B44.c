@@ -13,6 +13,30 @@ HeapBlk *D_8007F3E4;        /* heap head */
 char *D_8007F3E8;           /* heap end */
 HeapBlk **D_8007F3EC;
 
+typedef struct {
+    unsigned int tag;
+    unsigned char r0, g0, b0, code;
+    short x0, y0;
+    unsigned char u0, v0;
+    unsigned short clut;
+    short w, h;
+} SPRT;
+
+typedef struct {
+    unsigned int tag;
+    unsigned int code[2];
+} DR_MODE;
+
+typedef struct {
+    short x, y, w, h;
+    unsigned char u, pad9, v, padB;
+    short tpage;
+    unsigned short clut;
+} SprDef;
+
+short D_8007F3F0;
+short D_8007F364;
+extern short D_800A4140[][0x200];
 extern short D_8007F368;
 extern short D_80068504[];  /* hypot ratio table, 129 entries */
 extern short D_8006A0D8[];  /* sine table, 1024 entries */
@@ -231,7 +255,52 @@ INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80024468);
 
 INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80024864);
 
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80024C44);
+SPRT *func_80024C44(void *ot, short x, short y, short shade, SprDef *d)
+{
+    SPRT *s;
+    DR_MODE *m;
+    short sx, sy, w, h;
+    short idx;
+
+    w = d->w;
+    h = d->h;
+    sy = d->y + y;
+    if (sy + d->h < 0 || sy >= 0xE0) {
+        return 0;
+    }
+    sx = x + d->x;
+    if (sx + w < 0 || sx >= 0x140) {
+        return 0;
+    }
+    idx = D_8007F3F0;
+    if ((unsigned)(idx + 0x16) > 0x200) {
+        return 0;
+    }
+    D_8007F3F0 = idx + 0x10;
+    s = (SPRT *)&D_800A4140[D_8007F364][idx];
+    m = (DR_MODE *)&D_800A4140[D_8007F364][(short)(idx + 10)];
+    func_80055D14(s);
+    if (shade == 0x80) {
+        func_80055C84(s, 1);
+    } else {
+        func_80055C84(s, 0);
+        s->r0 = shade;
+        s->g0 = shade;
+        s->b0 = shade;
+    }
+    func_80055C54(s, 0);
+    s->x0 = sx;
+    s->y0 = sy;
+    s->w = w;
+    s->h = h;
+    s->u0 = d->u;
+    s->v0 = d->v;
+    s->clut = d->clut;
+    func_80055D54(m, 0, 0, d->tpage, 0);
+    func_80055BD4(ot, s);
+    func_80055BD4(ot, m);
+    return s;
+}
 
 INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80024E18);
 

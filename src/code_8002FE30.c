@@ -74,6 +74,23 @@ typedef struct {
     short y[8]; /* 0x32 */
 } Obj42;
 extern Obj42 D_800A7DC0[];
+
+typedef struct {
+    short flags;
+    short unk2;
+    short n[8];   /* 0x04 */
+    short x[8];   /* 0x14 */
+    short y[8];   /* 0x24 */
+    short top[8]; /* 0x34 */
+    short c0[8];  /* 0x44 */
+    short z[8];   /* 0x54 */
+    short c1[8];  /* 0x64 */
+    short c2[8];  /* 0x74 */
+    short c23[8]; /* 0x84 */
+    short c4[8];  /* 0x94 */
+} Obj164; /* 0xA4 */
+extern Obj164 D_800A3BD0[];
+extern short D_8007F630[];
 short D_8007F38A; /* map height */
 
 typedef struct {
@@ -138,7 +155,88 @@ INCLUDE_RODATA("asm/nonmatchings/code_8002FE30", D_800106DC);
 
 INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80030158);
 
+typedef struct {
+    short flags;
+    short unk2;
+    short unk4;
+    short unk6;
+    short unk8;
+    short unkA;
+    short unkC;
+    short n[8];  /* 0x0E */
+    short x[8];  /* 0x1E */
+    short y[8];  /* 0x2E */
+    short a[8];  /* 0x3E */
+    short b[8];  /* 0x4E */
+    short pad5E[2];
+} Obj62; /* 0x62 */
+extern Obj62 D_800A7880[];
+
+#ifdef NON_MATCHING
+void func_800305DC(short x, int y, short idx)
+{
+    unsigned char *q;
+    int a;
+    int b;
+    int c;
+    short n;
+    short k;
+    short off;
+    Obj62 *o;
+
+    q = D_8007F318 + (short)(x + y * D_8007F388);
+    a = q[1];
+    if (a == 0) {
+        a = 0x100;
+    }
+    if (a < 0x30) {
+        a = 0x30;
+    }
+    b = q[2] % a;
+    c = q[3];
+    q[3] = q[2] = q[1] = 0;
+    off = x + y * D_8007F388;
+    for (n = 0; (short)y + n < D_8007F38A; n++) {
+        if (D_8007F310[off] != 0) {
+            break;
+        }
+        if (D_8007F318[off] != idx) {
+            break;
+        }
+        D_8007F318[off] = 0;
+        off += D_8007F388;
+    }
+    o = &D_800A7880[idx];
+    if (!(o->flags & 0x8000)) {
+        o->flags = 0x8000;
+        if (c == 0) {
+            c = 0x40;
+        }
+        o->unk4 = 0;
+        o->unk8 = 0;
+    }
+    if (c != 0 && c < 0x81) {
+        o->unk2 = (idx - 0x20 < 8) ? c * 2 : -(c * 2);
+    }
+    for (k = 0; k < 8; k++) {
+        if (o->n[k] == 0) {
+            break;
+        }
+    }
+    if (k < 8) {
+        o->n[k] = n + 2;
+        o->x[k] = x;
+        o->y[k] = y - 1;
+        o->a[k] = a;
+        o->b[k] = b;
+        if (o->unk8 < o->n[k]) {
+            o->unk8 = o->n[k];
+        }
+    }
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_800305DC);
+#endif
 
 INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80030828);
 
@@ -217,7 +315,77 @@ void func_80030A7C(short x, int y, short idx)
 INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80030A7C);
 #endif
 
+#ifdef NON_MATCHING
+void func_80030C8C(short x, int y, short idx)
+{
+    unsigned char *q;
+    int c0;
+    signed char c1;
+    int c2;
+    int c3;
+    int c4;
+    short n;
+    short k;
+    short off;
+    int flag;
+    Obj164 *o;
+
+    q = D_8007F318 + (short)(x + y * D_8007F388 + D_8007F388);
+    c0 = q[0];
+    if (c0 == 0) {
+        c0 = 0x100;
+    }
+    c1 = q[1];
+    c2 = q[2];
+    if (c2 < 0x10) {
+        c2 = 0x10;
+    }
+    c3 = q[3];
+    if (c3 < 0x10) {
+        c3 = 0x10;
+    }
+    c4 = q[4];
+    q[0] = q[1] = q[2] = q[3] = q[4] = 0;
+    off = x + y * D_8007F388;
+    for (n = 0; x + n < (short)D_8007F388; n++) {
+        if (D_8007F310[off] != 0) {
+            break;
+        }
+        if (D_8007F318[off] != idx) {
+            break;
+        }
+        D_8007F318[off] = 0;
+        off++;
+    }
+    flag = D_8007F310[(short)y * (short)D_8007F388 + x - (short)D_8007F388] == 0;
+    o = &D_800A3BD0[idx];
+    if (!(o->flags & 0x8000)) {
+        o->flags = 0x8000;
+        k = idx & 0xFE;
+        D_8007F630[k] = -1;
+        D_8007F630[k + 1] = 1;
+    }
+    for (k = 0; k < 8; k++) {
+        if (o->n[k] == 0) {
+            break;
+        }
+    }
+    if (k < 8) {
+        o->n[k] = n;
+        o->x[k] = x;
+        o->y[k] = y;
+        o->top[k] = flag;
+        o->c0[k] = c0;
+        o->z[k] = 0;
+        o->c1[k] = c1;
+        o->c2[k] = c2;
+        o->c23[k] = c2 + c3;
+        o->c4[k] = c4;
+    }
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80030C8C);
+#endif
 
 INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80030EE8);
 

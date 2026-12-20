@@ -24,9 +24,9 @@
 #endif
 
 #if INCLUDE_ASM_USE_MACRO_INC
-__asm__(".include \"/tmp/claude-0/s/384386846328/scratchpad/pub/include/macro.inc\"\n");
+__asm__(".include \"include/macro.inc\"\n");
 #else
-__asm__(".include \"/tmp/claude-0/s/384386846328/scratchpad/pub/include/labels.inc\"\n");
+__asm__(".include \"include/labels.inc\"\n");
 #endif
 
 #else

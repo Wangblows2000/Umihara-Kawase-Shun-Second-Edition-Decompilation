@@ -86,6 +86,7 @@ def run_splat():
     cfg = open(os.path.join(ROOT, "splat", "slps_025.49.yaml")).read()
     cfg = cfg.replace("base_path: .", f"base_path: {ROOT}")
     cfg = cfg.replace("asm_path: asm", "asm_path: build/splat/asm")
+    cfg = cfg.replace("  platform: psx", "  platform: psx\n  generate_asm_macros_files: False")
     cfg = cfg.replace("ld_script_path: slps_025.49.ld", "ld_script_path: build/splat/splat.ld")
     cfgp = os.path.join(tmp, "cfg.yaml")
     open(cfgp, "w").write(cfg)

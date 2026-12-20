@@ -5,7 +5,7 @@ import subprocess
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CC1 = os.path.join(ROOT, "tools", "gcc-2.8.1", "cc1")
 CC1_FLAGS = "-quiet -O2 -G8 -mgas -msplit-addresses -mgpopt -msoft-float -mips1 -mcpu=3000 -fno-builtin -g0 -w"
-CPP_FLAGS = ["-Iinclude", "-Isrc", "-undef", "-nostdinc", "-D_LANGUAGE_C",
+CPP_FLAGS = ["-Iinclude", "-Isrc", "-Isrc/lib","-undef", "-nostdinc", "-D_LANGUAGE_C",
              "-DMIPSEL", "-D__GNUC__=2", "-Dmips", "-D__mips__", "-Dpsx",
              "-D_PSYQ", "-D_MIPSEL", "-DLANGUAGE_C"]
 AS_FLAGS = ["-EL", "-march=r3000", "-mtune=r3000", "-no-pad-sections", "-O1", "-Iinclude"]
@@ -15,7 +15,15 @@ AS_FLAGS = ["-EL", "-march=r3000", "-mtune=r3000", "-no-pad-sections", "-O1", "-
 # delay slot (as -O2) and pads each object's .text to 16 bytes (docs/LIBS.md).
 LIB_CC1 = os.path.join(ROOT, "tools", "gcc-2.7.2", "cc1")
 LIB_CC1_FLAGS = "-quiet -O2 -G0 -mgas -mips1 -mcpu=3000 -fno-builtin -g0 -w"
+if os.environ.get("LIBCSE") == "no":
+    LIB_CC1_FLAGS += " -fno-rerun-cse-after-loop"
 LIB_AS_FLAGS = ["-EL", "-march=r3000", "-mtune=r3000", "-O2", "-Iinclude"]
+# Experimental (LIBPROFILE=fill): GCC without delayed-branch scheduling and
+# ASPSX-style delay slot filling in maspsx, GNU as -O1.
+if os.environ.get("LIBPROFILE") == "fill":
+    LIB_CC1_FLAGS += " -fno-delayed-branch"
+    LIB_AS_FLAGS = ["-EL", "-march=r3000", "-mtune=r3000", "-O1", "-Iinclude"]
+MASPSX_FILL = os.environ.get("LIBPROFILE") == "fill"
 
 
 def profile(src):
@@ -47,7 +55,8 @@ def compile_c(src, obj, cc1=None, flags=None, workdir=None, as_flags=None):
     if c.returncode:
         return "cc1 failed:\n" + c.stderr
     s2 = os.path.join(workdir, "as.s")
-    m = subprocess.run(["python3", os.path.join(ROOT, "tools", "maspsx.py"), gval(flags), s1],
+    fill = ["--fill"] if (MASPSX_FILL and cc1 == LIB_CC1) else []
+    m = subprocess.run(["python3", os.path.join(ROOT, "tools", "maspsx.py"), *fill, gval(flags), s1],
                        capture_output=True, text=True)
     if m.returncode:
         return "maspsx failed:\n" + m.stderr

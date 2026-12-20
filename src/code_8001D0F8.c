@@ -250,7 +250,6 @@ short func_8001D814(short x, short y)
     }
     return 0;
 }
-INCLUDE_ASM("asm/nonmatchings/code_8001D0F8", func_8001D900);
 
 typedef struct {
     short x, y;
@@ -277,6 +276,9 @@ typedef struct {
 int func_8001F6B4(Rope *, short);
 short func_8001D900(Rope *, RSeg *, short *, short *);
 short func_80023580(int, int);
+
+INCLUDE_ASM("asm/nonmatchings/code_8001D0F8", func_8001D900);
+
 
 int func_8001EBD8(Rope *o, int a)
 {

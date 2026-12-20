@@ -162,8 +162,7 @@ typedef struct {
     short y[8];  /* 0x2E */
     short a[8];  /* 0x3E */
     short b[8];  /* 0x4E */
-    short pad5E[2];
-} Obj62; /* 0x62 */
+} Obj62; /* 0x5E */
 extern Obj62 D_800A7880[];
 
 extern Obj164 D_800A4DC0[];
@@ -324,30 +323,11 @@ INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80030158);
 #endif
 
 #ifdef NON_MATCHING
-void func_800305DC(short x, int y, short idx)
+static inline short func_800305DC_clr(short off, short y, short idx)
 {
-    unsigned char *q;
-    int a;
-    int b;
-    int c;
     short n;
-    short k;
-    short off;
-    Obj62 *o;
 
-    q = D_8007F318 + (short)(x + y * D_8007F388);
-    a = q[1];
-    if (a == 0) {
-        a = 0x100;
-    }
-    if (a < 0x30) {
-        a = 0x30;
-    }
-    b = q[2] % a;
-    c = q[3];
-    q[3] = q[2] = q[1] = 0;
-    off = x + y * D_8007F388;
-    for (n = 0; (short)y + n < D_8007F38A; n++) {
+    for (n = 0; y + n < D_8007F38A; n++) {
         if (D_8007F310[off] != 0) {
             break;
         }
@@ -357,6 +337,34 @@ void func_800305DC(short x, int y, short idx)
         D_8007F318[off] = 0;
         off += D_8007F388;
     }
+    return n;
+}
+
+void func_800305DC(short x, int y, short idx)
+{
+    unsigned char *q;
+    short a;
+    short b;
+    int c;
+    short n;
+    Obj62 *o;
+    short yy;
+
+    yy = y;
+    q = (unsigned char *)((short)(x + y * D_8007F388) + (int)D_8007F318);
+    a = q[1];
+    if (a == 0) {
+        a = 0x100;
+    }
+    if (a < 0x30) {
+        a = 0x30;
+    }
+    b = q[2] % a;
+    c = q[3];
+    q[3] = 0;
+    q[2] = 0;
+    q[1] = 0;
+    n = func_800305DC_clr(x + y * D_8007F388, y, idx);
     o = &D_800A7880[idx];
     if (!(o->flags & 0x8000)) {
         o->flags = 0x8000;
@@ -366,22 +374,28 @@ void func_800305DC(short x, int y, short idx)
         o->unk4 = 0;
         o->unk8 = 0;
     }
-    if (c != 0 && c < 0x81) {
-        o->unk2 = (idx - 0x20 < 8) ? c * 2 : -(c * 2);
-    }
-    for (k = 0; k < 8; k++) {
-        if (o->n[k] == 0) {
-            break;
+    {
+        short cc = c;
+        short nn = n;
+        short k;
+
+        if (cc != 0 && cc < 0x81) {
+            o->unk2 = (idx - 0x20 < 8) ? cc * 2 : -(cc * 2);
         }
-    }
-    if (k < 8) {
-        o->n[k] = n + 2;
-        o->x[k] = x;
-        o->y[k] = y - 1;
-        o->a[k] = a;
-        o->b[k] = b;
-        if (o->unk8 < o->n[k]) {
-            o->unk8 = o->n[k];
+        for (k = 0; k < 8; k++) {
+            if (o->n[k] == 0) {
+                break;
+            }
+        }
+        if (k < 8) {
+            o->n[k] = nn + 2;
+            o->x[k] = x;
+            o->y[k] = yy - 1;
+            o->a[k] = a;
+            o->b[k] = b;
+            if (o->unk8 < o->n[k]) {
+                o->unk8 = o->n[k];
+            }
         }
     }
 }

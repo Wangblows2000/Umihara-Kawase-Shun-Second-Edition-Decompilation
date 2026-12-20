@@ -617,11 +617,223 @@ void *func_80023DE8(void *ot, short x, short y, short flags, SprDef *d, short ro
     return p;
 }
 
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_800240E0);
+/* Sprite rotated by an arbitrary angle (0..0x3FF) */
+void *func_800240E0(void *ot, short x, short y, short flags, SprDef *d, short ang)
+{
+    POLY_FT4 *p;
+    short w, h;
+    short idx;
+    short x0, y0, x1, y1;
+    short ax, bx, cx, dx;
+    short c, s;
 
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80024468);
+    h = d->h;
+    w = d->w;
+    if ((unsigned short)(y + 0x40) >= 0x160) {
+        return 0;
+    }
+    if ((unsigned short)(x + 0x40) >= 0x1C0) {
+        return 0;
+    }
+    idx = D_8007F3F0;
+    if ((unsigned)(idx + 0x14) > 0x200) {
+        return 0;
+    }
+    D_8007F3F0 = idx + 0x14;
+    p = (POLY_FT4 *)&D_800A4140[D_8007F364][idx];
+    func_80055CD4(p);
+    func_80055C84(p, 1);
+    func_80055C54(p, 0);
+    p->u0 = d->u;
+    p->v0 = d->v;
+    p->u1 = d->u + w - 1;
+    p->v1 = d->v;
+    p->u2 = d->u;
+    p->v2 = d->v + h - 1;
+    p->u3 = d->u + w - 1;
+    p->v3 = d->v + h - 1;
+    x0 = d->x;
+    y0 = d->y;
+    ax = cx = x0;
+    x1 = x0 + w - 1;
+    bx = dx = x1;
+    y1 = y0 + h - 1;
+    if (!(flags & 1)) {
+        ax = cx = -x0;
+        bx = dx = -x1;
+    }
+    c = D_8006A0D8[(ang + 0x100) & 0x3FF];
+    s = D_8006A0D8[ang & 0x3FF];
+    p->x0 = x + (c * ax - s * y0) / 1024;
+    p->y0 = y + (c * y0 + s * ax) / 1024;
+    p->x1 = x + (c * bx - s * y0) / 1024;
+    p->y1 = y + (c * y0 + s * bx) / 1024;
+    p->x2 = x + (c * cx - s * y1) / 1024;
+    p->y2 = y + (c * y1 + s * cx) / 1024;
+    p->x3 = x + (c * dx - s * y1) / 1024;
+    p->y3 = y + (c * y1 + s * dx) / 1024;
+    p->tpage = d->tpage;
+    p->clut = d->clut;
+    func_80055BD4(ot, p);
+    return p;
+}
 
+/* Sprite rotated by an arbitrary angle and scaled (sc/4096) */
+void *func_80024468(void *ot, short x, short y, short flags, SprDef *d, short ang, short sc)
+{
+    POLY_FT4 *p;
+    short w, h;
+    short idx;
+    short x0, y0, x1, y1;
+    short ax, bx, cx, dx;
+    short c, s;
+
+    h = d->h;
+    w = d->w;
+    if ((unsigned short)(y + 0x40) >= 0x160) {
+        return 0;
+    }
+    if ((unsigned short)(x + 0x40) >= 0x1C0) {
+        return 0;
+    }
+    idx = D_8007F3F0;
+    if ((unsigned)(idx + 0x14) > 0x200) {
+        return 0;
+    }
+    D_8007F3F0 = idx + 0x14;
+    p = (POLY_FT4 *)&D_800A4140[D_8007F364][idx];
+    func_80055CD4(p);
+    func_80055C84(p, 1);
+    func_80055C54(p, 0);
+    p->u0 = d->u;
+    p->v0 = d->v;
+    p->u1 = d->u + w - 1;
+    p->v1 = d->v;
+    p->u2 = d->u;
+    p->v2 = d->v + h - 1;
+    p->u3 = d->u + w - 1;
+    p->v3 = d->v + h - 1;
+    x0 = d->x * sc / 4096;
+    ax = cx = x0;
+    x1 = x0 + w * sc / 4096 - 1;
+    bx = dx = x1;
+    y0 = d->y * sc / 4096;
+    y1 = y0 + h * sc / 4096 - 1;
+    if (!(flags & 1)) {
+        ax = cx = -x0;
+        bx = dx = -x1;
+    }
+    c = D_8006A0D8[(ang + 0x100) & 0x3FF];
+    s = D_8006A0D8[ang & 0x3FF];
+    p->x0 = x + (c * ax - s * y0) / 1024;
+    p->y0 = y + (c * y0 + s * ax) / 1024;
+    p->x1 = x + (c * bx - s * y0) / 1024;
+    p->y1 = y + (c * y0 + s * bx) / 1024;
+    p->x2 = x + (c * cx - s * y1) / 1024;
+    p->y2 = y + (c * y1 + s * cx) / 1024;
+    p->x3 = x + (c * dx - s * y1) / 1024;
+    p->y3 = y + (c * y1 + s * dx) / 1024;
+    p->tpage = d->tpage;
+    p->clut = d->clut;
+    func_80055BD4(ot, p);
+    return p;
+}
+
+#ifdef NON_MATCHING
+/* Trapezoid-distorted, scaled sprite: top edge scaled by (a+8)/16, bottom by 2a/16,
+ * both by sc/4096. */
+void *func_80024864(void *ot, short x, short y, short flags, void *dv, short a, short sc)
+{
+    SprDef *d = dv;
+    POLY_FT4 *p;
+    short sx, sy, w, h;
+    short ta, ba;
+    short x0, x1, x2, x3;
+    short y0, y1, y2, y3;
+    short xl, xr, xl2, xr2;
+    short u0, v0, u1, v2;
+    short idx;
+
+    w = d->w;
+    h = d->h;
+    sy = y + d->y;
+    if (sy + d->h < 0 || sy >= 0xE0) {
+        return 0;
+    }
+    if (flags & 1) {
+        sx = x + d->x;
+        if (sx + w < 0 || sx >= 0x140) {
+            return 0;
+        }
+    } else {
+        sx = x - d->x;
+        if (sx < 0 || sx - w >= 0x140) {
+            return 0;
+        }
+    }
+    ta = a + 8;
+    if (ta > 16) {
+        ta = 16;
+    }
+    ba = a * 2;
+    if (ba > 16) {
+        ba = 16;
+    }
+    xl = d->x * ta / 16 * sc / 4096;
+    xr = (d->x + d->w) * ta / 16 * sc / 4096;
+    y0 = y1 = y + d->y * ta / 16 * sc / 4096;
+    xl2 = d->x * ba / 16 * sc / 4096;
+    xr2 = (d->x + d->w) * ba / 16 * sc / 4096;
+    y2 = y3 = y + (d->y + d->h) * ta / 16 * sc / 4096;
+    v0 = ((unsigned short *)d)[5];
+    v2 = v0 + h;
+    u0 = ((unsigned short *)d)[4];
+    u1 = u0 + w;
+    if (flags & 1) {
+        x0 = x + xl;
+        x1 = x + xr;
+        x2 = x + xl2;
+        x3 = x + xr2;
+    } else {
+        x0 = x - xl;
+        x1 = x - xr;
+        x2 = x - xl2;
+        x3 = x - xr2;
+    }
+    u1 -= 1;
+    idx = D_8007F3F0;
+    if ((unsigned)(idx + 0x14) > 0x200) {
+        return 0;
+    }
+    D_8007F3F0 = idx + 0x14;
+    p = (POLY_FT4 *)&D_800A4140[D_8007F364][idx];
+    func_80055CD4(p);
+    func_80055C84(p, 1);
+    func_80055C54(p, 0);
+    p->x0 = x0;
+    p->y0 = y0;
+    p->x1 = x1;
+    p->y1 = y1;
+    p->x2 = x2;
+    p->y2 = y2;
+    p->x3 = x3;
+    p->y3 = y3;
+    p->u0 = u0;
+    p->v0 = v0;
+    p->u1 = u1;
+    p->v1 = v0;
+    p->u2 = u0;
+    p->v2 = v2;
+    p->u3 = u1;
+    p->v3 = v2;
+    p->tpage = d->tpage;
+    p->clut = d->clut;
+    func_80055BD4(ot, p);
+    return p;
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80024864);
+#endif
 
 SPRT *func_80024C44(void *ot, short x, short y, short shade, SprDef *d)
 {

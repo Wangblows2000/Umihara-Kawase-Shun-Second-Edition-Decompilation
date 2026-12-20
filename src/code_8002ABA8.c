@@ -101,23 +101,17 @@ void func_8002ABCC(void) {
     }
 }
 
-#ifdef NON_MATCHING
 short func_8002AC20(short a, short b, short c, short d) {
-    Quad *q;
-
     if (D_8007F3FC >= 0x20) {
         return 1;
     }
-    q = &D_800A4C80[D_8007F3FC];
-    q->a = a;
-    q->b = b;
-    q->c = c;
-    q->d = d;
-    return D_8007F3FC++;
+    D_800A4C80[D_8007F3FC].a = a;
+    D_800A4C80[D_8007F3FC].b = b;
+    D_800A4C80[D_8007F3FC].c = c;
+    D_800A4C80[D_8007F3FC].d = d;
+    D_8007F3FC++;
+    return D_8007F3FC - 1;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8002ABA8", func_8002AC20);
-#endif
 
 void func_8002AC70(Obj *o) {
     o->unk30 = (func_80027884() & 0x1FF) - 0x100;

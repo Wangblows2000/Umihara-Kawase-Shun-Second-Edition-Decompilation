@@ -714,7 +714,7 @@ extern volatile int D_800B7340;
 unsigned short func_80055B74();
 
 #ifdef NON_MATCHING
-/* 11 insns: SPRT field stores scheduled differently (u0 sb hoisted, F364 reload order) */
+/* 6 insns: u0 sb still scheduled before x0 store (target: after h), F364 reload order */
 void func_8003F80C(void) {
     short v = func_8005A2B4(1);
 
@@ -724,10 +724,10 @@ void func_8003F80C(void) {
         func_80053294(&D_8007FC30[D_8007F364], 0x50);
         func_80055D14(&D_800B72B8[D_8007F364]);
         func_80055C84(&D_800B72B8[D_8007F364], 1);
-        D_800B72B8[D_8007F364].x0 = 0x34;
         D_800B72B8[D_8007F364].y0 = 0x8A;
         D_800B72B8[D_8007F364].w = 0x10;
         D_800B72B8[D_8007F364].h = 0x40;
+        D_800B72B8[D_8007F364].x0 = 0x34;
         D_800B72B8[D_8007F364].u0 = 0;
         D_800B72B8[D_8007F364].v0 = ((D_800B7340 - 1) & 3) << 6;
         func_80055D54(&D_800B72E8[D_8007F364], 0, 0, func_80055B74(2, 0, 0x200, 0x100), 0);

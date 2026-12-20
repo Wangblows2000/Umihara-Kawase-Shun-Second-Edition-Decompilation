@@ -54,8 +54,8 @@ u_char *func_80055FB4(void)
 }
 
 /* CdReset2 */
-#ifdef NON_MATCHING
 /* original copies CD_initintr()'s result to $v1 before the test */
+#ifdef NON_MATCHING
 int func_80055FC0(int mode)
 {
     if (mode == 2) {

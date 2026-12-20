@@ -153,8 +153,102 @@ def label_load_nops(lines):
     return out
 
 
-def process(lines, gval=8):
+BRANCH_OPS = {"j", "jal", "jr", "jalr", "b", "bal", "beq", "bne", "beqz", "bnez",
+              "blez", "bgtz", "bltz", "bgez", "bltzal", "bgezal"}
+
+
+def writes_of(op, args):
+    if op in ("jal", "jalr", "bltzal", "bgezal", "bal"):
+        return {"$31"}
+    if op in ("mult", "multu", "div", "divu", "mthi", "mtlo"):
+        return {"hilo"}
+    if op in SRC_ALL_OPS or not args:
+        return set()
+    return {args[0]}
+
+
+def reads_of(op, args):
+    regs = set()
+    srcs = args if op in SRC_ALL_OPS else args[1:]
+    for a in srcs:
+        regs |= set(re.findall(r"\$\w+", a))
+    if op in ("mfhi", "mflo"):
+        regs.add("hilo")
+    return regs
+
+
+def single_insn(op, args):
+    """True if the (reorder-mode) instruction is one machine instruction."""
+    if op in ("la", "dla") or op in BRANCH_OPS:
+        return False
+    if op in LOAD_OPS | {"sb", "sh", "sw", "swl", "swr"}:
+        return len(args) == 2 and "(" in args[1]
+    if op == "li":
+        try:
+            v = int(args[1], 0)
+        except (ValueError, IndexError):
+            return False
+        return -0x8000 <= v <= 0xFFFF
+    return not op.startswith(".")
+
+
+def fill_delay_slots(lines):
+    """ASPSX-style delay slot filling for code compiled with
+    -fno-delayed-branch (library profile): move the instruction before a
+    branch into its delay slot when that is safe; GNU as (-O1) then only
+    adds nops. Not done when it would put the branch right after a load
+    whose result it reads (`lw $31; addu $sp; j $31` keeps the addu)."""
+    out = []
+    reorder = True
+    for line in lines:
+        s = line.strip()
+        if s in (".set\tnoreorder", ".set noreorder"):
+            reorder = False
+        elif s in (".set\treorder", ".set reorder"):
+            reorder = True
+        op, args = parse_insn(s)
+        if not reorder or op not in BRANCH_OPS:
+            out.append(line)
+            continue
+        # previous instruction (no label/directive in between)
+        k = len(out) - 1
+        while k >= 0 and (not out[k].strip() or out[k].strip().startswith("#")):
+            k -= 1
+        if k < 0:
+            out.append(line)
+            continue
+        p = out[k].strip()
+        pop, pargs = parse_insn(p)
+        if pop is None or not single_insn(pop, pargs):
+            out.append(line)
+            continue
+        if writes_of(pop, pargs) & reads_of(op, args) or \
+                reads_of(pop, pargs) & writes_of(op, args) or \
+                writes_of(pop, pargs) & writes_of(op, args):
+            out.append(line)
+            continue
+        # the instruction before p: a load the branch would then follow
+        j = k - 1
+        while j >= 0 and (not out[j].strip() or out[j].strip().startswith("#")):
+            j -= 1
+        if j >= 0:
+            q = out[j].strip()
+            if re.match(r"^[$\w.]+:$", q) or q.startswith(".set"):
+                pass
+            else:
+                qop, qargs = parse_insn(q)
+                if qop in LOAD_OPS and qargs and qargs[0] in reads_of(op, args):
+                    out.append(line)
+                    continue
+        moved = out.pop(k)
+        out += ["\t.set\tnoreorder", line, moved, "\t.set\treorder"]
+    return out
+
+
+def process(lines, gval=8, fill=False):
     out = process_main(lines, gval)
+    if fill:
+        out = fill_delay_slots(out)
     return label_load_nops(div_mf_nops(out))
 
 
@@ -199,11 +293,15 @@ def process_main(lines, gval=8):
 def main():
     args = sys.argv[1:]
     gval = 8
+    fill = False
+    if args and args[0] == "--fill":
+        fill = True
+        args.pop(0)
     if args and args[0].startswith("-G"):
         g = args.pop(0)
         gval = int(g[2:]) if len(g) > 2 else int(args.pop(0))
     src = open(args[0]) if args else sys.stdin
-    sys.stdout.write("\n".join(process(src.readlines(), gval)) + "\n")
+    sys.stdout.write("\n".join(process(src.readlines(), gval, fill)) + "\n")
 
 
 if __name__ == "__main__":

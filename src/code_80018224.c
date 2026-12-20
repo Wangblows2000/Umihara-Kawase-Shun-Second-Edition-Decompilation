@@ -1,5 +1,28 @@
 #include "common.h"
 
+/* GPU primitives (PsyQ DR_MODE / SPRT layout) */
+typedef struct {
+    u32 tag;
+    u32 code[2];
+} DrMode; /* 0x0C */
+
+typedef struct {
+    u32 tag;
+    u8 r0, g0, b0, code;
+    short x0, y0;
+    u8 u0, v0;
+    u16 clut;
+    short w, h;
+} Sprt; /* 0x14 */
+
+/* sprite cell: offset, texture coordinates and size */
+typedef struct {
+    u16 x, y;
+    u16 u, v;
+    u16 w, h;
+    u16 pad[2];
+} SprTab; /* 0x10 */
+
 /* Player object (D_80081430) */
 typedef struct Player {
     /* 0x00 */ short flags;
@@ -97,6 +120,10 @@ typedef struct Player {
     /* 0xC4 */ short unkC4;
     /* 0xC6 */ short unkC6;
     /* 0xC8 */ short unkC8;
+    /* 0xCA */ u8 padCA[0x550 - 0xCA];
+    /* 0x550 */ DrMode dm[2];
+    /* 0x568 */ Sprt spr0[2];
+    /* 0x590 */ Sprt spr1[2];
 } Player;
 
 /* generic object (0x34 bytes), D_800A4940[] */
@@ -163,6 +190,11 @@ short D_8007F388;
 short D_8007F394;
 short D_8007F3B6;
 short D_8007F3B8;
+short D_8007F364;
+extern SprTab D_80067BEC[];
+extern SprTab D_800679EC[];
+void func_80055BD4(void *ot, void *p);
+extern u8 D_80067CF4[][8];
 
 int func_8001AD60(Player *o);
 void func_8003AD78(int a);
@@ -178,7 +210,7 @@ void func_80030C8C(short x, short y, int t);
 void func_800305DC(short x, short y, int t);
 void func_80030A7C(short x, short y, int t);
 void func_80030828(short x, short y, int t);
-short func_8001C290(short idx, short bx, int h, int m0, int m1, int n, u8 *out);
+short func_8001C290(short idx, short bx, short h, u8 m0, u8 m1, short n, u8 *out);
 
 void func_80018224(short x, short y, short dir) {
     int r;
@@ -304,7 +336,50 @@ void func_80018620(Player *o) {
 
 INCLUDE_ASM("asm/nonmatchings/code_80018224", func_800186E0);
 
+#ifdef NON_MATCHING
+/* ~76 insns off: scheduling of the table loads / (a+1)>>1 index and register choice for the table pointer */
+static inline void inl_SetSprt(Sprt *p, u16 u, u16 w, u16 h, short x, short y) {
+    p->u0 = u;
+    p->x0 = x;
+    p->y0 = y;
+    p->w = w;
+    p->h = h;
+}
+
+void func_80019AB4(Player *o, short x, short y, short a, int b, short ot) {
+    SprTab *t;
+    u16 tx, ty, tu, tv, tw, th;
+    short i;
+
+    if (x < -0x1F || x >= (short)D_8007F30A + 0x20 || y < -0x1F || y >= D_8007F30C + 0x20) {
+        return;
+    }
+    t = &D_80067BEC[b & 7];
+    tu = t->u - 0x80;
+    tv = t->v;
+    tw = t->w;
+    th = t->h;
+    tx = t->x;
+    ty = t->y;
+    i = ((a + 1) >> 1) & 0x1F;
+    inl_SetSprt(&o->spr1[D_8007F364], tu, tw, th, x + tx, y + ty);
+    o->spr1[D_8007F364].v0 = tv + 0x30;
+    func_80055BD4(&D_8007FC30[D_8007F364].ot[ot], &o->spr1[D_8007F364]);
+    t = &D_800679EC[i];
+    tu = t->u - 0x80;
+    tv = t->v;
+    tw = t->w;
+    th = t->h;
+    tx = t->x;
+    ty = t->y;
+    inl_SetSprt(&o->spr0[D_8007F364], tu, tw, th, x + tx, y + ty);
+    o->spr0[D_8007F364].v0 = tv + 0x30;
+    func_80055BD4(&D_8007FC30[D_8007F364].ot[ot], &o->spr0[D_8007F364]);
+    func_80055BD4(&D_8007FC30[D_8007F364].ot[ot], &o->dm[D_8007F364]);
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_80018224", func_80019AB4);
+#endif
 
 INCLUDE_ASM("asm/nonmatchings/code_80018224", func_80019CF0);
 
@@ -547,9 +622,156 @@ int func_8001BDDC(short x, short y) {
     return 0;
 }
 
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001BF00);
+#ifdef NON_MATCHING
+/* ~114 insns off (aligned): reorg fills the fail branches' delay slots with v0=-1 instead of the next p += w */
+u8 D_8007F248[8];
+#define TCOL(p, a, b) (D_80067CF4[*(p)][a] | D_80067CF4[*(p)][b])
 
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001C290);
+short func_8001BF00(short x, short y) {
+    short s;
+    short c;
+    short px, py;
+    u8 m;
+    int nm;
+    u8 *p;
+    u8 *q;
+
+    py = y - 0x10;
+    px = x - 8;
+    if (py < -0x20) {
+        py = -0x20;
+    }
+    if (py > D_8007F30C) {
+        py = D_8007F30C;
+    }
+    if ((u16)px > (u16)(D_8007F30A - 0x10)) {
+        return -1;
+    }
+    p = D_8007F310 + (px >> 3) + (py >> 3) * D_8007F388;
+    m = D_8007F248[py & 7];
+    s = px & 7;
+    nm = ~m;
+    c = s;
+    if (TCOL(p, c, 7) & m) {
+        goto fail;
+    }
+    q = p + 1;
+    p += D_8007F388;
+    if (TCOL(p, c, 7)) {
+        goto fail;
+    }
+    p += D_8007F388;
+    if (TCOL(p, c, 7)) {
+        goto fail;
+    }
+    p += D_8007F388;
+    if (TCOL(p, c, 7)) {
+        goto fail;
+    }
+    p += D_8007F388;
+    if (TCOL(p, c, 7) & nm) {
+        goto fail;
+    }
+    if (c != 0) {
+        p = q;
+        if (TCOL(p, 0, 7) & m) {
+            goto fail;
+        }
+        q = p + 1;
+        p += D_8007F388;
+        if (TCOL(p, 0, 7)) {
+            goto fail;
+        }
+        p += D_8007F388;
+        if (TCOL(p, 0, 7)) {
+            goto fail;
+        }
+        p += D_8007F388;
+        if (TCOL(p, 0, 7)) {
+            goto fail;
+        }
+        p += D_8007F388;
+        if (TCOL(p, 0, 7) & nm) {
+            goto fail;
+        }
+    }
+    p = q;
+    c = (s + 0xF) & 7;
+    if (TCOL(p, c, 0) & m) {
+        goto fail;
+    }
+    p += D_8007F388;
+    if (TCOL(p, c, 0)) {
+        goto fail;
+    }
+    p += D_8007F388;
+    if (TCOL(p, c, 0)) {
+        goto fail;
+    }
+    p += D_8007F388;
+    if (TCOL(p, c, 0)) {
+        goto fail;
+    }
+    p += D_8007F388;
+    if (TCOL(p, c, 0) & nm) {
+        goto fail;
+    }
+    return 0;
+fail:
+    return -1;
+}
+#else
+INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001BF00);
+#endif
+
+short func_8001C290(short idx, short bx, short h, u8 m0, u8 m1, short n, u8 *out) {
+    u8 *ptr[8];
+    u8 buf[8];
+    u8 *p0;
+    u8 *p1;
+    u8 a, b, c;
+    short i, j, k, t, idx2;
+
+    if (n >= 8) {
+        func_80013AF8();
+    }
+    b = 0;
+    a = 0;
+    k = bx;
+    t = idx;
+    p0 = &D_80067CF4[D_8007F310[idx]][bx];
+    idx2 = idx + D_8007F388 * n;
+    p1 = &D_80067CF4[D_8007F310[idx2]][bx];
+    for (i = 1; i < n; i++) {
+        buf[i] = 0;
+        ptr[i] = &D_80067CF4[D_8007F310[idx + D_8007F388 * i]][bx];
+    }
+    for (j = 0; j < h; j++) {
+        a |= *p0++;
+        b |= *p1++;
+        for (i = 1; i < n; i++) {
+            buf[i] |= *ptr[i]++;
+        }
+        if (++k >= 8) {
+            k = 0;
+            t++;
+            idx2++;
+            p0 = D_80067CF4[D_8007F310[t]];
+            p1 = D_80067CF4[D_8007F310[idx2]];
+            for (i = 1; i < n; i++) {
+                ptr[i] = D_80067CF4[D_8007F310[t + D_8007F388 * i]];
+            }
+        }
+    }
+    a &= m0;
+    out[0] = a;
+    c = 0;
+    for (i = 1; i < n; i++) {
+        c |= out[i] = buf[i];
+    }
+    out[n] = b & m1;
+    return (u8)(out[n] | (a | c));
+}
 
 short func_8001C620(int x, int y, u8 *out, short *pos) {
     short px, py;

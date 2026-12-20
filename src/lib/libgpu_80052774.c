@@ -48,6 +48,7 @@ extern int D_8007D100;
 extern volatile u_long *D_8007D0EC;
 extern char D_80010EFC[], D_80010F30[];
 void func_800559D4(void);
+extern volatile u_long *D_8007D0E0, *D_8007D0E4, *D_8007D0E8;
 
 INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80052774);
 
@@ -245,7 +246,22 @@ u_long func_80054310(void)
     return *D_8007D0D0;
 }
 
-INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80054328);
+/* _otc */
+int func_80054328(u_long *ot, int n)
+{
+    *D_8007D0EC |= 0x08000000;
+    *D_8007D0E8 = 0;
+    *D_8007D0E0 = (u_long)&ot[n - 1];
+    *D_8007D0E4 = n;
+    *D_8007D0E8 = 0x11000002;
+    func_800553A4();
+    while (*D_8007D0E8 & 0x01000000) {
+        if (func_800553D8()) {
+            return -1;
+        }
+    }
+    return n;
+}
 
 INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80054408);
 
@@ -371,11 +387,41 @@ int func_800555BC(RECT_ *rect, u_long *p)
     return 0;
 }
 
-INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_800556A8);
+/* StoreImage2 (set_alarm inlined) */
+int func_800556A8(RECT_ *rect, u_long *p)
+{
+    func_80052ED8(D_80010E54, rect);
+    D_8007D104 = func_8005A2B4(-1) + 0xF0;
+    D_8007D108 = 0;
+    while ((*D_8007D0DC & 0x01000000) || !(*D_8007D0D0 & 0x04000000)) {
+        if (func_800553D8()) {
+            return -1;
+        }
+    }
+    func_8005A534(2, func_800559D4);
+    D_8007CFC0->drs(rect, p);
+    return 0;
+}
 
 INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80055794);
 
-INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_800558D8);
+/* DrawOTag2 (set_alarm inlined) */
+int func_800558D8(u_long *p)
+{
+    if (D_8007CFCA >= 2) {
+        D_8007CFC4(D_80010E9C, p);
+    }
+    D_8007D104 = func_8005A2B4(-1) + 0xF0;
+    D_8007D108 = 0;
+    while ((*D_8007D0DC & 0x01000000) || !(*D_8007D0D0 & 0x04000000)) {
+        if (func_800553D8()) {
+            return -1;
+        }
+    }
+    func_8005A534(2, func_800559D4);
+    D_8007CFC0->cwc(p);
+    return 0;
+}
 
 extern void func_80054EB8();
 void func_800559D4(void)

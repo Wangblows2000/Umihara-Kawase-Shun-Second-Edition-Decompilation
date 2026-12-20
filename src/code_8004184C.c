@@ -322,7 +322,134 @@ unsigned short func_80055BB4(int, int);
 unsigned short func_80055B74(int, int, int, int);
 void func_80055BD4(void *, void *);
 
+#ifdef NON_MATCHING
+/* regalloc: z2 and the sign-extended id temp swap s0/s1 (priority tie) */
+extern SVEC3 D_8007F2E8[];
+extern SVEC3 D_8007F2F0[];
+void *func_80050794(void *, int, int);
+void func_80042610(Panel *o, int x, int y, int z, short size);
+extern short D_800B7370[];
+short D_8007F56C;
+short D_8007F588;
+
+#define PN ((Panel *)D_8007F594)
+
+void func_80041E4C(id)
+short id;
+{
+    SVEC3 xs;
+    SVEC3 ys;
+    SVEC3 zs;
+    short x1, y1, z1;
+    short x2, y2, z2;
+    short sz;
+    short s;
+    short m;
+    StageInfo *info;
+
+    xs = D_8007F2E8[0];
+    ys = D_8007F2F0[0];
+    func_80050794(&zs, 0, 6);
+    sz = -60;
+    x2 = y2 = z2 = 0;
+    switch (D_8007F2E4 & 0xF000) {
+    case 0x1000:
+        x1 = -100;
+        y1 = (D_8007F2E4 & 0xFF) * 150 / 32;
+        z1 = 200;
+        x2 = -100;
+        y2 = (D_8007F2E4 & 0xFF) * 200 / 32 - 200;
+        z2 = 200;
+        break;
+    case 0x2000:
+        x1 = (D_8007F2E4 & 0xFF) * 120 / 32 - 100;
+        y1 = (D_8007F2E4 & 0xFF) * 75 / 32;
+        z1 = 200;
+        x2 = -100;
+        y2 = (D_8007F2E4 & 0xFF) * 200 / 32 - 200;
+        z2 = 200;
+        break;
+    case 0x4000:
+        x1 = -((D_8007F2E4 & 0xFF) * 120) / 32 - 100;
+        y1 = (D_8007F2E4 & 0xFF) * 75 / 32;
+        z1 = 200;
+        x2 = -100;
+        y2 = (D_8007F2E4 & 0xFF) * 200 / 32 - 200;
+        z2 = 200;
+        break;
+    case 0x8000:
+        x1 = -100;
+        y1 = -((D_8007F2E4 & 0xFF) * 200) / 32;
+        z1 = 200;
+        if ((D_8007F2E4 & 0xF00) == 0x400) {
+            x2 = (D_8007F2E4 & 0xFF) * 120 / 32 - 220;
+            y2 = -((D_8007F2E4 & 0xFF) * 75) / 32 + 75;
+            z2 = 200;
+        }
+        if ((D_8007F2E4 & 0xF00) == 0x100) {
+            x2 = -100;
+            y2 = -((D_8007F2E4 & 0xFF) * 150) / 32 + 150;
+            z2 = 200;
+        }
+        if ((D_8007F2E4 & 0xF00) == 0x200) {
+            x2 = -((D_8007F2E4 & 0xFF) * 120) / 32 + 20;
+            y2 = -((D_8007F2E4 & 0xFF) * 75) / 32 + 75;
+            z2 = 200;
+        }
+        break;
+    default:
+        x1 = -100;
+        y1 = 0;
+        z1 = 200;
+        break;
+    }
+    s = D_8006A0D8[PN[0].phase] / 24;
+    PN[0].phase = (PN[0].phase + 1) & 0x3FF;
+    PN[0].ang = (PN[0].ang + s) & 0x3FF;
+    PN[0].pos.idx = func_80041B24(id);
+    func_80042610(&PN[0], x1, y1, z1, sz * (D_8007F2E4 & 0xFF) / 32 + 80);
+    if (D_8007F2E4 & 0xFF) {
+        s = D_8006A0D8[PN[4].phase] / 24;
+        PN[4].phase = (PN[4].phase + 1) & 0x3FF;
+        PN[4].ang = (PN[4].ang + s) & 0x3FF;
+        if ((D_8007F2E4 & 0xF000) == 0x8000) {
+            PN[4].pos.idx = func_80041B24(D_8007F56C);
+        } else {
+            PN[4].pos.idx = func_80041B24(D_800B7370[(D_8007F588 - 1) & 0xFF]);
+        }
+        func_80042610(&PN[4], x2, y2, z2, sz + (short)((D_8007F2E4 & 0xFF) * 60 / 32 + 80));
+        D_8007F2E4--;
+        return;
+    }
+    D_8007F2E4 = 0;
+    D_800B7570[PN[4].pos.idx] = -1;
+    info = &D_800696D8[id];
+    m = -1;
+    if ((info->b9 != -1) & (((info->b17 & 2) != 0))) {
+        s = D_8006A0D8[PN[1].phase] / 24;
+        PN[1].phase = (PN[1].phase + 1) & 0x3FF;
+        PN[1].ang = (PN[1].ang + s) & 0x3FF;
+        PN[1].pos.idx = func_80041B24(info->b9);
+        func_80042610(&PN[1], (short)(xs.x - 100), ys.x, (short)(zs.x + 200), sz + 80);
+    }
+    if ((info->b8 != m) && (info->b17 & 1)) {
+        s = D_8006A0D8[PN[2].phase] / 24;
+        PN[2].phase = (PN[2].phase + 1) & 0x3FF;
+        PN[2].ang = (PN[2].ang + s) & 0x3FF;
+        PN[2].pos.idx = func_80041B24(info->b8);
+        func_80042610(&PN[2], (short)(xs.y - 100), ys.y, (short)(zs.y + 200), sz + 80);
+    }
+    if ((D_800696D8[id].b10 != -1) & ((D_800696D8[id].b17 >> 2) & 1)) {
+        s = D_8006A0D8[PN[3].phase] / 24;
+        PN[3].phase = (PN[3].phase + 1) & 0x3FF;
+        PN[3].ang = (PN[3].ang + s) & 0x3FF;
+        PN[3].pos.idx = func_80041B24(D_800696D8[id].b10);
+        func_80042610(&PN[3], (short)(xs.z - 100), ys.z, (short)(zs.z + 200), sz + 80);
+    }
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_8004184C", func_80041E4C);
+#endif
 
 void func_80042610(Panel *o, int x, int y, int z, short size) {
     SVEC3 va, vb, vc, vd;

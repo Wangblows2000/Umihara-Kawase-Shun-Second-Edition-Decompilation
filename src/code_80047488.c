@@ -777,4 +777,74 @@ void func_8004A5F8(short n, unsigned short *dst) {
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/code_80047488", func_8004A7C8);
+typedef struct {
+    short unk0, unk2, unk4, unk6;
+    unsigned char unk8[8];
+} Unk800B5190;
+typedef struct {
+    short num;
+    unsigned char b2;
+    unsigned char pad3[0x25];
+} StageInfo;
+Unk800B5190 *func_8003D72C(short i);
+extern unsigned char D_8006BB84[][14];
+extern unsigned char D_8006BBB0[];
+extern StageInfo D_800696D8[];
+short D_8007F59C;
+short D_8007F5CC;
+
+void func_8004A7C8(short n, unsigned short *dst) {
+    short buf[8][16];
+    short i, j;
+    Unk800B5190 *p;
+
+    for (i = 0; i != 8; i++) {
+        for (j = 0; j != 16; j++) {
+            buf[i][j] = -1;
+        }
+    }
+    for (i = 0; i != 3; i++) {
+        for (j = 0; j != 14; j++) {
+            buf[i + 3][j + 1] = D_8006BB84[i][j] | 0x100;
+        }
+    }
+    for (i = 0; i != 5; i++) {
+        buf[3][i + 8] = D_8006BBB0[i] | 0x500;
+    }
+    buf[5][4] = 0x5D5;
+    p = func_8003D72C(D_8007F59C);
+    for (i = 0; i != 8; i++) {
+        buf[2][i + 2] = p->unk8[i] | 0x100;
+    }
+    if (D_8007F5CC == 0) {
+        buf[2][13] = (D_800696D8[p->unk0].num % 10 + 0x10) | 0x500;
+        if (D_800696D8[p->unk0].num >= 10) {
+            buf[2][12] = (D_800696D8[p->unk0].num / 10 + 0x10) | 0x500;
+        }
+    } else {
+        buf[2][13] = (p->unk6 % 10 + 0x10) | 0x500;
+        if (p->unk6 >= 10) {
+            buf[2][12] = (p->unk6 / 10 + 0x10) | 0x500;
+        }
+    }
+    if (p->unk4 == 0) {
+        buf[2][14] = (D_800696D8[p->unk0].b2 + 0xD0) | 0x100;
+    }
+    if (p->unk4 == 1) {
+        buf[2][14] = (D_800696D8[p->unk0].b2 + 0xD0) | 0x200;
+    }
+    if (p->unk4 == 2) {
+        buf[2][14] = (D_800696D8[p->unk0].b2 + 0xD0) | 0x300;
+    }
+    func_8004C5B0(&buf[1][n], (8 - n) * 2, 6, 2);
+    if (D_8007F5A2 & 8) {
+        buf[6][14] = 0x2C9;
+    }
+    dst += n + 16;
+    for (i = 1; i != 7; i++) {
+        for (j = n; j != (8 - n) * 2 + n; j++) {
+            *dst++ = buf[i][j];
+        }
+        dst -= (8 - n) * 2 - 16;
+    }
+}

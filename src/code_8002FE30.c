@@ -249,8 +249,8 @@ extern short D_8007F368;
 typedef struct {
     short unk0;
     short unk2;
-    unsigned short water : 15; /* 0x04 */
-    unsigned int wflag : 1;
+    int water : 15;
+    short wflag : 1;
     char pad6[0x22];
 } StageDef; /* 0x28 */
 extern StageDef D_800696D8[];
@@ -311,7 +311,7 @@ void func_80030158(void)
         }
     }
     D_8007F40E = 0;
-    D_8007F410 = D_800696D8[D_8007F368].wflag;
+    D_8007F410 = D_800696D8[D_8007F368].wflag & 1;
     h = D_800696D8[D_8007F368].water;
     D_8007F41C = D_8007F41E = D_8007F412 = D_8007F30C - h;
     D_8007F414 = &D_80080390[func_80038DDC((char *)D_8007F418 + D_8007F418[D_8007F410 + 2])];

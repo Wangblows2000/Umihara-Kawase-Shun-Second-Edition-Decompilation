@@ -1,3 +1,9 @@
-#include "lib.h"
+#include "snd_int.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_8005F324", func_8005F324);
+/* _SsSetNrpnVabAttr0 */
+void func_8005F324(short vab_id, short prog, short tone, VagAtr vagatr, short fn, int data)
+{
+    func_80062014(vab_id, prog, tone, &vagatr);
+    vagatr.prior = data;
+    func_80062ED4(vab_id, prog, tone, &vagatr);
+}

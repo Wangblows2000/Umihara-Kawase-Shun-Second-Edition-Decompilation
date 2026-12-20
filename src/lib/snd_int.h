@@ -43,6 +43,24 @@ typedef struct VagAtr {
     short reserved[4];
 } VagAtr;
 
+/* unpacked ADSR (_SsUtResolveADSR / _SsUtBuildADSR) */
+typedef struct {
+    short ar;      /* 0x0 */
+    short dr;      /* 0x2 */
+    short sl;      /* 0x4 */
+    short sr;      /* 0x6 */
+    short rr;      /* 0x8 */
+    short ar_mode; /* 0xA */
+    short sr_mode; /* 0xC */
+    short rr_mode; /* 0xE */
+    short sr_dir;  /* 0x10 */
+} ADSR;
+
+void func_8005F644(u_short adsr1, u_short adsr2, ADSR *adsr);   /* _SsUtResolveADSR */
+void func_8005F6A0(ADSR *adsr, u_short *adsr1, u_short *adsr2); /* _SsUtBuildADSR */
+short func_80062014(short vabId, short progNum, short toneNum, VagAtr *vagatr); /* SsUtGetVagAtr */
+short func_80062ED4(short vabId, short progNum, short toneNum, VagAtr *vagatr); /* SsUtSetVagAtr */
+
 /* SPU hardware registers (0x1F801C00), reached through _spu_RXX */
 typedef struct {
     u_short volL;     /* 0x0 */

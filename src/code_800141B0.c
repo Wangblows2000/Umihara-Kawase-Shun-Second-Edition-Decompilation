@@ -454,7 +454,8 @@ void func_80016DD0(Player *o) {
             f = s + 0x3B;
         }
         if (!(o->unk0 & 0x3002) && o->unk28 >= 0xF && (o->unk6C & 0xC000) == 0xC000) {
-            o->unk20 = s + ((o->unk68 << 5) + 0x3B);
+            k = (o->unk68 << 5) + 0x3B;
+            o->unk20 = s + k;
         }
     }
     if (D_800671A0[o->unk20] < 0) {
@@ -487,6 +488,14 @@ void func_80016DD0(Player *o) {
         o->ft4b[D_8007F364].x3 = px + w;
         o->ft4b[D_8007F364].y3 = py + h;
         u = 0xA0;
+        o->ft4b[D_8007F364].u0 = u;
+        o->ft4b[D_8007F364].v0 = 0;
+        o->ft4b[D_8007F364].u1 = u + w;
+        o->ft4b[D_8007F364].v1 = 0;
+        o->ft4b[D_8007F364].u2 = u;
+        o->ft4b[D_8007F364].v2 = h;
+        o->ft4b[D_8007F364].u3 = u + w;
+        o->ft4b[D_8007F364].v3 = h;
     } else {
         o->unkA0 = o->unk38 - ofs[0];
         px = x - ofs[0] - e->x;
@@ -499,15 +508,15 @@ void func_80016DD0(Player *o) {
         o->ft4b[D_8007F364].x3 = px - w;
         o->ft4b[D_8007F364].y3 = py + h;
         u = 0x9F;
+        o->ft4b[D_8007F364].u0 = u;
+        o->ft4b[D_8007F364].v0 = 0;
+        o->ft4b[D_8007F364].u1 = u + w;
+        o->ft4b[D_8007F364].v1 = 0;
+        o->ft4b[D_8007F364].u2 = u;
+        o->ft4b[D_8007F364].v2 = h;
+        o->ft4b[D_8007F364].u3 = u + w;
+        o->ft4b[D_8007F364].v3 = h;
     }
-    o->ft4b[D_8007F364].u0 = u;
-    o->ft4b[D_8007F364].v0 = 0;
-    o->ft4b[D_8007F364].u1 = u + w;
-    o->ft4b[D_8007F364].v1 = 0;
-    o->ft4b[D_8007F364].u2 = u;
-    o->ft4b[D_8007F364].v2 = h;
-    o->ft4b[D_8007F364].u3 = u + w;
-    o->ft4b[D_8007F364].v3 = h;
     if (D_800673A0[o->unk22] >= 0 && o->unk22 != o->unk26) {
         RECT r;
 
@@ -537,6 +546,14 @@ void func_80016DD0(Player *o) {
         o->ft4a[D_8007F364].y2 = py + h;
         o->ft4a[D_8007F364].x3 = px + w;
         o->ft4a[D_8007F364].y3 = py + h;
+        o->ft4a[D_8007F364].u0 = u;
+        o->ft4a[D_8007F364].v0 = 0;
+        o->ft4a[D_8007F364].u1 = u + w;
+        o->ft4a[D_8007F364].v1 = 0;
+        o->ft4a[D_8007F364].u2 = u;
+        o->ft4a[D_8007F364].v2 = h;
+        o->ft4a[D_8007F364].u3 = u + w;
+        o->ft4a[D_8007F364].v3 = h;
     } else {
         u = 0x3F;
         px = x - e->x;
@@ -549,15 +566,15 @@ void func_80016DD0(Player *o) {
         o->ft4a[D_8007F364].y2 = py + h;
         o->ft4a[D_8007F364].x3 = px - w;
         o->ft4a[D_8007F364].y3 = py + h;
+        o->ft4a[D_8007F364].u0 = u;
+        o->ft4a[D_8007F364].v0 = 0;
+        o->ft4a[D_8007F364].u1 = u + w;
+        o->ft4a[D_8007F364].v1 = 0;
+        o->ft4a[D_8007F364].u2 = u;
+        o->ft4a[D_8007F364].v2 = h;
+        o->ft4a[D_8007F364].u3 = u + w;
+        o->ft4a[D_8007F364].v3 = h;
     }
-    o->ft4a[D_8007F364].u0 = u;
-    o->ft4a[D_8007F364].v0 = 0;
-    o->ft4a[D_8007F364].u1 = u + w;
-    o->ft4a[D_8007F364].v1 = 0;
-    o->ft4a[D_8007F364].u2 = u;
-    o->ft4a[D_8007F364].v2 = h;
-    o->ft4a[D_8007F364].u3 = u + w;
-    o->ft4a[D_8007F364].v3 = h;
     if (o->unk50 != 0 && o->unk52 == 1) {
         o->ft4a[D_8007F364].y0 = o->ft4a[D_8007F364].y1 = py + h - o->unk58;
         d = (0x20 - o->unk58) / 4;

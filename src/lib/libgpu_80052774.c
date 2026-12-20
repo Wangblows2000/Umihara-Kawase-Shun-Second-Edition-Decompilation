@@ -215,9 +215,30 @@ u_long func_80054124(int dfe, int dtd, int tpage)
     return ((dtd) ? 0xE1000200 : 0xE1000000) | ((dfe) ? 0x400 : 0) | (tpage & 0x9FF);
 }
 
+#ifdef NON_MATCHING
+/* get_cs: this cc1 adds a 16-byte frame (dead pseudo spilled) and reuses the
+   lh of the width where the original reloads it with lhu */
+u_long func_80054144(short x, short y)
+{
+    x = (x < 0) ? 0 : ((x > D_8007CFCC - 1) ? D_8007CFCC - 1 : x);
+    y = (y < 0) ? 0 : ((y > D_8007CFCE - 1) ? D_8007CFCE - 1 : y);
+    return 0xE3000000 | ((y & 0x3FF) << 10) | (x & 0x3FF);
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80054144);
+#endif
 
+#ifdef NON_MATCHING
+/* get_ce: same problems as get_cs */
+u_long func_800541DC(short x, short y)
+{
+    x = (x < 0) ? 0 : ((x > D_8007CFCC - 1) ? D_8007CFCC - 1 : x);
+    y = (y < 0) ? 0 : ((y > D_8007CFCE - 1) ? D_8007CFCE - 1 : y);
+    return 0xE4000000 | ((y & 0x3FF) << 10) | (x & 0x3FF);
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_800541DC);
+#endif
 
 /* get_ofs */
 u_long func_80054274(int x, int y)
@@ -334,10 +355,13 @@ void func_800553A4(void)
 }
 
 #ifdef NON_MATCHING
-/* get_alarm: only diff is D_8007D108++ (original keeps &D_8007D108 in a base register) */
+/* get_alarm: the pointer gives the base register; the original still loads
+   the old count into v0 and copies it to a0 (one extra insn) */
 int func_800553D8(void)
 {
-    if (D_8007D104 < func_8005A2B4(-1) || D_8007D108++ > 0xF0000) {
+    int *p;
+
+    if (D_8007D104 < func_8005A2B4(-1) || (p = &D_8007D108, (*p)++ > 0xF0000)) {
         *D_8007D0D0;
         func_80050974(D_80010EFC, (D_8007D0F0 - D_8007D0F4) & 0x3F, *D_8007D0D0, *D_8007D0DC, *D_8007D0D4);
         D_8007D100 = func_8005A650(0);

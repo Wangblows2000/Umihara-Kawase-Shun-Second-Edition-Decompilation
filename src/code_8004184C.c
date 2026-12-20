@@ -322,8 +322,6 @@ unsigned short func_80055BB4(int, int);
 unsigned short func_80055B74(int, int, int, int);
 void func_80055BD4(void *, void *);
 
-#ifdef NON_MATCHING
-/* regalloc: z2 and the sign-extended id temp swap s0/s1 (priority tie) */
 extern SVEC3 D_8007F2E8[];
 extern SVEC3 D_8007F2F0[];
 void *func_80050794(void *, int, int);
@@ -345,7 +343,6 @@ short id;
     short sz;
     short s;
     short m;
-    StageInfo *info;
 
     xs = D_8007F2E8[0];
     ys = D_8007F2F0[0];
@@ -423,23 +420,22 @@ short id;
     }
     D_8007F2E4 = 0;
     D_800B7570[PN[4].pos.idx] = -1;
-    info = &D_800696D8[id];
     m = -1;
-    if ((info->b9 != -1) & (((info->b17 & 2) != 0))) {
+    if ((D_800696D8[id].b9 != -1) & (((D_800696D8[id].b17 & 2) != 0))) {
         s = D_8006A0D8[PN[1].phase] / 24;
         PN[1].phase = (PN[1].phase + 1) & 0x3FF;
         PN[1].ang = (PN[1].ang + s) & 0x3FF;
-        PN[1].pos.idx = func_80041B24(info->b9);
+        PN[1].pos.idx = func_80041B24(D_800696D8[id].b9);
         func_80042610(&PN[1], (short)(xs.x - 100), ys.x, (short)(zs.x + 200), sz + 80);
     }
-    if ((info->b8 != m) && (info->b17 & 1)) {
+    if ((D_800696D8[id].b8 != m) && (D_800696D8[id].b17 & 1)) {
         s = D_8006A0D8[PN[2].phase] / 24;
         PN[2].phase = (PN[2].phase + 1) & 0x3FF;
         PN[2].ang = (PN[2].ang + s) & 0x3FF;
-        PN[2].pos.idx = func_80041B24(info->b8);
+        PN[2].pos.idx = func_80041B24(D_800696D8[id].b8);
         func_80042610(&PN[2], (short)(xs.y - 100), ys.y, (short)(zs.y + 200), sz + 80);
     }
-    if ((D_800696D8[id].b10 != -1) & ((D_800696D8[id].b17 >> 2) & 1)) {
+    if ((D_800696D8[id].b10 != -1) & ((D_800696D8[id].b17 & 4) != 0)) {
         s = D_8006A0D8[PN[3].phase] / 24;
         PN[3].phase = (PN[3].phase + 1) & 0x3FF;
         PN[3].ang = (PN[3].ang + s) & 0x3FF;
@@ -447,9 +443,6 @@ short id;
         func_80042610(&PN[3], (short)(xs.z - 100), ys.z, (short)(zs.z + 200), sz + 80);
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8004184C", func_80041E4C);
-#endif
 
 void func_80042610(Panel *o, int x, int y, int z, short size) {
     SVEC3 va, vb, vc, vd;

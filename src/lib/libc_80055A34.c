@@ -1,3 +1,16 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libc_80055A34", func_80055A34);
+/* memcpy */
+char *func_80055A34(char *d, char *s, int n)
+{
+    char *r;
+
+    if (d == 0)
+        return 0;
+    r = d;
+    while (n > 0) {
+        *d++ = *s++;
+        n--;
+    }
+    return r;
+}

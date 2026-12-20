@@ -157,8 +157,6 @@ void func_8002ACF0(Obj *o) {
 
 INCLUDE_RODATA("asm/nonmatchings/code_8002ABA8", D_80010634);
 
-#ifdef NON_MATCHING
-/* 21 insns differ: regalloc in the inlined wall check (same logic as func_8002F830) and sw/lw scheduling */
 extern u16 D_80069474[];
 extern u16 D_80069480[];
 extern short D_8006948C[];
@@ -166,7 +164,7 @@ void *func_80026200(int x, int y, int id, int flags);
 
 /* same as func_8002F830 (code_8002F20C), inlined here */
 static inline int func_8002AE64_wall(Obj *o, short dx) {
-    int x; int col; short idx; short i; x = o->unk4 >> 11; if (o->unk0 & 1) col = x - dx; else col = x + dx; if ((u16)col < (u16)D_8007F388) { idx = col + ((o->unk8 >> 11) + 8) * D_8007F388; for (i = 0; i < 8; i++) { if (D_8007F310[idx]) break; idx -= (u16)D_8007F388; } if (i < 8) return 0; } return 1;
+    int x; short col; short idx; x = o->unk4 >> 11; if (o->unk0 & 1) col = x - dx; else col = x + dx; if ((u16)col < (u16)D_8007F388) { idx = col + ((o->unk8 >> 11) + 8) * D_8007F388; for (col = 0; col < 8; col++) { if (D_8007F310[idx]) break; idx -= (u16)D_8007F388; } if (col < 8) goto found; } return 1; found: return 0;
 }
 
 void func_8002AE64(Obj *o, short mode) {
@@ -274,7 +272,7 @@ void func_8002AE64(Obj *o, short mode) {
         }
         break;
     case 5:
-        v = D_80069480[(unsigned char)o->unk2C >> 4]; if (o->unk0 & 1) o->unkC = -(short)v; else o->unkC = (short)v;
+        { int s; v = D_80069480[(unsigned char)o->unk2C >> 4]; if (o->unk0 & 1) s = -(short)v; else s = (short)v; o->unkC = s; }
         if (func_8002AE64_wall(o, 4)) {
             if ((o->unk2C & 0xF0) >= D_8006948C[mode]) {
                 o->unk2C = (o->unk2C & 0xFFF0) | 7;
@@ -323,11 +321,6 @@ void func_8002AE64(Obj *o, short mode) {
         func_8003AD78(0x1F);
     }
 }
-#else
-INCLUDE_RODATA("asm/nonmatchings/code_8002ABA8", jtbl_80010664);
-
-INCLUDE_ASM("asm/nonmatchings/code_8002ABA8", func_8002AE64);
-#endif
 
 void func_80027900(Obj *o, int y, int a);
 
@@ -482,7 +475,150 @@ void func_8002B50C(Obj *o) {
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/code_8002ABA8", func_8002B994);
+typedef struct {
+    unsigned int tag;
+    unsigned char r0, g0, b0, code;
+    short x0, y0;
+    unsigned char u0, v0;
+    unsigned short clut;
+    short w, h;
+} SPRT;
+
+typedef struct {
+    short v[24];
+} Pat24;
+
+extern Pat24 D_80010634;
+extern short D_8007F3F0;
+extern short D_800A4140[][0x200];
+void func_80055D14(void *p);
+void func_80055C54(void *p, int abr);
+unsigned short func_80055BB4(int x, int y);
+void func_80055BD4(void *ot, void *p);
+unsigned short func_80055B74(int tp, int abr, int x, int y);
+void func_80055D54(void *p, int dfe, int dtd, int tpage, void *tw);
+
+void func_8002B994(Obj *o) {
+    short cols[8];
+    Pat24 tbl;
+    short idx, n, y8;
+    short i, k, j, m, l, start;
+    short bl, len, best;
+    short sy, h;
+    short x;
+    SPRT *s;
+
+    tbl = D_80010634;
+    idx = (o->unk8 >> 11) * D_8007F388 + (o->unk4 >> 11) - 1;
+    n = o->unk2C >> 3;
+    if (n != 0) {
+        n++;
+    }
+    x = ((o->unk4 >> 8) - D_800A4070[0]) * 60 / 64 + 0x96;
+    y8 = o->unk8 >> 8;
+    if ((u16)(x + 0x20) >= 0x160) {
+        return;
+    }
+    i = 0;
+    while (n != 0) {
+        start = i;
+        for (k = 0; k < 8 && i < n; k++, i++, idx += D_8007F388) {
+            cols[k] = 2;
+            if (i == n - 1) {
+                cols[k] = 3;
+            }
+            if (i == 0) {
+                cols[k] = 1;
+            }
+            cols[k] |= (i & 1) << 2;
+            if (D_8007F310[idx - D_8007F388]) {
+                cols[k] |= 8;
+            }
+            if (D_8007F310[idx]) {
+                cols[k] = 0;
+            }
+        }
+        for (j = 0; j < k; j += len) {
+            bl = 0;
+            best = 0;
+            for (m = 0; m < 24; m++) {
+                if (cols[j] == 0 || cols[j] == tbl.v[m]) {
+                    for (l = 1; m + l < 24 && start + l < n; l++) {
+                        if (cols[j + l] == 0) {
+                            l++;
+                            break;
+                        }
+                        if (cols[j + l] != tbl.v[m + l]) {
+                            break;
+                        }
+                    }
+                    if (start + j + l < n && l >= 2) {
+                        l &= ~1;
+                    }
+                    if (bl < l) {
+                        bl = l;
+                        best = m;
+                    }
+                }
+            }
+            len = bl;
+            if (len != 0) {
+                if (cols[j] == 0) {
+                    j++;
+                    bl--;
+                }
+                if (bl != 0 && cols[j + bl - 1] == 0) {
+                    bl--;
+                }
+            }
+            sy = (y8 - D_800A40F8[0]) * 60 / 64 + (short)((start + j) * 15 / 2 + 0x70);
+            if (bl != 0) {
+                h = (bl * 15 + 1) / 2;
+                if (sy + h >= 0 && sy < 0xE0) {
+                    if ((unsigned)(D_8007F3F0 + 10) <= 0x200) {
+                        {
+                            int p = (int)&D_800A4140[0][D_8007F3F0];
+                            s = (SPRT *)(int)D_8007F364;
+                            s = (SPRT *)((int)s << 10);
+                            s = (SPRT *)((int)s + p);
+                        }
+                        D_8007F3F0 = D_8007F3F0 + 10;
+                        func_80055D14(s);
+                        func_80055C84(s, 1);
+                        func_80055C54(s, 0);
+                        s->x0 = x;
+                        s->y0 = sy;
+                        s->w = 0x14;
+                        s->h = h;
+                        s->u0 = 0x66;
+                        s->v0 = best * 15 / 2;
+                        s->clut = func_80055BB4(0xB0, 0x1E2);
+                        func_80055BD4(&D_8007FC30[D_8007F364].ot[32], s);
+                    }
+                }
+            }
+            if (len == 0) {
+                return;
+            }
+        }
+        if (i >= n) {
+            break;
+        }
+    }
+    {
+        if ((unsigned)(D_8007F3F0 + 6) <= 0x200) {
+            {
+                int p = (int)&D_800A4140[0][D_8007F3F0];
+                s = (SPRT *)(int)D_8007F364;
+                s = (SPRT *)((int)s << 10);
+                s = (SPRT *)((int)s + p);
+            }
+            D_8007F3F0 = D_8007F3F0 + 6;
+            func_80055D54(s, 0, 0, func_80055B74(0, 0, 0x240, 0), 0);
+            func_80055BD4(&D_8007FC30[D_8007F364].ot[32], s);
+        }
+    }
+}
 
 Obj *func_80026428(int x, int y, short type);
 
@@ -826,28 +962,24 @@ void func_8002CC0C(Obj *o) {
 }
 
 extern unsigned short D_800814B0;
-void func_80024E18(Obj *o);
+void func_80024E18(Obj *o, short a, short b);
 void *func_80024864(void *ot, short x, short y, short z, void *p, short a, short b);
 
-#ifdef NON_MATCHING
-/* 2 insns differ: target holds o->unk24 in a2 (we get v0); `register asm("a1")`
- * fixes the unk38 temp, but forcing a2 too lets sched hoist the lh a2 one slot.
- * `pri` must be a variable: its REG_EQUIV constant is rematerialised
+/* `pri` must be a variable: its REG_EQUIV constant is rematerialised
  * (li 0x20; sll; sra) in the join block, folded in the fallthrough one. */
 void func_8002D104(Obj *o) {
     Spr16 *p;
     short x, y;
     int cy;
     short pri;
-    register int m asm("a1");
 
     pri = 0x20;
     p = &D_80080390[o->unk28->unk2];
     x = ((o->unk4 >> 8) - D_800A4070[0]) * 60 / 64 + 0xA0;
     y = ((o->unk8 >> 8) - (cy = D_800A40F8[0] - 16)) * 60 / 64 + 0x62;
-    if (o->unk24 != 0 && (m = o->unk28->unk38) != 1) {
-        if (m != 0) {
-            func_80024E18(o);
+    if (o->unk24 != 0 && o->unk28->unk38 != 1) {
+        if (o->unk28->unk38 != 0) {
+            func_80024E18(o, o->unk28->unk38, o->unk24);
         }
         if ((unsigned short)o->unk24 >= 0x40 || (o->unk24 & 8)) {
             if (o->unk24 != -0x20) {
@@ -860,9 +992,6 @@ void func_8002D104(Obj *o) {
         func_80024468(&D_8007FC30[D_8007F364].ot[pri], x, y, o->unk0, &p[(o->unk1C >> 8) + 1], func_80022D34(o->unkC, o->unk10), 0xC00);
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8002ABA8", func_8002D104);
-#endif
 
 extern short D_80069658[];
 short func_80023580(int vx, int vy);

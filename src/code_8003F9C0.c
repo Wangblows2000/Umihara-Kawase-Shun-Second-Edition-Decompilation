@@ -95,7 +95,8 @@ typedef struct {
 SPRT **D_8007F548;
 short D_8007F554;
 short D_8007F31E;
-void func_8004F90C(SPRT *p, short x, short y, int u, int v, short clut, int w, int h);
+void func_8004F90C(SPRT *p, short x, short y, unsigned char u, unsigned char v,
+                   short clut, short w, short h);
 
 void func_8003FB5C(void);
 void func_8003FC78(DECENV *dec, int x, int y, int step);
@@ -120,7 +121,7 @@ short D_8007F544;
 void func_800413B4();
 int func_80041774(void);
 short func_80040F28(void);
-void func_800415A4(short x, short y, unsigned short *str);
+void func_800415A4(short x, short y, short *str);
 void func_80055D34(void *);
 typedef struct {
     unsigned int tag;
@@ -572,21 +573,17 @@ void func_800413B4(void) {
 }
 
 #ifdef NON_MATCHING
-/* register allocation differs (v/h/c/u land in v1/a3/a0/t0 instead of
- * a0/a2/v1/a3); same as func_8004BE40 in code_8004AC74 */
-void func_800415A4(short x, short y, unsigned short *str) {
-    int w = 0;
-    int u;
-    int vv;
+/* 33 insns: register allocation (target v/h/c/u in a0/a2/v1/a3, c/16 in a1);
+ * modelled on func_8004BE40 (code_8004AC74) */
+void func_800415A4(short x, short y, short *str) {
+    int v, h, w;
     int c;
-    int v;
-    int h;
+    v = h = w = 0;
 
     goto test;
-loop:
-    {
+loop: {
         if (D_8007F554 < 0x80) {
-            switch ((*str >> 12) & 7) {
+            switch (((unsigned short)*str >> 12) & 7) {
             case 0:
             default:
                 w = 10;
@@ -604,12 +601,16 @@ loop:
                 v = 0xD0;
                 break;
             }
-            c = *(unsigned char *)str;
-            u = (w * (c % 16)) & 0xFE;
-            vv = v + h * (c / 16);
-            func_8004F90C(&D_8007F548[D_8007F364][D_8007F554], x, y - h,
-                          u, vv & 0xFF,
-                          D_8007F31E + ((*str >> 8) & 0xF), w, h);
+            {
+                SPRT *p;
+                int u, vv;
+                c = *str & 0xFF;
+                u = w * (c % 16);
+                vv = v + h * (c / 16);
+                p = &D_8007F548[D_8007F364][D_8007F554];
+                func_8004F90C(p, x, y - h, u, vv,
+                              D_8007F31E + (((unsigned short)*str >> 8) & 0xF), w, h);
+            }
             func_80055BD4(&D_8007FC30[D_8007F364].ot[6], &D_8007F548[D_8007F364][D_8007F554]);
             D_8007F554++;
         }
@@ -617,9 +618,7 @@ loop:
     str++;
     x += w;
 test:
-    if (*(short *)str != 0) {
-        goto loop;
-    }
+    if (*str != 0) goto loop;
 }
 #else
 INCLUDE_ASM("asm/nonmatchings/code_8003F9C0", func_800415A4);

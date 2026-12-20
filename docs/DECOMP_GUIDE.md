@@ -76,8 +76,8 @@
 ## Round 2-3 tricks (game, GCC 2.8.1)
 - Register allocation: reuse one `short` local for unrelated values when the
   target shares a register; `register int t asm("a1");` pins a temp or
-  pointer (use int, not short). Declaration order does not change
-  allocation; it does change stack slot order (ascending) in big frames.
+  pointer (use int, not short). Declaration order sometimes changes
+  allocation (see Round 4); it always does change stack slot order (ascending) in big frames.
 - Unused call arguments are a clue: pass the real (even unused) arguments.
 - Repeated blocks are usually inlined `static inline` helpers; statement
   order inside the helper changes scheduling at the call site.
@@ -102,3 +102,30 @@
 
 ## Progress
 `make progress` (ELF based; asm functions carry a `.NON_MATCHING` marker).
+
+### Round 4 tricks
+- A u16 temp feeding a u8 store (`v = t->u - 0x80; p->u0 = v;`) keeps the lhu, addiu and sb sequence. An inline `u - 0x80` gets folded into an lbu.
+- To get an `andi 0xFFFF` wrap on every loop pass, use an `unsigned short` index variable.
+- fdiff needs a scratch copy named exactly `code_XXXXXXXX.c` (any directory) to pick up the TU layout.
+- Libraries: verify with `tools/checkc.py [--nm] src/lib/FILE.c`. The library profile is the default one (GCC 2.7.2.3 -O2 -G0). Do not add -fno-rerun-cse-after-loop.
+- Loop-invariant hoisting is fragile in GCC 2.8: each re-move of an invariant doubles its insn_count and threshold drops by 3 per move. Inspect the decisions with `cc1 -dL`.
+- When the target reloads constants or table addresses inside a loop, write the loop with a label and `if (...) goto top;`. `for`/`do` loops hoist them into s-registers.
+- `if (!(c = expr))` tests expr's register and copies c in the delay slot.
+- To stop cross-jumping of identical tails, give each path its own pseudo (`p[stride]` vs `p += stride`).
+- Reusing one short for several roles can fix t-register assignment. Never fold a constant-only variable into a computed one.
+- A short loop counter that shares a register with a value dying just before the loop: reuse that variable as the counter.
+- Global `lh` + separate `lhu` + sext on return: write `X++; return X - 1;`. `return X++` gets CSE'd.
+- Target loads before the store in an if/else join: compute an int temp in each arm, then store once after the if.
+- Spill-slot order follows declaration order. Reorder the declarations to fix it.
+- Declaration order of locals CAN change register allocation, not only stack slots (seen in func_800305DC). Try permuting declarations.
+- A parameter copy at entry (`addu $tN,$aN,$zero`) with later uses reading $aN means a short local copy of the parameter (`short xx; xx = x;`) is used late in the function.
+- An if/else using `+=`/`-=` that ends in a common `sum += tbl[a & M]` cross-jumps into a shared tail.
+- Combine turns `li -16; and` into `andi 0xFFF0` when the upper bits are known zero (after an lhu).
+- Commutative operand order: combine puts SUBREG operands (short locals) ahead of plain REGs. To flip xor/and/add operands, change which operands are short.
+- Caching `T *info = &arr[i]` changes global-alloc priorities. Writing `arr[i].f` at each use can fix an s-register swap.
+- `sll x,16; srl x,31` comes from `(x << 16) < 0`. `(x >> 15) & 1` gives sra instead.
+- A callee taking `unsigned char` makes the caller narrow the argument (`andi 0xFE`/`0xFF`). Check the prototypes in other TUs before adding masks.
+- `cc1 -dg` (greg dump) lists the global-alloc order and conflicts.
+- An unexplained argument-register choice can mean the call passes unused arguments. Check the callee's real prototype in other TUs before pinning registers.
+- With a short `v`, `v = x - y` gets narrowed and loses y's sext. Write `x -= y; v = x;` instead.
+- To build an address entirely in the result register, assign step by step into the result variable, with the other operand in an int temp computed first.

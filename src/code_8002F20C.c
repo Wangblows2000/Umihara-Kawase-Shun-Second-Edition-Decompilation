@@ -209,32 +209,34 @@ void func_8002F7F8(Obj *o) {
     }
 }
 
-#ifdef NON_MATCHING
-/* 8 insns differ: loop regalloc (i/map/product: orig a1/a0/a3, here a0/a3/t0).
- * The local `w` and the goto give the original's prologue and two returns. */
+/* `x -= dx; col = x;` keeps the int arithmetic (and dx's sign extension)
+ * in the arms; a plain `col = x - dx` is narrowed to short by fold. Short col
+ * is then reused as the loop counter. The local `w` and the goto give the
+ * returns. */
 int func_8002F830(Obj *o, short dx) {
     int x;
-    int col;
+    short col;
     u16 w;
     short idx;
-    short i;
 
     x = o->x >> 11;
     if (o->flags & 1) {
-        col = x - dx;
+        x -= dx;
+        col = x;
     } else {
-        col = x + dx;
+        x += dx;
+        col = x;
     }
     w = D_8007F388;
     if ((u16)col < w) {
         idx = col + ((o->y >> 11) + 8) * (short)w;
-        for (i = 0; i < 8; i++) {
+        for (col = 0; col < 8; col++) {
             if (D_8007F310[idx]) {
                 break;
             }
             idx -= w;
         }
-        if (i < 8) {
+        if (col < 8) {
             goto found;
         }
     }
@@ -242,9 +244,6 @@ int func_8002F830(Obj *o, short dx) {
 found:
     return 0;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8002F20C", func_8002F830);
-#endif
 
 void func_8002F8F4(Obj *o, short lim, short d) {
     if (o->vx >= lim) {

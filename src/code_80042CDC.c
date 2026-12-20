@@ -224,8 +224,9 @@ void func_80043074(SVEC3 a, SVEC3 b, SVEC3 c, SVEC3 d, QUAD4 *p) {
 }
 
 #ifdef NON_MATCHING
-/* regalloc: pad/idx/info land in a3/a1/a2 instead of a2/a3/a1; bit 15 should come
- * from the raw arg (sll 16; srl 31) */
+/* 24 insns: regalloc. Target keeps the whole bit-15 chain in a0
+ * (sll a0,a0,16; srl a0,a0,31; and a0,a0,v0); here the srl temp lands in v1,
+ * which pushes c to a2 and pad/idx to a3/a1 (target a2/a3) */
 short D_8007F2E4;
 
 void func_80043344(int arg) {
@@ -234,7 +235,6 @@ void func_80043344(int arg) {
     short idx;
     short prev;
     StageInfo *info;
-    int c;
     m = -1;
     idx = D_8007F588;
     prev = D_800B7370[(idx - 1) & 0xFF];
@@ -264,9 +264,10 @@ void func_80043344(int arg) {
         return;
     }
     info = &D_800696D8[D_800B7370[idx]];
-    c = info->b9;
-    if (((arg >> 15) & 1) & (c != -1)) {
-        if (c != -2 && (info->b17 & 2)) {
+    arg <<= 16;
+    arg = (arg < 0) & (info->b9 != -1);
+    if (arg) {
+        if (info->b9 != -2 && (info->b17 & 2)) {
             func_8003AD78(0x15);
             D_8007F588 = (D_8007F588 + 1) & 0xFF;
             D_800B7370[D_8007F588] = D_800696D8[D_800B7370[(D_8007F588 - 1) & 0xFF]].b9;
@@ -284,9 +285,8 @@ void func_80043344(int arg) {
         }
         return;
     }
-    c = info->b8;
-    if (((pad >> 14) & 1) & (c != -1)) {
-        if (c != -2 && (info->b17 & 1)) {
+    if (((pad >> 14) & 1) & (info->b8 != -1)) {
+        if (info->b8 != -2 && (info->b17 & 1)) {
             func_8003AD78(0x15);
             D_8007F588 = (D_8007F588 + 1) & 0xFF;
             D_800B7370[D_8007F588] = D_800696D8[D_800B7370[(D_8007F588 - 1) & 0xFF]].b8;
@@ -304,9 +304,8 @@ void func_80043344(int arg) {
         }
         return;
     }
-    c = info->b10;
-    if (((pad >> 13) & 1) & (c != -1)) {
-        if (c != -2 && (info->b17 & 4)) {
+    if (((pad >> 13) & 1) & (info->b10 != -1)) {
+        if (info->b10 != -2 && (info->b17 & 4)) {
             func_8003AD78(0x15);
             D_8007F588 = (D_8007F588 + 1) & 0xFF;
             D_800B7370[D_8007F588] = D_800696D8[D_800B7370[(D_8007F588 - 1) & 0xFF]].b10;
@@ -717,14 +716,12 @@ void func_80045B10(short n, unsigned short *dst) {
     }
 }
 
-#ifdef NON_MATCHING
-/* 1 insn: operands of the xor are swapped (xor v1,s2,v0 vs xor v1,v0,s2) */
 short func_80045CBC(short flag) {
-    int cur;
+    short cur;
     short r;
     short prev;
     int s;
-    int chg;
+    short chg;
 
     if (flag == 0) {
         func_8004D3D4(1, 1);
@@ -739,7 +736,7 @@ short func_80045CBC(short flag) {
     for (;;) {
         r = func_8003C590();
         cur = r != 1;
-        chg = prev ^ cur;
+        chg = cur ^ prev;
         prev = cur;
         if (chg) {
             switch (r) {
@@ -804,9 +801,6 @@ short func_80045CBC(short flag) {
         }
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_80045CBC);
-#endif
 
 typedef struct {
     short unk0;

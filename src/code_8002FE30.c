@@ -322,7 +322,7 @@ INCLUDE_RODATA("asm/nonmatchings/code_8002FE30", D_800106DC);
 INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80030158);
 #endif
 
-#ifdef NON_MATCHING
+/* clears a vertical run of map cells equal to idx; returns the run length */
 static inline short func_800305DC_clr(short off, short y, short idx)
 {
     short n;
@@ -348,9 +348,13 @@ void func_800305DC(short x, int y, short idx)
     int c;
     short n;
     Obj62 *o;
+    short xx;
     short yy;
+    short ii;
 
+    xx = x;
     yy = y;
+    ii = idx;
     q = (unsigned char *)((short)(x + y * D_8007F388) + (int)D_8007F318);
     a = q[1];
     if (a == 0) {
@@ -365,7 +369,7 @@ void func_800305DC(short x, int y, short idx)
     q[2] = 0;
     q[1] = 0;
     n = func_800305DC_clr(x + y * D_8007F388, y, idx);
-    o = &D_800A7880[idx];
+    o = &D_800A7880[ii];
     if (!(o->flags & 0x8000)) {
         o->flags = 0x8000;
         if (c == 0) {
@@ -380,7 +384,7 @@ void func_800305DC(short x, int y, short idx)
         short k;
 
         if (cc != 0 && cc < 0x81) {
-            o->unk2 = (idx - 0x20 < 8) ? cc * 2 : -(cc * 2);
+            o->unk2 = (ii - 0x20 < 8) ? (cc * 2) : (cc * -2);
         }
         for (k = 0; k < 8; k++) {
             if (o->n[k] == 0) {
@@ -389,7 +393,7 @@ void func_800305DC(short x, int y, short idx)
         }
         if (k < 8) {
             o->n[k] = nn + 2;
-            o->x[k] = x;
+            o->x[k] = xx;
             o->y[k] = yy - 1;
             o->a[k] = a;
             o->b[k] = b;
@@ -399,50 +403,43 @@ void func_800305DC(short x, int y, short idx)
         }
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_800305DC);
-#endif
 
 extern Obj62 D_800A76C0[];
 extern Obj62 D_800A66E0[];
 
 #ifdef NON_MATCHING
-/* Logic right; y gets copied/extended differently (orig mults raw $a1) and
- * register allocation cascades. */
+/* 1 insn short: the original has a dead copy of n (= 0) before the loop
+ * (addu $t6, $t0, $zero), which shifts yy to $t7 and the mflo temp to $t8. */
 void func_80030828(short x, int y, short idx)
 {
     unsigned char *q;
     unsigned char *q2;
-    int b;
+    short off0;
+    short b;
     short s;
-    int c;
+    short c;
     short n;
-    short k;
-    short off;
     Obj62 *o;
+    short yy;
+    short ii;
 
-    q = D_8007F318 + (short)(x + y * D_8007F388);
-    q2 = q + (short)D_8007F388;
+    yy = y;
+    ii = idx;
+    off0 = x + y * D_8007F388;
+    q = (unsigned char *)(off0 + (int)D_8007F318);
+    q2 = (unsigned char *)(off0 + (short)D_8007F388 + (int)D_8007F318);
     b = q[2];
     s = (signed char)q2[1] * 2;
     c = q2[2];
-    q2[2] = q2[1] = 0;
-    q[2] = q[1] = 0;
-    off = x + y * D_8007F388;
-    for (n = 0; (short)y + n < D_8007F38A; n++) {
-        if (D_8007F310[off] != 0) {
-            break;
-        }
-        if (D_8007F318[off] != idx) {
-            break;
-        }
-        D_8007F318[off] = 0;
-        off += D_8007F388;
-    }
-    if (idx < 0x48) {
-        o = &D_800A76C0[idx];
+    q2[2] = 0;
+    q2[1] = 0;
+    q[2] = 0;
+    q[1] = 0;
+    n = func_800305DC_clr(x + y * D_8007F388, y, idx);
+    if (ii < 0x48) {
+        o = &D_800A76C0[ii];
     } else {
-        o = &D_800A66E0[idx];
+        o = &D_800A66E0[ii];
     }
     if (!(o->flags & 0x8000)) {
         o->flags = 0x8000;
@@ -454,31 +451,35 @@ void func_80030828(short x, int y, short idx)
         o->a[0] = 0;
         o->b[0] = 0;
     }
-    if (c != 0) {
-        o->unkC = c;
-    }
-    if (s != 0) {
-        o->unk2 = s;
-        o->unkA = s;
-    }
-    if (b != 0) {
-        o->b[0] = b;
-    }
-    for (k = 0; k < 8; k++) {
-        if (o->n[k] == 0) {
-            break;
+    {
+        short k;
+
+        if (c != 0) {
+            o->unkC = c;
         }
-    }
-    if (k < 8) {
-        o->n[k] = n + 2;
-        o->x[k] = x;
-        o->y[k] = y - 1;
-        if (o->a[0] != 0) {
-            o->unk8 = 0;
-            return;
+        if (s != 0) {
+            o->unk2 = s;
+            o->unkA = s;
         }
-        if (o->unk8 < o->n[k]) {
-            o->unk8 = o->n[k];
+        if (b != 0) {
+            o->b[0] = b;
+        }
+        for (k = 0; k < 8; k++) {
+            if (o->n[k] == 0) {
+                break;
+            }
+        }
+        if (k < 8) {
+            o->n[k] = n + 2;
+            o->x[k] = x;
+            o->y[k] = yy - 1;
+            if (o->a[0] != 0) {
+                o->unk8 = 0;
+                return;
+            }
+            if (o->unk8 < o->n[k]) {
+                o->unk8 = o->n[k];
+            }
         }
     }
 }
@@ -486,113 +487,79 @@ void func_80030828(short x, int y, short idx)
 INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80030828);
 #endif
 
-#ifdef NON_MATCHING
-/* Logic right; register allocation differs (orig sign-extends y in place in
- * $a1 keeping raw y in $t7; a/b/c/d in t6,t3,t4,t5). */
 void func_80030A7C(short x, int y, short idx)
 {
     unsigned char *q;
-    int a;
-    int b;
-    int c;
-    int d;
+    short a;
+    short b;
+    short c;
+    short d;
     short n;
-    short k;
-    short off;
-    int m;
     Obj42 *o;
+    short yy;
+    short ii;
 
-    off = x + y * D_8007F388;
-    q = D_8007F318 + off;
+    yy = y;
+    ii = idx;
+    q = (unsigned char *)((short)(x + y * D_8007F388) + (int)D_8007F318);
     a = q[1];
     b = q[2];
     c = q[3];
     d = q[4];
     q[1] = q[2] = q[3] = q[4] = 0;
-    off = x + y * D_8007F388;
-    for (n = 0; (short)y + n < D_8007F38A; n++) {
-        if (D_8007F310[off] != 0) {
-            break;
+    n = func_800305DC_clr(x + y * D_8007F388, y, idx);
+    o = &D_800A7DC0[ii];
+    {
+        short m = n;
+        short aa;
+        short k;
+
+        if (!(o->flags & 0x8000)) {
+            o->flags = 0x8000;
+            o->unk2 = 0x80;
+            o->unk4 = 0;
+            o->unk6 = 0;
+            o->unk8 = 0;
+            o->unkC = o->unkE = 0x10;
+            o->unkA = 0;
         }
-        if (D_8007F318[off] != idx) {
-            break;
+        if (o->unk8 < (m + 2) * 8) {
+            o->unk8 = (m + 2) * 8;
         }
-        D_8007F318[off] = 0;
-        off += D_8007F388;
-    }
-    m = n;
-    o = &D_800A7DC0[idx];
-    if (!(o->flags & 0x8000)) {
-        o->flags = 0x8000;
-        o->unk2 = 0x80;
-        o->unk4 = 0;
-        o->unk6 = 0;
-        o->unk8 = 0;
-        o->unkC = o->unkE = 0x10;
-        o->unkA = 0;
-    }
-    if (o->unk8 < (m + 2) * 8) {
-        o->unk8 = (m + 2) * 8;
-    }
-    if (a != 0 && a < 0x81) {
-        o->unk2 = a * 2;
-    }
-    if (b != 0) {
-        o->unkA = b;
-    }
-    if (c != 0) {
-        o->unkC = c;
-    }
-    if (d != 0) {
-        o->unkE = d;
-    }
-    for (k = 0; k < 8; k++) {
-        if (o->n[k] == 0) {
-            break;
+        aa = a;
+        if (aa != 0 && aa < 0x81) {
+            o->unk2 = aa * 2;
         }
-    }
-    if (k < 8) {
-        o->n[k] = m + 2;
-        o->x[k] = x;
-        o->y[k] = y - 1;
+        if (b != 0) {
+            o->unkA = b;
+        }
+        if (c != 0) {
+            o->unkC = c;
+        }
+        if (d != 0) {
+            o->unkE = d;
+        }
+        for (k = 0; k < 8; k++) {
+            if (o->n[k] == 0) {
+                break;
+            }
+        }
+        if (k < 8) {
+            o->n[k] = m + 2;
+            o->x[k] = x;
+            o->y[k] = yy - 1;
+        }
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80030A7C);
-#endif
 
 #ifdef NON_MATCHING
-void func_80030C8C(short x, int y, short idx)
+/* 9 aligned: orig keeps n in $a3 (flag copied to $t0, sltiu scheduled right
+ * after the load) and has an extra copy of (ii & 0xFE) before indexing
+ * D_8007F630; here n is copied to $t0 and flag lands in $a3. */
+static inline short func_80030C8C_clr(short off, short x, short idx)
 {
-    unsigned char *q;
-    int c0;
-    signed char c1;
-    int c2;
-    int c3;
-    int c4;
     short n;
-    short k;
-    short off;
-    int flag;
-    Obj164 *o;
 
-    q = D_8007F318 + (short)(x + y * D_8007F388 + D_8007F388);
-    c0 = q[0];
-    if (c0 == 0) {
-        c0 = 0x100;
-    }
-    c1 = q[1];
-    c2 = q[2];
-    if (c2 < 0x10) {
-        c2 = 0x10;
-    }
-    c3 = q[3];
-    if (c3 < 0x10) {
-        c3 = 0x10;
-    }
-    c4 = q[4];
-    q[0] = q[1] = q[2] = q[3] = q[4] = 0;
-    off = x + y * D_8007F388;
     for (n = 0; x + n < (short)D_8007F388; n++) {
         if (D_8007F310[off] != 0) {
             break;
@@ -603,30 +570,74 @@ void func_80030C8C(short x, int y, short idx)
         D_8007F318[off] = 0;
         off++;
     }
-    flag = D_8007F310[(short)y * (short)D_8007F388 + x - (short)D_8007F388] == 0;
-    o = &D_800A3BD0[idx];
+    return n;
+}
+
+void func_80030C8C(short x, int y, short idx)
+{
+    unsigned char *q;
+    short c0;
+    short c1;
+    short c2;
+    short c3;
+    short c4;
+    short n;
+    short flag;
+    Obj164 *o;
+    short xx;
+    short yy;
+    short ii;
+
+    xx = x;
+    yy = y;
+    ii = idx;
+    q = &D_8007F318[(short)(D_8007F388 + (x + y * D_8007F388))];
+    c0 = q[0];
+    if (c0 == 0) {
+        c0 = 0x100;
+    }
+    c1 = (signed char)q[1];
+    c2 = q[2];
+    if (c2 < 0x10) {
+        c2 = 0x10;
+    }
+    c3 = q[3];
+    if (c3 < 0x10) {
+        c3 = 0x10;
+    }
+    c4 = q[4];
+    q[0] = q[1] = q[2] = q[3] = q[4] = 0;
+    n = func_80030C8C_clr(x + y * D_8007F388, x, idx);
+    flag = D_8007F310[yy * (short)D_8007F388 + xx - (short)D_8007F388] == 0;
+    o = &D_800A3BD0[ii];
     if (!(o->flags & 0x8000)) {
+        short k;
+
         o->flags = 0x8000;
-        k = idx & 0xFE;
+        k = ii & 0xFE;
         D_8007F630[k] = -1;
         D_8007F630[k + 1] = 1;
     }
-    for (k = 0; k < 8; k++) {
-        if (o->n[k] == 0) {
-            break;
+    {
+        short k;
+
+        for (k = 0; k < 8; k++) {
+            if (o->n[k] == 0) {
+                break;
+            }
         }
-    }
-    if (k < 8) {
-        o->n[k] = n;
-        o->x[k] = x;
-        o->y[k] = y;
-        o->top[k] = flag;
-        o->c0[k] = c0;
-        o->z[k] = 0;
-        o->c1[k] = c1;
-        o->c2[k] = c2;
-        o->c23[k] = c2 + c3;
-        o->c4[k] = c4;
+        if (k < 8) {
+            o->n[k] = n;
+            o->x[k] = xx;
+            o->y[k] = yy;
+            o->top[k] = flag;
+            o->c0[k] = c0;
+            o->z[k] = 0;
+            o->c1[k] = c1;
+            o->c2[k] = c2;
+            o->c23[k] = c2 + c3;
+            o->c4[k] = c4;
+        }
     }
 }
 #else
@@ -1238,17 +1249,12 @@ void func_800339DC(MapObjs *o, short arg1)
     }
 }
 
-#ifdef NON_MATCHING
-/* Structure close: flags&0x2000 select (k-0x100 / k+0x100) branch layout and
- * s2/s3 allocation differ. */
 short func_80033B88(short id, Player *p)
 {
     int sum;
     short i;
-    short d;
     RopeSeg *r;
     short a;
-    int k;
 
     if ((p->unk6C & 0xC000) != 0xC000) {
         return 0;
@@ -1261,8 +1267,13 @@ short func_80033B88(short id, Player *p)
                 a = func_80022D34(r[1].x - r->x, r[1].y - r->y);
                 sum += D_8006A0D8[(a - 0x100) & 0x3FF];
                 if (r->flags & 0x8000) {
-                    k = (r->flags & 0xFF) * 4;
-                    sum += D_8006A0D8[((r->flags & 0x2000) ? k - 0x100 : k + 0x100) & 0x3FF];
+                    a = (r->flags & 0xFF) * 4;
+                    if (r->flags & 0x2000) {
+                        a -= 0x100;
+                    } else {
+                        a += 0x100;
+                    }
+                    sum += D_8006A0D8[a & 0x3FF];
                 }
             } else if (r->flags & 0x8000) {
                 a = func_80022D34(r[1].x - r->x, r[1].y - r->y);
@@ -1276,18 +1287,15 @@ short func_80033B88(short id, Player *p)
     if (sum == 0) {
         return 0;
     }
-    d = p->unk98 - p->unk9A - 4;
-    if (d < 0) {
-        d = 0;
+    i = p->unk98 - p->unk9A - 4;
+    if (i < 0) {
+        i = 0;
     }
-    if (d >= 0x20) {
-        d = 0x20;
+    if (i >= 0x20) {
+        i = 0x20;
     }
-    return sum * d / 1024;
+    return sum * i / 1024;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80033B88);
-#endif
 
 void func_80033DEC(Mover *o, short id, short target)
 {

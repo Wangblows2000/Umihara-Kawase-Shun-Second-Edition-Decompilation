@@ -485,9 +485,174 @@ int func_80028738(Actor *o, int d)
     return 0;
 }
 
+#ifdef NON_MATCHING
+int func_8001C7BC(Actor *o);
+short func_8001D814(short x, short y);
+short func_8001D7DC(short x, short y);
+extern Vec2s D_800693AC[];
+extern Vec2s D_800693CC[];
+extern Vec2s D_800693EC[];
+extern Vec2s D_8006940C[];
+extern short D_8006942C[];
+extern unsigned short D_8006943C[];
+short D_8007F298[4];
+
+static const unsigned short D_80010600[16] = {
+    0xF, 0xF, 1, 1, 9, 9, 7, 7, 0xD, 0xD, 3, 3, 0xB, 0xB, 5, 5,
+};
+
+/* Wall crawler */
+void func_80028864(Actor *o)
+{
+    int a;
+    short d;
+    int r;
+    short k, j;
+    short c, t;
+    int x, y;
+    int dx, dy;
+    int nx, ny;
+    int e;
+    short u;
+
+    r = o->unk2C & 7;
+    d = r;
+    if (!(o->unk2C & 8)) {
+        o->unk1C = 0;
+        o->vy += 0x48;
+        if (o->vy > 0x600) {
+            o->vy = 0x600;
+        }
+        r = func_8001C7BC(o);
+        if (r & 1) {
+            goto kill;
+        }
+        if (r & 0xF000) {
+            o->unk2C = D_8006943C[(r >> 12) & 0xF] | (o->unk2C & 0xFFF0) | ((o->flags & 1) << 2);
+            o->unk2E = 0;
+        }
+        return;
+    }
+    if (o->unk2E != 0) {
+        if (--o->unk2E == 4) {
+            o->unk30 = o->unk32;
+        }
+        o->vy = 0;
+        o->vx = 0;
+        r = func_8001C7BC(o);
+        if (r & 1) {
+            goto kill;
+        }
+        if (r & 0xF000) {
+            o->unk2C = D_8006943C[(r >> 12) & 0xF] | (o->unk2C & 0xFFF0) | ((o->flags & 1) << 2);
+            o->unk2E = 0;
+        }
+        goto anim;
+    }
+    a = r;
+    o->vx = D_800693AC[a].x;
+    o->vy = D_800693AC[a].y;
+    r = func_8001C7BC(o);
+    if (r & 1) {
+        goto kill;
+    }
+    if (!(r & 0xF000)) {
+        o->unk1C = 0;
+        o->unk2C &= 0xFFF7;
+        return;
+    }
+    if (r & 0xA00) {
+        r &= 0x3FFF;
+    }
+    if (r & 0x100) {
+        r |= 0x4000;
+    }
+    if (r & 0x400) {
+        r |= 0x8000;
+    }
+    if (r & D_8006942C[a]) {
+        if (((r & 0x2000) && (o->x >> 8) < 7) || ((r & 0x1000) && (o->x >> 8) >= D_8007F30A - 6)) {
+            o->flags ^= 1;
+            o->unk2C ^= 4;
+        } else {
+            e = d;
+            d = (d & 4) ? e + 1 : e - 1;
+            if ((short)func_80028738(o, d)) {
+                goto kill;
+            }
+        }
+    }
+    if (o->unk2E != 0) {
+        goto anim;
+    }
+    dx = D_800693EC[d].x;
+    dy = D_800693EC[d].y;
+    x = o->x + D_800693CC[d].x;
+    y = o->y + D_800693CC[d].y;
+    for (k = 0; k < 4; k++) {
+        c = func_8001D814(x >> 8, y >> 8);
+        if (c != 0) {
+            break;
+        }
+        x += dx;
+        y += dy;
+    }
+    o->unk30 = (o->unk2C & 3) << 2;
+    if (k < 4) {
+        for (j = k; j < 4; j++) {
+            u = func_8001D814(x >> 8, y >> 8);
+            if (u == 0) {
+                break;
+            }
+            c = u;
+            x += dx;
+            y += dy;
+        }
+        if (j < 4) {
+            t = c >> 8;
+            if ((t & 0x7F) >= 0x10 && ((D_8007F298[d & 3] >> (t & 0xF)) & 1)) {
+                o->unk30 = D_80010600[t & 0xF];
+            }
+        }
+    }
+    if (k < 4) {
+        goto set10;
+    }
+    if (o->unk2C & 0x10) {
+        o->unk2C &= 0xFFEF;
+        a = d;
+        nx = o->x + D_8006940C[a].x;
+        ny = o->y + D_8006940C[a].y;
+        if (func_8001D7DC(nx >> 8, ny >> 8) == 0) {
+            o->x = nx;
+            o->y = ny;
+            t = (d & 4) ? a - 1 : a + 1;
+            if ((short)func_80028738(o, t)) {
+                goto kill;
+            }
+        }
+    }
+    goto anim;
+kill:
+    func_80027640(o);
+    return;
+set10:
+    o->unk2C |= 0x10;
+anim:
+    t = ((o->unk30 + 1) & 3) << 10;
+    if (!(o->unk2C & 4)) {
+        t = 0x800 - t;
+    }
+    if (o->unk2E != 0 && (o->unk2C & 0x20)) {
+        t += 0xC00;
+    }
+    o->unk1C = t | ((o->unk1C + 0x30) & 0x3FF);
+}
+#else
 INCLUDE_RODATA("asm/nonmatchings/code_80027A6C", D_80010600);
 
 INCLUDE_ASM("asm/nonmatchings/code_80027A6C", func_80028864);
+#endif
 
 extern unsigned short D_800814B0;
 void func_80024E18(Actor *o, short a, short b);

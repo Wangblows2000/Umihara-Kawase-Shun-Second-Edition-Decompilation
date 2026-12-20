@@ -187,11 +187,8 @@ void func_80055D54(DR_MODE *, int, int, int, RECT *); /* SetDrawMode */
 
 /* VSync callback: flip display/draw buffers, kick OT, sample pad */
 
-#ifdef NON_MATCHING
-/* Close: only register allocation of i vs (short)i differs (a0<->a1). */
 void func_800141B0(Player *o) {
     short t = o->unk5C;
-    short i;
 
     if (t == 0x20) {
         func_8003AD78(0xE);
@@ -204,11 +201,11 @@ void func_800141B0(Player *o) {
         D_8007F342 = (D_8007F342 & 0x7FFF) | 0x4000;
         return;
     }
-    i = o->unk5C >> 3;
-    if (i >= 0x13) {
-        i = 0x12;
+    t = o->unk5C >> 3;
+    if (t >= 0x13) {
+        t = 0x12;
     }
-    D_8007F394 = D_80067784[i];
+    D_8007F394 = D_80067784[t];
     switch (D_8007F394) {
     case -1:
         D_8007F394 = (o->unk5C - 0x28) * 0xF0 / 32;
@@ -220,16 +217,13 @@ void func_800141B0(Player *o) {
         }
         break;
     }
-    if (i >= 3) {
+    if (t >= 3) {
         o->unk0 |= 1;
     }
-    o->unk20 = i + 0xDB;
-    o->unk6A = D_800677AC[i];
+    o->unk20 = t + 0xDB;
+    o->unk6A = D_800677AC[t];
     o->unk5C++;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_800141B0", func_800141B0);
-#endif
 
 void func_8001435C(Player *o) {
     int y = o->unk8;

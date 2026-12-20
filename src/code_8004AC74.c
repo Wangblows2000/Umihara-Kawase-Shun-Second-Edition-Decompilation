@@ -214,8 +214,6 @@ void func_8004A5F8(short n, short *dst);
 void func_80049D1C(short n, short *dst);
 void func_8004BE40(short x, short y, short *str);
 
-#ifdef NON_MATCHING
-/* 18 insns: top/0xC5 regs swapped (a3/t0) and 0x9A load scheduled late */
 void func_8004B54C(void) {
     short a[8][16];
     short b[8][16];
@@ -398,13 +396,13 @@ void func_8004B54C(void) {
         }
     }
     if (found) {
-        h = (top == 8) ? 0 : (i - top) * 8 + 4;
+        h = (top == 8) ? 0 : (i - top) * 8 + 4; top = 0x9A;
     } else {
-        h = (top == 8) ? 0 : (9 - top) * 8 - 4;
+        h = (top == 8) ? 0 : (9 - top) * 8 - 4; top = 0x9A;
     }
     D_800B7580[D_8007F364].x0 = x;
     D_800B7580[D_8007F364].y0 = y;
-    D_800B7580[D_8007F364].w = 0x9A;
+    D_800B7580[D_8007F364].w = top;
     D_800B7580[D_8007F364].h = h;
     func_80055BD4(&D_8007FC30[D_8007F364].ot[78], &D_800B7580[D_8007F364]);
     func_80055D54(&D_8007F5D0[D_8007F364][D_8007F5B8], 0, 0, func_80055B74(0, 0, 0, 0), 0);
@@ -423,12 +421,6 @@ void func_8004B54C(void) {
     func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &D_8007F5D0[D_8007F364][D_8007F5B8]);
     D_8007F5B8++;
 }
-#else
-INCLUDE_RODATA("asm/nonmatchings/code_8004AC74", jtbl_80010994);
-INCLUDE_RODATA("asm/nonmatchings/code_8004AC74", jtbl_800109B4);
-INCLUDE_RODATA("asm/nonmatchings/code_8004AC74", jtbl_800109D4);
-INCLUDE_ASM("asm/nonmatchings/code_8004AC74", func_8004B54C);
-#endif
 
 void func_8004BE40(short x, short y, short *str) {
     int v, h, w;

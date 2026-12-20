@@ -56,9 +56,25 @@ INCLUDE_ASM("asm/nonmatchings/lib/unk_80065984", func_80065B04);
 
 INCLUDE_ASM("asm/nonmatchings/lib/unk_80065984", func_80066070);
 
-INCLUDE_ASM("asm/nonmatchings/lib/unk_80065984", func_800660D4);
+/* _SsVmGetSeqLVol */
+short func_800660D4(short seq_sep_no)
+{
+    SEQ_STRUCT *score = D_800BB870[seq_sep_no & 0xFF];
 
-INCLUDE_ASM("asm/nonmatchings/lib/unk_80065984", func_8006611C);
+    D_800BC940.seq_sep_no = seq_sep_no;
+    score += (seq_sep_no & 0xFF00) >> 8;
+    return score->voll;
+}
+
+/* _SsVmGetSeqRVol */
+short func_8006611C(short seq_sep_no)
+{
+    SEQ_STRUCT *score = D_800BB870[seq_sep_no & 0xFF];
+
+    D_800BC940.seq_sep_no = seq_sep_no;
+    score += (seq_sep_no & 0xFF00) >> 8;
+    return score->volr;
+}
 
 INCLUDE_ASM("asm/nonmatchings/lib/unk_80065984", func_80066164);
 

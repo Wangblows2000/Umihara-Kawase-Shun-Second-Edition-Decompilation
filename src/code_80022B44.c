@@ -42,9 +42,16 @@ struct Actor;
 typedef struct {
     short unk0;
     short unk2;             /* sprite set index */
-    char pad4[0x10];
+    int pad4;
+    void (*unk8)(struct Actor *);
+    char padC[8];
     int (*unk14)(struct Actor *);
-    char pad18[0x20];
+    void (*unk18)(struct Actor *);
+    void (*unk1C)(struct Actor *, void *);
+    void (*unk20)(struct Actor *, void *);
+    void (*unk24)(struct Actor *, void *);
+    short unk28;
+    char pad2A[0xE];
     short unk38;            /* draw mode */
     short unk3A;
 } ActorDef;
@@ -57,7 +64,10 @@ typedef struct Actor {
     int y;                  /* 0x08: 24.8 fixed */
     int vx;                 /* 0x0C */
     int vy;                 /* 0x10 */
-    char pad14[8];
+    short unk14;            /* 0x14: half width */
+    short unk16;            /* 0x16: half height */
+    short unk18;
+    short unk1A;
     short unk1C;            /* 0x1C: timer */
     short unk1E;
     short unk20;
@@ -456,7 +466,84 @@ short func_800237F4(void)
     return D_8007F3E0;
 }
 
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80023850);
+typedef struct {
+    char pad0[0xB];
+    unsigned char unkB[6];
+    unsigned char unk11[3];
+    char pad14[0x14];
+} StageDef; /* 0x28 */
+
+extern StageDef D_800696D8[];
+extern ActorDef D_8006880C[];
+int D_8007F290;             /* file name "TEKI_?" */
+char D_8007F294;
+short D_8007F3F6;
+void func_80026A04(short i);
+void func_80026A44(void);
+void func_80052E70(int);
+short func_80038DDC(void *p);
+
+static inline short func_80023850_load(short *tbl, short idx)
+{
+    void *h;
+
+    if (idx != 0 && tbl[idx] == -1) {
+        D_8007F294 = idx;
+        h = func_80037ECC((char *)&D_8007F290, 0);
+        tbl[idx] = func_80038DDC(h);
+        func_80037EEC(h);
+    }
+    func_80026A44();
+    return tbl[idx];
+}
+
+static inline void func_80023850_add(Actor *o)
+{
+    short j;
+
+    for (j = 0; j < 3; j++) {
+        if (o->unk22 == D_800696D8[D_8007F368].unkB[j]) {
+            D_8007F3F6 += D_800696D8[D_8007F368].unk11[j];
+            return;
+        }
+    }
+}
+
+void func_80023850(void)
+{
+    short tbl[0x100];
+    short i, j, k;
+
+    func_80026A04(1);
+    func_80026A04(6);
+    func_80026A04(4);
+    for (i = 0; i < 0x30; i++) {
+        if ((D_8006880C[i].unk0 & 0x8000) && D_8006880C[i].unk3A != 0) {
+            func_80026A04(D_8006880C[i].unk3A + 2);
+        }
+    }
+    for (i = 0; i < 3; i++) {
+        if ((j = D_800696D8[D_8007F368].unkB[i]) != 0) {
+            func_80026A04(j);
+        }
+    }
+    for (i = 0; i < 0x100; i++) {
+        tbl[i] = -1;
+    }
+    for (i = 0x2F; i >= 0; i--) {
+        if ((D_8006880C[i].unk0 & 0x8000) && (k = D_8006880C[i].unk28) >= 0) {
+            D_8006880C[i].unk2 = func_80023850_load(tbl, k);
+        }
+    }
+    func_80052E70(0);
+    D_8007F384 = (SprDef *)&D_80080390[D_8006880C[1].unk2];
+    D_8007F3F6 = 0;
+    for (i = 0; i < 0x10; i++) {
+        if (D_800A4940[i].flags & 0x8000) {
+            func_80023850_add(&D_800A4940[i]);
+        }
+    }
+}
 
 #ifdef NON_MATCHING
 /* 36 insns differ: regalloc only (d / sx / sy / w swap callee-saved regs). */
@@ -976,4 +1063,139 @@ void func_800252B0(Actor *o, short pri)
 INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_800252B0);
 #endif
 
+typedef struct {
+    char pad0[0x14];
+    unsigned short unk14;
+    unsigned short unk16;
+    unsigned short unk18;
+    char pad1A[0x1E];
+    unsigned short unk38;
+    unsigned short unk3A;
+    char pad3C[0x30];
+    unsigned short unk6C;
+    char pad6E[0xE];
+    short unk7C;
+    short unk7E;
+    short unk80;
+    short unk82;
+    short unk84;
+    char pad86[0x1E];
+    short unkA4;
+} Player;
+
+extern Player D_80081430;
+short D_8007F30C;
+void func_80029174(void);
+void func_800279A8(Actor *o, int y);
+void func_80026A54(Actor *o);
+void func_8003AD78(int);
+
+#ifdef NON_MATCHING
+/* Actor update loop. 27 insns differ: i/hi(D_80081430) swap s3<->s2, the
+ * unk20 and unk24 temps swap t1<->t0, one delay slot (a0=o vs i+1). Also
+ * needs maspsx to put the load-delay nop after a label that is followed by
+ * `.set noreorder` (jalr with a filled slot), as ASPSX does. */
+void func_800254D0(void)
+{
+    short i;
+    Actor *o;
+    Player *pl, *p2;
+    int y;
+    short t;
+    short w, h;
+
+    func_80029174();
+    for (i = 0; i < 0x10; i++) {
+        if (!(D_800A4940[i].flags & 0x8000)) {
+            continue;
+        }
+        o = &D_800A4940[i];
+        y = o->y;
+        if (o->unk24 != 0) {
+            if (o->unk24 >= 0) {
+                if (--o->unk24 == 0) {
+                    func_8003AD78(0xD);
+                }
+                o->unk28->unk18(o);
+            } else if (o->unk24 == -0x20) {
+                o->unk28->unk24(o, &D_80081430);
+                goto moved;
+            } else {
+                if (o->unk24 >= -0xF) {
+                    if (--o->unk24 == -0x10 && !(o->flags & 0x4000) && (unsigned short)o->unk28->unk38 >= 2) {
+                        func_8003AD78(0xC);
+                    }
+                }
+                pl = &D_80081430;
+                if (pl->unk82 != 0) {
+                    if (pl->unk82 >= 0) {
+                        pl->unk82--;
+                    } else {
+                        pl->unk82++;
+                    }
+                }
+                if (pl->unk84 != 0) {
+                    if (pl->unk84 >= 0) {
+                        pl->unk84--;
+                    } else {
+                        pl->unk84++;
+                    }
+                }
+                pl->unk7E = 0x800;
+                o->unk28->unk1C(o, pl);
+            }
+        } else if (!(o->flags & 0x80)) {
+            o->unk28->unk8(o);
+        }
+        func_800279A8(o, y);
+    moved:
+        if (!(o->flags & 0x8000)) {
+            goto kill;
+        }
+        o->unk1E = (o->x >> 8) - (o->flags & 1);
+        o->unk20 = o->y >> 8;
+        if (o->unk20 >= D_8007F30C + 0xE0) {
+        kill:
+            p2 = &D_80081430;
+            if ((p2->unk7C & 0xF000) == 0x1000 && o == &D_800A4940[p2->unk7C]) {
+                p2->unk6C &= 0x9FFF;
+            }
+            if (o->unk24 != 0) {
+                func_8003AD78(0xD);
+            }
+            o->flags = 0;
+            func_80026A54(o);
+            return;
+        }
+        t = o->unk24;
+        if (t > 0) {
+            continue;
+        }
+        pl = &D_80081430;
+        if (t < 0 && (pl->unkA4 != 1 || pl->unk80 != 0)) {
+            continue;
+        }
+        w = o->unk14 + pl->unk14;
+        h = o->unk16 + pl->unk16;
+        if ((unsigned short)(w + (o->unk1E - pl->unk38)) > w * 2) {
+            continue;
+        }
+        if ((unsigned short)(h + (o->unk20 + o->unk18 - (pl->unk3A + pl->unk18))) > h * 2) {
+            continue;
+        }
+        if (t == 0 || (o->flags & 0x4000)) {
+            if (!(o->flags & 0x2000)) {
+                o->unk28->unk20(o, pl);
+            }
+        } else {
+            pl->unk80 = 0x200;
+            o->unk24 = -0x20;
+            o->flags |= 0x1000;
+            pl->unk6C &= 0x7FFF;
+            func_8003AD78(0x10);
+        }
+    }
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_800254D0);
+#endif

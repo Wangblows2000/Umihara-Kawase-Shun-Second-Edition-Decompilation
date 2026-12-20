@@ -37,7 +37,21 @@ INCLUDE_ASM("asm/nonmatchings/lib/libsnd_800662E4", func_800662E4);
 
 INCLUDE_ASM("asm/nonmatchings/lib/libsnd_800662E4", func_80066884);
 
+extern char D_800BC934; /* reserved voices */
+
+/* SsSetReservedVoice */
+#ifdef NON_MATCHING
+char func_80066944(char voices)
+{
+    if (voices > 0 && voices < 25) {
+        D_800BC934 = voices;
+        return voices;
+    }
+    return -1;
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/lib/libsnd_800662E4", func_80066944);
+#endif
 
 /* SsVabClose */
 void func_80066974(short vab_id)

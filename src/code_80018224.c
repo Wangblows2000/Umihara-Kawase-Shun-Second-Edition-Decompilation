@@ -337,7 +337,7 @@ void func_80018620(Player *o) {
 INCLUDE_ASM("asm/nonmatchings/code_80018224", func_800186E0);
 
 #ifdef NON_MATCHING
-/* ~76 insns off: scheduling of the table loads / (a+1)>>1 index and register choice for the table pointer */
+/* 47 insns off (b must be short: loaded at entry): table pointer t must share s0 with the (a+1)>>1 index; here it gets v1, so the index computation is scheduled before the table loads */
 static inline void inl_SetSprt(Sprt *p, u16 u, u16 w, u16 h, short x, short y) {
     p->u0 = u;
     p->x0 = x;
@@ -346,7 +346,7 @@ static inline void inl_SetSprt(Sprt *p, u16 u, u16 w, u16 h, short x, short y) {
     p->h = h;
 }
 
-void func_80019AB4(Player *o, short x, short y, short a, int b, short ot) {
+void func_80019AB4(Player *o, short x, short y, short a, short b, short ot) {
     SprTab *t;
     u16 tx, ty, tu, tv, tw, th;
     short i;

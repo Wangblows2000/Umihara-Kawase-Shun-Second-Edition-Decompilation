@@ -141,7 +141,7 @@ extern unsigned short D_8007F830[];
 
 void func_80031520(short x, short y, short idx, short dy, short clut, int flags);
 void func_800316F4(short, short, short, short, int);
-void func_80031D7C(short, short, short, short, short);
+void func_80031D7C(short, short, short, short, int);
 void func_80032320(short, short, short, short);
 void func_80032678(short x, short y, short top, short hgt, short idx, short arg);
 void func_80033558(short x, short y, int v, short h, short t);
@@ -959,7 +959,128 @@ void func_800316F4(short x, short y, short w, short h, int flags)
 INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_800316F4);
 #endif
 
+extern OTBUF D_8007FCA8[];
+
+#ifdef NON_MATCHING
+void func_80031D7C(short x, short y, short w, short h, int flags)
+{
+    POLY_FT4 p;
+    POLY_FT4 *q;
+    short c;
+    short nl;
+    short nr;
+    short nt;
+    short nb;
+    short fl;
+    short fr;
+    short ft;
+    short fb;
+
+    c = 0xE;
+    if (flags & 1) {
+        c = 0xD;
+    }
+    func_80055CD4(&p);
+    SetShadeTex(&p, 0);
+    SetSemiTrans(&p, 0);
+    p.clut = GetClut(c << 4, 0x1E2);
+    p.tpage = func_80055B74(0, 0, 0x200, 0);
+    nb = y + h - (short)(D_800A40F8[0] - 0x70);
+    nt = y - (short)(D_800A40F8[0] - 0x70);
+    nl = x - (short)(D_800A4070[0] - 0xA0);
+    nr = x + w - (short)(D_800A4070[0] - 0xA0);
+    fl = (x - D_800A4070[0]) * 56 / 64 + 0xA0;
+    fr = (x + w - D_800A4070[0]) * 56 / 64 + 0xA0;
+    ft = (y - D_800A40F8[0]) * 56 / 64 + 0x70;
+    fb = (y + h - D_800A40F8[0]) * 56 / 64 + 0x70;
+    p.v0 = 0x40;
+    p.v1 = 0x40;
+    p.v2 = 0x4F;
+    p.v3 = 0x4F;
+    p.u0 = 0;
+    p.u1 = w - 1;
+    p.u2 = 0;
+    p.u3 = w - 1;
+    if (nt >= 0x70 && (unsigned)(D_8007F40C + 10) < 0x601) {
+        p.r0 = 0x9D;
+        p.g0 = 0x9D;
+        p.b0 = 0x9D;
+        p.x0 = nl;
+        p.y0 = nt;
+        p.x1 = nr;
+        p.y1 = nt;
+        p.x2 = fl;
+        p.y2 = ft;
+        p.x3 = fr;
+        p.y3 = ft;
+        q = (POLY_FT4 *)(D_8007F408 + D_8007F40C);
+        *q = p;
+        AddPrim(&D_8007FCA8[D_8007F364], q);
+        D_8007F40C += 10;
+    }
+    if (nb < 0x71 && (unsigned)(D_8007F40C + 10) < 0x601) {
+        p.r0 = 0x40;
+        p.g0 = 0x40;
+        p.b0 = 0x40;
+        p.x0 = nr;
+        p.y0 = nb;
+        p.x1 = nl;
+        p.y1 = nb;
+        p.x2 = fr;
+        p.y2 = fb;
+        p.x3 = fl;
+        p.y3 = fb;
+        q = (POLY_FT4 *)(D_8007F408 + D_8007F40C);
+        *q = p;
+        AddPrim(&D_8007FCA8[D_8007F364], q);
+        D_8007F40C += 10;
+    }
+    p.v0 = 0x40;
+    p.v1 = 0x40;
+    p.v2 = 0x4F;
+    p.v3 = 0x4F;
+    p.u0 = y & 0xF;
+    p.u1 = (y & 0xF) + h - 1;
+    p.u2 = y & 0xF;
+    p.u3 = (y & 0xF) + h - 1;
+    if (nl >= 0xA0 && (unsigned)(D_8007F40C + 10) < 0x601) {
+        p.r0 = 0x6E;
+        p.g0 = 0x6E;
+        p.b0 = 0x6E;
+        p.x0 = nl;
+        p.y0 = nt;
+        p.x1 = nl;
+        p.y1 = nb;
+        p.x2 = fl;
+        p.y2 = ft;
+        p.x3 = fl;
+        p.y3 = fb;
+        q = (POLY_FT4 *)(D_8007F408 + D_8007F40C);
+        *q = p;
+        AddPrim(&D_8007FCA8[D_8007F364], q);
+        D_8007F40C += 10;
+    }
+    if (nr < 0xA1 && (unsigned)(D_8007F40C + 10) < 0x601) {
+        p.r0 = 0x40;
+        p.g0 = 0x40;
+        p.b0 = 0x40;
+        p.x0 = nr;
+        p.y0 = nb;
+        p.x1 = nr;
+        p.y1 = nt;
+        p.x2 = fr;
+        p.y2 = fb;
+        p.x3 = fr;
+        p.y3 = ft;
+        q = (POLY_FT4 *)(D_8007F408 + D_8007F40C);
+        *q = p;
+        AddPrim(&D_8007FCA8[D_8007F364], q);
+        D_8007F40C += 10;
+    }
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80031D7C);
+#endif
 
 
 #ifdef NON_MATCHING

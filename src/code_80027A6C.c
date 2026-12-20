@@ -901,9 +901,214 @@ int func_80029538(Actor *o)
     return 1;
 }
 
+#ifdef NON_MATCHING
+static inline void func_8002973C_wander(Actor *o)
+{
+    o->unk30 = (func_80027884() & 0x1FF) - 0x100;
+    o->unk2E = (func_80027884() & 0x3F) + 0x5A;
+    o->unk2C = (o->unk2C & 0xFFF8) | 1;
+}
+
+/* Bird: perches on sparks (D_800A4C80), state in unk2C & 7. */
+void func_8002973C(Actor *o)
+{
+    Spark *s;
+    int t;
+
+    switch (o->unk2C & 7) {
+    default:
+    case 0:
+        s = &D_800A4C80[(o->unk2C >> 8) & 0x7F];
+        o->x = s->x << 8;
+        o->y = s->y << 8;
+        o->unk32 = s->z;
+        if (o->unk2C & 0x80) {
+            o->unk1C += 0x40;
+            if (o->unk1C >= 0x200) {
+                o->unk1C &= 0xFF;
+            }
+        } else {
+            o->unk1C = 0;
+        }
+        if ((short)--o->unk30 < 0) {
+            o->unk2C ^= 0x80;
+            o->unk30 = (o->unk2C & 0x80) ? 0x5A : (func_80027884() & 0xFF) + 0x1E;
+        }
+        if (!(s->w & 2) && --o->unk2E != 0) {
+            return;
+        }
+        if (!(o->unk2C & 0x40)) {
+            D_800A4C80[(o->unk2C >> 8) & 0x7F].w &= ~1;
+        }
+        o->vx = (func_80027884() & 0xFF) - 0x80;
+        o->vy = -0x1000;
+        func_8002973C_wander(o);
+        return;
+    case 1:
+        if (o->unk32 != 0) {
+            if (o->unk32 >= 0) {
+                o->unk32--;
+            } else {
+                o->unk32++;
+            }
+        }
+        t = 0x1C0;
+        o->unk1C = ((o->unk1C - 0x1A0) & 0x1FF) + 0x200;
+        if (o->flags & 1) {
+            t = -0x1C0;
+        }
+        if (o->vx != t) {
+            if (o->vx < t) {
+                o->vx += 8;
+            } else {
+                o->vx -= 8;
+            }
+        }
+        t = (short)o->unk30 * 16;
+        if (o->vy != t) {
+            if (o->vy < t) {
+                o->vy += 0x80;
+            } else {
+                o->vy -= 0x80;
+            }
+        }
+        func_80029538(o);
+        if (--o->unk2E == 0) {
+            if ((unsigned short)func_80027884() < 0xC000) {
+                o->unk2E = 0x3C;
+                o->unk2C = (o->unk2C & 0xFFF8) | 2;
+            } else {
+                o->unk2E = o->flags & 1;
+                o->unk2C = (o->unk2C & 0xFFF8) | 3;
+            }
+        }
+        break;
+    case 2:
+        if (o->unk32 != 0) {
+            if (o->unk32 >= 0) {
+                o->unk32--;
+            } else {
+                o->unk32++;
+            }
+        }
+        t = 0x1C0;
+        o->unk1C = 0x400;
+        if (o->flags & 1) {
+            t = -0x1C0;
+        }
+        if (o->vx != t) {
+            if (o->vx < t) {
+                o->vx += 8;
+            } else {
+                o->vx -= 8;
+            }
+        }
+        o->vy += 0x40;
+        if (o->vy >= 0x800) {
+            o->vy -= 0x800;
+        }
+        func_80029538(o);
+        if (--o->unk2E == 0) {
+            func_8002973C_wander(o);
+        }
+        break;
+    case 3:
+        if (o->unk32 <= 0x20) {
+            o->unk32++;
+        }
+        o->unk1C = (unsigned int)(o->vx + 0xC0) <= 0x180 ? 0x500 : 0x400;
+        if (o->vx <= 0) {
+            o->flags |= 1;
+        } else {
+            o->flags &= ~1;
+        }
+        t = (o->unk2E & 1) ? 0x1C0 : -0x1C0;
+        if (o->vx != t) {
+            if (o->vx < t) {
+                o->vx += 8;
+            } else {
+                o->vx -= 8;
+            }
+        }
+        o->vy += 0x40;
+        if (o->vy >= 0x800) {
+            o->vy -= 0x800;
+        }
+        if ((unsigned int)(o->vx - t + 8) <= 0x10) {
+            if ((unsigned short)func_80027884() < 0x6000) {
+                o->unk2E ^= 1;
+            } else {
+                o->unk2E = 0x1E;
+                o->unk2C = (o->unk2C & 0xFFF8) | 2;
+            }
+        }
+        break;
+    case 4:
+        o->unk1C = (short)o->unk30 < 0 ? ((o->unk1C - 0x1A0) & 0x1FF) + 0x200 : 0x400;
+        if (o->vx >= 0) {
+            o->vx -= 4;
+            if (o->vx < 5) {
+                break;
+            }
+        } else {
+            o->vx += 4;
+            if (o->vx >= -4) {
+                break;
+            }
+        }
+        s = &D_800A4C80[(o->unk2C >> 8) & 0x7F];
+        o->vy += (short)o->unk30;
+        if (o->unk32 != s->z) {
+            if (o->unk32 > s->z) {
+                o->unk32--;
+            } else {
+                o->unk32++;
+            }
+        }
+        if (s->w & 1) {
+            func_8002973C_wander(o);
+        }
+        if ((unsigned short)((o->x >> 8) - s->x + 2) < 5 && (unsigned short)((o->y >> 8) - s->y + 2) < 5) {
+            if ((s->w & 3) || (unsigned short)func_80027884() < 0x4000) {
+                func_8002973C_wander(o);
+            } else {
+                s->w |= 1;
+                o->unk2C = (o->unk2C & 0xFFF8) | 0x80;
+                o->unk2E = (func_80027884() & 0x3FF) + 0xF0;
+                o->unk30 = 1;
+            }
+        }
+        if (--o->unk2E == 0) {
+            func_8002973C_wander(o);
+        }
+        break;
+    }
+    o->x += o->vx;
+    o->y += o->vy / 16;
+    if ((unsigned short)((o->x >> 8) + 0x20) >= (unsigned short)D_8007F30A + 0x40) {
+        if (o->x >= 0) {
+            o->x = -0x20;
+        } else {
+            o->x = (D_8007F30A << 8) + 0x2000;
+        }
+    }
+    if (o->y < -0x2000) {
+        o->y = -0x2000;
+        o->vy = 0x2000;
+    }
+    if (o->y >= (D_8007F41C << 8) - 0x3000) {
+        o->unk30 = -0x80;
+        if ((o->unk2C & 7) != 1) {
+            o->unk2E = (func_80027884() & 0x3F) + 0x5A;
+            o->unk2C = (o->unk2C & 0xFFF8) | 1;
+        }
+    }
+}
+#else
 INCLUDE_RODATA("asm/nonmatchings/code_80027A6C", jtbl_80010620);
 
 INCLUDE_ASM("asm/nonmatchings/code_80027A6C", func_8002973C);
+#endif
 
 void func_80029EBC(Actor *o)
 {

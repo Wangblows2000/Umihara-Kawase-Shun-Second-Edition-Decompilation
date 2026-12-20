@@ -355,13 +355,11 @@ void func_800553A4(void)
 }
 
 #ifdef NON_MATCHING
-/* get_alarm: the pointer gives the base register; the original still loads
-   the old count into v0 and copies it to a0 (one extra insn) */
+/* get_alarm: matches with the GCC 2.8 MEM post-increment backport (scratch
+   gcc-2.7.2.3-postinc-mem.patch); stock 2.7.2 lacks the old-value copy */
 int func_800553D8(void)
 {
-    int *p;
-
-    if (D_8007D104 < func_8005A2B4(-1) || (p = &D_8007D108, (*p)++ > 0xF0000)) {
+    if (D_8007D104 < func_8005A2B4(-1) || D_8007D108++ > 0xF0000) {
         *D_8007D0D0;
         func_80050974(D_80010EFC, (D_8007D0F0 - D_8007D0F4) & 0x3F, *D_8007D0D0, *D_8007D0DC, *D_8007D0D4);
         D_8007D100 = func_8005A650(0);

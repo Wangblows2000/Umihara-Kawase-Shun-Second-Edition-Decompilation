@@ -13,6 +13,7 @@ ASPSX behaviours reproduced (each verified against the original binary):
   * `div/divu/rem/remu` three-operand macros -> ASPSX trap-checked form
 Usage: maspsx.py [-G N] file.s > out.s
 """
+import os
 import re
 import sys
 
@@ -249,7 +250,10 @@ def process(lines, gval=8, fill=False):
     out = process_main(lines, gval)
     if fill:
         out = fill_delay_slots(out)
-    return label_load_nops(div_mf_nops(out))
+    out = div_mf_nops(out)
+    if gval == 0 and os.environ.get("MASPSX_NOLABEL"):
+        return out
+    return label_load_nops(out)
 
 
 def process_main(lines, gval=8):

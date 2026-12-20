@@ -623,7 +623,9 @@ int func_8001BDDC(short x, short y) {
 }
 
 #ifdef NON_MATCHING
-/* 11 insns off: the (py >> 3) * w product should share a1 with the table base (here it gets t4), and nm = ~m should be scheduled before the mflo (here reorg moves it into the first bnez delay slot). The do/while (0) makes the fail branches leave a loop, so reorg predicts them not taken and fills their delay slots from the fall-through. */
+/* 2 insns off (aligned): reorg moves nm = ~m into the first bnez delay slot. The target seems to have a
+   label between the p computation and the first test (the backward scan stops there). The int t
+   (product) gets tied to (py >> 3) by local-alloc, giving the target's a1. */
 u8 D_8007F248[8];
 #define TCOL(p, a, b) (D_80067CF4[*(p)][a] | D_80067CF4[*(p)][b])
 
@@ -631,6 +633,7 @@ short func_8001BF00(short x, short y) {
     short s;
     short c;
     short px, py;
+    int t;
     u8 m;
     int nm;
     u8 *p;
@@ -647,7 +650,9 @@ short func_8001BF00(short x, short y) {
     if ((u16)px > (u16)(D_8007F30A - 0x10)) {
         return -1;
     }
-    p = D_8007F310 + (px >> 3) + (py >> 3) * D_8007F388;
+    t = py >> 3;
+    t *= D_8007F388;
+    p = D_8007F310 + (px >> 3) + t;
     m = D_8007F248[py & 7];
     nm = ~m;
     c = s = px & 7;

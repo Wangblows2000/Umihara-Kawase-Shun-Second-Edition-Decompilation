@@ -135,8 +135,9 @@ INCLUDE_ASM("asm/nonmatchings/lib/libetc_8005A4D4", func_8005A668);
 
 /* trapIntr */
 #ifdef NON_MATCHING
-/* trapIntr: the original copies the old count (move a0,v1) and increments
-   in place; the final test loads I_STAT/I_MASK into swapped regs */
+/* trapIntr: natural source; with the GCC 2.8 MEM post-increment backport
+   (scratch gcc-2.7.2.3-postinc-mem.patch) only the regs of the two lhu in the
+   final test are swapped */
 void func_8005A740(void)
 {
     int i;
@@ -157,9 +158,7 @@ void func_8005A740(void)
         }
     }
     if (*D_8007E70C & *D_8007E710) {
-        int *p = &D_8007E718;
-
-        if ((*p)++ > 0x800) {
+        if (D_8007E718++ > 0x800) {
             func_80050974(D_8001149C, *D_8007E70C, *D_8007E710);
             D_8007E718 = 0;
             *D_8007E70C = 0;

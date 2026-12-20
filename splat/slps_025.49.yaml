@@ -1,0 +1,55 @@
+name: SLPS_025.49
+sha1: c963181767813564e494bc3423de3b65ef6194e1
+options:
+  basename: slps_025.49
+  target_path: iso/SLPS_025.49
+  elf_path: build/slps_025.49.elf
+  base_path: .
+  platform: psx
+  compiler: PSYQ
+
+  asm_path: asm
+  src_path: src
+  build_path: build
+
+  ld_script_path: slps_025.49.ld
+  ld_dependencies: False
+
+  find_file_boundaries: True
+  gp_value: 0x8007F228
+
+  o_as_suffix: True
+  use_legacy_include_asm: False
+
+  section_order: [".rodata", ".text", ".data", ".bss"]
+
+  symbol_addrs_path:
+    - symbol_addrs.txt
+  undefined_funcs_auto_path: undefined_funcs_auto.txt
+  undefined_syms_auto_path: undefined_syms_auto.txt
+
+  subalign: 2
+  ld_align_section_vram_end: False
+  ld_align_segment_vram_end: False
+  ld_bss_is_noload: True
+
+  string_encoding: ASCII
+  data_string_encoding: ASCII
+  rodata_string_guesser_level: 2
+  data_string_guesser_level: 2
+  migrate_rodata_to_functions: False
+segments:
+  - name: header
+    type: header
+    start: 0x0
+
+  - name: main
+    type: code
+    start: 0x800
+    vram: 0x80010100
+    bss_size: 0x0
+    subsegments:
+      - [0x800, rodata]
+      - [0x1D4C, asm]
+      - [0x57864, data]
+  - [0x70000]

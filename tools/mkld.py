@@ -7,6 +7,16 @@ tus = [l.split()[0] for l in open(os.path.join(ROOT, "tus.txt")) if l.strip()]
 
 objs_c = [f"build/src/{t}.o" for t in tus]
 
+# PsyQ library objects in link order (libs.txt: name c|s); before the split
+# the libraries are one asm file.
+LIBS = os.path.join(ROOT, "libs.txt")
+if os.path.exists(LIBS):
+    lib_text = "\n".join(
+        f"        build/src/lib/{n}.o(.text);" if k == "c" else f"        build/asm/lib/obj/{n}.o(.text);"
+        for n, k in (l.split() for l in open(LIBS) if l.strip()))
+else:
+    lib_text = "        build/asm/lib/text.o(.text);"
+
 
 def sec(name, objs):
     return "\n".join(f"        {o}({name});" for o in objs)
@@ -29,7 +39,7 @@ SECTIONS
         build/asm/lib/rodata.o(.rodata);
         main_TEXT_START = .;
 {sec(".text", objs_c)}
-        build/asm/lib/text.o(.text);
+{lib_text}
         main_DATA_START = .;
         build/asm/data/57864.data.o(.data);
         main_DATA_END = .;

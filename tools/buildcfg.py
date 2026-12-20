@@ -11,6 +11,20 @@ CPP_FLAGS = ["-Iinclude", "-Isrc", "-undef", "-nostdinc", "-D_LANGUAGE_C",
 AS_FLAGS = ["-EL", "-march=r3000", "-mtune=r3000", "-no-pad-sections", "-O1", "-Iinclude"]
 
 
+# PsyQ library objects (src/lib/): GCC 2.7.2, no gp, ASPSX fills the final
+# delay slot (as -O2) and pads each object's .text to 16 bytes (docs/LIBS.md).
+LIB_CC1 = os.path.join(ROOT, "tools", "gcc-2.7.2", "cc1")
+LIB_CC1_FLAGS = "-quiet -O2 -G0 -mgas -mips1 -mcpu=3000 -fno-builtin -g0 -w"
+LIB_AS_FLAGS = ["-EL", "-march=r3000", "-mtune=r3000", "-O2", "-Iinclude"]
+
+
+def profile(src):
+    """(cc1, cc1 flags, as flags) for a source file."""
+    if os.sep + "lib" + os.sep in os.path.abspath(src).replace(ROOT, ""):
+        return LIB_CC1, LIB_CC1_FLAGS, LIB_AS_FLAGS
+    return CC1, CC1_FLAGS, AS_FLAGS
+
+
 def gval(flags):
     for f in flags.split():
         if f.startswith("-G"):
@@ -18,8 +32,11 @@ def gval(flags):
     return "-G0"
 
 
-def compile_c(src, obj, cc1=CC1, flags=CC1_FLAGS, workdir=None):
-    """cpp | cc1 | maspsx | as. Returns error text or None."""
+def compile_c(src, obj, cc1=None, flags=None, workdir=None, as_flags=None):
+    """cpp | cc1 | maspsx | as. Returns error text or None. Compiler, flags
+    and assembler flags default to the profile of src (game or library)."""
+    p_cc1, p_flags, p_as = profile(src)
+    cc1, flags, as_flags = cc1 or p_cc1, flags or p_flags, as_flags or p_as
     workdir = workdir or os.path.dirname(obj)
     pre = subprocess.run(["cpp", "-P", *CPP_FLAGS, src], capture_output=True, text=True, cwd=ROOT)
     if pre.returncode:
@@ -30,12 +47,12 @@ def compile_c(src, obj, cc1=CC1, flags=CC1_FLAGS, workdir=None):
     if c.returncode:
         return "cc1 failed:\n" + c.stderr
     s2 = os.path.join(workdir, "as.s")
-    m = subprocess.run(["python3", os.path.join(ROOT, "tools", "maspsx.py"), s1],
+    m = subprocess.run(["python3", os.path.join(ROOT, "tools", "maspsx.py"), gval(flags), s1],
                        capture_output=True, text=True)
     if m.returncode:
         return "maspsx failed:\n" + m.stderr
     open(s2, "w").write(m.stdout)
-    a = subprocess.run(["mips-linux-gnu-as", *AS_FLAGS, gval(flags), "-o", obj, s2],
+    a = subprocess.run(["mips-linux-gnu-as", *as_flags, gval(flags), "-o", obj, s2],
                        capture_output=True, text=True, cwd=ROOT)
     if a.returncode:
         return "as failed:\n" + a.stderr

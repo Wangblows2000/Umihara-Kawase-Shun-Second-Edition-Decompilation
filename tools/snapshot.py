@@ -21,7 +21,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SNAP = os.path.join(ROOT, "build", "snapshot")
 SHARED = ["funcs.txt", "tus.txt", "ref/tu_layout.txt", "slps_025.49.ld",
           "include", "Makefile", "tools", "undefined_syms_auto.txt",
-          "undefined_funcs_auto.txt", "symbol_addrs.txt", "docs"]
+          "undefined_funcs_auto.txt", "symbol_addrs.txt", "docs",
+          "libs.txt", "src/lib", "asm/nonmatchings/lib", "asm/lib/obj"]
 
 
 def sh(cmd, cwd, check=True):
@@ -110,7 +111,9 @@ def main():
     sh(f"git clone -q {ROOT} {SNAP}", ROOT)
     os.makedirs(os.path.join(SNAP, "iso"), exist_ok=True)
     shutil.copy("iso/SLPS_025.49", os.path.join(SNAP, "iso", "SLPS_025.49"))
-    os.symlink(os.path.realpath("tools/gcc-2.8.1"), os.path.join(SNAP, "tools", "gcc-2.8.1"))
+    for v in ("2.8.1", "2.7.2"):
+        if os.path.exists(f"tools/gcc-{v}"):
+            os.symlink(os.path.realpath(f"tools/gcc-{v}"), os.path.join(SNAP, "tools", f"gcc-{v}"))
     shutil.copytree("ref", os.path.join(SNAP, "ref"), dirs_exist_ok=True)
     os.makedirs(os.path.join(SNAP, "asm"), exist_ok=True)
     for f in ("asm/header.s", "asm/data", "asm/lib"):
@@ -127,6 +130,10 @@ def main():
                     copy(os.path.join("tools", t), os.path.join(SNAP, "tools", t))
             continue
         copy(f, os.path.join(SNAP, f))
+    if os.path.exists("libs.txt") and not os.path.exists("asm/lib/text.s"):
+        p = os.path.join(SNAP, "asm", "lib", "text.s")
+        if os.path.exists(p):
+            os.remove(p)  # libraries are split into objects (tools/libsplit.py)
     kept, reverted = [], []
     tus = tus_of(ROOT)
     for tu in tus:

@@ -79,8 +79,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("func")
     ap.add_argument("src")
-    ap.add_argument("--cc1", default=buildcfg.CC1)
-    ap.add_argument("--flags", default=buildcfg.CC1_FLAGS)
+    ap.add_argument("--cc1", default=None, help="default: profile of src (game/lib)")
+    ap.add_argument("--flags", default=None)
     ap.add_argument("-q", action="store_true", help="only print score line")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--rodata", type=lambda x: int(x, 16), default=0,
@@ -157,6 +157,11 @@ def main():
     # Strip trailing nop padding beyond the target size
     while len(cand) > len(target) and cand[-1] == 0:
         cand.pop()
+    if buildcfg.profile(a.src)[0] == buildcfg.LIB_CC1:
+        # library objects are padded to 16 bytes: the funcs.txt size of the
+        # last function of an object includes the padding nops
+        while target and target[-1] == 0 and len(target) > len(cand):
+            target.pop()
 
     da, db = dis(target, vram), dis(cand, vram)
     n = max(len(da), len(db))

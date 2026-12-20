@@ -46,9 +46,14 @@ extern const MenuPos D_800108FC;
 extern const char D_8001091C[];
 
 typedef struct {
+    short v[3];
+    short unk8;
+    short unkA;
+} MenuSub;
+typedef struct {
     short unk0;
-    short unk2[3];
-    unsigned char pad8[0xA04];
+    MenuSub sub;
+    unsigned char padC[0xA00];
     short unkA0C;
     short padA0E;
 } MenuEntry; /* 0xA10 */
@@ -109,9 +114,11 @@ typedef struct {
     unsigned char b2;
     unsigned char pad3[3];
     unsigned char b6, b7;
-    unsigned char pad8[0xC];
+    signed char b8, b9, b10;
+    unsigned char padB[9];
     unsigned char b14, b15, b16;
-    unsigned char pad17[0x11];
+    unsigned char b17;
+    unsigned char pad18[0x10];
 } StageInfo; /* 0x28 */
 extern StageInfo D_800696D8[];
 extern unsigned short D_8006B6C8[];
@@ -150,7 +157,57 @@ void *func_80023164(void *file, int idx);
 void func_8004F9BC();
 void *func_80050794(void *, int, int);
 
-INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_80042CDC);
+short func_80022B44(short x, short y, short z);
+void func_80043074(SVEC3 a, SVEC3 b, SVEC3 c, SVEC3 d, QUAD4 *p);
+
+void func_80042CDC(SVEC3 a, SVEC3 b, SVEC3 c, SVEC3 d, SVEC3 n, SVEC3 l, int unused, QUAD4 *p) {
+    SVEC3 v;
+    SVEC3 w;
+    int cx, cy, cz;
+    short len;
+    int nx, ny, nz;
+    int col;
+    int r;
+
+    v.x = 180;
+    v.y = -100;
+    v.z = -150;
+    cx = (a.x + b.x + c.x + d.x) / 4;
+    cy = (a.y + d.y) / 2;
+    cz = (a.z + b.z + c.z + d.z) / 4;
+    w.x = v.x - cx;
+    w.y = v.y - cy;
+    w.z = cz - v.z;
+    len = func_80022B44(w.x, w.y, w.z);
+    nx = (w.x << 10) / len;
+    ny = (w.y << 10) / len;
+    nz = (w.z << 10) / len;
+    if (n.z > 0) {
+        n.z = -n.z;
+        n.y = -n.y;
+        n.x = -n.x;
+    }
+    r = (nx * n.x + ny * n.y + nz * n.z) / 1024;
+    cx = -r;
+    if (cx > 0x400) {
+        cx = 0x400;
+    }
+    if (cx < 0) {
+        cx = 0;
+    }
+    col = cx * 100 / 1024 * l.x / 256 + l.x * 100 / 256;
+    p->r0 = col;
+    p->g0 = col;
+    p->b0 = col;
+    r = r * (n.z << 1) / 1024 - nz;
+    if (0x400 - l.y < r) {
+        len = l.z * (r - (0x400 - l.y)) / l.y;
+    } else {
+        len = 0;
+    }
+    p->clut = func_80055BB4(0x300, (short)len + 0x1E0);
+    func_80043074(a, b, c, d, p);
+}
 
 /* only the div macro differs: after the expanded div's mflo, ASPSX adds a
  * nop when the next insn reads the mflo result (mflo v0; nop; addiu v0..);
@@ -281,9 +338,9 @@ void func_80044294(void) {
     b = D_800108FC;
     for (i = 0; i != 5; i++) {
         D_8007F594[i].unk0 = a[i][0];
-        D_8007F594[i].unk2[0] = b.v[i][0];
-        D_8007F594[i].unk2[1] = b.v[i][1];
-        D_8007F594[i].unk2[2] = b.v[i][2];
+        D_8007F594[i].sub.v[0] = b.v[i][0];
+        D_8007F594[i].sub.v[1] = b.v[i][1];
+        D_8007F594[i].sub.v[2] = b.v[i][2];
         D_8007F594[i].unkA0C = 0;
     }
     for (i = 0; i != 5; i++) {

@@ -15,7 +15,12 @@ PYTHON     := python3
 AS_FLAGS   := -EL -march=r3000 -mtune=r3000 -no-pad-sections -O1 -G0 -Iinclude
 LD_FLAGS   := -EL --no-check-sections -nostdlib -T $(LD_SCRIPT) -T undefined_syms_auto.txt -T undefined_funcs_auto.txt -Map $(BUILD)/$(BASENAME).map
 
-S_FILES    := asm/header.s asm/lib/text.s asm/lib/rodata.s asm/data/57864.data.s
+ifneq ($(wildcard libs.txt),)
+LIB_S      := $(wildcard asm/lib/obj/*.s)
+else
+LIB_S      := asm/lib/text.s
+endif
+S_FILES    := asm/header.s $(LIB_S) asm/lib/rodata.s asm/data/57864.data.s
 C_FILES    := $(shell find src -name '*.c')
 O_FILES    := $(patsubst %.s,$(BUILD)/%.o,$(S_FILES)) $(patsubst %.c,$(BUILD)/%.o,$(C_FILES))
 
@@ -29,7 +34,7 @@ $(BUILD)/%.o: %.s
 $(BUILD)/src/%.o: src/%.c $(wildcard include/*.h) tools/maspsx.py tools/buildcfg.py
 	$(PYTHON) tools/cc.py $< $@
 
-$(LD_SCRIPT): tus.txt tools/mkld.py
+$(LD_SCRIPT): tus.txt $(wildcard libs.txt) tools/mkld.py
 	$(PYTHON) tools/mkld.py
 
 $(ELF): $(O_FILES) $(LD_SCRIPT)

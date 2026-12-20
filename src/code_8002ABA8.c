@@ -58,7 +58,7 @@ void func_80055C84(void *p, int abe);
 void *func_80024468(void *ot, short x, short y, short z, void *p, short a, short b);
 void func_8003AD78(int a);
 void func_8003A7EC(void *p, short a);
-short func_80022D34(int dx, int dy);
+int func_80022D34(int dx, int dy);
 
 extern short D_8006A0D8[];  /* sine table */
 extern char D_80081430[];   /* player */
@@ -659,7 +659,139 @@ void func_8002D104(Obj *o) {
 INCLUDE_ASM("asm/nonmatchings/code_8002ABA8", func_8002D104);
 #endif
 
-INCLUDE_ASM("asm/nonmatchings/code_8002ABA8", func_8002D354);
+extern short D_80069658[];
+short func_80023580(int vx, int vy);
+
+void func_8002D354(Obj *o) {
+    short kind;
+    short sp;
+    short c;
+    short s;
+    short d;
+    Obj *pl;
+
+    kind = o->unk2C & 0xF000;
+    switch (kind) {
+    case 0:
+    case 0x1000:
+    case 0x2000:
+        if (o->unk30 == 0) {
+            switch (kind) {
+            case 0:
+                if (o->unk2C & 0xF00) {
+                    o->unk32 = D_800A4D80[o->unk2C & 0x3F];
+                } else {
+                    pl = (Obj *)D_80081430;
+                    D_800A4D80[o->unk2C & 0x3F] = o->unk32 = func_80022D34(
+                        (pl->unk4 - o->unk4) >> 8,
+                        (pl->unk8 - o->unk8) >> 8);
+                }
+                if ((o->unk2C & 0x3F) < 0x1F) {
+                    o->unk2C++;
+                } else {
+                    o->unk2C &= 0xFFC0;
+                }
+                break;
+            case 0x1000:
+                if (o->unk2C & 0xF00) {
+                    o->unk32 = D_800A4D80[o->unk2C & 0x3F];
+                } else {
+                    pl = (Obj *)D_80081430;
+                    D_800A4D80[o->unk2C & 0x3F] = o->unk32 = ((o->unk2E - func_80022D34(
+                        (pl->unk4 - o->unk4) >> 8,
+                        (pl->unk8 - o->unk8) >> 8)) & 0x200) ? 8 : -8;
+                }
+                if ((o->unk2C & 0x3F) < 0x1F) {
+                    o->unk2C++;
+                } else {
+                    o->unk2C &= 0xFFC0;
+                }
+                break;
+            case 0x2000:
+                pl = (Obj *)D_80081430;
+                o->unk32 = ((o->unk2E - func_80022D34(
+                    (pl->unk4 - o->unk4) >> 8,
+                    (pl->unk8 - o->unk8) >> 8)) & 0x200) ? 8 : -8;
+                break;
+            }
+        }
+        o->unk30 += 0xE;
+        if (o->unk30 >= 0x480) {
+            o->unk30 = 0;
+        }
+        if (o->unk30 < 0x80) {
+            o->unk1C = (o->unk30 / 64) << 8;
+            o->unkC = o->unkC * 15 / 16;
+            o->unk10 = o->unk10 * 15 / 16;
+        } else {
+            if (o->unk30 < 0x8E) {
+                func_8003AD78(0x20);
+            }
+            o->unk1C = D_80069658[(o->unk30 - 0x80) * 18 / 1024];
+            if (o->unk30 < 0x1C0) {
+                c = D_8006A0D8[o->unk2E & 0x3FF] * 5 / 8;
+                s = D_8006A0D8[(o->unk2E - 0x100) & 0x3FF] * 5 / 8;
+                o->unkC = c - (o->unkC - c) / 16;
+                o->unk10 = s - (o->unk10 - s) / 16;
+                switch (kind) {
+                case 0:
+                    if (o->unk32 != o->unk2E) {
+                        d = (o->unk32 - o->unk2E) & 0x200;
+                        if (d) {
+                            o->unk2E -= 12;
+                        } else {
+                            o->unk2E += 12;
+                        }
+                        if ((d ^ (o->unk32 - o->unk2E)) & 0x200) {
+                            o->unk2E = o->unk32;
+                        }
+                    }
+                    break;
+                case 0x1000:
+                case 0x2000:
+                    o->unk2E += o->unk32;
+                    break;
+                }
+            } else {
+                sp = func_80023580(o->unkC, o->unk10) - 2;
+                if (sp < 0) {
+                    sp = 0;
+                }
+                c = D_8006A0D8[o->unk2E & 0x3FF] * sp / 1024;
+                s = D_8006A0D8[(o->unk2E - 0x100) & 0x3FF] * sp / 1024;
+                o->unkC += (c - o->unkC) / 16;
+                o->unk10 += (s - o->unk10) / 16;
+                switch (kind) {
+                case 0:
+                    if (o->unk32 != o->unk2E) {
+                        d = (o->unk32 - o->unk2E) & 0x200;
+                        if (d) {
+                            o->unk2E -= 12;
+                        } else {
+                            o->unk2E += 12;
+                        }
+                        if ((d ^ (o->unk32 - o->unk2E)) & 0x200) {
+                            o->unk2E = o->unk32;
+                        }
+                    }
+                    break;
+                case 0x1000:
+                case 0x2000:
+                    o->unk2E += o->unk32 * sp / 1024;
+                    break;
+                }
+            }
+        }
+        o->unk4 += o->unkC;
+        o->unk8 += o->unk10;
+        break;
+    }
+    if (func_8001D0F8(o->unk4 >> 8, o->unk8 >> 8)) {
+        o->unk0 |= 0x1000;
+    } else {
+        o->unk0 &= ~0x1000;
+    }
+}
 
 void func_8002D9EC(Obj *o) {
     Spr16 *p;

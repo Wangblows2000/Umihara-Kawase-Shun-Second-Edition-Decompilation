@@ -26,12 +26,18 @@ Other releases (the *Kanzenban* reissue, PS one Books) are not configured yet.
   entry `0x800502E8`, `$gp` = `0x8007F228`).
 - Game code: 24 translation units in `src/` (one `.c` per original object,
   boundaries recovered from rodata/text ordering), 529 game functions,
-  ~257 KB of code. Library code (PsyQ: libapi, libgpu, libgte, libcd,
-  libspu, libsnd, libetc, libc, …) follows from `0x800502E0`, 476 functions.
-- Compiler identified: **GCC 2.8.1** (`cc1psx` equivalent) with
-  `-O2 -G8 -mgas -msplit-addresses -mgpopt -msoft-float -mips1`, assembled
-  through an ASPSX emulation layer (`tools/maspsx.py`) on GNU as. The
-  compiler is rebuilt from the pristine GNU source release by
+  ~257 KB of code. PsyQ library code (about SDK 4.2/4.3: libapi, libgpu,
+  libcd, libspu, libsnd, libetc, libpress, libc, …) follows from
+  `0x800502E0`: 476 functions in 194 objects under `src/lib/`
+  ([docs/LIBS.md](docs/LIBS.md)).
+- Compilers identified:
+  - game: **GCC 2.8.1** (`cc1psx` equivalent) with
+    `-O2 -G8 -mgas -msplit-addresses -mgpopt -msoft-float -mips1`;
+  - libraries: **GCC 2.7.2** with `-O2 -G0 -mgas -mips1`, objects padded
+    to 16 bytes.
+
+  Both are assembled through an ASPSX emulation layer (`tools/maspsx.py`)
+  on GNU as, and rebuilt from the pristine GNU source releases by
   `tools/build_gcc.sh`.
 - Functions not yet in C are pulled in with `INCLUDE_ASM`; each such function
   leaves a `.NON_MATCHING` marker symbol, so progress is measured from the
@@ -39,17 +45,17 @@ Other releases (the *Kanzenban* reissue, PS one Books) are not configured yet.
 
 <!-- dashboard:start -->
 
-_Verified progress, updated 2026-12-20 15:40:16Z (`python3 tools/dashboard.py`)._
+_Verified progress, updated 2026-12-20 11:29:06Z (`python3 tools/dashboard.py`)._
 
 | Module | Matched code | Bytes | Functions | Remaining |
 | ------ | ------------ | ----- | --------- | --------- |
-| game code | `█████████░░░░░░░░░░░` 46.31% | 119,100 / 257,172 | 431 / 530 | 99 |
+| game code | `░░░░░░░░░░░░░░░░░░░░` 0.09% | 224 / 257,172 | 1 / 529 | 528 |
 | PsyQ libraries | `░░░░░░░░░░░░░░░░░░░░` 0.00% | 0 / 93,640 | 0 / 476 | 476 |
-| **SLPS_025.49 total** | `███████░░░░░░░░░░░░░` 33.95% | 119,100 / 350,812 | 431 / 1,006 | 575 |
+| **SLPS_025.49 total** | `░░░░░░░░░░░░░░░░░░░░` 0.06% | 224 / 350,812 | 1 / 1,005 | 1,004 |
 
 Functions count as matched only when they are compiled from C and the linked executable is byte-identical to the original.
 
-- Executable SHA-1 (`build/SLPS_025.49`): **OK** — 2026-12-20 15:40:16Z
+- Executable SHA-1 (`build/SLPS_025.49`): **OK** — 2026-12-20 11:29:06Z
 
 <!-- dashboard:end -->
 
@@ -57,6 +63,7 @@ Functions count as matched only when they are compiled from C and the linked exe
 
 ```
 src/               game translation units (code_<address>.c), C + INCLUDE_ASM
+src/lib/           PsyQ library objects (<lib>_<address>.c), link order in libs.txt
 include/           common.h, types.h (PsyQ structs), variables.h, functions.h,
                    macro.inc / include_asm.h for INCLUDE_ASM
 splat/             splat config for SLPS_025.49
@@ -85,7 +92,7 @@ Manual steps:
 
 ```sh
 python3 -m pip install -r requirements.txt
-sh tools/build_gcc.sh                     # GCC 2.8.1 cc1 -> tools/gcc-2.8.1/cc1
+sh tools/build_gcc.sh                     # GCC 2.8.1 + 2.7.2 cc1 -> tools/gcc-*/cc1
 cp /path/to/SLPS_025.49 iso/
 python3 tools/asm_pack.py unpack          # splat + asm/ from your executable
 make                                      # build and compare SHA-1

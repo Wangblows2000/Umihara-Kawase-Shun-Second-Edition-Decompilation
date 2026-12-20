@@ -105,6 +105,10 @@ typedef struct {
     unsigned short pad2;
 } POLY_FT4;
 
+short func_80037E3C(void);
+
+extern short D_80068608[];  /* atan table */
+
 extern short D_8007F368;
 extern short D_80068504[];  /* hypot ratio table, 129 entries */
 extern short D_8006A0D8[];  /* sine table, 1024 entries */
@@ -115,9 +119,58 @@ void *func_80023164(void *file, void *dest);
 void *func_800513B4(unsigned int size);
 void func_800513C0(void *p);
 
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80022B44);
+static inline short func_80022B44_hypot(short a, short b)
+{
+    if (a == 0 && b == 0) {
+        return 0;
+    }
+    if (a < 0) {
+        a = -a;
+    }
+    if (b < 0) {
+        b = -b;
+    }
+    if (a < b) {
+        return (D_80068504[(a << 7) / b] * b) >> 8;
+    }
+    return (D_80068504[(b << 7) / a] * a) >> 8;
+}
 
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80022D34);
+/* Approximate 3D length */
+short func_80022B44(short a, short b, short c)
+{
+    return func_80022B44_hypot(func_80022B44_hypot(a, b), c);
+}
+
+/* atan2: returns angle 0..0x3FF */
+short func_80022D34(short x, short y)
+{
+    if (x >= 0) {
+        if (y >= 0) {
+            if (x >= y) {
+                if ((x | y) == 0) {
+                    return 0;
+                }
+                return D_80068608[(y << 8) / x] + 0x100;
+            }
+            return 0x200 - D_80068608[(x << 8) / y];
+        }
+        if (x >= -y) {
+            return 0x100 - D_80068608[(-y << 8) / x];
+        }
+        return D_80068608[(x << 8) / -y];
+    }
+    if (y >= 0) {
+        if (-x >= y) {
+            return 0x300 - D_80068608[(y << 8) / -x];
+        }
+        return D_80068608[(-x << 8) / y] + 0x200;
+    }
+    if (-x >= -y) {
+        return D_80068608[(-y << 8) / -x] + 0x300;
+    }
+    return (0x400 - D_80068608[(-x << 8) / -y]) & 0x3FF;
+}
 
 short func_8002302C(short a, short *m)
 {
@@ -129,7 +182,99 @@ short func_8002302C(short a, short *m)
     return D_8006A0D8[((a * m[0] >> 8) + v) & 0x3FF] * m[4] / 1024;
 }
 
+#ifdef NON_MATCHING
+/* 31 insns differ: regalloc (p/flags and count/out swapped) and operand
+ * order of the ring-buffer address adds. */
+static inline void *func_80023164_alloc(int size)
+{
+    HeapBlk *b, *next, *nb;
+    char *end;
+
+    size = (size + 11) & ~3;
+    b = D_8007F3E4;
+    do {
+        next = b->next;
+        nb = (HeapBlk *)((char *)b + b->size);
+        end = (char *)next;
+        if (next == NULL) {
+            end = D_8007F3E8;
+        }
+        if (end - (char *)nb >= size) {
+            nb->next = next;
+            nb->size = size;
+            if (b != nb) {
+                b->next = nb;
+            }
+            return nb + 1;
+        }
+        b = next;
+    } while (next != NULL);
+    return NULL;
+}
+
+/* LZ-style decompressor: 256-byte ring buffer */
+void *func_80023164(void *file, void *dest)
+{
+    unsigned char ring[256];
+    unsigned char *src;
+    unsigned char *out;
+    int size;
+    int count;
+    int flags;
+    short bit;
+    int pos;
+    int off;
+    int len;
+    void *p;
+
+    size = *(int *)file;
+    if (dest != NULL) {
+        p = dest;
+    } else {
+        while ((p = func_80023164_alloc(size)) == NULL) {
+            if (func_80037E3C() != 0) {
+                func_80013AF8();
+            }
+        }
+    }
+    src = (unsigned char *)file + 8;
+    flags = pos = 0;
+    bit = 8;
+    count = 0;
+    out = p;
+    while (count < size) {
+        if (++bit >= 8) {
+            flags = *src++;
+            bit = 0;
+        } else {
+            flags <<= 1;
+        }
+        if (!(flags & 0x80)) {
+            count++;
+            ring[pos] = *out++ = *src++;
+            pos = (pos + 1) & 0xFF;
+        } else {
+            off = *src++ - 0x100;
+            len = *src++;
+            if (len == 0) {
+                len = *src++;
+                len |= *src++ << 8;
+            }
+            if (size < count + (len + 1)) {
+                func_80013AF8();
+            }
+            for (; len >= 0; len--) {
+                count++;
+                ring[pos] = *out++ = ring[(pos + off) & 0xFF];
+                pos = (pos + 1) & 0xFF;
+            }
+        }
+    }
+    return p;
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80023164);
+#endif
 
 void func_8002339C(void)
 {

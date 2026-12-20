@@ -169,9 +169,11 @@ void func_8001164C(void)
 }
 
 #ifdef NON_MATCHING
-/* main loop. Close (27 insns): register allocation of i/ret/const 1 differs;
- * the first sign test should be sll+bgez (not andi 0x8000) without CSE of
- * the (short)ret used by the switch. Callees are unprototyped (int return). */
+/* main loop. Close (13 insns): (char)(ret >> 8) < 0 avoids CSE of (short)ret.
+ * Left: target copies D_8007FC30 into ot (s3) only before the loop while the
+ * OT calls use the s0 temp (a separate ot copy gives ot a preference for s0
+ * and breaks regalloc), the first test reads v0 not s0, and the ret = v0
+ * copies are scheduled after a0 = 0 in cases 1/2. */
 void func_8001172C(void) {
     RECT r;
     short i;
@@ -194,8 +196,9 @@ void func_8001172C(void) {
     func_80055A74(&D_8007FEB0[1], 0, 0xF8, 0x140, 0xE0);
     D_8007F31C = 0;
     D_8007F364 = 0;
-    func_80053294(&D_8007FC30[0], 0x50);
-    func_80053294(&D_8007FC30[1], 0x50);
+    ot = D_8007FC30;
+    func_80053294(&ot[0], 0x50);
+    func_80053294(&ot[1], 0x50);
     D_8007F2D0 = 0;
     D_8007F33A = 0;
     func_8005A564(func_8001164C);
@@ -207,7 +210,6 @@ void func_8001172C(void) {
     r.h = 0x200;
     func_80052FF4(&r, 0, 0, 0);
     func_8005A2B4(0);
-    ot = D_8007FC30;
     func_80038250();
     func_8004D758();
     func_8003D4D8();
@@ -218,7 +220,7 @@ void func_8001172C(void) {
         func_80052DD8(0);
         func_80023790();
         ret = func_8003FFD0(0);
-        if (ret & 0x8000) {
+        if ((signed char)(ret >> 8) < 0) {
             func_80052DD8(0);
             ret = func_80011A44(i);
             if (++i >= 4) {

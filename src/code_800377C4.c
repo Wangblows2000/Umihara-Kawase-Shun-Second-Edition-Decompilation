@@ -16,6 +16,8 @@ short D_8007F43E;
 unsigned short D_8007F440;
 unsigned short D_8007F442;
 
+extern unsigned char D_800AAA28[][40];
+
 extern short D_800AA3A0[32];    /* loaded-file slot state: 0 free, 1 used, 2 release pending */
 extern void *D_800A9EA0[32];    /* loaded-file slot buffer */
 extern short D_800AA478[13];
@@ -404,7 +406,59 @@ void func_800392E0(void)
 {
 }
 
-INCLUDE_ASM("asm/nonmatchings/code_800377C4", func_800392E8);
+/* Redraws the changed span of a text line: glyphs are 8 rows x 5 bytes */
+void func_800392E8(char *old, char *str, short len, unsigned char *buf, RECT *r)
+{
+    short i, j;
+    short first, n;
+    unsigned char *dst;
+    unsigned char *src;
+    short c;
+    short odd, stride;
+
+    first = -1;
+    n = 0;
+    for (i = 0; i < len; i++) {
+        if (str[i] != old[i]) {
+            old[i] = str[i];
+            if (first < 0) {
+                first = i;
+            }
+            n = i - first + 1;
+        }
+    }
+    if (first < 0) {
+        return;
+    }
+    odd = first & 1;
+    first -= odd;
+    n = (n + odd + 1) & ~1;
+    stride = n * 5;
+    for (i = 0; i < n; i++) {
+        c = str[first + i];
+        dst = (unsigned char *)(i * 5 + (int)buf);
+        if (c >= 0) {
+            src = D_800AAA28[c];
+            for (j = 0; j < 8; j++) {
+                dst[0] = src[0];
+                dst[1] = src[1];
+                dst[2] = src[2];
+                dst[3] = src[3];
+                dst[4] = src[4];
+                dst += stride;
+                src += 5;
+            }
+        } else {
+            for (j = 0; j < 8; j++) {
+                dst[0] = dst[1] = dst[2] = dst[3] = dst[4] = 0;
+                dst += stride;
+            }
+        }
+    }
+    r->x += first * 10 / 4;
+    r->w = n * 10 / 4;
+    func_8005311C(r, buf);
+}
 
 /* Writes n as 6 decimal digits, leading zeros as 0xFF (blank).
  * Each digit needs its own block-scoped `d` to match the register allocation. */

@@ -1013,4 +1013,164 @@ void func_8004FAD0(short i)
     func_80037EEC(arc);
 }
 
+extern short D_8006BD08[4][4];
+extern short D_8006BD28[];
+extern short D_8006BD30[];
+short D_8007F618[2];
+
+#ifdef NON_MATCHING
+/* ~360 insns: structure right, but loop giv/address forms for sp[i][j] and register allocation differ */
+int func_8004FC30(int idx)
+{
+    DrMode12 dm[2][4];
+    SPRT sp[2][4];
+    DrMode12 dm2[2][2];
+    SPRT sp2[2][2];
+    int i;
+    int j;
+    int spd;
+    int t;
+    int fade;
+    int scroll;
+    int wait;
+    unsigned int pad;
+    int c;
+    SPRT *p;
+
+    func_80023790();
+    func_80055B34(&D_8007FF68[0], 0, 0, 0x140, 0xF0);
+    func_80055B34(&D_8007FF68[1], 0, 0xF0, 0x140, 0xF0);
+    func_80055A74(&D_8007FEB0[0], 0, 8, 0x140, 0xE0);
+    func_80055A74(&D_8007FEB0[1], 0, 0xF8, 0x140, 0xE0);
+    D_8007FEB0[1].isbg = 1;
+    D_8007FEB0[0].isbg = 1;
+    func_80053294(&D_8007FC30[0], 0x50);
+    func_80053294(&D_8007FC30[1], 0x50);
+    D_8007F364 = 0;
+    func_8004FAD0(idx);
+    for (i = 0; i < 2; i++) {
+        for (j = 0; j < 4; j++) {
+            func_80055D54(&dm[i][j], 0, 0, D_8006BD08[0][j], 0);
+            p = &sp[i][j];
+            p->tag = 0x04000000;
+            p->code = 0x65;
+            p->clut = 0x7C80;
+            sp[i][j].x0 = D_8006BD08[1][j];
+            sp[i][j].y0 = 0;
+            sp[i][j].u0 = 0;
+            sp[i][j].v0 = 0;
+            D_8007F618[0] = D_8007F620 - D_8006BD08[2][j];
+            if (D_8007F618[0] >= 0x100) {
+                D_8007F618[0] = 0x100;
+            }
+            if (D_8007F618[0] < 0) {
+                D_8007F618[0] = 0;
+            }
+            sp[i][j].w = D_8006BD08[3][j];
+            sp[i][j].h = D_8007F618[0];
+        }
+    }
+    for (i = 0; i < 2; i++) {
+        for (j = 0; j < 2; j++) {
+            D_8007F618[1] = D_8007F61C >> 1;
+            func_80055D54(&dm2[i][j], 0, 0, D_8006BD28[j], 0);
+            p = &sp2[i][j];
+            p->tag = 0x04000000;
+            p->code = 0x67;
+            p->clut = 0x7CC0;
+            sp2[i][j].u0 = 0;
+            sp2[i][j].x0 = 0x138 - D_8007F622 * 2;
+            sp2[i][j].y0 = 0xD8 - D_8007F618[1];
+            if (j != 0) {
+                sp2[i][j].v0 = D_8007F618[1];
+            } else {
+                sp2[i][j].v0 = 0;
+            }
+            sp2[i][j].w = D_8007F622 * 2;
+            sp2[i][j].h = D_8007F618[1];
+        }
+    }
+    func_80052DD8(1);
+    spd = D_8006BCE0[idx].unk6;
+    wait = D_8006BCE0[idx].unk4;
+    t = 0x78;
+    if (spd >= 0) {
+        scroll = 0;
+    } else {
+        scroll = D_8007F620 - 0xE0;
+    }
+    pad = 0xFFFF;
+    for (;;) {
+        func_80052E70(0);
+        func_80013B04();
+        D_8007F364 = (D_8007F364 + 1) & 1;
+        func_80053294(&D_8007FC30[D_8007F364], 0x50);
+        c = ~pad;
+        pad = D_8007F35C;
+        if (pad & c & 0x8C0) {
+            break;
+        }
+        if (spd != 0 && (pad & (0x1000 | 0x4000))) {
+            t = 0;
+            wait |= -0x100;
+        }
+        wait--;
+        if (wait == 0) {
+            wait = 0x40;
+        }
+        if (wait >= 0) {
+            if (t != 0) {
+                t--;
+            } else {
+                scroll += spd;
+            }
+        } else {
+            wait |= -0x100;
+            if (pad & 0x1000) {
+                scroll--;
+            }
+            if (pad & 0x4000) {
+                scroll++;
+            }
+        }
+        if (scroll < 0) {
+            scroll = 0;
+        }
+        if (scroll >= D_8007F620 - 0xE0) {
+            scroll = D_8007F620 - 0xE0;
+        }
+        if (wait < 0x41) {
+            fade = wait & 0x3F;
+            if (wait & 0x20) {
+                fade = 0x40 - fade;
+            }
+            fade = fade * 8 - 0x40;
+            if (fade < 0) {
+                fade = 0;
+            }
+            if (fade >= 0x80) {
+                fade = 0x80;
+            }
+            c = (fade << 16) | ((fade << 8) | 0x66000000) | fade;
+            *(int *)&sp2[D_8007F364][1].r0 = c;
+            *(int *)&sp2[D_8007F364][0].r0 = c;
+            func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &sp2[D_8007F364][0]);
+            func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &dm2[D_8007F364][0]);
+            func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &sp2[D_8007F364][1]);
+            func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &dm2[D_8007F364][1]);
+        }
+        for (j = 0; j < 4; j++) {
+            sp[D_8007F364][j].y0 = D_8006BD30[j] - scroll;
+            if (sp[D_8007F364][j].y0 < 0xE0 && sp[D_8007F364][j].y0 + sp[D_8007F364][j].h >= 0) {
+                func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &sp[D_8007F364][j]);
+                func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &dm[D_8007F364][j]);
+            }
+        }
+    }
+    func_80052E70(0);
+    func_80052DD8(0);
+    return 0;
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_8004D6A0", func_8004FC30);
+#endif

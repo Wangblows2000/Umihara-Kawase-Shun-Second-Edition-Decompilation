@@ -12,6 +12,7 @@ side-by-side disassembly of any differences.
 Exit status 0 = byte-identical match.
 """
 import argparse
+import difflib
 import os
 import re
 import subprocess
@@ -168,6 +169,12 @@ def main():
     bad = sum(1 for i in range(n) if i >= len(target) or i >= len(cand) or target[i] != cand[i])
     status = "MATCH" if bad == 0 and len(target) == len(cand) else "DIFF"
     print(f"{a.func}: {status} {bad} differing insns (target {len(target)} / candidate {len(cand)})")
+    if status != "MATCH":
+        # insertions shift the columns; an aligned count is the real distance
+        norm = lambda xs: [re.sub(r"\. \+ 4 \+ \(.*?\)", "B", re.sub(r"\s+", " ", x)) for x in xs]
+        sm = difflib.SequenceMatcher(None, norm(da), norm(db), autojunk=False)
+        al = sum(max(i2 - i1, j2 - j1) for t, i1, i2, j1, j2 in sm.get_opcodes() if t != "equal")
+        print(f"  aligned: {al} differing insns (branch offsets ignored)")
     if not a.q and status != "MATCH":
         for i in range(n):
             t = da[i] if i < len(da) else ""

@@ -16,7 +16,20 @@ void func_80061224(void)
     func_80060FD4(0);
 }
 
+#ifdef NON_MATCHING
+/* matches with -fno-rerun-cse-after-loop */
+extern void (*D_8007EE14[])();
+
+void func_80061244(void)
+{
+    if (D_8007EE14[0] != 0) {
+        D_8007EE14[0]();
+    }
+    D_8007EE14[-1]();
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/lib/libsnd_80060FD4", func_80061244);
+#endif
 
 extern long D_8007EE1C;
 extern void (*D_8007EE10)();

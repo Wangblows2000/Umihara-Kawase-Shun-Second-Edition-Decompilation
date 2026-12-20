@@ -59,6 +59,18 @@ typedef struct {
 extern Obj28 D_800696D8[64];
 extern char D_8001076C[];
 
+typedef struct {
+    int unk0;
+    int size;
+    int unk8[4];
+} LoadFile; /* 0x18 */
+
+extern LoadFile D_800AA3E0;
+extern unsigned char D_800A96A0[];
+void *func_800371E0(char *name);
+void *func_80037388(int size, char *name);
+LoadHdr *func_80037FB4(LoadHdr *hdr, unsigned char *name);
+
 void *func_800377C4(char *name, void *dest, int flag);
 void *func_80037ECC(char *name, void *dest);
 void func_80037EEC(void *p);
@@ -68,7 +80,98 @@ void *func_80023468(int size);
 short func_80037E3C(void);
 void func_80038398(char *name, TexEnt *list);
 
-INCLUDE_ASM("asm/nonmatchings/code_800377C4", func_800377C4);
+/* Loads a file from CD (cached copy first), retrying until it succeeds. */
+void *func_800377C4(char *name, void *dest, int size)
+{
+    LoadFile hdr;
+    int pad[2];
+    unsigned char res[8];
+    void *buf;
+    short retry;
+    int rem;
+    int r;
+    int n;
+    short i;
+
+    buf = func_800371E0(name);
+    if (buf != NULL) {
+        return buf;
+    }
+    for (;;) {
+        buf = NULL;
+        retry = 29;
+        do {
+            do {
+                if (func_80037FB4((LoadHdr *)&hdr, (unsigned char *)name) != NULL) {
+                    break;
+                }
+            } while (--retry > 0);
+            D_800AA3E0 = hdr;
+            if (retry <= 0) break;
+            while (func_80056130(2, &hdr, 0) == 0) {
+            }
+            if (retry <= 0) break;
+            if (size == 0) {
+                size = hdr.size;
+            }
+            D_8007F424 = size;
+            n = (size + 3) & ~3;
+            if (dest != NULL) {
+                buf = dest;
+            } else {
+                buf = func_80037388(n + 4, name);
+                if (buf == NULL) {
+                    func_80013AF8();
+                }
+            }
+            rem = size % 2048;
+            if (size >= 0x800) {
+                while (func_80058DD4(size / 2048, buf, 0x80) == 0) {
+                }
+                if (retry <= 0) break;
+                while ((r = func_80058F70(0, res)) > 0) {
+                }
+                if (r == -1) {
+                    retry = 0;
+                    break;
+                }
+            }
+            if (rem > 0) {
+                if (size >= 0x800) {
+                    func_8005A074(func_8005A178(&hdr) + size / 2048, &hdr);
+                    while (func_80056130(2, &hdr, 0) == 0) {
+                    }
+                    if (retry <= 0) break;
+                }
+                while (func_80058DD4(1, D_800A96A0, 0x80) == 0) {
+                }
+                if (retry <= 0) break;
+                while ((r = func_80058F70(1, res)) > 0) {
+                }
+                if (r == -1) {
+                    retry = 0;
+                    break;
+                }
+                func_80050754(D_800A96A0, (char *)buf + (size - rem), rem + 1);
+            }
+        } while (0);
+        if (retry > 0) {
+            break;
+        }
+        if (buf != NULL && dest == NULL) {
+            for (i = 0; i < 32; i++) {
+                if (D_800AA3A0[i] == 1 && D_800A9EA0[i] == buf) {
+                    break;
+                }
+            }
+            if (i < 32) {
+                D_800AA3A0[i] = 0;
+            }
+            func_800234D0(buf);
+        }
+    }
+    return buf;
+}
 
 INCLUDE_ASM("asm/nonmatchings/code_800377C4", func_80037ADC);
 

@@ -32,7 +32,7 @@ extern short D_8007F360;
 extern unsigned char D_8007F362;
 extern short D_8007F366;
 extern short D_8007F36A;
-extern short D_800AAA10[];
+extern unsigned short D_800AAA10[];
 
 short D_8007F2D0;
 short D_8007F2D4[3];
@@ -299,10 +299,6 @@ static inline void func_80039E00_lives(unsigned char *dst, short n)
     }
 }
 
-#ifdef NON_MATCHING
-/* 2 insns: orig loads c with lhu and shifts (c & 0xF00) with srl, yet
- * keeps `li -16; and` for (c & 0xF0) (needs c's nonzero bits unknown).
- * int c from lh gives the and but lh/sra; u16 c gives lhu/srl but andi. */
 void func_80039E00(void)
 {
     unsigned char score[8];
@@ -311,7 +307,7 @@ void func_80039E00(void)
     RECT r;
     short i;
     short x;
-    int c;
+    short c;
 
     func_80039520(score, D_80081430.unk1A8);
     func_800396C8(time);
@@ -344,7 +340,7 @@ void func_80039E00(void)
                 if (c & 0xFF) {
                     if (c & 0x8000) {
                         D_800AA830[D_8007F364][i].w = 16;
-                        D_800AA830[D_8007F364][i].u0 = (c & 0xF) << 4;
+                        D_800AA830[D_8007F364][i].u0 = (c & 0xF) * 16;
                         D_800AA830[D_8007F364][i].v0 = (c & 0xF0) - 0x40;
                     } else {
                         D_800AA830[D_8007F364][i].w = 12;
@@ -352,7 +348,7 @@ void func_80039E00(void)
                         D_800AA830[D_8007F364][i].v0 = (c & 0xF0) - 0x80;
                     }
                     D_800AA830[D_8007F364][i].x0 = x;
-                    D_800AA830[D_8007F364][i].clut = D_8007F31E + ((c & 0xF00) >> 8);
+                    D_800AA830[D_8007F364][i].clut = D_8007F31E + ((unsigned short)(c & 0xF00) >> 8);
                     func_80055BD4(&D_8007FD68[D_8007F364], &D_800AA830[D_8007F364][i]);
                 }
                 if (c & 0x8000) {
@@ -373,9 +369,6 @@ void func_80039E00(void)
     func_80055BD4(&D_8007FD68[D_8007F364], &D_800AA498[D_8007F364]);
     func_80055BD4(&D_8007FD68[D_8007F364], &D_800AAC58[D_8007F364]);
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_800396C8", func_80039E00);
-#endif
 
 void func_8003A348(unsigned char *dst, unsigned short c)
 {

@@ -19,6 +19,10 @@ build() {
     tar xzf gcc-$SRCVER.tar.gz
     # Modern host compilers reject lvalue casts used by obstack.h
     python3 "$ROOT/tools/patch_obstack.py" gcc-$SRCVER/obstack.h
+    # Codegen patches reproducing the SN cc1psx behaviour (tools/patches/)
+    for p in "$ROOT"/tools/patches/gcc-$SRCVER-*.patch; do
+        [ -f "$p" ] && patch -s -d gcc-$SRCVER -p1 < "$p"
+    done
     mkdir b$VER
     cd b$VER
     ../gcc-$SRCVER/configure --target=mipsel-unknown-ecoff \

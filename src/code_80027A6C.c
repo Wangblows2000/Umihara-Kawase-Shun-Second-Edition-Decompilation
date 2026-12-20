@@ -501,7 +501,9 @@ static const unsigned short D_80010600[16] = {
     0xF, 0xF, 1, 1, 9, 9, 7, 7, 0xD, 0xD, 3, 3, 0xB, 0xB, 5, 5,
 };
 
-/* Wall crawler */
+/* Wall crawler. 19 insns differ: the D_800693AC index copy (a) lands in s1
+ * (shared with the last-block index) instead of s0, and three lui/index
+ * schedule swaps. A separate last-block index var gets s0 but moves r to a1. */
 void func_80028864(Actor *o)
 {
     int a;
@@ -599,14 +601,14 @@ void func_80028864(Actor *o)
     }
     o->unk30 = (o->unk2C & 3) << 2;
     if (k < 4) {
-        for (j = k; j < 4; j++) {
-            u = func_8001D814(x >> 8, y >> 8);
-            if (u == 0) {
-                break;
-            }
+        j = k;
+    loop2:
+        u = func_8001D814(x >> 8, y >> 8);
+        if (u != 0) {
             c = u;
             x += dx;
             y += dy;
+            if (++j < 4) goto loop2;
         }
         if (j < 4) {
             t = c >> 8;
@@ -639,14 +641,14 @@ kill:
 set10:
     o->unk2C |= 0x10;
 anim:
-    t = ((o->unk30 + 1) & 3) << 10;
+    k = ((o->unk30 + 1) & 3) << 10;
     if (!(o->unk2C & 4)) {
-        t = 0x800 - t;
+        k = 0x800 - k;
     }
     if (o->unk2E != 0 && (o->unk2C & 0x20)) {
-        t += 0xC00;
+        k += 0xC00;
     }
-    o->unk1C = t | ((o->unk1C + 0x30) & 0x3FF);
+    o->unk1C = k | ((o->unk1C + 0x30) & 0x3FF);
 }
 #else
 INCLUDE_RODATA("asm/nonmatchings/code_80027A6C", D_80010600);

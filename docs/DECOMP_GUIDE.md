@@ -75,8 +75,10 @@
 
 ## Round 2-3 tricks (game, GCC 2.8.1)
 - Register allocation: reuse one `short` local for unrelated values when the
-  target shares a register; `register int t asm("a1");` pins a temp or
-  pointer (use int, not short). Declaration order sometimes changes
+  target shares a register. Do NOT use `register ... asm("reg")` pins,
+  inline asm or fake prototypes: they are not how the original was written.
+  Find the real source shape instead (types, real prototypes, variable
+  reuse, statement order). Declaration order sometimes changes
   allocation (see Round 4); it always does change stack slot order (ascending) in big frames.
 - Unused call arguments are a clue: pass the real (even unused) arguments.
 - Repeated blocks are usually inlined `static inline` helpers; statement

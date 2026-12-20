@@ -46,9 +46,9 @@ void func_80027640(Obj *o);
 void func_80027840(Obj *o);
 void func_80026A04(short a);
 void func_80026F34(Obj *o);
-void func_80026F74(Obj *o);
+void func_80026F74(Obj *o, int b);
 void func_80027D48(Obj *o, ObjParam *p);
-void func_80027F24(Obj *o, int a, int b, int c, int d);
+void func_80027F24(Obj *o, short a, short b, short c, short d);
 
 void func_8002A068(Obj *o) {
     o->unk1C = 0;
@@ -231,13 +231,10 @@ int func_8002A58C(Obj *o, short arg) {
     return 0;
 }
 
-void func_8002A5D0(Obj *o) {
-    register Obj *p asm("a0");
-
-    func_80026F74(o);
-    p = o;
-    p->unk2C++;
-    func_80027F24(p, 0xF0, 3, 0x14, 0);
+void func_8002A5D0(Obj *o, int b) {
+    func_80026F74(o, b);
+    o->unk2C++;
+    func_80027F24(o, 0xF0, 3, 0x14, 0);
 }
 
 void func_8002A618(Obj *o) {
@@ -267,13 +264,10 @@ void func_8002A6BC(Obj *o) {
     func_80026F34(o);
 }
 
-void func_8002A6DC(Obj *o) {
-    register Obj *p asm("a0");
-
-    func_80026F74(o);
-    p = o;
-    p->unk2C++;
-    func_80027F24(p, 0x12C, 3, 8, 1);
+void func_8002A6DC(Obj *o, int b) {
+    func_80026F74(o, b);
+    o->unk2C++;
+    func_80027F24(o, 0x12C, 3, 8, 1);
 }
 
 void func_8002A728(Obj *o) {
@@ -318,13 +312,10 @@ void func_8002A83C(Obj *o) {
     }
 }
 
-void func_8002A888(Obj *o) {
-    register Obj *p asm("a0");
-
-    func_80026F74(o);
-    p = o;
-    p->unk2C++;
-    func_80027F24(p, 0xB4, 1, 0x10, 0);
+void func_8002A888(Obj *o, int b) {
+    func_80026F74(o, b);
+    o->unk2C++;
+    func_80027F24(o, 0xB4, 1, 0x10, 0);
 }
 
 void func_8002A8D0(Obj *o) {

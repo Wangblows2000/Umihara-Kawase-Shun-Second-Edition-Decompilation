@@ -435,3 +435,11 @@ Open questions:
 - Whether any library object was built with different flags (e.g. `-O3` or
   `-fno-...`). The 15 matches cover libgpu, libcd, libspu, libsnd, libetc and
   libc. libpress, libapi C and libcard are untested.
+
+## cc1 patch
+The library cc1 is GCC 2.7.2.3 plus `tools/patches/gcc-2.7.2.3-cse-addrcost.patch`.
+The patch backports GCC 2.8's ADDRESS_COST guard in cse `find_best_addr`.
+Without it, cse folds `base+off` back to `sym+off`, so the original's
+`lui/addiu base; lw off(base)` global accesses cannot be reproduced.
+With the patch, every previously matched function still matches and 11 more now match,
+so the SN cc1psx used for these libraries evidently carried this change.

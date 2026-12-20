@@ -1,15 +1,12 @@
 #include "snd_int.h"
 
-#ifdef NON_MATCHING
-/* 1 diff: operand order of one addu */
 void func_8005DD34(short seq_no, short sep_no)
 {
-    D_800BB870[seq_no][sep_no].unk14 = 1;
+    SEQ_STRUCT *score = &D_800BB870[seq_no][sep_no];
+
+    score->unk14 = 1;
     D_800BB870[seq_no][sep_no].flags &= ~8;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_8005DD34", func_8005DD34);
-#endif
 
 INCLUDE_ASM("asm/nonmatchings/lib/libsnd_8005DD34", func_8005DD94);
 

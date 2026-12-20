@@ -16,7 +16,7 @@ for m in BLK.finditer(src):
         break
 else:
     sys.exit("no NON_MATCHING block for " + func)
-d = os.path.join(ROOT, "build", "nmdiff")
+d = os.path.join(ROOT, "build", "nmdiff", "lib" if "/lib/" in os.path.abspath(src_path) else "")
 os.makedirs(d, exist_ok=True)
 tmp = os.path.join(d, os.path.basename(src_path))
 open(tmp, "w").write(cand)

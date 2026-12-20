@@ -207,7 +207,6 @@ INCLUDE_ASM("asm/nonmatchings/lib/libetc_8005A4D4", func_8005A910);
 #endif
 
 /* stopIntr */
-#ifdef NON_MATCHING
 /* intrEnv fields: original addresses them off one base register, this cc1 folds to absolute %hi/%lo */
 void *func_8005AA58(void)
 {
@@ -222,12 +221,8 @@ void *func_8005AA58(void)
     D_8007D680.initialized = 0;
     return &D_8007D680;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libetc_8005A4D4", func_8005AA58);
-#endif
 
 /* restartIntr */
-#ifdef NON_MATCHING
 /* intrEnv fields: original addresses them off one base register, this cc1 folds to absolute %hi/%lo */
 void *func_8005AAF8(void)
 {
@@ -240,9 +235,6 @@ void *func_8005AAF8(void)
     func_80051574();
     return &D_8007D680;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libetc_8005A4D4", func_8005AAF8);
-#endif
 
 /* memclr */
 void func_8005AB70(int *p, int n)

@@ -63,8 +63,9 @@ short func_80062ED4(short vabId, short progNum, short toneNum, VagAtr *vagatr); 
 
 /* voice manager current-note state, _svm_cur (0x800BC940) */
 typedef struct {
-    char pad0[2];
-    char unk2;          /* 0x02 */
+    char unk0;          /* 0x00 tone count of the current program */
+    char pad1[1];
+    char unk2;          /* 0x02 note */
     char pad3[0x7 - 0x3];
     char prog;          /* 0x07 */
     char pad8[0xC - 0x8];
@@ -74,8 +75,23 @@ typedef struct {
     u_char unk11;       /* 0x11 */
     char pad12[0x14 - 0x12];
     short seq_sep_no;   /* 0x14 */
+    char pad16[0x18 - 0x16];
+    short voice;        /* 0x18 */
 } SVM_CUR;
 extern SVM_CUR D_800BC940; /* _svm_cur */
+
+/* voice manager per-voice state, _svm_voice (0x800BC110, 0x38 bytes each) */
+typedef struct {
+    short unk0;         /* 0x00 */
+    short unk2;         /* 0x02 */
+    short unk4;         /* 0x04 */
+    char pad6[0x10 - 0x6];
+    short seq_sep_no;   /* 0x10 */
+    char pad12[0x1D - 0x12];
+    u_char unk1D;       /* 0x1D */
+    char pad1E[0x38 - 0x1E];
+} SVM_VOICE;
+extern SVM_VOICE D_800BC110[]; /* _svm_voice */
 
 extern VagAtr *D_800BC930; /* _svm_tn */
 

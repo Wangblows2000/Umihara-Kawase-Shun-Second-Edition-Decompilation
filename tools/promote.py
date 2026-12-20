@@ -23,7 +23,7 @@ def try_file(path):
             if not funcs:
                 continue
             cand = src[:m.start()] + cbody + src[m.end():]
-            tmpdir = os.path.join(ROOT, "scratch", "promote")
+            tmpdir = os.path.join(ROOT, "scratch", "promote", "lib" if "/lib/" in os.path.abspath(path) else "")
             os.makedirs(tmpdir, exist_ok=True)
             tmp = os.path.join(tmpdir, tu + ".c")
             open(tmp, "w").write(cand)
@@ -38,7 +38,8 @@ def try_file(path):
                 open(path, "w").write(cand)
                 for name in re.findall(r'INCLUDE_(?:ASM|RODATA)\("asm/nonmatchings/[^"]+",\s*(\w+)\)', asm):
                     if not re.search(r'INCLUDE_(?:ASM|RODATA)\("[^"]+",\s*%s\)' % name, cand):
-                        p = os.path.join(ROOT, "asm", "nonmatchings", tu, name + ".s")
+                        p = re.search(r'"(asm/nonmatchings/[^"]+)",\s*%s\)' % name, asm).group(1)
+                        p = os.path.join(ROOT, p, name + ".s")
                         if os.path.exists(p):
                             os.remove(p)
                 print(f"promoted {', '.join(funcs)} in {path}")

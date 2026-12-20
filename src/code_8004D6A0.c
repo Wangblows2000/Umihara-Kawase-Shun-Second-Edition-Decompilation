@@ -222,10 +222,7 @@ void func_8003F6AC(void);
 void func_8003B0D4(short n);
 void func_8003B1D4(void);
 
-#ifdef NON_MATCHING
-/* 4 insns (+2 size): score passed to func_8004F86C gets sll/sra (target: plain copy),
-   and unk6 is loaded with lh (target: lhu + sll/sra) */
-short func_8004D818(unsigned char r, unsigned char g, unsigned char bl, unsigned char score)
+short func_8004D818(unsigned char r, unsigned char g, unsigned char bl, int score)
 {
     DrMode12 dm[2][32];
     DrMode12 *dmp[2];
@@ -238,6 +235,8 @@ short func_8004D818(unsigned char r, unsigned char g, unsigned char bl, unsigned
     short i;
     short j;
     short k;
+    int sc;
+    short y;
 
     func_80052DD8(0);
     func_80052E70(0);
@@ -258,7 +257,7 @@ short func_8004D818(unsigned char r, unsigned char g, unsigned char bl, unsigned
     D_8007F5E4 = spp;
     D_8007F364 = 0;
     D_8007F5EE = 0;
-    D_8007F5FC = score;
+    sc = D_8007F5FC = (unsigned char)score;
     a.r = r;
     a.g = g;
     a.b = bl;
@@ -266,10 +265,11 @@ short func_8004D818(unsigned char r, unsigned char g, unsigned char bl, unsigned
         if (i == 5) {
             return 0;
         }
+        y = D_800B3130[i].unk6;
         b.r = D_800B3130[i].unk8;
         b.g = D_800B3130[i].unk9;
         b.b = D_800B3130[i].unkA;
-        if (func_8004F86C(score, D_800B3130[i].unk6, a, b) >= 0) {
+        if (func_8004F86C(sc, y, a, b) >= 0) {
             break;
         }
     }
@@ -324,9 +324,6 @@ short func_8004D818(unsigned char r, unsigned char g, unsigned char bl, unsigned
     func_80052E70(0);
     return 0;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8004D6A0", func_8004D818);
-#endif
 
 short func_8004DD3C(void)
 {
@@ -930,11 +927,13 @@ void func_8004F90C(SPRT *p, short x, short y, unsigned char u, unsigned char v,
     p->h = h;
 }
 
+#ifdef NON_MATCHING
+/* 4 insns off without a register pin: blk = clut + w*2*h reuses s2 (clut) here; the target builds it in a1. */
 void func_8004F9BC(void *data, int cx, int cy, int x, int y)
 {
     TimHead *tim;
     char *clut;
-    register TimBlock *blk asm("a1");
+    TimBlock *blk;
     RECT16 r;
     short w;
     short h;
@@ -972,6 +971,9 @@ void func_8004F9BC(void *data, int cx, int cy, int x, int y)
     func_80052E70(0);
     func_80023690(tim);
 }
+#else
+INCLUDE_ASM("asm/nonmatchings/code_8004D6A0", func_8004F9BC);
+#endif
 
 void func_8004FAD0(short i)
 {

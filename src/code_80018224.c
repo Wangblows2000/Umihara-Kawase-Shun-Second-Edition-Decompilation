@@ -337,7 +337,7 @@ void func_80018620(Player *o) {
 INCLUDE_ASM("asm/nonmatchings/code_80018224", func_800186E0);
 
 #ifdef NON_MATCHING
-/* 47 insns off (b must be short: loaded at entry): table pointer t must share s0 with the (a+1)>>1 index; here it gets v1, so the index computation is scheduled before the table loads */
+/* 47 insns off (b must be short: it is loaded at entry). The table pointer t must share s0 with the (a+1)>>1 index; here it gets v1, so the index is computed before the table loads. */
 static inline void inl_SetSprt(Sprt *p, u16 u, u16 w, u16 h, short x, short y) {
     p->u0 = u;
     p->x0 = x;
@@ -623,7 +623,7 @@ int func_8001BDDC(short x, short y) {
 }
 
 #ifdef NON_MATCHING
-/* ~114 insns off (aligned): reorg fills the fail branches' delay slots with v0=-1 instead of the next p += w */
+/* 11 insns off: the (py >> 3) * w product should share a1 with the table base (here it gets t4), and nm = ~m should be scheduled before the mflo (here reorg moves it into the first bnez delay slot). The do/while (0) makes the fail branches leave a loop, so reorg predicts them not taken and fills their delay slots from the fall-through. */
 u8 D_8007F248[8];
 #define TCOL(p, a, b) (D_80067CF4[*(p)][a] | D_80067CF4[*(p)][b])
 
@@ -649,9 +649,9 @@ short func_8001BF00(short x, short y) {
     }
     p = D_8007F310 + (px >> 3) + (py >> 3) * D_8007F388;
     m = D_8007F248[py & 7];
-    s = px & 7;
     nm = ~m;
-    c = s;
+    c = s = px & 7;
+    do {
     if (TCOL(p, c, 7) & m) {
         goto fail;
     }
@@ -669,7 +669,7 @@ short func_8001BF00(short x, short y) {
         goto fail;
     }
     p += D_8007F388;
-    if (TCOL(p, c, 7) & nm) {
+    if (nm & TCOL(p, c, 7)) {
         goto fail;
     }
     if (c != 0) {
@@ -691,7 +691,7 @@ short func_8001BF00(short x, short y) {
             goto fail;
         }
         p += D_8007F388;
-        if (TCOL(p, 0, 7) & nm) {
+        if (nm & TCOL(p, 0, 7)) {
             goto fail;
         }
     }
@@ -713,9 +713,10 @@ short func_8001BF00(short x, short y) {
         goto fail;
     }
     p += D_8007F388;
-    if (TCOL(p, c, 0) & nm) {
+    if (nm & TCOL(p, c, 0)) {
         goto fail;
     }
+    } while (0);
     return 0;
 fail:
     return -1;

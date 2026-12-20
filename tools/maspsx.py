@@ -136,7 +136,7 @@ def label_load_nops(lines):
                 # next real instruction
                 for nxt in lines[i + 1:]:
                     t = nxt.strip()
-                    if not t or t.startswith("#"):
+                    if not t or t.startswith("#") or t.startswith(".set"):
                         continue
                     op, args = parse_insn(t)
                     if op is None:

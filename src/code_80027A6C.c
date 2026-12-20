@@ -490,14 +490,14 @@ INCLUDE_RODATA("asm/nonmatchings/code_80027A6C", D_80010600);
 INCLUDE_ASM("asm/nonmatchings/code_80027A6C", func_80028864);
 
 extern unsigned short D_800814B0;
-void func_80024E18(Actor *o);
+void func_80024E18(Actor *o, short a, short b);
 void *func_80023B98(void *ot, short x, short y, short z, void *p);
 void func_80026C24(void *ot, short x, short y, short z, void *p, short a5);
 void func_80023DE8(void *ot, short x, short y, short z, void *p, short a5);
 
 #ifdef NON_MATCHING
-/* 16 insns differ: regalloc only (unk28/unk24/unk38 temps and the x/y copies
- * used by the else-branch call); same problem as func_8002D104. */
+/* 1 insn differs: `sra` vs `srl` for the last argument of func_80023DE8
+ * (target does not know the masked value is non-negative). */
 void func_80028DB8(Actor *o)
 {
     Spr16 *p;
@@ -509,7 +509,7 @@ void func_80028DB8(Actor *o)
     y = ((o->y >> 8) - (cy = (short)D_800A40B8[0x20] - 16)) * 60 / 64 + 0x62;
     if (o->unk24 != 0 && o->unk28->unk38 != 1) {
         if (o->unk28->unk38 != 0) {
-            func_80024E18(o);
+            func_80024E18(o, o->unk28->unk38, o->unk24);
         }
         if ((unsigned short)o->unk24 >= 0x40 || (o->unk24 & 8)) {
             if (o->unk24 != -0x20) {

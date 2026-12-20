@@ -84,13 +84,34 @@ void func_80024E18(Actor *o, short a, short b);
 void *func_80023B98(void *ot, short x, short y, short z, void *p);
 void *func_80024864(void *ot, short x, short y, short z, void *p, short a, short b);
 
+SprDef *D_8007F384;
+extern short D_8007F350;
+extern Actor D_800A4940[];
+
+typedef struct {
+    unsigned int tag;
+    unsigned char r0, g0, b0, code;
+    short x0, y0;
+    unsigned char u0, v0;
+    unsigned short clut;
+    short x1, y1;
+    unsigned char u1, v1;
+    unsigned short tpage;
+    short x2, y2;
+    unsigned char u2, v2;
+    unsigned short pad1;
+    short x3, y3;
+    unsigned char u3, v3;
+    unsigned short pad2;
+} POLY_FT4;
+
 extern short D_8007F368;
 extern short D_80068504[];  /* hypot ratio table, 129 entries */
 extern short D_8006A0D8[];  /* sine table, 1024 entries */
 
 void *func_80037ECC(char *name, void *dest);
 void func_80037EEC(void *p);
-void *func_80023164(void *file, int idx);
+void *func_80023164(void *file, void *dest);
 void *func_800513B4(unsigned int size);
 void func_800513C0(void *p);
 
@@ -254,7 +275,7 @@ void *func_80023740(char *name, int idx)
     void *r;
 
     file = func_80037ECC(name, 0);
-    r = func_80023164(file, idx);
+    r = func_80023164(file, (void *)idx);
     func_80037EEC(file);
     return r;
 }
@@ -292,7 +313,72 @@ short func_800237F4(void)
 
 INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80023850);
 
+#ifdef NON_MATCHING
+/* 36 insns differ: regalloc only (d / sx / sy / w swap callee-saved regs). */
+void *func_80023B98(void *ot, short x, short y, short flags, void *dv)
+{
+    SprDef *d = dv;
+    POLY_FT4 *p;
+    short sx, sy, w, h;
+    short x1, y2;
+    short idx;
+
+    w = d->w;
+    h = d->h;
+    sy = d->y + y;
+    if (sy + d->h < 0 || sy >= 0xE0) {
+        return 0;
+    }
+    if (flags & 1) {
+        sx = x + d->x;
+        if (sx + w < 0 || sx >= 0x140) {
+            return 0;
+        }
+    } else {
+        sx = x - d->x;
+        if (sx < 0 || sx - w >= 0x140) {
+            return 0;
+        }
+    }
+    idx = D_8007F3F0;
+    if ((unsigned)(idx + 0x14) > 0x200) {
+        return 0;
+    }
+    D_8007F3F0 = idx + 0x14;
+    p = (POLY_FT4 *)&D_800A4140[D_8007F364][idx];
+    func_80055CD4(p);
+    func_80055C84(p, 1);
+    func_80055C54(p, 0);
+    if (flags & 1) {
+        x1 = sx + w - 1;
+    } else {
+        x1 = sx - w + 1;
+    }
+    y2 = sy + h - 1;
+    p->x0 = sx;
+    p->y0 = sy;
+    p->x1 = x1;
+    p->y1 = sy;
+    p->x2 = sx;
+    p->y2 = y2;
+    p->x3 = x1;
+    p->y3 = y2;
+    p->u0 = d->u;
+    p->v0 = d->v;
+    p->u1 = d->u + w - 1;
+    p->v1 = d->v;
+    p->u2 = d->u;
+    p->v2 = d->v + h - 1;
+    p->u3 = d->u + w - 1;
+    p->v3 = d->v + h - 1;
+    p->tpage = d->tpage;
+    p->clut = d->clut;
+    func_80055BD4(ot, p);
+    return p;
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80023B98);
+#endif
 
 INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80023DE8);
 
@@ -349,7 +435,44 @@ SPRT *func_80024C44(void *ot, short x, short y, short shade, SprDef *d)
     return s;
 }
 
+#ifdef NON_MATCHING
+/* 3 insns differ in the b clamp: target negates the raw (unextended) b and
+ * duplicates the >= 0x18 test into both arms. */
+void func_80024E18(Actor *o, short a, short b)
+{
+    short ang, j, i;
+    short dx, z, sx, sy;
+
+    if (a < 0) {
+        {
+            int t = b;
+            if (b < 0) {
+                t = -(t * 2);
+            }
+            b = t;
+        }
+        if (b >= 0x18) {
+            b = 0x18;
+        }
+        ang = (D_8007F350 << 3) + ((o - D_800A4940) << 5);
+        j = (short)(D_8007F350 >> 1) % 6;
+        for (i = 0; i < 3; i++) {
+            dx = D_8006A0D8[ang & 0x3FF] * b / 1024;
+            z = D_8006A0D8[(ang - 0x100) & 0x3FF] * b / 8192;
+            sx = ((o->x >> 8) + dx - D_800A4070[0]) * (z + 60) / 64 + 0xA0;
+            sy = ((o->y >> 8) + a - D_800A40F8[0]) * (z + 60) / 64 + 0x70;
+            func_80024C44(&D_8007FC30[D_8007F364].ot[33 + z], sx, sy, (z << 4) + 0x80, &D_8007F384[j]);
+            j += 3;
+            while (j >= 6) {
+                j -= 6;
+            }
+            ang += 0x155;
+        }
+    }
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80024E18);
+#endif
 
 void func_80025090(Actor *o, short pri)
 {
@@ -376,6 +499,34 @@ void func_80025090(Actor *o, short pri)
     }
 }
 
+#ifdef NON_MATCHING
+/* 11 insns differ: scheduling of the D_800814B0 load in the -0x20 branch. */
+void func_800252B0(Actor *o, short pri)
+{
+    Spr16 *p;
+    short x, y;
+    int cy;
+
+    p = &D_80080390[o->unk28->unk2];
+    x = ((o->x >> 8) - D_800A4070[0]) * 60 / 64 + 0xA0;
+    y = ((o->y >> 8) - (cy = D_800A40F8[0] - 16)) * 60 / 64 + 0x62;
+    if (o->unk24 != 0 && o->unk28->unk38 != 1) {
+        if (o->unk28->unk38 != 0) {
+            func_80024E18(o, o->unk28->unk38, o->unk24);
+        }
+        if ((unsigned short)o->unk24 >= 0x40 || (o->unk24 & 8)) {
+            if (o->unk24 != -0x20) {
+                func_80024C44(&D_8007FC30[D_8007F364].ot[pri], x, y, 0x80, (SprDef *)p);
+            } else {
+                func_80024864(&D_8007FC30[D_8007F364].ot[33], x, y, 0, p, (short)D_800814B0 >> 5, 0x1000);
+            }
+        }
+    } else {
+        func_80024C44(&D_8007FC30[D_8007F364].ot[pri], x, y, 0x80, (SprDef *)&p[(o->unk1C >> 8) + 1]);
+    }
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_800252B0);
+#endif
 
 INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_800254D0);

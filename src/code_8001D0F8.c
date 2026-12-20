@@ -383,7 +383,164 @@ int func_80020BC4(Seg *s, int x, int y)
     return r;
 }
 
+#ifdef NON_MATCHING
+/* Line-of-sight tile walk. Logic/layout match; remaining diff is register
+ * allocation (x0 copy/dx/n share a reg in the original) and the hit code
+ * sign-extends cx/cy before the <<3. */
+u16 D_8007F38A;
+u8 *D_8007F324;
+u8 *D_8007F328;
+u8 *D_8007F344;
+u8 *D_8007F348;
+
+short func_80020CB4(short x0, short y0, short x1, short y1, short *out)
+{
+    short fx, fy;
+    short cx, cy;
+    short sx, sy;
+    short dx, dy;
+    short stride;
+    short err;
+    short maj, mn;
+    short n;
+    int mask;
+    short flag;
+    u8 *p;
+    u8 *q;
+
+    if ((u16)x0 >= D_8007F30A || (u16)x1 >= D_8007F30A) {
+        return 0;
+    }
+    cx = x0 >> 3;
+    cy = y0 >> 3;
+    fx = x0 & 7;
+    fy = y0 & 7;
+    if ((u16)cy >= D_8007F38A) {
+        if (cy < 0) {
+            p = D_8007F348 + cx;
+        } else {
+            p = D_8007F344 + cx;
+        }
+    } else {
+        p = D_8007F310 + cy * (short)D_8007F388 + cx;
+    }
+    if (x0 <= x1) {
+        sx = 1;
+        dx = x1 - x0;
+    } else {
+        sx = -1;
+        dx = x0 - x1;
+    }
+    if (y0 <= y1) {
+        sy = 1;
+        stride = D_8007F388;
+        dy = y1 - y0;
+    } else {
+        sy = -1;
+        dy = y0 - y1;
+        stride = -D_8007F388;
+    }
+    if (dx > dy) {
+        mn = dy;
+        maj = dx;
+        err = maj / 2;
+        mask = 1 << fy;
+        flag = 0;
+        q = &D_80067CF4[fx] + *p * 8;
+        for (n = maj + 1; n != 0; n--) {
+            if (*q & mask) {
+                out[0] = fx + (cx << 3);
+                out[1] = fy + (cy << 3);
+                out[2] = p[D_8007F328 - D_8007F324] | (*p << 8);
+                return 1;
+            }
+            err -= mn;
+            if (err < 0) {
+                err += maj;
+                fy += sy;
+                if ((u16)fy >= 8) {
+                    fy &= 7;
+                    cy += sy;
+                    p += stride;
+                    if ((u16)cy >= D_8007F38A) {
+                        if (cy < 0) {
+                            p = D_8007F348 + cx;
+                        } else {
+                            p = D_8007F344 + cx;
+                        }
+                    }
+                    flag = 1;
+                }
+                mask = 1 << fy;
+            }
+            fx += sx;
+            if ((u16)fx >= 8) {
+                fx &= 7;
+                cx += sx;
+                p += sx;
+                flag = 1;
+            } else {
+                q += sx;
+            }
+            if (flag) {
+                flag = 0;
+                q = &D_80067CF4[fx] + *p * 8;
+            }
+        }
+        return 0;
+    } else {
+        mn = dx;
+        maj = dy;
+        err = maj / 2;
+        mask = 1 << fy;
+        flag = 0;
+        q = &D_80067CF4[fx] + *p * 8;
+        for (n = maj + 1; n != 0; n--) {
+            if (*q & mask) {
+                out[0] = fx + (cx << 3);
+                out[1] = fy + (cy << 3);
+                out[2] = p[D_8007F328 - D_8007F324] | (*p << 8);
+                return 1;
+            }
+            err -= mn;
+            if (err < 0) {
+                err += maj;
+                fx += sx;
+                if ((u16)fx >= 8) {
+                    fx &= 7;
+                    cx += sx;
+                    p += sx;
+                    flag = 1;
+                } else {
+                    q += sx;
+                }
+            }
+            fy += sy;
+            if ((u16)fy >= 8) {
+                fy &= 7;
+                cy += sy;
+                p += stride;
+                if ((u16)cy >= D_8007F38A) {
+                    if (cy < 0) {
+                        p = D_8007F348 + cx;
+                    } else {
+                        p = D_8007F344 + cx;
+                    }
+                }
+                flag = 1;
+            }
+            mask = 1 << fy;
+            if (flag) {
+                flag = 0;
+                q = &D_80067CF4[fx] + *p * 8;
+            }
+        }
+    }
+    return 0;
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_8001D0F8", func_80020CB4);
+#endif
 
 void func_80021124(void)
 {
@@ -735,7 +892,6 @@ void func_800228E4(void)
     func_80021F2C();
 }
 
-#ifdef NON_MATCHING
 /* Matches with a maspsx fix: ASPSX treats the mflo ending its div macro
  * like a load (nop if the next insn reads it, nop after a label if the
  * delay crosses one). Only the two nops after mflo differ now. */
@@ -759,6 +915,3 @@ void func_80022A70(void)
         D_8007F3DA = 0x800;
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8001D0F8", func_80022A70);
-#endif

@@ -44,7 +44,98 @@ void func_80032678(short, short, short, short, int, short);
 int func_8001AD60();
 short func_80038DDC();
 
-INCLUDE_ASM("asm/nonmatchings/code_800343B4", func_800343B4);
+/*BEGIN func_800343B4*/
+typedef struct {
+    /* 0x00 */ short unk0;
+    /* 0x02 */ short unk2;
+    /* 0x04 */ short unk4;
+    /* 0x06 */ short unk6;
+    /* 0x08 */ short unk8;
+    /* 0x0A */ short unkA;
+    /* 0x0C */ short unkC;
+    /* 0x0E */ short h[8];
+    /* 0x1E */ u16 x[8];
+    /* 0x2E */ u16 ty[8];
+    /* 0x3E */ short step[8];
+    /* 0x4E */ short y[8];
+} Obj3B4;
+
+extern ObjHead D_80081430;
+extern short D_8007F630[];
+void func_80033DEC(Obj3B4 *, short, short);
+void func_80034010(Obj3B4 *, short, short, short, short, short);
+void func_80034220(Obj3B4 *, short, short, short, short, short);
+
+static inline int func_800343B4_hit(ObjHead *o)
+{
+    ObjHead tmp;
+
+    if (o->flags & 0x2000) {
+        return 0;
+    }
+    tmp = *o;
+    return func_8001AD60(&tmp) & 1;
+}
+
+void func_800343B4(Obj3B4 *p, short id, short lim)
+{
+    short d;
+    short y;
+    short y0;
+
+    func_80033DEC(p, id, p->unkA);
+    if (p->unk8 == 0) {
+        if (p->unkA >= 0) {
+            if (p->unk2 < 0) {
+                p->unk2 = 0;
+            }
+        }
+        if (p->unkA < 0) {
+            if (p->unk2 > 0) {
+                p->unk2 = 0;
+            }
+        }
+    }
+    d = 0;
+    y = y0 = p->y[0];
+    p->unk4 += p->unk2;
+    if (p->unk4 & 0xFF00) {
+        d = p->unk4 >> 8;
+        p->unk4 &= 0xFF;
+        if (p->unk8 != 0) {
+            p->y[0] += d;
+            if (p->y[0] < lim) {
+                p->y[0] = lim;
+            }
+            if (p->y[0] >= p->unk8 * 8) {
+                p->y[0] = p->unk8 * 8;
+            }
+            d = p->y[0] - y;
+        } else {
+            p->y[0] += d;
+            if (p->step[0] != 0) {
+                p->y[0] = p->y[0] % p->step[0];
+            }
+        }
+        y = p->y[0];
+    }
+    if (id < 0x48) {
+        func_80034010(p, id, y, y0, d, lim);
+    } else {
+        func_80034220(p, id, y, y0, d, lim);
+    }
+    if (d != 0 && func_800343B4_hit(&D_80081430)) {
+        if (id < 0x48) {
+            func_80034010(p, id, y0, y, d, lim);
+        } else {
+            func_80034220(p, id, y0, y, d, lim);
+        }
+        p->unk2 = 0;
+        d = 0;
+    }
+    D_8007F630[id] = d;
+}
+/*END func_800343B4*/
 
 #ifdef NON_MATCHING
 /* 3 insns: orig loads e with a separate lhu next to the lh test; a short e merges them, a u16 e breaks the loop-invariant hoisting of (short)(e * 8) */
@@ -337,7 +428,166 @@ void func_80034FF0(ObjE38 *p, short s)
 INCLUDE_ASM("asm/nonmatchings/code_800343B4", func_80034FF0);
 #endif
 
-INCLUDE_ASM("asm/nonmatchings/code_800343B4", func_800351C0);
+/*BEGIN func_800351C0*/
+typedef struct {
+    /* 0x00 */ short unk0;
+    /* 0x02 */ short unk2;
+    /* 0x04 */ short w[8];
+    /* 0x14 */ short x[8];
+    /* 0x24 */ short y[8];
+    /* 0x34 */ u16 flags[8];
+    /* 0x44 */ short spd[8];
+    /* 0x54 */ short acc[8];
+    /* 0x64 */ u16 step[8];
+    /* 0x74 */ u16 thr[8];
+    /* 0x84 */ short mod[8];
+    /* 0x94 */ short pos[8];
+} Obj1C0;
+
+u8 *D_8007F2A0[2];
+u8 *D_8007F2A8[2];
+
+static inline short func_800351C0_lvl(short a, short b)
+{
+    short r = a;
+
+    if (a < b) {
+        if (a >= 16) {
+            r = 16;
+        }
+        return r;
+    }
+    r = 16 - (a - b);
+    if (r < 0) {
+        r = 0;
+    }
+    return r;
+}
+
+void func_800351C0(Obj1C0 *p, u8 c)
+{
+    short i;
+    short j;
+    short a;
+    short b;
+    short d;
+    u8 v;
+    u8 t;
+    u16 pos;
+    u16 opos;
+    u16 thr;
+    u16 step;
+    u16 mod;
+    char flag;
+    u8 *q0;
+    u8 *q1;
+    u8 *r0;
+    u8 *r1;
+    int off;
+
+    c &= 0xFE;
+    for (i = 0; i < 8; i++) {
+        if (p->w[i] == 0) {
+            continue;
+        }
+        p->acc[i] += p->spd[i];
+        opos = p->pos[i];
+        if (p->acc[i] & 0xFF00) {
+            p->pos[i] += p->acc[i] >> 8;
+            p->acc[i] &= 0xFF;
+            while (p->pos[i] >= p->mod[i]) {
+                p->pos[i] -= p->mod[i];
+            }
+        }
+        off = p->y[i] * D_8007F388;
+        pos = p->pos[i];
+        q0 = D_8007F310 + off + p->x[i];
+        r0 = D_8007F318 + off + p->x[i];
+        q1 = q0 + D_8007F388;
+        r1 = r0 + D_8007F388;
+        thr = p->thr[i];
+        step = p->step[i];
+        mod = p->mod[i];
+        flag = p->flags[i] % 2;
+        for (j = 0; j < p->w[i]; j += 2) {
+            a = func_800351C0_lvl(pos, thr);
+            b = func_800351C0_lvl(opos, thr);
+            d = a - b;
+            v = 0;
+            if (d != 0) {
+                if (d >= 0) {
+                    v = c + (flag ^ 1);
+                } else {
+                    v = c | flag;
+                }
+            }
+            q0[0] = q0[1] = t = D_8007F2A0[flag][a];
+            if (t) {
+                r0[0] = r0[1] = v;
+            } else {
+                r0[0] = r0[1] = 0;
+            }
+            q1[0] = q1[1] = t = D_8007F2A8[flag][a];
+            if (t) {
+                r1[0] = r1[1] = v;
+            } else {
+                r1[0] = r1[1] = 0;
+            }
+            pos += step;
+            opos += step;
+            while (pos >= mod) {
+                if ((short)pos >= 0) {
+                    pos -= mod;
+                } else {
+                    pos += mod;
+                }
+            }
+            while (opos >= mod) {
+                if ((short)opos >= 0) {
+                    opos -= mod;
+                } else {
+                    opos += mod;
+                }
+            }
+            q0 += 2;
+            q1 += 2;
+            r0 += 2;
+            r1 += 2;
+        }
+    }
+}
+/*END func_800351C0*/
+
+typedef struct {
+    u32 tag;
+    u8 r0, g0, b0, code;
+    short x0, y0;
+    u8 u0, v0;
+    u16 clut;
+    short x1, y1;
+    u8 u1, v1;
+    u16 tpage;
+    short x2, y2;
+    u8 u2, v2;
+    u16 pad1;
+} POLY_FT3;
+
+typedef struct {
+    short x, y, w, h;
+    u16 u, v;
+    u16 tpage, clut;
+} SprDef3;
+
+extern SprDef3 D_80080390[];
+extern short D_8006A0D8[];
+extern short D_800A4070;
+extern OTBUF D_8007FCB0[];
+int *D_8007F408;
+
+void func_80055CB4();
+void func_80055C84();
+void func_80055C54();
+void func_80055BD4();
 
 INCLUDE_ASM("asm/nonmatchings/code_800343B4", func_80035560);
 

@@ -231,16 +231,14 @@ int func_8002A58C(Obj *o, short arg) {
     return 0;
 }
 
-#ifdef NON_MATCHING
-/* lhu/sh of unk2C use $a0 (arg copy) instead of $s0 in the original */
 void func_8002A5D0(Obj *o) {
+    register Obj *p asm("a0");
+
     func_80026F74(o);
-    o->unk2C++;
-    func_80027F24(o, 0xF0, 3, 0x14, 0);
+    p = o;
+    p->unk2C++;
+    func_80027F24(p, 0xF0, 3, 0x14, 0);
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8002A068", func_8002A5D0);
-#endif
 
 void func_8002A618(Obj *o) {
     o->unk2C++;
@@ -269,16 +267,14 @@ void func_8002A6BC(Obj *o) {
     func_80026F34(o);
 }
 
-#ifdef NON_MATCHING
-/* lhu/sh of unk2C use $a0 (arg copy) instead of $s0 in the original */
 void func_8002A6DC(Obj *o) {
+    register Obj *p asm("a0");
+
     func_80026F74(o);
-    o->unk2C++;
-    func_80027F24(o, 0x12C, 3, 8, 1);
+    p = o;
+    p->unk2C++;
+    func_80027F24(p, 0x12C, 3, 8, 1);
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8002A068", func_8002A6DC);
-#endif
 
 void func_8002A728(Obj *o) {
     o->unk2C++;
@@ -322,16 +318,14 @@ void func_8002A83C(Obj *o) {
     }
 }
 
-#ifdef NON_MATCHING
-/* lhu/sh of unk2C use $a0 (arg copy) instead of $s0 in the original */
 void func_8002A888(Obj *o) {
+    register Obj *p asm("a0");
+
     func_80026F74(o);
-    o->unk2C++;
-    func_80027F24(o, 0xB4, 1, 0x10, 0);
+    p = o;
+    p->unk2C++;
+    func_80027F24(p, 0xB4, 1, 0x10, 0);
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8002A068", func_8002A888);
-#endif
 
 void func_8002A8D0(Obj *o) {
     o->unk2C++;

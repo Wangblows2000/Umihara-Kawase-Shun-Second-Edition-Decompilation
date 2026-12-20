@@ -15,6 +15,24 @@ void func_80043DE0(short x, short y, unsigned short *str);
 void func_80043FE8();
 void func_8004C5B0(unsigned short *dst, short w, short h, int pal);
 void func_8004C6D8();
+extern unsigned char D_8006B778[];
+extern unsigned char D_8006B788[];
+extern unsigned char D_8006B794[];
+extern unsigned char D_8006B7A4[];
+extern unsigned char D_8006B7B4[];
+extern unsigned char D_8006B7C4[];
+extern unsigned char D_8006B7D4[];
+extern unsigned char D_8006B7E4[];
+extern unsigned char D_8006B7F0[];
+extern unsigned char D_8006B800[];
+extern unsigned char D_8006B810[];
+extern unsigned char D_8006B820[];
+extern unsigned char D_8006B864[];
+extern unsigned char D_8006B878[];
+extern unsigned char D_8006B884[];
+extern unsigned char D_8006B890[];
+extern unsigned char D_8006B89C[];
+extern unsigned char D_8006B8A8[];
 extern unsigned char D_8006B834[];
 extern unsigned char D_8006B844[];
 extern unsigned char D_8006B850[];
@@ -51,8 +69,8 @@ typedef struct {
 } DR_MODE; /* 0xC */
 DR_MODE **D_8007F58C;
 typedef struct {
-    short x, y, z, pad;
-} SVEC4;
+    short x, y, z;
+} SVEC3; /* passed by value in an 8-byte arg slot */
 typedef struct {
     unsigned int tag;
     unsigned char r0, g0, b0, code;
@@ -88,7 +106,8 @@ short func_8004D5D8(void);
 short D_8007F5A4;
 typedef struct {
     short num;
-    unsigned char pad2[4];
+    unsigned char b2;
+    unsigned char pad3[3];
     unsigned char b6, b7;
     unsigned char pad8[0xC];
     unsigned char b14, b15, b16;
@@ -136,7 +155,7 @@ INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_80042CDC);
 /* only the div macro differs: after the expanded div's mflo, ASPSX adds a
  * nop when the next insn reads the mflo result (mflo v0; nop; addiu v0..);
  * tools/maspsx.py does not */
-void func_80043074(SVEC4 a, SVEC4 b, SVEC4 c, SVEC4 d, QUAD4 *p) {
+void func_80043074(SVEC3 a, SVEC3 b, SVEC3 c, SVEC3 d, QUAD4 *p) {
     p->x0 = a.x * 100 / a.z + 0xA0;
     p->y0 = a.y * 100 / a.z + 0x80;
     p->x1 = b.x * 100 / b.z + 0xA0;
@@ -350,14 +369,12 @@ void func_800446F0(short i) {
     D_800B7570[i] = -1;
 }
 
-#ifdef NON_MATCHING
-/* 6 insns: v0/v1 swap between the outer loop counter and the 0x30 limit */
 void func_80044710(unsigned char *dst, unsigned char *src) {
     short i;
     short j;
     short k;
 
-    for (i = 0; i != 0x30; i++) {
+    for (i = 0; i != 0x30; i++, dst += 0x38) {
         for (j = 0; j != 3; j++) {
             for (k = 7; k != -1; k--) {
                 if ((*src >> k) & 1) {
@@ -367,12 +384,8 @@ void func_80044710(unsigned char *dst, unsigned char *src) {
             }
             src++;
         }
-        dst += 0x38;
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_80044710);
-#endif
 
 INCLUDE_RODATA("asm/nonmatchings/code_80042CDC", D_80010944);
 
@@ -439,12 +452,60 @@ short func_80045488(short flag, short mode) {
     return -1;
 }
 
-INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_8004563C);
+void func_8004563C(short n, unsigned short *dst) {
+    short buf[8][16];
+    short i, y, x;
 
-INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_800457E8);
+    for (y = 0; y != 8; y++) {
+        for (x = 0; x != 16; x++) {
+            buf[y][x] = 0;
+        }
+    }
+    func_8004C5B0(&buf[1][0], 16, 7, 1);
+    func_8004C6D8(D_8006B778, &buf[1][1]);
+    func_8004C6D8(D_8006B788, &buf[2][2]);
+    func_8004C6D8(D_8006B794, &buf[3][2]);
+    func_8004C6D8(D_8006B7A4, &buf[4][2]);
+    func_8004C6D8(D_8006B7B4, &buf[5][2]);
+    func_8004C6D8(D_8006B7C4, &buf[6][2]);
+    if (D_8007F5A2 & 8) {
+        buf[D_8007F5B0 + 2][1] = 0x1CA;
+    }
+    i = y;
+    for (y = 0; y != i - n; y++) {
+        for (x = 0; x != 16; x++) {
+            *dst++ = buf[y][x];
+        }
+    }
+}
 
-#ifdef NON_MATCHING
-/* 6 insns: a1/a2 swapped (outer counter vs row offset) in the copy loop */
+void func_800457E8(short n, unsigned short *dst) {
+    short buf[8][16];
+    short i, y, x;
+
+    for (y = 0; y != 8; y++) {
+        for (x = 0; x != 16; x++) {
+            buf[y][x] = 0;
+        }
+    }
+    func_8004C5B0(&buf[1][0], 16, 7, 1);
+    func_8004C6D8(D_8006B7D4, &buf[1][1]);
+    func_8004C6D8(D_8006B7E4, &buf[2][2]);
+    func_8004C6D8(D_8006B7F0, &buf[3][2]);
+    func_8004C6D8(D_8006B800, &buf[4][2]);
+    func_8004C6D8(D_8006B810, &buf[5][2]);
+    func_8004C6D8(D_8006B820, &buf[6][2]);
+    if (D_8007F5A2 & 8) {
+        buf[D_8007F5B0 + 2][1] = 0x1CA;
+    }
+    i = y;
+    for (y = 0; y != i - n; y++) {
+        for (x = 0; x != 16; x++) {
+            *dst++ = buf[y][x];
+        }
+    }
+}
+
 void func_80045994(short n, unsigned short *dst) {
     short buf[8][16];
     short i, y, x;
@@ -461,17 +522,40 @@ void func_80045994(short n, unsigned short *dst) {
     if (D_8007F5A2 & 8) {
         buf[D_8007F5B0 + 3][1] = 0x1CA;
     }
-    for (i = 0; i != y - n; i++) {
+    i = y;
+    for (y = 0; y != i - n; y++) {
         for (x = 0; x != 16; x++) {
-            *dst++ = buf[i][x];
+            *dst++ = buf[y][x];
         }
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_80045994);
-#endif
 
-INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_80045B10);
+void func_80045B10(short n, unsigned short *dst) {
+    short buf[8][16];
+    short i, y, x;
+
+    for (y = 0; y != 8; y++) {
+        for (x = 0; x != 16; x++) {
+            buf[y][x] = 0;
+        }
+    }
+    func_8004C5B0(&buf[1][0], 16, 7, 1);
+    func_8004C6D8(D_8006B864, &buf[1][1]);
+    func_8004C6D8(D_8006B878, &buf[2][2]);
+    func_8004C6D8(D_8006B884, &buf[3][2]);
+    func_8004C6D8(D_8006B890, &buf[4][2]);
+    func_8004C6D8(D_8006B89C, &buf[5][2]);
+    func_8004C6D8(D_8006B8A8, &buf[6][2]);
+    if (D_8007F5A2 & 8) {
+        buf[D_8007F5B0 + 2][1] = 0x1CA;
+    }
+    i = y;
+    for (y = 0; y != i - n; y++) {
+        for (x = 0; x != 16; x++) {
+            *dst++ = buf[y][x];
+        }
+    }
+}
 
 #ifdef NON_MATCHING
 /* 1 insn: operands of the xor are swapped (xor v1,s2,v0 vs xor v1,v0,s2) */
@@ -566,7 +650,69 @@ INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_80045CBC);
 
 INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_80045FB8);
 
-INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_80046500);
+typedef struct {
+    short unk0;
+    short unk2;
+    short unk4;
+    short unk6;
+    unsigned char unk8[8];
+} Unk800B5190; /* 0x10 */
+Unk800B5190 *func_8003D72C(short i);
+short D_8007F59C;
+extern unsigned char D_8006B934[][14];
+
+void func_80046500(short n, unsigned short *dst) {
+    short buf[8][16];
+    short i, j;
+    Unk800B5190 *p;
+
+    for (i = 0; i != 8; i++) {
+        for (j = 0; j != 16; j++) {
+            buf[i][j] = -1;
+        }
+    }
+    for (i = 0; i != 2; i++) {
+        for (j = 0; j != 14; j++) {
+            buf[i + 4][j + 1] = D_8006B934[i][j] | 0x100;
+        }
+    }
+    buf[5][4] = 0x5D5;
+    p = func_8003D72C(D_8007F59C);
+    for (i = 0; i != 8; i++) {
+        buf[3][i + 2] = p->unk8[i] | 0x100;
+    }
+    if (D_8007F5CC == 0) {
+        buf[3][13] = (D_800696D8[p->unk0].num % 10 + 0x10) | 0x500;
+        if (D_800696D8[p->unk0].num >= 10) {
+            buf[3][12] = (D_800696D8[p->unk0].num / 10 + 0x10) | 0x500;
+        }
+    } else {
+        buf[3][13] = (p->unk6 % 10 + 0x10) | 0x500;
+        if (p->unk6 >= 10) {
+            buf[3][12] = (p->unk6 / 10 + 0x10) | 0x500;
+        }
+    }
+    if (p->unk4 == 0) {
+        buf[3][14] = (D_800696D8[p->unk0].b2 + 0xD0) | 0x100;
+    }
+    if (p->unk4 == 1) {
+        buf[3][14] = (D_800696D8[p->unk0].b2 + 0xD0) | 0x200;
+    }
+    if (p->unk4 == 2) {
+        buf[3][14] = (D_800696D8[p->unk0].b2 + 0xD0) | 0x300;
+    }
+    func_8004C5B0(&buf[2][n], (8 - n) * 2, 5, 5);
+    if (D_8007F5A2 & 8) {
+        buf[6][14] = 0x5C9;
+    }
+    dst += n + 32;
+    for (i = 2; i != 7; i++) {
+        for (j = n; j != (8 - n) * 2 + n; j++) {
+            *dst++ = buf[i][j];
+        }
+        dst -= (8 - n) * 2 - 16;
+    }
+}
 
 short func_80046960(short flag) {
     short a;

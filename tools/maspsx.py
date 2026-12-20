@@ -48,22 +48,32 @@ def div_mf_nops(lines):
     """ASPSX puts a nop after the mflo/mfhi of an expanded div/rem when the
     next instruction reads the result (all 13 such sites in SLPS_025.49;
     the 30 sites whose next instruction does not read it have no nop)."""
-    out = []
+    # A label between the mflo and the reader gets the nop after it (as for
+    # load delays, see label_load_nops).
+    lines = list(lines)
+    after = {}  # line index -> insert a nop after this line
     for i, line in enumerate(lines):
         if not line.endswith("#DIVMF"):
-            out.append(line)
             continue
-        line = line[:-len("#DIVMF")].rstrip()
-        out.append(line)
-        rd = line.split()[-1]
-        for nxt in lines[i + 1:]:
-            t = nxt.strip()
-            if not t or t.startswith("#") or t.startswith(".set") or re.match(r"^[$\w.]+:$", t):
+        lines[i] = line[:-len("#DIVMF")].rstrip()
+        rd = lines[i].split()[-1]
+        at = i
+        for j in range(i + 1, len(lines)):
+            t = lines[j].strip()
+            if re.match(r"^[$\w.]+:$", t):
+                at = j
+                continue
+            if not t or t.startswith("#") or t.startswith(".set"):
                 continue
             op, args = parse_insn(t)
             if op is not None and reads_reg(op, args, rd):
-                out.append("\tnop")
+                after[at] = True
             break
+    out = []
+    for i, line in enumerate(lines):
+        out.append(line)
+        if i in after:
+            out.append("\tnop")
     return out
 
 

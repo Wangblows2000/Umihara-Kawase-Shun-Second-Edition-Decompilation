@@ -20,7 +20,7 @@ typedef struct {
 extern ShortPair D_8006BC88[];
 
 typedef struct {
-    /* 0x00 */ unsigned char unk0, unk1, unk2, unk3, unk4, unk5;
+    /* 0x00 */ unsigned char name[6];
     /* 0x06 */ unsigned short unk6;
     /* 0x08 */ unsigned char unk8, unk9, unkA;
 } Entry12; /* 0xC */
@@ -204,12 +204,12 @@ void func_8004D758(void)
     short i;
 
     for (i = 0; i != 5; i++) {
-        D_800B3130[i].unk0 = D_8006BC4C[i].unk0;
-        D_800B3130[i].unk1 = D_8006BC4C[i].unk1;
-        D_800B3130[i].unk2 = D_8006BC4C[i].unk2;
-        D_800B3130[i].unk3 = D_8006BC4C[i].unk3;
-        D_800B3130[i].unk4 = D_8006BC4C[i].unk4;
-        D_800B3130[i].unk5 = D_8006BC4C[i].unk5;
+        D_800B3130[i].name[0] = D_8006BC4C[i].name[0];
+        D_800B3130[i].name[1] = D_8006BC4C[i].name[1];
+        D_800B3130[i].name[2] = D_8006BC4C[i].name[2];
+        D_800B3130[i].name[3] = D_8006BC4C[i].name[3];
+        D_800B3130[i].name[4] = D_8006BC4C[i].name[4];
+        D_800B3130[i].name[5] = D_8006BC4C[i].name[5];
         D_800B3130[i].unk6 = D_8006BC4C[i].unk6;
         D_800B3130[i].unk8 = D_8006BC4C[i].unk8;
         D_800B3130[i].unk9 = D_8006BC4C[i].unk9;
@@ -217,7 +217,116 @@ void func_8004D758(void)
     }
 }
 
+short func_8004F86C(short x, short y, RGB3 a, RGB3 b);
+void func_8003F6AC(void);
+void func_8003B0D4(short n);
+void func_8003B1D4(void);
+
+#ifdef NON_MATCHING
+/* 4 insns (+2 size): score passed to func_8004F86C gets sll/sra (target: plain copy),
+   and unk6 is loaded with lh (target: lhu + sll/sra) */
+short func_8004D818(unsigned char r, unsigned char g, unsigned char bl, unsigned char score)
+{
+    DrMode12 dm[2][32];
+    DrMode12 *dmp[2];
+    SPRT sp[2][256];
+    SPRT *spp[2];
+    RGB3 a;
+    RGB3 b;
+    RECT16 rc;
+    unsigned short buf[0x200];
+    short i;
+    short j;
+    short k;
+
+    func_80052DD8(0);
+    func_80052E70(0);
+    func_80023790();
+    func_80055B34(&D_8007FF68[0], 0, 0, 0x140, 0xF0);
+    func_80055B34(&D_8007FF68[1], 0, 0xF0, 0x140, 0xF0);
+    func_80055A74(&D_8007FEB0[0], 0, 8, 0x140, 0xE0);
+    func_80055A74(&D_8007FEB0[1], 0, 0xF8, 0x140, 0xE0);
+    D_8007FEB0[1].isbg = 1;
+    D_8007FEB0[0].isbg = 1;
+    func_80053294(&D_8007FC30[0], 0x50);
+    func_80053294(&D_8007FC30[1], 0x50);
+    dmp[0] = dm[0];
+    dmp[1] = dm[1];
+    D_8007F5F8 = dmp;
+    spp[0] = sp[0];
+    spp[1] = sp[1];
+    D_8007F5E4 = spp;
+    D_8007F364 = 0;
+    D_8007F5EE = 0;
+    D_8007F5FC = score;
+    a.r = r;
+    a.g = g;
+    a.b = bl;
+    for (i = 0;; i++) {
+        if (i == 5) {
+            return 0;
+        }
+        b.r = D_800B3130[i].unk8;
+        b.g = D_800B3130[i].unk9;
+        b.b = D_800B3130[i].unkA;
+        if (func_8004F86C(score, D_800B3130[i].unk6, a, b) >= 0) {
+            break;
+        }
+    }
+    D_8007F5E0 = i;
+    for (j = 4; j != i; j--) {
+        for (k = 0; k != 6; k++) {
+            D_800B3130[j].name[k] = D_800B3130[j - 1].name[k];
+        }
+        D_800B3130[j].unk6 = D_800B3130[j - 1].unk6;
+        D_800B3130[j].unk8 = D_800B3130[j - 1].unk8;
+        D_800B3130[j].unk9 = D_800B3130[j - 1].unk9;
+        D_800B3130[j].unkA = D_800B3130[j - 1].unkA;
+    }
+    D_800B3130[D_8007F5E0].unk6 = D_8007F5FC;
+    D_800B3130[D_8007F5E0].unk8 = r;
+    D_800B3130[D_8007F5E0].unk9 = g;
+    D_800B3130[D_8007F5E0].unkA = bl;
+    D_800B75E0[0] = 0;
+    for (i = 1; i != 5; i++) {
+        a.r = D_800B3130[i].unk8;
+        a.g = D_800B3130[i].unk9;
+        a.b = D_800B3130[i].unkA;
+        b.r = D_800B3130[i - 1].unk8;
+        b.g = D_800B3130[i - 1].unk9;
+        b.b = D_800B3130[i - 1].unkA;
+        if (func_8004F764(a, b) == 0) {
+            D_800B75E0[i] = D_800B75E0[i - 1];
+        } else {
+            D_800B75E0[i] = i;
+        }
+    }
+    func_8004F5B4();
+    func_8004F4D4();
+    D_8007F570 = 0;
+    D_8007F320 = 0;
+    D_8007F354 = 0;
+    if (D_8007F5FC == 0xFF) {
+        func_8003F6AC();
+        rc.x = 0x200;
+        rc.y = 0;
+        rc.w = 8;
+        rc.h = 0x10;
+        func_8005311C(&rc, buf);
+    } else {
+        func_8003B0D4(4);
+        func_80052DD8(1);
+        do {
+            func_8003B1D4();
+        } while ((short)func_8004E010(0) == 0);
+        func_8003B0D4(-1);
+    }
+    func_80052E70(0);
+    return 0;
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_8004D6A0", func_8004D818);
+#endif
 
 short func_8004DD3C(void)
 {
@@ -351,7 +460,6 @@ void func_8004E178(void)
     }
 }
 
-#ifdef NON_MATCHING
 /* 10 insns: index add operand order (F5F2 + E0*12 vs E0*12 + F5F2) and a0/a1 swap in backspace path */
 void func_8004E27C(short btn)
 {
@@ -395,23 +503,20 @@ void func_8004E27C(short btn)
             if (D_8007F5F2 != 0) {
                 func_8003AD78(0x15);
                 D_8007F5F2--;
-                ((unsigned char *)D_800B3130)[D_8007F5E0 * 12 + D_8007F5F2] = 0;
+                D_800B3130[D_8007F5E0].name[D_8007F5F2] = 0;
                 return;
             }
         } else if (D_8007F5F2 < 5) {
-            ((unsigned char *)D_800B3130)[D_8007F5E0 * 12 + D_8007F5F2] = D_8006BC20[D_8007F600];
+            D_800B3130[D_8007F5E0].name[D_8007F5F2] = D_8006BC20[D_8007F600];
             D_8007F5F2++;
         } else {
-            ((unsigned char *)D_800B3130)[D_8007F5E0 * 12 + D_8007F5F2] = D_8006BC20[D_8007F600];
+            D_800B3130[D_8007F5E0].name[D_8007F5F2] = D_8006BC20[D_8007F600];
             D_8007F600 = 0x28;
             D_8007F5F2++;
         }
         func_8003AD78(0x15);
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8004D6A0", func_8004E27C);
-#endif
 
 void func_8004E4A0(short x, short y)
 {
@@ -513,11 +618,10 @@ void func_8004E4A0(short x, short y)
     D_8007F5E8++;
 }
 
-#ifdef NON_MATCHING
-/* 22 insns: x += 8 (addiu s1) scheduled later than in target; frame needs 8 extra bytes (unused RECT16 r guess) */
 void func_8004E820(int x, int y)
 {
     unsigned short s;
+    int yy;
     RECT16 r;
 
     func_80055D34(&D_800B75C0[D_8007F364]);
@@ -532,13 +636,14 @@ void func_8004E820(int x, int y)
     func_80055D54(&D_8007F5F8[D_8007F364][D_8007F5E8], 0, 0, func_80055B74(0, 0, 0, 0), 0);
     func_80055BD4(&D_8007FC30[D_8007F364].ot[2], &D_8007F5F8[D_8007F364][D_8007F5E8]);
     x += 8;
+    yy = y + 0x10;
     D_8007F5E8++;
     D_8007F5FE++;
     if (D_8007F5FE == 5) {
         D_8007F5FE = 0;
     }
     s = (D_8007F5E0 == 0) ? D_8007F5FE : 0;
-    func_8004EB38(0, x, y + 0x10, s);
+    func_8004EB38(0, x, yy, s);
     s = (D_8007F5E0 == 1) ? D_8007F5FE : 0;
     func_8004EB38(1, x, y + 0x20, s);
     s = (D_8007F5E0 == 2) ? D_8007F5FE : 0;
@@ -551,13 +656,9 @@ void func_8004E820(int x, int y)
     func_80055BD4(&D_8007FC30[D_8007F364].ot[10], &D_8007F5F8[D_8007F364][D_8007F5E8]);
     D_8007F5E8++;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8004D6A0", func_8004E820);
-#endif
 
 extern unsigned short D_8006BCD8[];
 extern unsigned short D_8006BCDC[];
-#ifdef NON_MATCHING
 /* 1 insn: loop byte address computed as (idx*12 + k) instead of (k + idx*12) operand order */
 void func_8004EB38(short idx, short x, short y, short col)
 {
@@ -589,10 +690,10 @@ void func_8004EB38(short idx, short x, short y, short col)
     }
     cc <<= 8;
     for (k = 0; k != 6; k++) {
-        if (((unsigned char *)&D_800B3130[idx])[k] == 0) {
+        if (D_800B3130[idx].name[k] == 0) {
             c[k] = 0;
         } else {
-            c[k] = ((unsigned char *)&D_800B3130[idx])[k] + cc;
+            c[k] = D_800B3130[idx].name[k] + cc;
         }
     }
     c[6] = 0;
@@ -648,9 +749,6 @@ void func_8004EB38(short idx, short x, short y, short col)
     e[8] = 0;
     func_8004F034(x + 0x8C, y, e);
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8004D6A0", func_8004EB38);
-#endif
 
 void func_8004F034(short x, short y, short *str)
 {
@@ -720,12 +818,12 @@ void func_8004F4D4(void)
     D_8007F5EA = 0;
     D_8007F600 = 0;
     if (D_8007F5E0 >= 0) {
-        D_800B3130[D_8007F5E0].unk0 = 0;
-        D_800B3130[D_8007F5E0].unk1 = 0;
-        D_800B3130[D_8007F5E0].unk2 = 0;
-        D_800B3130[D_8007F5E0].unk3 = 0;
-        D_800B3130[D_8007F5E0].unk4 = 0;
-        D_800B3130[D_8007F5E0].unk5 = 0;
+        D_800B3130[D_8007F5E0].name[0] = 0;
+        D_800B3130[D_8007F5E0].name[1] = 0;
+        D_800B3130[D_8007F5E0].name[2] = 0;
+        D_800B3130[D_8007F5E0].name[3] = 0;
+        D_800B3130[D_8007F5E0].name[4] = 0;
+        D_800B3130[D_8007F5E0].name[5] = 0;
     }
 }
 
@@ -832,13 +930,11 @@ void func_8004F90C(SPRT *p, short x, short y, unsigned char u, unsigned char v,
     p->h = h;
 }
 
-#ifdef NON_MATCHING
-/* 4 insns: blk gets allocated to clut's reg ($s2) instead of $a1 */
 void func_8004F9BC(void *data, int cx, int cy, int x, int y)
 {
     TimHead *tim;
     char *clut;
-    TimBlock *blk;
+    register TimBlock *blk asm("a1");
     RECT16 r;
     short w;
     short h;
@@ -876,9 +972,6 @@ void func_8004F9BC(void *data, int cx, int cy, int x, int y)
     func_80052E70(0);
     func_80023690(tim);
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8004D6A0", func_8004F9BC);
-#endif
 
 void func_8004FAD0(short i)
 {

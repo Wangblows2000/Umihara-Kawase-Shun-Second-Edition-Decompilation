@@ -321,10 +321,7 @@ short func_80038680(RECT *rc)
 
 INCLUDE_ASM("asm/nonmatchings/code_800377C4", func_8003880C);
 
-#ifdef NON_MATCHING
-/* Allocates a 16px-granular slot in CLUT rows 0x1F2..0x1FE (bitmap D_800AA478).
- * Logic equivalent; loop.c hoists constants (0xFFFF, 1, i+0x1F2) out of
- * the loops where the original keeps them inside. */
+/* Allocates a 16px-granular slot in CLUT rows 0x1F2..0x1FE (bitmap D_800AA478). */
 RECT *func_80038CC8(short w)
 {
     short k;
@@ -341,8 +338,9 @@ RECT *func_80038CC8(short w)
         }
         for (j = 0; j < 17 - k; j++) {
             if ((bits & mask) == 0) {
-                D_800AA478[i] |= mask << j;
-                D_8007F430.x = j << 4;
+                int jj = j;
+                D_800AA478[i] |= mask << jj;
+                D_8007F430.x = jj << 4;
                 D_8007F430.y = i + 0x1F2;
                 D_8007F430.w = w;
                 D_8007F430.h = 1;
@@ -354,9 +352,6 @@ RECT *func_80038CC8(short w)
     func_80013AF8();
     return NULL;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_800377C4", func_80038CC8);
-#endif
 
 INCLUDE_ASM("asm/nonmatchings/code_800377C4", func_80038DDC);
 
@@ -411,56 +406,46 @@ void func_800392E0(void)
 
 INCLUDE_ASM("asm/nonmatchings/code_800377C4", func_800392E8);
 
-#ifdef NON_MATCHING
 /* Writes n as 6 decimal digits, leading zeros as 0xFF (blank).
- * Logic correct; regalloc differs (target keeps a separate pseudo per
- * digit block: d in a2/v1, stored byte in a3, z in t0). */
+ * Each digit needs its own block-scoped `d` to match the register allocation. */
+#define DIGIT(i, k)                 \
+    {                               \
+        int d = n / (k);            \
+        c = d;                      \
+        z |= d;                     \
+        if (z) {                    \
+            buf[i] = c;             \
+            n -= d * (k);           \
+        } else {                    \
+            buf[i] = 0xFF;          \
+        }                           \
+    }
+
 void func_80039520(unsigned char *buf, int n)
 {
     short z;
     short c;
-    int d;
 
-    d = n / 100000;
-    c = d;
-    z = d;
-    if (z) {
-        buf[0] = c;
-        n -= d * 100000;
-    } else {
-        buf[0] = 0xFF;
+    {
+        int d = n / 100000;
+        c = d;
+        z = d;
+        if (z) {
+            buf[0] = c;
+            n -= d * 100000;
+        } else {
+            buf[0] = 0xFF;
+        }
     }
-    d = n / 10000;
-    c = d;
-    z |= d;
-    if (z) {
-        buf[1] = c;
-        n -= d * 10000;
-    } else {
-        buf[1] = 0xFF;
+    DIGIT(1, 10000)
+    DIGIT(2, 1000)
+    DIGIT(3, 100)
+    {
+        int d = n / 10;
+        buf[4] = d;
+        n -= d * 10;
+        buf[5] = n;
     }
-    d = n / 1000;
-    c = d;
-    z |= d;
-    if (z) {
-        buf[2] = c;
-        n -= d * 1000;
-    } else {
-        buf[2] = 0xFF;
-    }
-    d = n / 100;
-    c = d;
-    z |= d;
-    if (z) {
-        buf[3] = c;
-        n -= d * 100;
-    } else {
-        buf[3] = 0xFF;
-    }
-    d = n / 10;
-    buf[4] = d;
-    buf[5] = n - d * 10;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_800377C4", func_80039520);
-#endif
+
+#undef DIGIT

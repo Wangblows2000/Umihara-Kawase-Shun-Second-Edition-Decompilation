@@ -108,19 +108,33 @@ extern volatile SPU_RXX *D_8007E798; /* _spu_RXX */
 /* libsnd sequence state, _ss_score[sep][seq] (0xB0 bytes) */
 typedef struct {
     u_char *read_pos;    /* 0x00 */
-    char pad04[0x17 - 0x04];
+    u_char *loop_pos;    /* 0x04 */
+    char pad08[0x14 - 0x08];
+    u_char unk14;        /* 0x14 */
+    char pad15[0x17 - 0x15];
     u_char channel;      /* 0x17 */
     u_char unk18;        /* 0x18 */
     u_char unk19;        /* 0x19 */
     char pad1A[0x1E - 0x1A];
     u_char unk1E;        /* 0x1E */
-    char pad1F[0x26 - 0x1F];
-    u_char bank;         /* 0x26 */
-    char pad27[0x37 - 0x27];
+    char pad1F[0x20 - 0x1F];
+    u_char unk20;        /* 0x20 */
+    u_char unk21;        /* 0x21 */
+    char pad22[0x26 - 0x22];
+    char vab_id;         /* 0x26 */
+    u_char panpot[16];   /* 0x27 */
     u_char programs[16]; /* 0x37 */
-    char pad47[0x90 - 0x47];
+    char pad47[0x58 - 0x47];
+    short voll;          /* 0x58 */
+    short volr;          /* 0x5A */
+    char pad5C[0x60 - 0x5C];
+    u_short vol[16];     /* 0x60 */
+    short channel_mute;  /* 0x80 */
+    char pad82[0x90 - 0x82];
     long delta_value;    /* 0x90 */
-    char pad94[0xB0 - 0x94];
+    char pad94[0x98 - 0x94];
+    long flags;          /* 0x98 */
+    char pad9C[0xB0 - 0x9C];
 } SEQ_STRUCT;
 
 extern SEQ_STRUCT *D_800BB870[]; /* _ss_score */

@@ -300,8 +300,9 @@ static inline void func_80039E00_lives(unsigned char *dst, short n)
 }
 
 #ifdef NON_MATCHING
-/* 20 insns: orig stores .w through the u0 address without reloading
- * D_8007F364 (one reload only, before the v0 store). */
+/* 2 insns: orig loads c with lhu and shifts (c & 0xF00) with srl, yet
+ * keeps `li -16; and` for (c & 0xF0) (needs c's nonzero bits unknown).
+ * int c from lh gives the and but lh/sra; u16 c gives lhu/srl but andi. */
 void func_80039E00(void)
 {
     unsigned char score[8];
@@ -310,7 +311,7 @@ void func_80039E00(void)
     RECT r;
     short i;
     short x;
-    unsigned short c;
+    int c;
 
     func_80039520(score, D_80081430.unk1A8);
     func_800396C8(time);
@@ -342,13 +343,13 @@ void func_80039E00(void)
                 c = D_800AAA10[i];
                 if (c & 0xFF) {
                     if (c & 0x8000) {
-                        D_800AA830[D_8007F364][i].u0 = (c & 0xF) << 4;
                         D_800AA830[D_8007F364][i].w = 16;
-                        D_800AA830[D_8007F364][i].v0 = (c >> 4 << 4) - 0x40;
+                        D_800AA830[D_8007F364][i].u0 = (c & 0xF) << 4;
+                        D_800AA830[D_8007F364][i].v0 = (c & 0xF0) - 0x40;
                     } else {
-                        D_800AA830[D_8007F364][i].u0 = (c & 0xF) * 12;
                         D_800AA830[D_8007F364][i].w = 12;
-                        D_800AA830[D_8007F364][i].v0 = (c >> 4 << 4) - 0x80;
+                        D_800AA830[D_8007F364][i].u0 = (c & 0xF) * 12;
+                        D_800AA830[D_8007F364][i].v0 = (c & 0xF0) - 0x80;
                     }
                     D_800AA830[D_8007F364][i].x0 = x;
                     D_800AA830[D_8007F364][i].clut = D_8007F31E + ((c & 0xF00) >> 8);
@@ -516,7 +517,7 @@ void func_8003A83C(unsigned short *src, short n, short a2)
 {
     short i;
     short w;
-    unsigned short c;
+    unsigned int c;
 
     w = 0;
     if (n >= 12) {
@@ -754,13 +755,20 @@ void func_8003B0D4(short n)
     }
 }
 
-#ifdef NON_MATCHING
-/* Logic matches; gcc CSEs &loc (sp+0x18) into $s0 across the two calls,
- * the original rematerializes it. */
+/* inlined copy of func_8003B488 (separate scope keeps &buf from being CSEd) */
+static inline void func_8003B488_inl(void)
+{
+    char buf[8];
+
+    func_8005A074(D_8007F490, buf);
+    if (func_80056130(0x1B, buf, 0) == 1) {
+        D_8007F47C = D_8007F490;
+    }
+}
+
 void func_8003B1D4(void)
 {
     unsigned char res[8];
-    CdlLOC loc;
     int v;
     int pos;
 
@@ -768,12 +776,8 @@ void func_8003B1D4(void)
         if (++D_8007F480 >= 0x20) {
             D_8007F480 = 0;
             v = func_800560C8(1, res);
-            if (v == 5 || (v == 2 && (D_8007F478 < D_8007F47C || D_8007F47C < D_8007F490))) {
-                func_8005A074(D_8007F490, &loc);
-                v = func_80056130(0x1B, &loc, 0);
-                if (v == 1) {
-                    D_8007F47C = D_8007F490;
-                }
+            if (v == 5 || (v == 2 && (D_8007F47C > D_8007F478 || D_8007F47C < D_8007F490))) {
+                func_8003B488_inl();
             } else if (v == 2) {
                 if (func_80055FA4() == 0x11) {
                     pos = func_8005A178(&res[5]);
@@ -786,9 +790,6 @@ void func_8003B1D4(void)
         }
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_800396C8", func_8003B1D4);
-#endif
 
 void func_8003B2D0(void)
 {

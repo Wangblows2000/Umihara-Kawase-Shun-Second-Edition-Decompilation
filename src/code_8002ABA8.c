@@ -1189,9 +1189,304 @@ void func_8002DF84(Obj *o) {
     }
 }
 
+#ifdef NON_MATCHING
+/* 1 insn differs: target loads o->unk0 with lh (sign-extended) before the & 0xFFFE; every C form tried gives lhu */
+int func_8001D720(Obj *o);
+
+#define TOWARD(v, t, d)                                     \
+    if ((v) >= (t)) {                                       \
+        (v) -= (d);                                         \
+        if ((v) < (t)) {                                    \
+            (v) = (t);                                      \
+        }                                                   \
+    } else {                                                \
+        (v) += (d);                                         \
+        if ((v) >= (t)) {                                   \
+            (v) = (t);                                      \
+        }                                                   \
+    }
+
+#define TOWARD0(v, d)                                       \
+    if ((v) >= 0) {                                         \
+        (v) -= (d);                                         \
+        if ((v) < 0) {                                      \
+            (v) = 0;                                        \
+        }                                                   \
+    } else {                                                \
+        (v) += (d);                                         \
+        if ((v) >= 0) {                                     \
+            (v) = 0;                                        \
+        }                                                   \
+    }
+
+#define TURN0(o, d)                                         \
+    if ((o)->unk2E != 0) {                                  \
+        if ((o)->unk2E & 0x200) {                           \
+            (o)->unk2E += (d);                              \
+            if (!((o)->unk2E & 0x200)) {                    \
+                (o)->unk2E = 0;                             \
+            }                                               \
+        } else {                                            \
+            (o)->unk2E -= (d);                              \
+            if ((o)->unk2E & 0x200) {                       \
+                (o)->unk2E = 0;                             \
+            }                                               \
+        }                                                   \
+    }
+
+#define SCALE1000(o)                                        \
+    if ((o)->unk30 != 0) {                                  \
+        if ((o)->unk30 >= 0x1000) {                         \
+            (o)->unk30 -= 8;                                \
+            if ((o)->unk30 < 0x1000) {                      \
+                (o)->unk30 = 0x1000;                        \
+            }                                               \
+        } else {                                            \
+            (o)->unk30 += 8;                                \
+            if ((o)->unk30 >= 0x1000) {                     \
+                (o)->unk30 = 0x1000;                        \
+            }                                               \
+        }                                                   \
+    }
+
+#define BOB(o, s)                                           \
+    s = D_8006A0D8[(D_8007F350 << 3) & 0x3F8] / 16;         \
+    if (func_8001D814((o)->unk4 >> 8, ((o)->unk8 >> 8) - 0x30)) { \
+        s += 16;                                            \
+    }                                                       \
+    if (func_8001D814((o)->unk4 >> 8, ((o)->unk8 >> 8) + 0x30)) { \
+        s -= 16;                                            \
+    }
+
+int func_8002E224(Obj *o) {
+    int s;
+    int r;
+    int v;
+    int w;
+    short a;
+    short t;
+    Obj *pl;
+
+    if ((o->unk2C & 0xF) == 0xF) {
+        o->unk2E = a = o->unk2E + 0x40;
+        o->unkC -= D_8006A0D8[a & 0x3FF] >> 4;
+        o->unk10 -= D_8006A0D8[(a - 0x100) & 0x3FF] >> 4;
+        o->unk30 = o->unk30 * 63 / 64;
+        if (o->unk30 <= 0x100) {
+            o->unk30 = 0x100;
+        }
+        if (--o->unk32 < 0) {
+            return 1;
+        }
+        o->unk4 += o->unkC;
+        o->unk8 += o->unk10;
+        return 0;
+    }
+    switch (o->unk2C & 0xF) {
+    case 0:
+        o->unk1C += 0x40;
+        if (o->unk1C >= 0x600) {
+            o->unk1C &= 0xFF;
+        }
+        TURN0(o, 4);
+        SCALE1000(o);
+        BOB(o, s);
+        TOWARD(o->unk10, s, 16);
+        s = 0x80;
+        if (o->unk0 & 1) {
+            s = -0x80;
+        }
+        TOWARD(o->unkC, s, 16);
+        r = func_8001D720(o);
+        if (r & 1) {
+            return 1;
+        }
+        if (r & 0x3000) {
+            o->unkC = 0;
+        }
+        if (o->unk0 & 1) {
+            if (func_8001D814((o->unk4 >> 8) - 0x40, o->unk8 >> 8)) {
+                r |= 0x2000;
+            }
+        } else {
+            if (func_8001D814((o->unk4 >> 8) + 0x40, o->unk8 >> 8)) {
+                r |= 0x1000;
+            }
+        }
+        if (o->unk32 != 0) {
+            o->unk32--;
+        }
+        if (!(r & 0x3000)) {
+            return 0;
+        }
+        if (o->unk32 != 0) {
+            o->unk32 = 0;
+            o->unk0 ^= 1;
+        } else {
+            r = func_80027884();
+            o->unk32 = 0x3C;
+            o->unk2C = (o->unk2C & 0xDFF0) | (w = (r & 0x2000) | 1);
+        }
+        break;
+    case 1:
+        o->unk1C += 0x40;
+        if (o->unk1C >= 0x600) {
+            o->unk1C &= 0xFF;
+        }
+        TURN0(o, 4);
+        SCALE1000(o);
+        BOB(o, s);
+        TOWARD(o->unk10, s, 16);
+        v = o->unk10;
+        if (v >= s) {
+            o->unk10 = v - 4;
+            if (o->unk10 < s) {
+                o->unk10 = s;
+            }
+        } else {
+            o->unk10 = v + 4;
+            if (o->unk10 >= s) {
+                o->unk10 = s;
+            }
+        }
+        if (func_8001D720(o) & 1) {
+            return 1;
+        }
+        if (--o->unk32 < 0) {
+            o->unk32 = 0x168;
+            o->unk2C++;
+        }
+        break;
+    case 2:
+        o->unk1C += 0x40;
+        if (o->unk1C >= 0x600) {
+            o->unk1C &= 0xFF;
+        }
+        TURN0(o, 4);
+        SCALE1000(o);
+        s = -0x80;
+        if (o->unk2C & 0x2000) {
+            s = 0x80;
+        }
+        TOWARD(o->unk10, s, 4);
+        TOWARD0(o->unkC, 8);
+        r = func_8001D720(o);
+        if (r & 1) {
+            return 1;
+        }
+        if (r & 0x3000) {
+            o->unkC = 0;
+        }
+        if (o->unk2C & 0x2000) {
+            if ((D_8007F41C << 8) < o->unk8 || func_8001D814(o->unk4 >> 8, (o->unk8 >> 8) + 0x30) || (r & 0x8000)) {
+                o->unk2C &= ~0x2000;
+            }
+        } else {
+            if (o->unk8 < -0x1000 || func_8001D814(o->unk4 >> 8, (o->unk8 >> 8) - 0x30) || (r & 0x4000)) {
+                o->unk2C |= 0x2000;
+            }
+        }
+        if (--o->unk32 < 0) {
+            o->unk32 = 0x3C;
+            o->unk2C &= 0xFFF0;
+        }
+        break;
+    case 4:
+        o->unk1C += 0x80;
+        if (o->unk1C >= 0x600) {
+            o->unk1C &= 0xFF;
+        }
+        if (o->unk32 > 0x3C) {
+            TURN0(o, 6);
+            SCALE1000(o);
+        } else {
+            pl = (Obj *)D_80081430;
+            a = func_80022D34((pl->unk4 - o->unk4) >> 8, (pl->unk8 - o->unk8) >> 8);
+            if (o->unk32 == 0x3C) {
+                o->unk0 = (o->unk0 & ~1) | ((unsigned short)a >> 9 & 1);
+            }
+            a = a + ((o->unk0 & 1) ? 0x100 : -0x100);
+            if (o->unk2E != a) {
+                if ((o->unk2E - a) & 0x200) {
+                    o->unk2E += 8;
+                    if (!((o->unk2E - a) & 0x200)) {
+                        o->unk2E = a;
+                    }
+                } else {
+                    o->unk2E -= 8;
+                    if ((o->unk2E - a) & 0x200) {
+                        o->unk2E = a;
+                    }
+                }
+            }
+        }
+        BOB(o, s);
+        TOWARD(o->unk10, s, 16);
+        TOWARD0(o->unkC, 8);
+        if (func_8001D720(o) & 1) {
+            return 1;
+        }
+        if (--o->unk32 != 0) {
+            return 0;
+        }
+        o->unk32 = 0xF0;
+        o->unk2C++;
+        a = o->unk2E + ((o->unk0 & 1) ? -0x100 : 0x100);
+        o->unkC = D_8006A0D8[a & 0x3FF] * 2;
+        o->unk10 = D_8006A0D8[(a - 0x100) & 0x3FF] * 2;
+        break;
+    case 5:
+        o->unk1C += 0x80;
+        if (o->unk1C >= 0x600) {
+            o->unk1C &= 0xFF;
+        }
+        if (o->unk32 >= 0x3C) {
+            o->unkC = o->unkC * 127 / 128;
+            o->unk10 = o->unk10 * 127 / 128;
+        } else {
+            TURN0(o, 6);
+            SCALE1000(o);
+            o->unkC = o->unkC * 7 / 8;
+            o->unk10 = o->unk10 * 7 / 8;
+        }
+        r = func_8001AD60(o);
+        if (r & 1) {
+            return 1;
+        }
+        a = 0;
+        if ((o->unk8 < -0x1000 && o->unk10 < 0) || ((D_8007F41C << 8) < o->unk8 && o->unk10 > 0)) {
+            a = 1;
+            o->unk10 = -o->unk10;
+        } else if (r & 0xC000) {
+            a = 1;
+            o->unk10 = -o->unk10;
+        }
+        if (r & 0x3000) {
+            a = 1;
+            o->unkC = -o->unkC;
+        }
+        if (a) {
+            if (o->unk32 > 0x3C) {
+                o->unk32 = 0x3C;
+                if (func_8002DE8C(o)) {
+                    return 0;
+                }
+            }
+        }
+        if (--o->unk32 != 0) {
+            return 0;
+        }
+        o->unk32 = -1;
+        o->unk2C &= 0xFFF0;
+        break;
+    }
+    return 0;
+}
+#else
 INCLUDE_RODATA("asm/nonmatchings/code_8002ABA8", jtbl_800106C4);
 
 INCLUDE_ASM("asm/nonmatchings/code_8002ABA8", func_8002E224);
+#endif
 
 int func_8002F11C(Obj *o, short a1) {
     if (a1 == 0) {

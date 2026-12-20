@@ -458,9 +458,80 @@ short func_8003EE58(short a, short b) {
     return r;
 }
 
-INCLUDE_RODATA("asm/nonmatchings/code_8003DE50", D_800108A0);
+void func_8003F37C(Stream *s, short a1, short a2, short a3, short a4);
+void func_8003F3D4();
+void func_8003F444(Stream *s);
+void func_8003F4C8();
+void func_8003F13C(void);
+/* The pad word D_8007F35C is read with an absolute lui/lw here although the
+ * rest of this TU reaches it through $gp (the original assembler only saw
+ * its definition later in the file). maspsx makes every access to a symbol
+ * defined in the TU gp-relative, so name it as D_8007F358 + 4 (same address,
+ * not defined here) to keep the absolute form. */
+extern unsigned int D_8007F358[2];
 
-INCLUDE_ASM("asm/nonmatchings/code_8003DE50", func_8003EEA4);
+int func_8003EEA4(void) {
+    DISPENV disp;
+    DRAWENV draw;
+    int fp[6];
+    int buf0[0x4000];
+    int buf1[0xA000];
+    int buf2[0xA000];
+    int buf3[0x780];
+    int buf4[0x780];
+    RECT rect;
+    Stream *s;
+    short y;
+    short i;
+
+    D_8007F4E8 = (int)buf0;
+    D_8007F4EC = (int)buf1;
+    D_8007F4F0 = (int)buf2;
+    D_8007F4F4 = (int)buf3;
+    D_8007F4F8 = (int)buf4;
+    while (func_80057D64(fp, "\\XING119.STR;1") == 0) {
+    }
+    rect.x = 0;
+    rect.y = 0;
+    rect.w = 320;
+    rect.h = 480;
+    func_80052FF4(&rect, 0, 0, 0);
+    func_8003F37C(&D_800B7280, 0x40, 0x14, 0x40, 0x104);
+    func_8003F3D4(fp, func_8003F13C);
+    func_8003F444(&D_800B7280);
+    s = &D_800B7280;
+    D_8007F504 = 0;
+    do {
+        func_8005224C(*(s->vlcbuf + s->vlcid), 2);
+        func_800522C8(*(s->imgbuf + s->imgid), s->slice.w * s->slice.h / 2);
+        func_8003F444(s);
+        func_8003F4C8(s, 0);
+        func_8005A2B4(0);
+        y = (s->rectid == 0);
+        y *= 240;
+        func_80055B34(&disp, 0, y, 320, 240);
+        func_80055A74(&draw, 0, y, 320, 240);
+        draw.isbg = 0;
+        func_800536A0(&disp);
+        func_800534D4(&draw);
+        func_80052DD8(1);
+    } while (D_8007F504 != 1);
+    func_80052384(0);
+    func_800591B4();
+    func_800563A0(9, 0, 0);
+    if (D_8007F504 == 0) {
+        func_80052AF4(0);
+        func_8005A2B4(10);
+        return 0;
+    }
+    for (i = 0; i < 60; i++) {
+        func_8005A2B4(0);
+        if (D_8007F358[1] & 0x800) {
+            return 0;
+        }
+    }
+    return 1;
+}
 
 void func_8003F13C(void) {
     RECT snap_rect;

@@ -4,7 +4,22 @@ void func_80065B04(short seq_sep_no, u_short voll, u_short volr, short mode); /*
 
 INCLUDE_ASM("asm/nonmatchings/lib/libsnd_80061AB4", func_80061AB4);
 
+#ifdef NON_MATCHING
+/* SsSeqSetVol; the original copies voll/volr to t1/t0 on entry (7 diffs) */
+void func_80061B44(short seq_no, short voll, short volr)
+{
+    SEQ_STRUCT *score = D_800BB870[seq_no];
+
+    if (score->flags != 1) {
+        score->voll = voll;
+        score->volr = volr;
+    } else {
+        func_80065B04(seq_no, voll, volr, 1);
+    }
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/lib/libsnd_80061AB4", func_80061B44);
+#endif
 
 INCLUDE_ASM("asm/nonmatchings/lib/libsnd_80061AB4", func_80061BAC);
 

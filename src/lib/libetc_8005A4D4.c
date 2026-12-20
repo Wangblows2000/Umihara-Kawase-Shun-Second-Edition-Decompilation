@@ -107,7 +107,10 @@ int func_8005A650(int mask)
 
 /* startIntr */
 #ifdef NON_MATCHING
-/* intrEnv fields: original addresses them off one base register, this cc1 folds to absolute %hi/%lo */
+/* startIntr: with the call named setjmp (returns_twice: cse does not carry
+   equivalences past it) only the reg of the 2nd D_8007E708 load differs
+   (target a0, here v1) */
+extern int setjmp(int *buf) __asm__("func_8005ABC4");
 void *func_8005A668(void)
 {
     if (D_8007D680.initialized != 0)
@@ -115,7 +118,7 @@ void *func_8005A668(void)
     *D_8007E70C = *D_8007E710 = 0;
     *D_8007E714 = 0x33333333;
     func_8005AB70((int *)&D_8007D680, sizeof(D_8007D680) / 4);
-    if (func_8005ABC4(D_8007D680.buf))
+    if (setjmp(D_8007D680.buf))
         func_8005A740();
     D_8007D680.buf[1] = (int)&D_8007D680.stack[1004];
     func_8005ABB4(D_8007D680.buf);
@@ -132,7 +135,8 @@ INCLUDE_ASM("asm/nonmatchings/lib/libetc_8005A4D4", func_8005A668);
 
 /* trapIntr */
 #ifdef NON_MATCHING
-/* intrEnv fields: original addresses them off one base register, this cc1 folds to absolute %hi/%lo */
+/* trapIntr: the original copies the old count (move a0,v1) and increments
+   in place; the final test loads I_STAT/I_MASK into swapped regs */
 void func_8005A740(void)
 {
     int i;
@@ -153,7 +157,9 @@ void func_8005A740(void)
         }
     }
     if (*D_8007E70C & *D_8007E710) {
-        if (D_8007E718++ > 0x800) {
+        int *p = &D_8007E718;
+
+        if ((*p)++ > 0x800) {
             func_80050974(D_8001149C, *D_8007E70C, *D_8007E710);
             D_8007E718 = 0;
             *D_8007E70C = 0;
@@ -169,42 +175,37 @@ INCLUDE_ASM("asm/nonmatchings/lib/libetc_8005A4D4", func_8005A740);
 #endif
 
 /* setIntr */
-#ifdef NON_MATCHING
-/* intrEnv fields: original addresses them off one base register, this cc1 folds to absolute %hi/%lo */
 void *func_8005A910(int irq, void (*func)())
 {
     void (*prev)() = D_8007D680.handlers[irq];
-    u_short mask;
+    int mask;
 
-    if (func == prev || D_8007D680.initialized == 0)
-        return prev;
-    mask = *D_8007E710;
-    *D_8007E710 = 0;
-    if (func) {
-        D_8007D680.handlers[irq] = func;
-        mask |= 1 << irq;
-        D_8007D680.enabled |= 1 << irq;
-    } else {
-        D_8007D680.handlers[irq] = 0;
-        mask &= ~(1 << irq);
-        D_8007D680.enabled &= ~(1 << irq);
+    if (func != prev && D_8007D680.initialized != 0) {
+        mask = *D_8007E710;
+        *D_8007E710 = 0;
+        if (func) {
+            D_8007D680.handlers[irq] = func;
+            mask |= 1 << irq;
+            D_8007D680.enabled |= 1 << irq;
+        } else {
+            D_8007D680.handlers[irq] = 0;
+            mask &= ~(1 << irq);
+            D_8007D680.enabled &= ~(1 << irq);
+        }
+        if (irq == 0) {
+            func_80051584(func == 0);
+            func_8005A4C4(3, func == 0);
+        }
+        if (irq == 4)
+            func_8005A4C4(0, func == 0);
+        if (irq == 5)
+            func_8005A4C4(1, func == 0);
+        if (irq == 6)
+            func_8005A4C4(2, func == 0);
+        *D_8007E710 = mask;
     }
-    if (irq == 0) {
-        func_80051584(func == 0);
-        func_8005A4C4(3, func == 0);
-    }
-    if (irq == 4)
-        func_8005A4C4(0, func == 0);
-    if (irq == 5)
-        func_8005A4C4(1, func == 0);
-    if (irq == 6)
-        func_8005A4C4(2, func == 0);
-    *D_8007E710 = mask;
     return prev;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libetc_8005A4D4", func_8005A910);
-#endif
 
 /* stopIntr */
 /* intrEnv fields: original addresses them off one base register, this cc1 folds to absolute %hi/%lo */

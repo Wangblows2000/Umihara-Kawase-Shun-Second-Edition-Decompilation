@@ -346,7 +346,9 @@ void func_80032880(short, short, short, short, short, short);
 void func_80032EF8(short, short, short, short, int);
 
 #ifdef NON_MATCHING
-/* 5 insns: only the y sign-extension is scheduled before the D_8007F3D6 load */
+/* 5 insns: only the y sign-extension is scheduled before the D_8007F3D6 load.
+ * Writing `y + h + 0xF > D_8007F3D6` fixes the schedule but y then loses s0
+ * to c (global priority 36/28 vs 12/9; target needs y live <= 27 insns). */
 void func_80034E38(ObjE38 *p, short s)
 {
     short i;
@@ -776,7 +778,8 @@ INCLUDE_ASM("asm/nonmatchings/code_800343B4", func_80035998);
 #endif
 
 #ifdef NON_MATCHING
-/* 93 insns: p in t1 vs t0, stack slots of thr/kstep swapped, ys-(lvl-16) reassociated */
+/* 92 insns: p in t1 vs t0 (w[i] in t0 vs a3), ys-(lvl-16) reassociated
+ * to (ys+16)-lvl; stack slots fixed by declaring kstep after thr. */
 extern short D_800696B8[];
 void func_80035560(short x, short y, short a, short idx, u16 col);
 void func_80035998(short x, short y, short h, short a, short idx, short flip);
@@ -789,10 +792,10 @@ void func_80035E94(Obj1C0 *p)
     short xs;
     short ys;
     short yy;
-    short kstep;
     short k;
     u16 pos;
     u16 thr;
+    short kstep;
     u16 mod;
     u16 step;
 

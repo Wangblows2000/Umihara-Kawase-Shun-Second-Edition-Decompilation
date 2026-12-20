@@ -135,3 +135,6 @@
 - reorg predicts loop-exit branches as not taken. Wrapping `goto fail` checks in `do { } while (0)` makes the delay slots fill from the fall-through.
 - A stack parameter loaded at entry instead of at its use is declared short/char.
 - Identical calls at the end of both branches may be a cross-jump merge. Keep the duplicated source.
+- GCC 2.8 global-alloc priority is `floor_log2(refs)*refs/live_length*10000`, and ties go to the lower pseudo number. Read refs and live length from the `-da` .lreg dump ("used N times across M insns") and aim for the ratio you need instead of permuting.
+- A short local loaded from a `unsigned short[]` element gives an lhu, but combine does not learn the upper bits. That gives `li -16; and` and `srl` mixes.
+- cse canonicalises `(plus constreg X)` to `(plus X constreg)`.

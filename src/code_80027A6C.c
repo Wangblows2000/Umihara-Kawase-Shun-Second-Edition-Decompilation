@@ -660,9 +660,8 @@ extern unsigned short D_800814B0;
 void func_80024E18(Actor *o, short a, short b);
 void *func_80023B98(void *ot, short x, short y, short z, void *p);
 void func_80026C24(void *ot, short x, short y, short z, void *p, short a5);
-void func_80023DE8(void *ot, short x, short y, short z, void *p, short a5);
+void func_80023DE8();
 
-#ifdef NON_MATCHING
 /* 1 insn differs: `sra` vs `srl` for the last argument of func_80023DE8
  * (target does not know the masked value is non-negative). */
 void func_80028DB8(Actor *o)
@@ -690,9 +689,6 @@ void func_80028DB8(Actor *o)
                       (((short)o->unk30 + 1) & 0xF) >> 2);
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_80027A6C", func_80028DB8);
-#endif
 
 
 void func_80028FC0(Actor *o)

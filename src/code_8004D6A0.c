@@ -927,38 +927,38 @@ void func_8004F90C(SPRT *p, short x, short y, unsigned char u, unsigned char v,
     p->h = h;
 }
 
-#ifdef NON_MATCHING
-/* 4 insns off without a register pin: blk = clut + w*2*h reuses s2 (clut) here; the target builds it in a1. */
 void func_8004F9BC(void *data, int cx, int cy, int x, int y)
 {
     TimHead *tim;
-    char *clut;
     TimBlock *blk;
     RECT16 r;
     short w;
     short h;
     short iw;
     short ih;
+    int sz;
 
     tim = func_80023164(data, 0);
     if (tim->flag & 8) {
-        clut = (char *)(tim + 1);
+        data = tim + 1;
         w = tim->cw;
         h = tim->ch;
         r.x = cx;
         r.y = cy;
         r.w = w;
         r.h = h;
-        func_8005311C(&r, clut);
+        func_8005311C(&r, data);
         func_80052E70(0);
-        blk = (TimBlock *)(&clut[(w * 2) * h]);
+        sz = (w * 2) * h;
+        blk = (TimBlock *)((char *)data + sz);
         iw = blk->w;
         ih = blk->h;
         r.x = x;
         r.y = y;
         r.w = iw;
         r.h = ih;
-        func_8005311C(&r, blk + 1);
+        data = blk + 1;
+        func_8005311C(&r, data);
     } else {
         iw = tim->cw;
         ih = tim->ch;
@@ -971,9 +971,6 @@ void func_8004F9BC(void *data, int cx, int cy, int x, int y)
     func_80052E70(0);
     func_80023690(tim);
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8004D6A0", func_8004F9BC);
-#endif
 
 void func_8004FAD0(short i)
 {

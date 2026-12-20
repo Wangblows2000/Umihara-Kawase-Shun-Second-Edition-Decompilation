@@ -16,10 +16,16 @@ void func_80061224(void)
     func_80060FD4(0);
 }
 
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_80060FD4", func_80061244);
-
+extern void (*D_8007EE10[2])(); /* [0] tick function, [1] optional hook */
 extern long D_8007EE1C;
-extern void (*D_8007EE10)();
+
+void func_80061244(void)
+{
+    if (D_8007EE10[1] != NULL) {
+        D_8007EE10[1]();
+    }
+    D_8007EE10[0]();
+}
 
 void func_80061290(void)
 {
@@ -27,6 +33,6 @@ void func_80061290(void)
         D_8007EE1C = 1;
     } else {
         D_8007EE1C = 0;
-        D_8007EE10();
+        D_8007EE10[0]();
     }
 }

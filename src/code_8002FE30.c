@@ -140,7 +140,7 @@ extern short D_800A40F8[]; /* scroll y */
 extern unsigned short D_8007F830[];
 
 void func_80031520(short x, short y, short idx, short dy, short clut, int flags);
-void func_800316F4(short, short, short, short, short);
+void func_800316F4(short, short, short, short, int);
 void func_80031D7C(short, short, short, short, short);
 void func_80032320(short, short, short, short);
 void func_80032678(short x, short y, short top, short hgt, short idx, short arg);
@@ -828,12 +828,139 @@ typedef struct {
 extern OTBUF D_8007FCB0[];
 void func_80055CD4(void *);
 
+extern short D_8007F438;
+extern OTBUF D_8007FCB8[];
+unsigned short func_80055B74(int, int, int, int);
+
+#ifdef NON_MATCHING
+void func_800316F4(short x, short y, short w, short h, int flags)
+{
+    SPRT s;
+    short ty;
+    short tx;
+    short ux;
+    short vy;
+    short ub;
+    short vb;
+    short c;
+    short n;
+    short i;
+    short j;
+    short cw;
+    short rh;
+    short u;
+    SPRT *d;
+
+    if (flags & 1) {
+        ub = 0x60;
+        vb = 0;
+        c = 0xD;
+    } else {
+        ub = 0;
+        vb = 0;
+        c = 0xE;
+    }
+    tx = x;
+    while (tx < 0) {
+        tx += 0x60;
+    }
+    ty = y;
+    while (ty < 0) {
+        ty += 0x50;
+    }
+    n = ((tx + w) / 96 - tx / 96 + 1) * ((ty + h) / 80 - ty / 80 + 1);
+    ux = tx - tx / 96 * 96;
+    vy = ty - ty / 80 * 80;
+    tx = tx / 96;
+    ty = ty / 80;
+    if ((unsigned)(D_8007F40C + n * 5 + 3) < 0x601) {
+        SetSprt(&s);
+        SetShadeTex(&s, 1);
+        SetSemiTrans(&s, 0);
+        s.clut = GetClut(0, c + 0x1E2);
+        if (D_8007F438 != 2) {
+            rh = 0x50 - vy;
+            s.v0 = vb + vy;
+            for (j = 0; j < h; j += rh, rh = 0x50, ty++) {
+                s.y0 = y + j - D_8007F3D6;
+                if (j + rh < h) {
+                    s.h = rh;
+                } else {
+                    s.h = h - j;
+                }
+                if (D_8007F438 && (ty & 1)) {
+                    u = ux + 0x30;
+                    while (u >= 0x60) {
+                        u -= 0x60;
+                    }
+                } else {
+                    u = ux;
+                }
+                cw = 0x60 - u;
+                s.u0 = ub + u;
+                for (i = 0; i < w; i += cw, cw = 0x60) {
+                    s.x0 = x + i - D_8007F3D4;
+                    if (i + cw < w) {
+                        s.w = cw;
+                    } else {
+                        s.w = w - i;
+                    }
+                    d = (SPRT *)(D_8007F408 + D_8007F40C);
+                    *d = s;
+                    AddPrim(&D_8007FCBC[D_8007F364], d);
+                    D_8007F40C += 5;
+                    s.u0 = ub;
+                }
+                s.v0 = vb;
+            }
+        } else {
+            cw = 0x60 - ux;
+            s.u0 = ub + ux;
+            for (i = 0; i < w; i += cw, cw = 0x60, tx++) {
+                s.x0 = x + i - D_8007F3D4;
+                if (i + cw < w) {
+                    s.w = cw;
+                } else {
+                    s.w = w - i;
+                }
+                if (tx & 1) {
+                    u = vy + 0x28;
+                    while (u >= 0x50) {
+                        u -= 0x50;
+                    }
+                } else {
+                    u = vy;
+                }
+                rh = 0x50 - u;
+                s.v0 = vb + u;
+                for (j = 0; j < h; j += rh, rh = 0x50) {
+                    s.y0 = y + j - D_8007F3D6;
+                    if (j + rh < h) {
+                        s.h = rh;
+                    } else {
+                        s.h = h - j;
+                    }
+                    d = (SPRT *)(D_8007F408 + D_8007F40C);
+                    *d = s;
+                    AddPrim(&D_8007FCBC[D_8007F364], d);
+                    D_8007F40C += 5;
+                    s.v0 = vb;
+                }
+                s.u0 = ub;
+            }
+        }
+        d = (SPRT *)(D_8007F408 + D_8007F40C);
+        SetDrawMode(d, 0, 0, func_80055B74(1, 0, 0x200, 0x100), 0);
+        AddPrim(&D_8007FCBC[D_8007F364], d);
+        D_8007F40C += 3;
+    }
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_800316F4);
+#endif
 
 INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80031D7C);
 
-extern OTBUF D_8007FCB8[];
-unsigned short func_80055B74(int, int, int, int);
 
 #ifdef NON_MATCHING
 /* Logic right. Orig double-loads the camera (lhu for the near formula, lh

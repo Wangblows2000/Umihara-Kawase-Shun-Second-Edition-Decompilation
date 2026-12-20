@@ -224,21 +224,18 @@ void func_80043074(SVEC3 a, SVEC3 b, SVEC3 c, SVEC3 d, QUAD4 *p) {
 }
 
 #ifdef NON_MATCHING
-/* 24 insns: regalloc. Target keeps the whole bit-15 chain in a0
- * (sll a0,a0,16; srl a0,a0,31; and a0,a0,v0); here the srl temp lands in v1,
- * which pushes c to a2 and pad/idx to a3/a1 (target a2/a3) */
 short D_8007F2E4;
 
+/* 17 aligned diffs: regalloc only. Target pad a2, idx a3 (here a3/a1); in block 2
+ * the srl result lands in a0 (arg) and b9 in v1, here v1/a2. */
 void func_80043344(int arg) {
     unsigned int pad = arg & 0xFFFF;
     short m;
     short idx;
-    short prev;
     StageInfo *info;
     m = -1;
     idx = D_8007F588;
-    prev = D_800B7370[(idx - 1) & 0xFF];
-    if (((pad >> 12) & 1) & (prev != -1)) {
+    if (((pad >> 12) & 1) & (D_800B7370[(idx - 1) & 0xFF] != -1)) {
         func_8003AD78(0x15);
         D_8007F2E4 = 0x801F;
         D_8007F56C = D_800B7370[D_8007F588];
@@ -263,8 +260,8 @@ void func_80043344(int arg) {
         D_8007F58A = D_800B7370[D_8007F588];
         return;
     }
-    info = &D_800696D8[D_800B7370[idx]];
     arg <<= 16;
+    info = &D_800696D8[D_800B7370[idx]];
     arg = (arg < 0) & (info->b9 != -1);
     if (arg) {
         if (info->b9 != -2 && (info->b17 & 2)) {

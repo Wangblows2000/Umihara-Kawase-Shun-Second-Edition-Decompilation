@@ -238,7 +238,88 @@ void func_800305DC(short x, int y, short idx)
 INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_800305DC);
 #endif
 
+extern Obj62 D_800A76C0[];
+extern Obj62 D_800A66E0[];
+
+#ifdef NON_MATCHING
+/* Logic right; y gets copied/extended differently (orig mults raw $a1) and
+ * register allocation cascades. */
+void func_80030828(short x, int y, short idx)
+{
+    unsigned char *q;
+    unsigned char *q2;
+    int b;
+    short s;
+    int c;
+    short n;
+    short k;
+    short off;
+    Obj62 *o;
+
+    q = D_8007F318 + (short)(x + y * D_8007F388);
+    q2 = q + (short)D_8007F388;
+    b = q[2];
+    s = (signed char)q2[1] * 2;
+    c = q2[2];
+    q2[2] = q2[1] = 0;
+    q[2] = q[1] = 0;
+    off = x + y * D_8007F388;
+    for (n = 0; (short)y + n < D_8007F38A; n++) {
+        if (D_8007F310[off] != 0) {
+            break;
+        }
+        if (D_8007F318[off] != idx) {
+            break;
+        }
+        D_8007F318[off] = 0;
+        off += D_8007F388;
+    }
+    if (idx < 0x48) {
+        o = &D_800A76C0[idx];
+    } else {
+        o = &D_800A66E0[idx];
+    }
+    if (!(o->flags & 0x8000)) {
+        o->flags = 0x8000;
+        o->unk2 = 0;
+        o->unk4 = 0;
+        o->unkA = 0;
+        o->unkC = 0x100;
+        o->unk8 = 0;
+        o->a[0] = 0;
+        o->b[0] = 0;
+    }
+    if (c != 0) {
+        o->unkC = c;
+    }
+    if (s != 0) {
+        o->unk2 = s;
+        o->unkA = s;
+    }
+    if (b != 0) {
+        o->b[0] = b;
+    }
+    for (k = 0; k < 8; k++) {
+        if (o->n[k] == 0) {
+            break;
+        }
+    }
+    if (k < 8) {
+        o->n[k] = n + 2;
+        o->x[k] = x;
+        o->y[k] = y - 1;
+        if (o->a[0] != 0) {
+            o->unk8 = 0;
+            return;
+        }
+        if (o->unk8 < o->n[k]) {
+            o->unk8 = o->n[k];
+        }
+    }
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80030828);
+#endif
 
 #ifdef NON_MATCHING
 /* Logic right; register allocation differs (orig sign-extends y in place in

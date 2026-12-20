@@ -40,7 +40,30 @@ def expand_div(op, rd, rs, rt, unsigned, want_hi):
         l2 = new_label()
         out += ["addiu\t$at,$0,-1", f"bne\t{rt},$at,{l2}", "lui\t$at,0x8000",
                 f"bne\t{rs},$at,{l2}", "nop", "break\t6", f"{l2}:"]
-    out += [f"{mf}\t{rd}", ".set\treorder"]
+    out += [f"{mf}\t{rd}\t#DIVMF", ".set\treorder"]
+    return out
+
+
+def div_mf_nops(lines):
+    """ASPSX puts a nop after the mflo/mfhi of an expanded div/rem when the
+    next instruction reads the result (all 13 such sites in SLPS_025.49;
+    the 30 sites whose next instruction does not read it have no nop)."""
+    out = []
+    for i, line in enumerate(lines):
+        if not line.endswith("#DIVMF"):
+            out.append(line)
+            continue
+        line = line[:-len("#DIVMF")].rstrip()
+        out.append(line)
+        rd = line.split()[-1]
+        for nxt in lines[i + 1:]:
+            t = nxt.strip()
+            if not t or t.startswith("#") or t.startswith(".set") or re.match(r"^[$\w.]+:$", t):
+                continue
+            op, args = parse_insn(t)
+            if op is not None and reads_reg(op, args, rd):
+                out.append("\tnop")
+            break
     return out
 
 
@@ -122,7 +145,7 @@ def label_load_nops(lines):
 
 def process(lines, gval=8):
     out = process_main(lines, gval)
-    return label_load_nops(out)
+    return label_load_nops(div_mf_nops(out))
 
 
 def process_main(lines, gval=8):

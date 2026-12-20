@@ -37,6 +37,53 @@ typedef struct {
 short D_8007F3F0;
 short D_8007F364;
 extern short D_800A4140[][0x200];
+struct Actor;
+
+typedef struct {
+    short unk0;
+    short unk2;             /* sprite set index */
+    char pad4[0x10];
+    int (*unk14)(struct Actor *);
+    char pad18[0x20];
+    short unk38;            /* draw mode */
+    short unk3A;
+} ActorDef;
+
+/* Generic game object (actor), 0x34 bytes */
+typedef struct Actor {
+    short flags;            /* 0x00: bit0 = facing left, bit15 = active */
+    short pad02;
+    int x;                  /* 0x04: 24.8 fixed */
+    int y;                  /* 0x08: 24.8 fixed */
+    int vx;                 /* 0x0C */
+    int vy;                 /* 0x10 */
+    char pad14[8];
+    short unk1C;            /* 0x1C: timer */
+    short unk1E;
+    short unk20;
+    short unk22;            /* 0x22: type id */
+    short unk24;
+    short unk26;
+    ActorDef *unk28;        /* 0x28 */
+    unsigned short unk2C;   /* 0x2C: state */
+    short unk2E;
+    unsigned short unk30;
+    short unk32;
+} Actor;
+
+typedef struct {
+    char data[16];
+} Spr16;
+
+extern Spr16 D_80080390[];
+extern short D_800A4070[];
+extern short D_800A40F8[];
+extern unsigned short D_800814B0;
+
+void func_80024E18(Actor *o, short a, short b);
+void *func_80023B98(void *ot, short x, short y, short z, void *p);
+void *func_80024864(void *ot, short x, short y, short z, void *p, short a, short b);
+
 extern short D_8007F368;
 extern short D_80068504[];  /* hypot ratio table, 129 entries */
 extern short D_8006A0D8[];  /* sine table, 1024 entries */
@@ -304,7 +351,30 @@ SPRT *func_80024C44(void *ot, short x, short y, short shade, SprDef *d)
 
 INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80024E18);
 
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80025090);
+void func_80025090(Actor *o, short pri)
+{
+    Spr16 *p;
+    short x, y;
+    int cy;
+
+    p = &D_80080390[o->unk28->unk2];
+    x = ((o->x >> 8) - D_800A4070[0]) * 60 / 64 + 0xA0;
+    y = ((o->y >> 8) - (cy = D_800A40F8[0] - 16)) * 60 / 64 + 0x62;
+    if (o->unk24 != 0 && o->unk28->unk38 != 1) {
+        if (o->unk28->unk38 != 0) {
+            func_80024E18(o, o->unk28->unk38, o->unk24);
+        }
+        if ((unsigned short)o->unk24 >= 0x40 || (o->unk24 & 8)) {
+            if (o->unk24 != -0x20) {
+                func_80023B98(&D_8007FC30[D_8007F364].ot[pri], x, y, o->flags, p);
+            } else {
+                func_80024864(&D_8007FC30[D_8007F364].ot[33], x, y, o->flags, p, (short)D_800814B0 >> 5, 0x1000);
+            }
+        }
+    } else {
+        func_80023B98(&D_8007FC30[D_8007F364].ot[pri], x, y, o->flags, &p[(o->unk1C >> 8) + 1]);
+    }
+}
 
 INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_800252B0);
 

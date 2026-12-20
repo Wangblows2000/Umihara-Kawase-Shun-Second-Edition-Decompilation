@@ -413,7 +413,132 @@ int func_8003C6A4(void)
     return t;
 }
 
+#ifdef NON_MATCHING
+/* 29 insns: regalloc swaps (i/buf-offset a2/a3, size/flag s3/s4); structure matches */
+extern char D_800B3110[];
+extern unsigned char D_8006ADC4[][2];
+int func_80050834();
+int func_80050484();
+
+static inline unsigned char card_ord(unsigned char c)
+{
+    short i;
+
+    for (i = 0; i < 0x5F; i++) {
+        if (D_8006AE84[i] == c) {
+            return i + 0x20;
+        }
+    }
+    return 0;
+}
+
+short func_8003C790(unsigned char *name, short slot)
+{
+    unsigned char buf[0x100];
+    short ret;
+    char *p;
+    int fd;
+    int i;
+    int c;
+    int size;
+    int off;
+    int n;
+    int len;
+    int flag;
+    u16 sum;
+    u16 *w;
+    int j;
+    int k;
+
+    if (slot >= D_8007F4A6) {
+        return 1;
+    }
+    p = func_8003B654(name, 1);
+    if (p == 0) {
+        return 1;
+    }
+    func_80050834(D_800B3110, p);
+    p = func_8003B654(D_800B5190[slot].unk8, D_800B3170[slot]);
+    if (p == 0) {
+        return 1;
+    }
+ret = func_80050484(p, D_800B3110) != 1;
+    if (ret) {
+        return ret;
+    }
+    fd = func_80050424(D_800B3110, 3);
+    if (fd == -1) {
+        return 1;
+    }
+    ret = 1;
+    if (func_80050444(fd, buf, 0x100) == 0x100) {
+        for (i = 0; i < 8; i++) {
+            c = card_ord(name[i]);
+            if (c < 0x20) {
+                break;
+            }
+            buf[0x24 + i * 2] = D_8006ADC4[c - 0x20][0];
+            buf[0x25 + i * 2] = D_8006ADC4[c - 0x20][1];
+        }
+        for (; i < 8; i++) {
+            buf[0x24 + i * 2] = D_8006ADC4[0][0];
+            buf[0x25 + i * 2] = D_8006ADC4[0][1];
+        }
+        if (func_80050434(fd, 0, 0) != -1 && func_80050454(fd, buf, 0x100) == 0x100) {
+            size = 0x80;
+            sum = 0;
+            off = 0;
+            do {
+                n = size - off;
+                flag = 0;
+                if (n >= 0x100) {
+                    n = 0x100;
+                }
+                len = (n + 0x7F) & ~0x7F;
+                if (func_80050434(fd, off + 0x100, 0) == -1) {
+                    break;
+                }
+                if (func_80050444(fd, buf, len) != len) {
+                    break;
+                }
+                if (off == 0) {
+                    size = ((short *)buf)[1] * 2 + 2;
+                    ((u16 *)buf)[3] |= 0x400;
+                    if (size < n) {
+                        n = size;
+                    }
+                    flag = 1;
+                }
+                for (j = 0; j < n / 2; j++) {
+                    if (off + j * 2 >= size - 2) {
+                        ((u16 *)buf)[j] = sum;
+                        flag = 1;
+                    } else {
+                        sum += ((u16 *)buf)[j];
+                    }
+                }
+                if (flag) {
+                    len = (n + 0x7F) & ~0x7F;
+                    if (func_80050434(fd, off + 0x100, 0) == -1) {
+                        break;
+                    }
+                    if (func_80050454(fd, buf, len) != len) {
+                        break;
+                    }
+                }
+                off += n;
+            } while (off < size);
+            if (off >= size) {
+                ret = 0;
+            }
+        }
+    }
+    func_80050464(fd);
+    return ret;
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003C790);
+#endif
 
 INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003CB48);
 

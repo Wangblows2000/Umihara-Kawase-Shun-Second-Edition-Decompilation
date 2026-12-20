@@ -133,7 +133,6 @@ void *func_80050794(void *, int, int);
 
 INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_80042CDC);
 
-#ifdef NON_MATCHING
 /* only the div macro differs: after the expanded div's mflo, ASPSX adds a
  * nop when the next insn reads the mflo result (mflo v0; nop; addiu v0..);
  * tools/maspsx.py does not */
@@ -147,9 +146,6 @@ void func_80043074(SVEC4 a, SVEC4 b, SVEC4 c, SVEC4 d, QUAD4 *p) {
     p->x3 = d.x * 100 / d.z + 0xA0;
     p->y3 = d.y * 100 / d.z + 0x80;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_80043074);
-#endif
 
 INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_80043344);
 

@@ -64,11 +64,11 @@
   extension that `(i + 1) * 8` emits.
 - Division by a variable: maspsx emits the ASPSX order
   `div $0,a,b; bnez b; nop; break 7` (+ the -1/0x80000000 check for signed).
-  A `nop` between `mflo` and its first use (14 of ~300 sites in the game) is
-  not produced by maspsx; get it from the C (e.g. a separate statement or a
-  different temp type) rather than editing the tools.
+  After the expansion's `mflo`/`mfhi`, maspsx adds a `nop` when the next
+  instruction reads the result (ASPSX rule, checked on all 43 div sites).
+  `mflo` after `mult` (GCC's own) never gets one.
 - fdiff of a file still in `#ifdef NON_MATCHING` form tests the asm branch;
-  test the C with promote.py or a copy that has the C branch inlined.
+  test the C with `python3 tools/nmdiff.py src/<tu>.c <func>`.
 - PsyQ names: see docs/psyq_symbols.txt (425 library functions).
 - Helper: `tools/promote.py src/<tu>.c` re-tests NON_MATCHING blocks and
   promotes those that now match.

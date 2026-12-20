@@ -163,9 +163,177 @@ void func_8002ACF0(Obj *o) {
 
 INCLUDE_RODATA("asm/nonmatchings/code_8002ABA8", D_80010634);
 
+#ifdef NON_MATCHING
+/* 21 insns differ: regalloc in the inlined wall check (same logic as func_8002F830) and sw/lw scheduling */
+extern u16 D_80069474[];
+extern u16 D_80069480[];
+extern short D_8006948C[];
+void *func_80026200(int x, int y, int id, int flags);
+
+/* same as func_8002F830 (code_8002F20C), inlined here */
+static inline int func_8002AE64_wall(Obj *o, short dx) {
+    int x; int col; short idx; short i; x = o->unk4 >> 11; if (o->unk0 & 1) col = x - dx; else col = x + dx; if ((u16)col < (u16)D_8007F388) { idx = col + ((o->unk8 >> 11) + 8) * D_8007F388; for (i = 0; i < 8; i++) { if (D_8007F310[idx]) break; idx -= (u16)D_8007F388; } if (i < 8) return 0; } return 1;
+}
+
+void func_8002AE64(Obj *o, short mode) {
+    char *pl;
+    u16 flags;
+    int vy;
+    u16 v;
+
+    pl = D_80081430;
+    flags = o->unk0;
+    vy = o->unk10;
+    switch (o->unk2C & 0xF) {
+    case 0:
+    case 4:
+        o->unkC = 0;
+        if (o->unk0 & 2) {
+            if (--o->unk2E <= 0) {
+                o->unk2E = 0;
+                o->unk30 = 0;
+                o->unk2C++;
+            }
+        }
+        o->unk1C = 0x600;
+        break;
+    case 1:
+        if (o->unk0 & 2) {
+            if (o->unk2E == 0 && ++o->unk30 >= 4 && (o->unk2C & 0xF0)) {
+                o->unk0 ^= 2;
+                o->unk2C = (o->unk2C & 0xFFF0) | 2;
+                o->unk2E = D_80069474[(o->unk2C >> 4) & 0xF];
+                break;
+            }
+            if (++o->unk2E >= 0x1E) {
+                if (o->unk1A == 5) {
+                    o->unk2E = 0;
+                    o->unk30 = 0;
+                    o->unk2C = (o->unk2C & 0xFFF0) | 3;
+                    break;
+                }
+                o->unkC = (o->unk0 & 1) ? -0x180 : 0x180;
+                o->unk10 = -0x800;
+                o->unk2E = 6;
+            } else {
+                o->unkC = 0;
+            }
+            o->unk1C = 0x600;
+        } else if (o->unk2E != 0) {
+            o->unk2E--;
+            o->unk1C = 0x700;
+        } else {
+            o->unk1C = 0x800;
+        }
+        break;
+    case 2:
+        o->unkC = 0;
+        if (--o->unk2E == 0) {
+            o->unk2E = 0x3C;
+            o->unk2C &= 0xFFF0;
+            break;
+        }
+        if ((o->unk2E & 0x1F) == 0) {
+            if (func_80026200(o->unk4, o->unk8, o->unk22 + 1, (o->unk0 ^ 1) & 1)) {
+                func_8003AD78(0x1D);
+            }
+        }
+        o->unk1C = (o->unk2E & 8) ? 0x900 : 0xA00;
+        break;
+    case 3:
+        switch (o->unk30) {
+        case 0:
+        default:
+            if (++o->unk2E < 10) {
+                o->unkC = 0;
+            } else {
+                o->unk2E = 0;
+                o->unk30++;
+            }
+            break;
+        case 1:
+            o->unkC = (o->unk0 & 1) ? -0x180 : 0x180;
+            if (++o->unk2E >= 0x14) {
+                o->unk2E = 0;
+                o->unk30++;
+            }
+            o->unk1C += 0x20;
+            if (o->unk1C >= 0x600) {
+                o->unk1C &= 0xFF;
+            }
+            break;
+        case 2:
+            o->unkC = (o->unk0 & 1) ? 0x180 : -0x180;
+            if (++o->unk2E >= 0x14) {
+                o->unk2E = 0x5A;
+                o->unk1C = 0x600;
+                o->unk2C = (o->unk2C & 0xFFF0) | 4;
+                o->unk0 ^= 1;
+                o->unk2C += 0x10;
+                break;
+            }
+            o->unk1C -= 0x20;
+            if (o->unk1C < 0) {
+                o->unk1C = (o->unk1C & 0xFF) | 0x500;
+            }
+            break;
+        }
+        break;
+    case 5:
+        v = D_80069480[(unsigned char)o->unk2C >> 4]; if (o->unk0 & 1) o->unkC = -(short)v; else o->unkC = (short)v;
+        if (func_8002AE64_wall(o, 4)) {
+            if ((o->unk2C & 0xF0) >= D_8006948C[mode]) {
+                o->unk2C = (o->unk2C & 0xFFF0) | 7;
+                o->unk2E = 0x1E;
+            } else {
+                o->unk2C++;
+                o->unk2E = 0x78;
+            }
+        }
+        o->unk1C += (short)D_80069480[(unsigned char)o->unk2C >> 4] >> 3;
+        if (o->unk1C >= 0x600) {
+            o->unk1C &= 0xFF;
+        }
+        break;
+    case 6:
+        o->unkC = 0;
+        if (--o->unk2E == 0) {
+            o->unk2E = 0;
+            o->unk30 = 0;
+            o->unk0 ^= 1;
+            o->unk2C = (o->unk2C & 0xFFF0) | 1;
+        }
+        o->unk1C = 0x600;
+        break;
+    case 7:
+        if (o->unk0 & 2) {
+            o->unkC = 0;
+            if (--o->unk2E == 0) {
+                o->unkC = (o->unk0 & 1) ? -0x200 : 0x200;
+                o->unk10 = -0x800;
+                func_8003A7EC(pl, o->unk28->unk2A);
+                o->unk2E = 6;
+                D_8007F3F4++;
+            }
+            o->unk1C = 0x600;
+        } else if (o->unk2E != 0) {
+            o->unk2E--;
+            o->unk1C = 0x700;
+        } else {
+            o->unk1C = 0x800;
+        }
+        break;
+    }
+    func_80027504(o);
+    if ((o->unk0 & 2) && !(flags & 2) && vy >= 0x200) {
+        func_8003AD78(0x1F);
+    }
+}
+#else
 INCLUDE_RODATA("asm/nonmatchings/code_8002ABA8", jtbl_80010664);
 
 INCLUDE_ASM("asm/nonmatchings/code_8002ABA8", func_8002AE64);
+#endif
 
 void func_80027900(Obj *o, int y, int a);
 

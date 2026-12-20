@@ -37,7 +37,7 @@ def try_file(path):
             if ok:
                 open(path, "w").write(cand)
                 for name in re.findall(r'INCLUDE_(?:ASM|RODATA)\("asm/nonmatchings/[^"]+",\s*(\w+)\)', asm):
-                    if name not in cand:
+                    if not re.search(r'INCLUDE_(?:ASM|RODATA)\("[^"]+",\s*%s\)' % name, cand):
                         p = os.path.join(ROOT, "asm", "nonmatchings", tu, name + ".s")
                         if os.path.exists(p):
                             os.remove(p)

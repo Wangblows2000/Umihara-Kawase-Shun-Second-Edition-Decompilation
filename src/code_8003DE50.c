@@ -468,4 +468,48 @@ void func_8003F6AC(void) {
     func_8005A564(func_8001164C);
 }
 
+typedef struct {
+    unsigned int tag;
+    unsigned char r0, g0, b0, code;
+    short x0, y0;
+    unsigned char u0, v0;
+    unsigned short clut;
+    short w, h;
+} SPRT; /* 0x14 */
+
+typedef struct {
+    unsigned int tag;
+    unsigned int code[2];
+} DR_MODE; /* 0xC */
+
+extern SPRT D_800B72B8[];
+extern DR_MODE D_800B72E8[];
+extern volatile int D_800B7340;
+unsigned short func_80055B74();
+
+#ifdef NON_MATCHING
+/* 11 insns: SPRT field stores scheduled differently (u0 sb hoisted, F364 reload order) */
+void func_8003F80C(void) {
+    short v = func_8005A2B4(1);
+
+    if (D_8007F530 != v) {
+        D_8007F530 = v;
+        D_8007F364 = D_8007F364 == 0;
+        func_80053294(&D_8007FC30[D_8007F364], 0x50);
+        func_80055D14(&D_800B72B8[D_8007F364]);
+        func_80055C84(&D_800B72B8[D_8007F364], 1);
+        D_800B72B8[D_8007F364].x0 = 0x34;
+        D_800B72B8[D_8007F364].y0 = 0x8A;
+        D_800B72B8[D_8007F364].w = 0x10;
+        D_800B72B8[D_8007F364].h = 0x40;
+        D_800B72B8[D_8007F364].u0 = 0;
+        D_800B72B8[D_8007F364].v0 = ((D_800B7340 - 1) & 3) << 6;
+        func_80055D54(&D_800B72E8[D_8007F364], 0, 0, func_80055B74(2, 0, 0x200, 0x100), 0);
+        func_80055BD4(&D_8007FC30[D_8007F364], &D_800B72B8[D_8007F364]);
+        func_80055BD4(&D_8007FC30[D_8007F364], &D_800B72E8[D_8007F364]);
+        func_8004E178();
+    }
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_8003DE50", func_8003F80C);
+#endif

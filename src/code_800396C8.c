@@ -517,7 +517,7 @@ void func_8003A83C(unsigned short *src, short n, short a2)
 {
     short i;
     short w;
-    unsigned int c;
+    unsigned short c;
 
     w = 0;
     if (n >= 12) {

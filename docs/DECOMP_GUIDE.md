@@ -131,3 +131,7 @@
 - An unexplained argument-register choice can mean the call passes unused arguments. Check the callee's real prototype in other TUs before pinning registers.
 - With a short `v`, `v = x - y` gets narrowed and loses y's sext. Write `x -= y; v = x;` instead.
 - To build an address entirely in the result register, assign step by step into the result variable, with the other operand in an int temp computed first.
+- A constant assigned to a reused variable at the end of every if/else branch makes the tails merge, and the constant load lands at the join.
+- reorg predicts loop-exit branches as not taken. Wrapping `goto fail` checks in `do { } while (0)` makes the delay slots fill from the fall-through.
+- A stack parameter loaded at entry instead of at its use is declared short/char.
+- Identical calls at the end of both branches may be a cross-jump merge. Keep the duplicated source.

@@ -227,7 +227,6 @@ inline int func_8005744C(u_char *vol)
 }
 
 /* CD_flush */
-#ifdef NON_MATCHING
 inline void func_800574D4(void)
 {
     *D_8007D484 = 1;
@@ -242,9 +241,6 @@ inline void func_800574D4(void)
     *D_8007D490 = 0;
     *D_8007D494 = 0x1325;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libcd_80056594", func_800574D4);
-#endif
 
 /* CD_initvol */
 int func_800575A8(void)

@@ -1,7 +1,5 @@
 #include "snd_int.h"
 
-#ifdef NON_MATCHING
-/* matches with -fno-rerun-cse-after-loop */
 extern SpuReverbAttr D_800BC840;
 void func_80062294(SpuReverbAttr *attr);
 long func_80062D84(long on_off); /* SpuSetReverb */
@@ -33,9 +31,6 @@ short func_80062CD4(short type)
     }
     return -1;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_80062CD4", func_80062CD4);
-#endif
 
 extern SpuReverbAttr D_800BC840;
 

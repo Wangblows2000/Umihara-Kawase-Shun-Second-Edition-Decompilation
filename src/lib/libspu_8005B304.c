@@ -115,4 +115,17 @@ void func_8005BDB4(void)
     *D_8007E7AC = (*D_8007E7AC & 0xF0FFFFFF) | 0x22000000;
 }
 
+#ifdef NON_MATCHING
+/* _spu_Fw1ts; cc1 leaves a dead volatile load of i before the loop test (3 diffs) */
+void func_8005BDDC(void)
+{
+    volatile int i;
+    volatile int x;
+
+    x = 13;
+    for (i = 0; i < 60; i++)
+        x *= 13;
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/lib/libspu_8005B304", func_8005BDDC);
+#endif

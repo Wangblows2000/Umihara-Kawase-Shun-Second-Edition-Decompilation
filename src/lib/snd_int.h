@@ -61,6 +61,24 @@ void func_8005F6A0(ADSR *adsr, u_short *adsr1, u_short *adsr2); /* _SsUtBuildADS
 short func_80062014(short vabId, short progNum, short toneNum, VagAtr *vagatr); /* SsUtGetVagAtr */
 short func_80062ED4(short vabId, short progNum, short toneNum, VagAtr *vagatr); /* SsUtSetVagAtr */
 
+/* voice manager current-note state, _svm_cur (0x800BC940) */
+typedef struct {
+    char pad0[2];
+    char unk2;          /* 0x02 */
+    char pad3[0x7 - 0x3];
+    char prog;          /* 0x07 */
+    char pad8[0xC - 0x8];
+    u_char tone;        /* 0x0C */
+    char padD[0x10 - 0xD];
+    u_char unk10;       /* 0x10 */
+    u_char unk11;       /* 0x11 */
+    char pad12[0x14 - 0x12];
+    short seq_sep_no;   /* 0x14 */
+} SVM_CUR;
+extern SVM_CUR D_800BC940; /* _svm_cur */
+
+extern VagAtr *D_800BC930; /* _svm_tn */
+
 /* SPU hardware registers (0x1F801C00), reached through _spu_RXX */
 typedef struct {
     u_short volL;     /* 0x0 */
@@ -124,7 +142,10 @@ typedef struct {
     char vab_id;         /* 0x26 */
     u_char panpot[16];   /* 0x27 */
     u_char programs[16]; /* 0x37 */
-    char pad47[0x58 - 0x47];
+    char pad47[0x48 - 0x47];
+    short unk48;         /* 0x48 */
+    short unk4A;         /* 0x4A */
+    char pad4C[0x58 - 0x4C];
     short voll;          /* 0x58 */
     short volr;          /* 0x5A */
     char pad5C[0x60 - 0x5C];
@@ -134,7 +155,9 @@ typedef struct {
     long delta_value;    /* 0x90 */
     char pad94[0x98 - 0x94];
     long flags;          /* 0x98 */
-    char pad9C[0xB0 - 0x9C];
+    long unk9C;          /* 0x9C */
+    long unkA0;          /* 0xA0 */
+    char padA4[0xB0 - 0xA4];
 } SEQ_STRUCT;
 
 extern SEQ_STRUCT *D_800BB870[]; /* _ss_score */

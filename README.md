@@ -45,17 +45,17 @@ Other releases (the *Kanzenban* reissue, PS one Books) are not configured yet.
 
 <!-- dashboard:start -->
 
-_Verified progress, updated 2026-12-20 16:02:49Z (`python3 tools/dashboard.py`)._
+_Verified progress, updated 2026-12-20 16:05:05Z (`python3 tools/dashboard.py`)._
 
 | Module | Matched code | Bytes | Functions | Remaining |
 | ------ | ------------ | ----- | --------- | --------- |
-| game code | `███████████░░░░░░░░░` 56.95% | 146,448 / 257,172 | 455 / 530 | 75 |
-| PsyQ libraries | `███░░░░░░░░░░░░░░░░░` 13.25% | 12,404 / 93,640 | 151 / 476 | 325 |
-| **SLPS_025.49 total** | `█████████░░░░░░░░░░░` 45.28% | 158,852 / 350,812 | 606 / 1,006 | 400 |
+| game code | `███████████░░░░░░░░░` 57.28% | 147,312 / 257,172 | 456 / 530 | 74 |
+| PsyQ libraries | `███░░░░░░░░░░░░░░░░░` 15.05% | 14,092 / 93,640 | 169 / 476 | 307 |
+| **SLPS_025.49 total** | `█████████░░░░░░░░░░░` 46.01% | 161,404 / 350,812 | 625 / 1,006 | 381 |
 
 Functions count as matched only when they are compiled from C and the linked executable is byte-identical to the original.
 
-- Executable SHA-1 (`build/SLPS_025.49`): **OK** — 2026-12-20 16:02:49Z
+- Executable SHA-1 (`build/SLPS_025.49`): **OK** — 2026-12-20 16:05:05Z
 
 <!-- dashboard:end -->
 

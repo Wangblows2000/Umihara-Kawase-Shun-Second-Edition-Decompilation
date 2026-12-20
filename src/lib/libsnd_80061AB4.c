@@ -1,4 +1,6 @@
-#include "lib.h"
+#include "snd_int.h"
+
+void func_80065B04(short seq_sep_no, u_short voll, u_short volr, short mode); /* _SsVmSetSeqVol */
 
 INCLUDE_ASM("asm/nonmatchings/lib/libsnd_80061AB4", func_80061AB4);
 

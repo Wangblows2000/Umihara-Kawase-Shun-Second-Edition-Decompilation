@@ -16,13 +16,41 @@ extern ProgAtr *D_800BC924; /* _svm_pg */
 extern short D_800BC954;
 long func_80066884(short vab_id, short prog);
 
-INCLUDE_ASM("asm/nonmatchings/lib/unk_80065984", func_80065984);
+short func_80065984(short vab_id, short prog, u_char mvol)
+{
+    if (func_80066884(vab_id, prog) != 0) {
+        return -1;
+    }
+    D_800BC924[prog].mvol = mvol;
+    return D_800BC924[prog].mvol;
+}
 
-INCLUDE_ASM("asm/nonmatchings/lib/unk_80065984", func_800659F4);
+long func_80066884(short vab_id, short prog);
 
-INCLUDE_ASM("asm/nonmatchings/lib/unk_80065984", func_80065A44);
+short func_800659F4(short vab_id, short prog)
+{
+    if (func_80066884(vab_id, prog) != 0) {
+        return -1;
+    }
+    return D_800BC924[prog].mvol;
+}
 
-INCLUDE_ASM("asm/nonmatchings/lib/unk_80065984", func_80065AB4);
+short func_80065A44(short vab_id, short prog, u_char mpan)
+{
+    if (func_80066884(vab_id, prog) != 0) {
+        return -1;
+    }
+    D_800BC924[prog].mpan = mpan;
+    return D_800BC924[prog].mpan;
+}
+
+short func_80065AB4(short vab_id, short prog)
+{
+    if (func_80066884(vab_id, prog) != 0) {
+        return -1;
+    }
+    return D_800BC924[prog].mpan;
+}
 
 INCLUDE_ASM("asm/nonmatchings/lib/unk_80065984", func_80065B04);
 

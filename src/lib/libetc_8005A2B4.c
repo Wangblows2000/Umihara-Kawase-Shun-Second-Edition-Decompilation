@@ -13,7 +13,7 @@ extern int func_80057D04(char *s);              /* puts */
 extern int func_80051584(int val);              /* ChangeClearPad */
 extern int func_8005A4C4(int rcnt, int flag);   /* ChangeClearRCnt */
 
-static void func_8005A42C(int count, int timeout);
+void func_8005A42C(int count, int timeout);
 
 /* VSync */
 int func_8005A2B4(int mode)
@@ -46,7 +46,7 @@ int func_8005A2B4(int mode)
 }
 
 /* v_wait */
-static void func_8005A42C(int count, int timeout)
+void func_8005A42C(int count, int timeout)
 {
     volatile int t = timeout << 15;
 

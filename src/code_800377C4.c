@@ -173,7 +173,124 @@ void *func_800377C4(char *name, void *dest, int size)
     return buf;
 }
 
-INCLUDE_ASM("asm/nonmatchings/code_800377C4", func_80037ADC);
+static inline int func_80037E3C_inl(void)
+{
+    short i;
+
+    for (i = 31; i >= 0; i--) {
+        if (D_800AA3A0[i] == 2) {
+            break;
+        }
+    }
+    if (i >= 0) {
+        D_800AA3A0[i] = 0;
+        func_800234D0(D_800A9EA0[i]);
+        return 0;
+    }
+    return 1;
+}
+
+short func_80066E84(void *buf, int size, short vab);
+short func_80066A24(void *vh, int id, int spu);
+/* Loads a VAB body from CD into SPU RAM through a 128KB bounce buffer. */
+short func_80037ADC(char *name, void *vh)
+{
+    LoadFile hdr;
+    int pad[2];
+    unsigned char res[8];
+    void *buf;
+    int spu;
+    short vab;
+    short retry;
+    int size;
+    int pos;
+    int chunk;
+    int r;
+
+    while ((buf = func_80023468(0x20000)) == NULL) {
+        if (func_80037E3C_inl() != 0) {
+            func_80013AF8();
+        }
+    }
+    for (;;) {
+        vab = -1;
+        spu = -1;
+        retry = 29;
+        do {
+            if (func_80037FB4((LoadHdr *)&hdr, (unsigned char *)name) != NULL) {
+                break;
+            }
+        } while (--retry > 0);
+        D_800AA3E0 = hdr;
+        if (retry > 0) {
+            while (--retry > 0) {
+                if (func_80056130(2, &hdr, 0) != 0) {
+                    break;
+                }
+            }
+            if (retry > 0) {
+                size = hdr.size;
+                spu = func_8005B034(size);
+                if (spu == -1) {
+                    func_80013AF8();
+                }
+                vab = func_80066A24(vh, -1, spu);
+                if (vab == -1) {
+                    func_80013AF8();
+                }
+                for (pos = 0; pos < size; pos += chunk) {
+                    if (pos + 0x20000 > size) {
+                        chunk = size - pos;
+                    } else {
+                        chunk = 0x20000;
+                    }
+                    while (func_80058DD4(0x40, buf, 0x80) == 0) {
+                        if (--retry > 0) {
+                            break;
+                        }
+                    }
+                    if (retry <= 0) {
+                        break;
+                    }
+                    while ((r = func_80058F70(1, res)) > 0) {
+                    }
+                    if (r == -1) {
+                        retry = 0;
+                        break;
+                    }
+                    func_8005A074(func_8005A178(&hdr) + 0x40, &hdr);
+                    while (--retry > 0) {
+                        if (func_80056130(2, &hdr, 0) != 0) {
+                            break;
+                        }
+                    }
+                    if (retry <= 0) {
+                        break;
+                    }
+                    r = func_80066E84(buf, chunk, vab);
+                    func_800670D4(1);
+                    if (r == -1) {
+                        func_80013AF8();
+                    }
+                    if (r != -2) {
+                        break;
+                    }
+                }
+                if (retry > 0) {
+                    break;
+                }
+            }
+        }
+        if (spu != -1) {
+            func_8005C2D4(spu);
+        }
+        if (vab >= 0) {
+            func_80066974(vab);
+        }
+    }
+    func_800234D0(buf);
+    return vab;
+}
 
 short func_80037E3C(void)
 {

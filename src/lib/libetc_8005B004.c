@@ -1,5 +1,17 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libetc_8005B004", func_8005B004);
+extern int D_8007E788; /* video mode */
 
-INCLUDE_ASM("asm/nonmatchings/lib/libetc_8005B004", func_8005B018);
+/* SetVideoMode */
+int func_8005B004(int mode)
+{
+    int old = D_8007E788;
+    D_8007E788 = mode;
+    return old;
+}
+
+/* GetVideoMode */
+int func_8005B018(void)
+{
+    return D_8007E788;
+}

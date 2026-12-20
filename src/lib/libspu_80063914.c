@@ -1,3 +1,9 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libspu_80063914", func_80063914);
+long func_800638B4(long addr1, long addr2);
+
+/* SpuGetReverbVoice */
+long func_80063914(void)
+{
+    return func_800638B4(0xCC, 0xCD);
+}

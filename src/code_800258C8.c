@@ -463,9 +463,11 @@ Obj *func_80026428(int x, int y, short p)
 }
 
 #ifdef NON_MATCHING
-/* 19 insns differ: register allocation only (x lands in a0 instead of a1,
- * the hoisted map pointers / width copy get permuted registers; the
- * original also saves an unused $s0). */
+/* 13 insns differ: the original copies the D_8007F388 load into w with a
+ * plain move after both mults (y * D_8007F388 uses the load directly);
+ * here w = D_8007F388 becomes an andi 0xFFFF that the first mult reuses,
+ * which also permutes the m2 / (short)w registers. The original also
+ * saves an unused $s0. */
 short func_80026680(short ang, int *px, int *py)
 {
     D_80081430_t *p;
@@ -489,9 +491,9 @@ short func_80026680(short ang, int *px, int *py)
     cx = x;
     cy = y;
     if ((u16)cx < D_8007F388) {
+        n = D_8007F388 * D_8007F38A;
         w = D_8007F388;
-        idx = x + y * w;
-        n = w * D_8007F38A;
+        idx = x + y * D_8007F388;
         m1 = D_8007F310;
         m2 = D_8007F318;
         for (i = 0; i < 10; i++) {

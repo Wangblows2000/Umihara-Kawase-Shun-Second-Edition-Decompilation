@@ -1,3 +1,8 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/unk_8005D464", func_8005D464);
+void func_8005D494(short a, short b);
+
+void func_8005D464(short a, short b)
+{
+    func_8005D494(a, b);
+}

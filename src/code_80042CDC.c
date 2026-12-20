@@ -223,7 +223,110 @@ void func_80043074(SVEC3 a, SVEC3 b, SVEC3 c, SVEC3 d, QUAD4 *p) {
     p->y3 = d.y * 100 / d.z + 0x80;
 }
 
+#ifdef NON_MATCHING
+/* regalloc: pad/idx/info land in a3/a1/a2 instead of a2/a3/a1; bit 15 should come
+ * from the raw arg (sll 16; srl 31) */
+short D_8007F2E4;
+
+void func_80043344(int arg) {
+    unsigned int pad = arg & 0xFFFF;
+    short m;
+    short idx;
+    short prev;
+    StageInfo *info;
+    int c;
+    m = -1;
+    idx = D_8007F588;
+    prev = D_800B7370[(idx - 1) & 0xFF];
+    if (((pad >> 12) & 1) & (prev != -1)) {
+        func_8003AD78(0x15);
+        D_8007F2E4 = 0x801F;
+        D_8007F56C = D_800B7370[D_8007F588];
+        D_800B7370[D_8007F588] = m;
+        D_8007F588 = (D_8007F588 - 1) & 0xFF;
+        if (D_8007F56C == D_800696D8[D_800B7370[D_8007F588]].b9) {
+            D_8007F2E4 = 0x841F;
+        }
+        if (D_8007F56C == D_800696D8[D_800B7370[D_8007F588]].b8) {
+            D_8007F2E4 |= 0x100;
+        }
+        if (D_8007F56C == D_800696D8[D_800B7370[D_8007F588]].b10) {
+            D_8007F2E4 |= 0x200;
+        }
+        D_800B7570[D_8007F594[1].sub.unk8] = m;
+        D_800B7570[D_8007F594[2].sub.unk8] = m;
+        D_800B7570[D_8007F594[3].sub.unk8] = m;
+        D_800B7570[D_8007F594[4].sub.unk8] = m;
+        D_8007F594[4].unk0 = D_8007F594[0].unk0;
+        D_8007F594[4].sub = D_8007F594[0].sub;
+        D_8007F594[4].unkA0C = D_8007F594[0].unkA0C;
+        D_8007F58A = D_800B7370[D_8007F588];
+        return;
+    }
+    info = &D_800696D8[D_800B7370[idx]];
+    c = info->b9;
+    if (((arg >> 15) & 1) & (c != -1)) {
+        if (c != -2 && (info->b17 & 2)) {
+            func_8003AD78(0x15);
+            D_8007F588 = (D_8007F588 + 1) & 0xFF;
+            D_800B7370[D_8007F588] = D_800696D8[D_800B7370[(D_8007F588 - 1) & 0xFF]].b9;
+            D_800B7570[D_8007F594[2].sub.unk8] = m;
+            D_800B7570[D_8007F594[3].sub.unk8] = m;
+            D_800B7570[D_8007F594[4].sub.unk8] = m;
+            D_8007F594[4].unk0 = D_8007F594[0].unk0;
+            D_8007F594[4].sub = D_8007F594[0].sub;
+            D_8007F594[4].unkA0C = D_8007F594[0].unkA0C;
+            D_8007F594[0].unk0 = D_8007F594[1].unk0;
+            D_8007F594[0].sub = D_8007F594[1].sub;
+            D_8007F594[0].unkA0C = D_8007F594[1].unkA0C;
+            D_8007F2E4 = 0x401F;
+            D_8007F58A = D_800B7370[D_8007F588];
+        }
+        return;
+    }
+    c = info->b8;
+    if (((pad >> 14) & 1) & (c != -1)) {
+        if (c != -2 && (info->b17 & 1)) {
+            func_8003AD78(0x15);
+            D_8007F588 = (D_8007F588 + 1) & 0xFF;
+            D_800B7370[D_8007F588] = D_800696D8[D_800B7370[(D_8007F588 - 1) & 0xFF]].b8;
+            D_800B7570[D_8007F594[1].sub.unk8] = m;
+            D_800B7570[D_8007F594[3].sub.unk8] = m;
+            D_800B7570[D_8007F594[4].sub.unk8] = m;
+            D_8007F594[4].unk0 = D_8007F594[0].unk0;
+            D_8007F594[4].sub = D_8007F594[0].sub;
+            D_8007F594[4].unkA0C = D_8007F594[0].unkA0C;
+            D_8007F594[0].unk0 = D_8007F594[2].unk0;
+            D_8007F594[0].sub = D_8007F594[2].sub;
+            D_8007F594[0].unkA0C = D_8007F594[2].unkA0C;
+            D_8007F2E4 = 0x101F;
+            D_8007F58A = D_800B7370[D_8007F588];
+        }
+        return;
+    }
+    c = info->b10;
+    if (((pad >> 13) & 1) & (c != -1)) {
+        if (c != -2 && (info->b17 & 4)) {
+            func_8003AD78(0x15);
+            D_8007F588 = (D_8007F588 + 1) & 0xFF;
+            D_800B7370[D_8007F588] = D_800696D8[D_800B7370[(D_8007F588 - 1) & 0xFF]].b10;
+            D_800B7570[D_8007F594[2].sub.unk8] = m;
+            D_800B7570[D_8007F594[1].sub.unk8] = m;
+            D_800B7570[D_8007F594[4].sub.unk8] = m;
+            D_8007F594[4].unk0 = D_8007F594[0].unk0;
+            D_8007F594[4].sub = D_8007F594[0].sub;
+            D_8007F594[4].unkA0C = D_8007F594[0].unkA0C;
+            D_8007F594[0].unk0 = D_8007F594[3].unk0;
+            D_8007F594[0].sub = D_8007F594[3].sub;
+            D_8007F594[0].unkA0C = D_8007F594[3].unkA0C;
+            D_8007F2E4 = 0x201F;
+            D_8007F58A = D_800B7370[D_8007F588];
+        }
+    }
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_80043344);
+#endif
 
 void func_800439A4(short id) {
     unsigned short buf[4];
@@ -705,8 +808,6 @@ short func_80045CBC(short flag) {
 INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_80045CBC);
 #endif
 
-INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_80045FB8);
-
 typedef struct {
     short unk0;
     short unk2;
@@ -715,6 +816,107 @@ typedef struct {
     unsigned char unk8[8];
 } Unk800B5190; /* 0x10 */
 Unk800B5190 *func_8003D72C(short i);
+short func_8003D7A0(void);
+extern unsigned char D_8006B8B8[];
+extern unsigned char D_8006B8D0[];
+extern unsigned char D_8006B8E8[];
+extern unsigned char D_8006B8F4[];
+extern unsigned char D_8006B900[];
+extern unsigned char D_8006B910[];
+extern unsigned char D_8006B928[];
+
+void func_80045FB8(short n, unsigned short *dst) {
+    short buf[8][16];
+    short i, j;
+    short *row;
+    short *p;
+    Unk800B5190 *r;
+    short v;
+
+    for (i = 0; i != 8; i++) {
+        for (j = 0; j != 16; j++) {
+            buf[i][j] = 0;
+        }
+    }
+    func_8004C5B0(&buf[0][0], 16, 8, 1);
+    for (i = 0; i != 5; i++) {
+        row = buf[i + 2];
+        p = &row[2];
+        switch (D_8007F5A4 + i) {
+        case 0:
+            func_8004C6D8(D_8006B8E8, p);
+            break;
+        case 1:
+            func_8004C6D8(D_8006B8F4, p);
+            if (D_8007F5CC == 0) {
+                func_8004C6D8(D_8006B900, &row[9]);
+            } else {
+                func_8004C6D8(D_8006B910, &row[9]);
+            }
+            break;
+        default:
+            if (D_8007F5A4 + i >= func_8003D720() + 2) {
+                func_8004C6D8(D_8006B928, p);
+                break;
+            }
+            r = func_8003D72C(D_8007F5A4 + i - 2);
+            for (j = 0; j != 8; j++) {
+                if (r->unk8[j] == 0) {
+                    break;
+                }
+                p[j] = r->unk8[j] | 0x100;
+            }
+            if (D_8007F5CC == 0) {
+                p[11] = (D_800696D8[r->unk0].num % 10 + 0x10) | 0x500;
+                if (D_800696D8[r->unk0].num >= 10) {
+                    p[10] = (D_800696D8[r->unk0].num / 10 + 0x10) | 0x500;
+                }
+            } else {
+                p[11] = (r->unk6 % 10 + 0x10) | 0x500;
+                if (r->unk6 >= 10) {
+                    p[10] = (r->unk6 / 10 + 0x10) | 0x500;
+                }
+            }
+            if (r->unk4 == 0) {
+                p[12] = (D_800696D8[r->unk0].b2 + 0xD0) | 0x100;
+            }
+            if (r->unk4 == 1) {
+                p[12] = (D_800696D8[r->unk0].b2 + 0xD0) | 0x200;
+            }
+            if (r->unk4 == 2) {
+                p[12] = (D_800696D8[r->unk0].b2 + 0xD0) | 0x300;
+            }
+            break;
+        }
+    }
+    func_8004C6D8(D_8006B8B8, &buf[0][1]);
+    func_8004C6D8(D_8006B8D0, &buf[1][2]);
+    v = func_8003D7A0();
+    if (v >= 0) {
+        buf[1][13] = (v % 10 + 0x10) | 0x500;
+        if (v >= 10) {
+            buf[1][12] = (v / 10 + 0x10) | 0x500;
+        }
+    } else {
+        buf[1][13] = 0x550;
+        buf[1][12] = 0x550;
+    }
+    if (D_8007F5A2 & 8) {
+        buf[D_8007F5AE + 2][1] = 0x1CA;
+    }
+    if (D_8007F5A4 > 0) {
+        buf[1][1] = 0x1C8;
+    }
+    if (D_8007F5A4 + 5 < func_8003D720() + 2) {
+        buf[7][1] = 0x1C9;
+    }
+    for (i = 0; i != 8 - n; i++) {
+        for (j = 0; j != 16; j++) {
+            *dst++ = buf[i][j];
+        }
+    }
+}
+
 short D_8007F59C;
 extern unsigned char D_8006B934[][14];
 
@@ -825,7 +1027,95 @@ short func_80046960(short flag) {
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_80046B94);
+short func_8004D548(void);
+Unk800B5190 *func_8004D520(short i);
+extern unsigned char D_8006B950[];
+extern unsigned char D_8006B958[];
+extern unsigned char D_8006B968[];
+extern unsigned char D_8006B980[];
+extern unsigned char D_8006B998[];
+extern unsigned char D_8006B9A4[];
+
+void func_80046B94(short n, unsigned short *dst) {
+    short buf[8][16];
+    short i, j;
+    short v;
+    short r;
+    short *p;
+    Unk800B5190 *e;
+
+    for (i = 0; i != 8; i++) {
+        for (j = 0; j != 16; j++) {
+            buf[i][j] = 0;
+        }
+    }
+    func_8004C5B0(&buf[0][0], 16, 8, 1);
+    func_8004C6D8(D_8006B958, &buf[0][1]);
+    func_8004C6D8(D_8006B968, &buf[1][2]);
+    v = func_8004D548();
+    r = v % 100;
+    buf[1][13] = r % 10 + 0x510;
+    if (v >= 10) {
+        buf[1][12] = r / 10 + 0x510;
+    }
+    if (v >= 100) {
+        buf[1][11] = v / 100 + 0x510;
+    }
+    if (D_8007F5A2 & 8) {
+        buf[D_8007F5A0 + 2][1] = 0x1CA;
+    }
+    if (D_8007F5DC > 0) {
+        buf[1][1] = 0x1C8;
+    }
+    if (D_8007F5DC + 5 < func_8004D5D8()) {
+        buf[7][1] = 0x1C9;
+    }
+    for (i = 0; i != 5; i++) {
+        p = &buf[i + 2][2];
+        switch (func_8004D4A8(D_8007F5DC + i)) {
+        case -3:
+            func_8004C6D8(D_8006B980, p);
+            break;
+        case -2:
+            func_8004C6D8(D_8006B998, p);
+            break;
+        case -1:
+            func_8004C6D8(D_8006B9A4, p);
+            break;
+        default:
+            e = func_8004D520(D_8007F5DC + i);
+            func_8004C6D8(D_8006B950, p);
+            if (D_800696D8[e->unk0].num >= 10) {
+                p[3] = D_800696D8[e->unk0].num / 10 + 0x110;
+                p[4] = D_800696D8[e->unk0].num % 10 + 0x110;
+            } else {
+                p[3] = D_800696D8[e->unk0].num + 0x110;
+            }
+            p[11] = e->unk6 % 100 % 10 + 0x510;
+            if (e->unk6 >= 10) {
+                p[10] = e->unk6 % 100 / 10 + 0x510;
+            }
+            if (e->unk6 >= 100) {
+                p[9] = e->unk6 / 100 + 0x510;
+            }
+            if (e->unk4 == 0) {
+                p[12] = (D_800696D8[e->unk0].b2 + 0xD0) | 0x100;
+            }
+            if (e->unk4 == 1) {
+                p[12] = (D_800696D8[e->unk0].b2 + 0xD0) | 0x200;
+            }
+            if (e->unk4 == 2) {
+                p[12] = (D_800696D8[e->unk0].b2 + 0xD0) | 0x300;
+            }
+            break;
+        }
+    }
+    for (i = 0; i != 8 - n; i++) {
+        for (j = 0; j != 16; j++) {
+            *dst++ = buf[i][j];
+        }
+    }
+}
 
 short func_80047160(short flag) {
     D_8007F5BE = 0;

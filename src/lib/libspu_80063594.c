@@ -1,3 +1,9 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libspu_80063594", func_80063594);
+long func_800635C4(long on_off, long voice_bit, long addr1, long addr2);
+
+/* SpuSetNoiseVoice */
+long func_80063594(long on_off, long voice_bit)
+{
+    return func_800635C4(on_off, voice_bit, 0xCA, 0xCB);
+}

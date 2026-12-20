@@ -510,9 +510,218 @@ void func_8002C014(Obj *o) {
     }
 }
 
-INCLUDE_RODATA("asm/nonmatchings/code_8002ABA8", jtbl_80010684);
 
-INCLUDE_ASM("asm/nonmatchings/code_8002ABA8", func_8002C0F8);
+extern short D_80069490[];  /* animation script: (state, frames) pairs */
+extern short D_8007F3F6;
+void *func_80026200(int x, int y, int id, int flags);
+
+/* the walk-cycle tail is duplicated in every state of the original
+ * (only the final unk1C store is cross-jumped), so it is a macro */
+#define WALK_ANIM(o)                                        \
+    if (!((o)->unk30 & 0xF)) {                              \
+        (o)->unk1C = 0xF00;                                 \
+    } else {                                                \
+        if ((o)->unkC > 0) {                                \
+            (o)->unk0 &= ~1;                                \
+        }                                                   \
+        if ((o)->unkC < 0) {                                \
+            (o)->unk0 |= 1;                                 \
+        }                                                   \
+        (o)->unk1C += 0x30;                                 \
+        if ((o)->unk1C < 0x900) {                           \
+            (o)->unk1C = ((o)->unk1C & 0xFF) | 0xE00;       \
+        }                                                   \
+        if ((o)->unk1C >= 0xF00) {                          \
+            (o)->unk1C = ((o)->unk1C & 0xFF) | 0x900;       \
+        }                                                   \
+    }
+
+#define FRICTION(o, d)                                      \
+    if ((o)->unkC >= 0) {                                   \
+        (o)->unkC -= (d);                                   \
+        if ((o)->unkC < 0) {                                \
+            (o)->unkC = 0;                                  \
+        }                                                   \
+    } else {                                                \
+        (o)->unkC += (d);                                   \
+        if ((o)->unkC >= 0) {                               \
+            (o)->unkC = 0;                                  \
+        }                                                   \
+    }
+
+#define APPROACH(o, lim)                                    \
+    if ((o)->unkC >= (lim)) {                               \
+        (o)->unkC -= 0x60;                                  \
+        if ((o)->unkC < (lim)) {                            \
+            (o)->unkC = (lim);                              \
+        }                                                   \
+    } else {                                                \
+        (o)->unkC += 0x60;                                  \
+        if ((o)->unkC >= (lim)) {                           \
+            (o)->unkC = (lim);                              \
+        }                                                   \
+    }
+
+void func_8002C0F8(Obj *o) {
+    short st;
+    short i;
+    int lim;
+
+    if (o->unk0 & 2) {
+        o->unk30 = (o->unk30 & 0xFFF0) + 7;
+    } else if (o->unk30 & 0xF) {
+        o->unk30--;
+    }
+    i = o->unk2C;
+    if (o->unk2E > 0 && --o->unk2E == 0) {
+        o->unk2C = (i += 2);
+        o->unk2E = D_80069490[i + 1];
+    }
+    st = D_80069490[i];
+    if (st < 4 || st == 15) {
+        if (o->unk0 & 2) {
+            FRICTION(o, 0x40);
+        }
+        if (o->unk30 & 0xF) {
+            switch (st) {
+            case 0:
+            default:
+                o->unk1C = 0;
+                break;
+            case 1:
+                o->unk1C += 0x40;
+                if (o->unk1C < 0x500) {
+                    o->unk1C = 0x500;
+                }
+                if (o->unk1C > 0x800) {
+                    o->unk1C = 0x800;
+                }
+                break;
+            case 15:
+                if (D_8007F3F6 != 0 && o->unk2E < 4) {
+                    o->unk2E = 4;
+                }
+                /* fallthrough */
+            case 2:
+                o->unk1C -= 0x40;
+                if (o->unk1C < 0x500) {
+                    o->unk1C = 0;
+                }
+                if (o->unk1C > 0x800) {
+                    o->unk1C = 0x800;
+                }
+                break;
+            case 3:
+                o->unk1C += 0x30;
+                if (o->unk1C < 0x100) {
+                    o->unk1C = (o->unk1C & 0xFF) | 0x400;
+                }
+                if (o->unk1C >= 0x500) {
+                    o->unk1C = (o->unk1C & 0xFF) | 0x100;
+                }
+                if ((o->unk2E & 0x1F) == 0x10) {
+                    if (func_80026200(o->unk4, o->unk8, 9, 0)) {
+                        func_8003AD78(0x1B);
+                    }
+                }
+                break;
+            }
+        } else {
+            o->unk1C = 0xF00;
+        }
+    } else if (st == 4) {
+        if (o->unk0 & 2) {
+            lim = -0x200;
+            APPROACH(o, lim);
+        }
+        WALK_ANIM(o);
+    } else if (st == 5) {
+        if (o->unk0 & 2) {
+            lim = 0x200;
+            APPROACH(o, lim);
+        }
+        WALK_ANIM(o);
+    } else if (st == 6) {
+        if (o->unk0 & 2) {
+            o->unkC = -0x200;
+            o->unk10 = -0x400;
+        }
+        WALK_ANIM(o);
+    } else if (st == 7) {
+        if (o->unk0 & 2) {
+            o->unkC = 0x200;
+            o->unk10 = -0x400;
+        }
+        WALK_ANIM(o);
+    } else if (st == 8) {
+        if (o->unk0 & 2) {
+            o->unkC = -0x200;
+            o->unk10 = -0x600;
+        }
+        WALK_ANIM(o);
+    } else if (st == 9) {
+        if (o->unk0 & 2) {
+            o->unkC = 0x200;
+            o->unk10 = -0x600;
+        }
+        WALK_ANIM(o);
+    } else if (st == 10) {
+        if (o->unk0 & 2) {
+            o->unkC = -0x100;
+            o->unk10 = -0x800;
+            o->unk30 |= 0x8000;
+        }
+        WALK_ANIM(o);
+    } else if (st == 11) {
+        if (o->unk0 & 2) {
+            o->unkC = 0x100;
+            o->unk10 = -0x800;
+            o->unk30 |= 0x8000;
+        }
+        WALK_ANIM(o);
+    } else if (st == 12) {
+        if (o->unk0 & 2) {
+            o->unk10 = -0x400;
+        } else {
+            FRICTION(o, 0x10);
+        }
+        if (o->unk30 & 0xF) {
+            o->unk1C = 0x800;
+        } else {
+            o->unk1C = 0xF00;
+        }
+    } else if (st == 13) {
+        if (o->unk0 & 2) {
+            o->unk10 = -0x600;
+        } else {
+            FRICTION(o, 0x10);
+        }
+        if (o->unk30 & 0xF) {
+            o->unk1C = 0x800;
+        } else {
+            o->unk1C = 0xF00;
+        }
+    } else if (st == 14) {
+        if (o->unk0 & 2) {
+            o->unk10 = -0x800;
+            o->unk30 |= 0x8000;
+        } else {
+            FRICTION(o, 0x10);
+        }
+        if (o->unk30 & 0xF) {
+            o->unk1C = 0x800;
+        } else {
+            o->unk1C = 0xF00;
+        }
+    }
+    if (o->unk10 >= 0) {
+        o->unk30 &= 0x7FFF;
+    }
+    o->unk10 = (o->unk30 & 0x8000) ? o->unk10 + 0x24 : o->unk10 + 0x48;
+    if (o->unk10 > 0x600) {
+        o->unk10 = 0x600;
+    }
+}
 
 extern Obj D_800A4940[];    /* object pool, 16 used here */
 extern unsigned short D_8008144A[];

@@ -9,4 +9,10 @@ char func_80051054(char c)
     return c;
 }
 
-INCLUDE_ASM("asm/nonmatchings/lib/libc_80051054", func_80051088);
+/* tolower */
+char func_80051088(char c)
+{
+    if (D_8006BD39[(u_char)c] & 1)
+        c += 0x20;
+    return c;
+}

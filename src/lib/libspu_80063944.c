@@ -1,3 +1,7 @@
-#include "lib.h"
+#include "snd_int.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libspu_80063944", func_80063944);
+/* SpuGetVoiceEnvelope */
+void func_80063944(int vNum, short *envx)
+{
+    *envx = (D_8007E798->voice + vNum)->volumex;
+}

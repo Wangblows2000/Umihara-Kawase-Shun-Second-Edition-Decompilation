@@ -79,7 +79,7 @@ typedef struct {
 } Sprt; /* SPRT */
 
 extern u8 D_80067CF4[];
-extern u8 D_80067DF4[];
+extern u8 D_80067DF4[][8];
 extern u16 D_8007F630[];
 typedef struct {
     u8 pad0[0x38];
@@ -125,16 +125,18 @@ extern Prim20 D_800A3FE0[];
 extern Prim20 D_800A4008[];
 
 #ifdef NON_MATCHING
-/* Tile collision probe (returns height<<16 | hit mask). Logic is correct;
- * remaining diff is register allocation (px/mask/end temporaries are built
- * in $a0 and copied out in the original, which also spills to $s0). */
+/* Tile collision probe (returns height<<16 | hit mask). 25 insns differ:
+ * in the original px stays live in $t0 until px >> 3, so the mask is built
+ * before the row add (mflo/row add sit right before the loop test); here
+ * px dies at px & 7 and the scheduler swaps the two. Needs D_80067DF4 as
+ * u8[][8] and the separate mask temp m (gives the mlo copy). */
 int func_8001D0F8(short x, short y)
 {
     short px, py;
     short i;
     short row;
     short end;
-    unsigned int mlo, mhi;
+    unsigned int mlo, mhi, m;
     short best;
     int acc;
     u8 *pa, *pb;
@@ -149,16 +151,18 @@ int func_8001D0F8(short x, short y)
     if (py >= D_8007F30C + 0x10) {
         py = D_8007F30C + 0x10;
     }
-    row = D_8007F388 * (py >> 3) + (px >> 3);
-    acc = 0;
     best = 0;
-    mlo = 0xF << (px & 7);
-    mhi = mlo >> 8;
+    acc = 0;
     i = py & 7;
+    row = D_8007F388 * (py >> 3);
+    m = 0xF << (px & 7);
+    mhi = m >> 8;
+    mlo = m;
+    row += px >> 3;
     end = (py & 7) + 4;
     while (i < end) {
-        pa = &D_80067DF4[D_8007F310[row] * 8 + (i & 7)];
-        pb = &D_80067DF4[D_8007F310[row + 1] * 8 + (i & 7)];
+        pa = &D_80067DF4[D_8007F310[row]][i & 7];
+        pb = &D_80067DF4[D_8007F310[row + 1]][i & 7];
         h0 = D_8007F318[row];
         h1 = D_8007F318[row + 1];
         do {

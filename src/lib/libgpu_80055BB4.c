@@ -1,3 +1,7 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80055BB4", func_80055BB4);
+/* GetClut */
+u_short func_80055BB4(int x, int y)
+{
+    return (y << 6) | ((x >> 4) & 0x3f);
+}

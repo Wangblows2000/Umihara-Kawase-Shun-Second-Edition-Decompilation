@@ -1,0 +1,112 @@
+#ifndef SND_INT_H
+#define SND_INT_H
+
+/* Shared declarations for the libspu / libsnd objects (src/lib/libspu_*,
+ * libsnd_*, unk_*). PsyQ names in comments. */
+
+#include "lib.h"
+
+typedef struct {
+    short left;
+    short right;
+} SpuVolume;
+
+typedef struct {
+    u_long mask;
+    long mode;
+    SpuVolume depth;
+    long delay;
+    long feedback;
+} SpuReverbAttr;
+
+typedef struct VagAtr {
+    u_char prior;
+    u_char mode;
+    u_char vol;
+    u_char pan;
+    u_char center;
+    u_char shift;
+    u_char min;
+    u_char max;
+    u_char vibW;
+    u_char vibT;
+    u_char porW;
+    u_char porT;
+    u_char pbmin;
+    u_char pbmax;
+    u_char reserved1;
+    u_char reserved2;
+    u_short adsr1;
+    u_short adsr2;
+    short prog;
+    short vag;
+    short reserved[4];
+} VagAtr;
+
+/* SPU hardware registers (0x1F801C00), reached through _spu_RXX */
+typedef struct {
+    u_short volL;     /* 0x0 */
+    u_short volR;     /* 0x2 */
+    u_short pitch;    /* 0x4 */
+    u_short addr;     /* 0x6 */
+    u_short adsr1;    /* 0x8 */
+    u_short adsr2;    /* 0xA */
+    u_short volumex;  /* 0xC */
+    u_short loop;     /* 0xE */
+} SPU_VOICE_REG;
+
+typedef struct {
+    SPU_VOICE_REG voice[24]; /* 0x000 */
+    u_short mvolL;           /* 0x180 */
+    u_short mvolR;           /* 0x182 */
+    u_short rvolL;           /* 0x184 */
+    u_short rvolR;           /* 0x186 */
+    u_short key_on[2];       /* 0x188 */
+    u_short key_off[2];      /* 0x18C */
+    u_short fm[2];           /* 0x190 */
+    u_short noise[2];        /* 0x194 */
+    u_short rev_on[2];       /* 0x198 */
+    u_short chan_on[2];      /* 0x19C */
+    u_short unk1A0;          /* 0x1A0 */
+    u_short rev_addr;        /* 0x1A2 */
+    u_short irq_addr;        /* 0x1A4 */
+    u_short trans_addr;      /* 0x1A6 */
+    u_short trans_data;      /* 0x1A8 */
+    u_short spucnt;          /* 0x1AA */
+    u_short trans_type;      /* 0x1AC */
+    u_short spustat;         /* 0x1AE */
+    u_short cd_volL;         /* 0x1B0 */
+    u_short cd_volR;         /* 0x1B2 */
+    u_short ex_volL;         /* 0x1B4 */
+    u_short ex_volR;         /* 0x1B6 */
+    u_short cur_volL;        /* 0x1B8 */
+    u_short cur_volR;        /* 0x1BA */
+    u_short unk1BC[2];       /* 0x1BC */
+    u_short rev_reg[32];     /* 0x1C0 */
+} SPU_RXX;
+
+extern volatile SPU_RXX *D_8007E798; /* _spu_RXX */
+
+/* libsnd sequence state, _ss_score[sep][seq] (0xB0 bytes) */
+typedef struct {
+    u_char *read_pos;    /* 0x00 */
+    char pad04[0x17 - 0x04];
+    u_char channel;      /* 0x17 */
+    u_char unk18;        /* 0x18 */
+    u_char unk19;        /* 0x19 */
+    char pad1A[0x1E - 0x1A];
+    u_char unk1E;        /* 0x1E */
+    char pad1F[0x26 - 0x1F];
+    u_char bank;         /* 0x26 */
+    char pad27[0x37 - 0x27];
+    u_char programs[16]; /* 0x37 */
+    char pad47[0x90 - 0x47];
+    long delta_value;    /* 0x90 */
+    char pad94[0xB0 - 0x94];
+} SEQ_STRUCT;
+
+extern SEQ_STRUCT *D_800BB870[]; /* _ss_score */
+
+long func_8005DB84(short sep_no, short seq_no); /* _SsGetSeqData */
+
+#endif

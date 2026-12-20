@@ -122,13 +122,170 @@ void func_8003DE50(void) {
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/code_8003DE50", func_8003DF18);
+short func_8003DBA4(void);
 
-INCLUDE_ASM("asm/nonmatchings/code_8003DE50", func_8003E274);
+void func_8003DF18(short id) {
+    short d;
 
-INCLUDE_ASM("asm/nonmatchings/code_8003DE50", func_8003E464);
+    if (id >= 0) {
+        switch (id & 0xFF00) {
+        case 0:
+            D_8007F4DC = (unsigned short *)D_8006B608[id & 0xFF];
+            D_8007F4E2 = 2;
+            D_8007F4E0 = 0;
+            break;
+        case 0x2000:
+            D_8007F4DC = (unsigned short *)D_800B3190;
+            D_8007F4E2 = 2;
+            D_8007F4E0 = 0;
+            break;
+        case 0x3000:
+            D_8007F4DC = (unsigned short *)D_8006B618[id & 0xFF];
+            D_8007F4E2 = 2;
+            D_8007F4E0 = 0;
+            break;
+        }
+        return;
+    }
+    D_8007F4DC = D_800B5280;
+    if ((unsigned short)D_8007F4E6 & 0x8000) {
+        D_800B5280[0] = 0xFFFF;
+        D_800B5280[1] = 4;
+        D_8007F4D8 = 0;
+        D_8007F4E4 = 0;
+        D_8007F4E2 = 0;
+        D_8007F4E6 = 0;
+        D_800B5280[2] = 0;
+        D_800B5280[3] = 0x8000;
+    }
+    for (;;) {
+        D_8007F4E4 = func_8003DBA4();
+        d = D_8007F4E4 - D_8007F4D8;
+        if (d < 0) {
+            d += 0x1000;
+        }
+        if (d < 0xFFA) {
+            break;
+        }
+        func_8003DE50();
+    }
+    D_8007F4E6 &= 0xBFFF;
+    *inl_ListEntry(D_8007F4E4) = 0xFFFF;
+    *inl_ListEntry(D_8007F4E4 + 1) = 6;
+    *inl_ListEntry(D_8007F4E4 + 2) = D_8007F368;
+    *inl_ListEntry(D_8007F4E4 + 3) = D_8007F330 & 1;
+    D_8007F4E0 = 0;
+    D_8007F4E2 = D_8007F4E4 + 4;
+    *inl_ListEntry(D_8007F4E2) = 0xFFFF;
+    *inl_ListEntry(D_8007F4E2 + 1) = 0xFFFF;
+}
 
-INCLUDE_ASM("asm/nonmatchings/code_8003DE50", func_8003E63C);
+void func_8003E274(void) {
+    short d;
+
+    if ((unsigned short)D_8007F4E6 & 0x8000) {
+        D_800B5280[0] = 0xFFFF;
+        D_800B5280[1] = 4;
+        D_8007F4D8 = 0;
+        D_8007F4E4 = 0;
+        D_8007F4E2 = 0;
+        D_8007F4E6 = 0;
+        D_800B5280[2] = 0;
+        D_800B5280[3] = 0x8000;
+    }
+    for (;;) {
+        D_8007F4E4 = func_8003DBA4();
+        d = D_8007F4E4 - D_8007F4D8;
+        if (d < 0) {
+            d += 0x1000;
+        }
+        if (d < 0xFFA) {
+            break;
+        }
+        func_8003DE50();
+    }
+    *inl_ListEntry(D_8007F4E4) = 0xFFFF;
+    *inl_ListEntry(D_8007F4E4 + 1) = 4;
+    *inl_ListEntry(D_8007F4E4 + 2) = 0;
+    *inl_ListEntry(D_8007F4E4 + 3) = 0x4000;
+}
+
+void func_8003E464(unsigned short a) {
+    short s;
+    short d;
+    short t;
+
+    if ((unsigned short)D_8007F4E6 & 0x8000) {
+        D_800B5280[0] = 0xFFFF;
+        D_800B5280[1] = 4;
+        D_800B5280[3] = 0x8000;
+        D_8007F4D8 = 0;
+        D_8007F4E4 = 0;
+        D_8007F4E2 = 0;
+        D_8007F4E6 = 0;
+        D_800B5280[2] = 0;
+        D_8007F4E6 = 0x4000;
+        return;
+    }
+    if ((unsigned short)D_8007F4E6 & 0x4000) {
+        return;
+    }
+    D_8007F4E6 |= 0x4000;
+    *inl_ListEntry(D_8007F4E4 + 3) = (*inl_ListEntry(D_8007F4E4 + 3) & 0xFCFF) | ((a & 3) << 8);
+    s = D_8007F4E4;
+    t = s + *inl_ListEntry(s + 1);
+    if ((unsigned short)t < 0x1000) {
+        s = t;
+    } else {
+        s = t - 0x1000;
+    }
+    for (;;) {
+        d = s - D_8007F4D8;
+        if (d < 0) {
+            d += 0x1000;
+        }
+        if (d < 0xFFA) {
+            break;
+        }
+        func_8003DE50();
+    }
+}
+
+void func_8003E63C(unsigned short v) {
+    short d;
+
+    if ((unsigned short)D_8007F4E6 & 0xC000) {
+        return;
+    }
+    if (*inl_ListEntry(D_8007F4E2) == v) {
+        inl_ListEntry(D_8007F4E2 + 1); /* result unused in the original */
+        (*inl_ListEntry(D_8007F4E2 + 1))++;
+        return;
+    }
+    if (*inl_ListEntry(D_8007F4E2) != 0xFFFF) {
+        d = D_8007F4E2;
+        D_8007F4E2 = d + 2;
+        if (D_8007F4E2 >= 0x1000) {
+            D_8007F4E2 = 0;
+        }
+        if (D_8007F4E2 == D_8007F4D8) {
+            func_8003DE50();
+            if (D_8007F4E2 == D_8007F4D8) {
+                *inl_ListEntry(D_8007F4E4 + 1) = 4;
+                *inl_ListEntry(D_8007F4E4 + 3) = 0x8000;
+                D_8007F4E6 |= 0x8000;
+                return;
+            }
+        }
+    }
+    *inl_ListEntry(D_8007F4E2) = v;
+    *inl_ListEntry(D_8007F4E2 + 1) = 0;
+    d = D_8007F4E2 - D_8007F4E4;
+    if (d < 0) {
+        d += 0x1000;
+    }
+    *inl_ListEntry(D_8007F4E4 + 1) = d + 2;
+}
 
 #ifdef NON_MATCHING
 short func_8003E9E4(short idx) {

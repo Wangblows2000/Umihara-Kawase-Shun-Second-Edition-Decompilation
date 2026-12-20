@@ -41,8 +41,19 @@ def copy(src, dst):
         shutil.copy(src, dst)
 
 
+LIBNAMES = set()
+
+
 def tus_of(root):
     return [l.split()[0] for l in open(os.path.join(root, "ref", "tu_layout.txt")) if l.strip()]
+
+
+def rel_src(t):
+    return f"src/lib/{t}.c" if t in LIBNAMES else f"src/{t}.c"
+
+
+def rel_asm(t):
+    return f"asm/nonmatchings/lib/{t}" if t in LIBNAMES else f"asm/nonmatchings/{t}"
 
 
 def layout(root):
@@ -136,12 +147,14 @@ def main():
             os.remove(p)  # libraries are split into objects (tools/libsplit.py)
     kept, reverted = [], []
     tus = tus_of(ROOT)
+    if os.path.exists("libs.txt"):
+        LIBNAMES.update(l.split()[0] for l in open("libs.txt") if l.strip() and l.split()[1] == "c")
     for tu in tus:
-        copy(f"src/{tu}.c", os.path.join(SNAP, "src", tu + ".c"))
-        copy(f"asm/nonmatchings/{tu}", os.path.join(SNAP, "asm", "nonmatchings", tu))
+        copy(rel_src(tu), os.path.join(SNAP, rel_src(tu)))
+        copy(rel_asm(tu), os.path.join(SNAP, rel_asm(tu)))
     head_tus = set(subprocess.run(["git", "show", "HEAD:tus.txt"], cwd=ROOT,
                                   capture_output=True, text=True).stdout.split())
-    new_tus = [t for t in tus if t not in head_tus]
+    new_tus = [t for t in tus if t not in head_tus and t not in LIBNAMES]
     layout_reverted = False
 
     def revert_layout():
@@ -177,11 +190,12 @@ def main():
             sys.exit(f"cannot fix snapshot: {bad}: {why}")
         print(f"revert {bad}: {why}")
         reverted.append(bad)
-        r = subprocess.run(["git", "show", f"HEAD:src/{bad}.c"], cwd=ROOT, capture_output=True, text=True)
+        r = subprocess.run(["git", "show", f"HEAD:{rel_src(bad)}"], cwd=ROOT, capture_output=True, text=True)
         if r.returncode:
             sys.exit(f"{bad} is new and does not match: {why}")
-        open(os.path.join(SNAP, "src", bad + ".c"), "w").write(r.stdout)
-        copy(os.path.join(SNAP, "build", "head_nonmatchings", bad), os.path.join(SNAP, "asm", "nonmatchings", bad))
+        open(os.path.join(SNAP, rel_src(bad)), "w").write(r.stdout)
+        head = os.path.join(SNAP, "build", "head_nonmatchings", rel_asm(bad)[len("asm/nonmatchings/"):])
+        copy(head, os.path.join(SNAP, rel_asm(bad)))
     kept = [t for t in tus if t not in reverted]
     print("snapshot OK; kept", len(kept), "reverted", reverted)
     sh("make progress", SNAP)

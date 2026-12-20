@@ -1,3 +1,10 @@
-#include "lib.h"
+#include "snd_int.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_800604D4", func_800604D4);
+/* _SsSetProgramChange */
+void func_800604D4(short sep_no, short seq_no, u_char prog)
+{
+    SEQ_STRUCT *score = &D_800BB870[sep_no][seq_no];
+
+    score->programs[score->channel] = prog;
+    score->delta_value = func_8005DB84(sep_no, seq_no);
+}

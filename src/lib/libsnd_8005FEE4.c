@@ -1,3 +1,9 @@
-#include "lib.h"
+#include "snd_int.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_8005FEE4", func_8005FEE4);
+void func_80062254(short delay);
+
+/* _SsSetNrpnVabAttr18 */
+void func_8005FEE4(short vab_id, short prog, short tone, VagAtr vagatr, short fn, u_char data)
+{
+    func_80062254(data);
+}

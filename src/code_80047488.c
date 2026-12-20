@@ -33,7 +33,88 @@ extern unsigned char D_8006BB78[10];
 short D_8007F5A2;
 void func_8004C5B0(unsigned short *dst, short w, short h, int pal);
 
-INCLUDE_ASM("asm/nonmatchings/code_80047488", func_80047488);
+void func_8004C6D8();
+extern unsigned char D_8006B9B0[];
+extern unsigned char D_8006B6F8[][14];
+short D_8007F5BA;
+short D_8007F5BE;
+short D_8007F5C0;
+short D_8007F5C2;
+short D_8007F59E;
+
+void func_80047488(short n, unsigned short *dst) {
+    short name[12];
+    short buf[8][16];
+    short i, j;
+    short v;
+    short r;
+
+    for (i = 0; i != 8; i++) {
+        for (j = 0; j != 16; j++) {
+            buf[i][j] = 0;
+        }
+    }
+    func_8004C5B0(&buf[0][0], 16, 8, 1);
+    func_8004C6D8(D_8006B9B0, &buf[0][1]);
+    for (i = 0; i != 9; i++) {
+        if (D_800B75B0[i] != 0) {
+            name[i] = D_800B75B0[i] | 0x100;
+        } else {
+            name[i] = 0;
+        }
+    }
+    if (D_8007F5BA == 0) {
+        if ((D_8007F5C0 == 13) & (D_8007F5C2 == 0) & (D_8007F59E == 0)) {
+            if (D_8007F5A2 & 8) {
+                func_8004C6D8(name, &buf[1][2]);
+            }
+        } else {
+            func_8004C6D8(name, &buf[1][2]);
+            if (D_8007F5A2 & 8) {
+                buf[1][D_8007F5BE + 2] = 0x5CE;
+            }
+        }
+    } else {
+        func_8004C6D8(name, &buf[1][2]);
+    }
+    v = D_8007F5CA;
+    r = v % 100;
+    buf[1][13] = r % 10 + 0x510;
+    if (v >= 10) {
+        buf[1][12] = r / 10 + 0x510;
+    }
+    if (v >= 100) {
+        buf[1][11] = v / 100 + 0x510;
+    }
+    if (D_8007F5C6 == 0) {
+        buf[1][14] = (D_8007F5BC + 0xD0) | 0x100;
+    }
+    if (D_8007F5C6 == 1) {
+        buf[1][14] = (D_8007F5BC + 0xD0) | 0x200;
+    }
+    if (D_8007F5C6 == 2) {
+        buf[1][14] = (D_8007F5BC + 0xD0) | 0x300;
+    }
+    for (i = 0; i != 5; i++) {
+        for (j = 0; j != 14; j++) {
+            buf[i + 2][j + 1] = D_8006B6F8[i + D_8007F59E][j] + 0x100;
+        }
+    }
+    if (D_8007F5A2 & 8) {
+        buf[D_8007F5C2 + 2][D_8007F5C0 + 1] = 0x5CE;
+    }
+    if (D_8007F59E > 0) {
+        buf[1][1] = 0x1C8;
+    }
+    if (D_8007F59E + 5 < 8) {
+        buf[7][1] = 0x1C9;
+    }
+    for (i = 0; i != 8 - n; i++) {
+        for (j = 0; j != 16; j++) {
+            *dst++ = buf[i][j];
+        }
+    }
+}
 
 void func_800478B8(short n, unsigned short *dst) {
     short buf[8][16];

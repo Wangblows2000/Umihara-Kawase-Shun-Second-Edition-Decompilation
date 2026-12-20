@@ -1,3 +1,9 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libspu_8005BFA4", func_8005BFA4);
+void *func_8005A534(int dma, void (*func)());
+
+/* _SpuDataCallback */
+void func_8005BFA4(void (*func)())
+{
+    func_8005A534(4, func);
+}

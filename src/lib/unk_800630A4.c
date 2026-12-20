@@ -1,3 +1,8 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/unk_800630A4", func_800630A4);
+extern short D_800BC8D8;
+
+void func_800630A4(void)
+{
+    D_800BC8D8 = 0;
+}

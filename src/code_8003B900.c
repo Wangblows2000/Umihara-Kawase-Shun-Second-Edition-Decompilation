@@ -540,7 +540,129 @@ ret = func_80050484(p, D_800B3110) != 1;
 INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003C790);
 #endif
 
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003CB48);
+extern unsigned char D_8006ABC4[];
+extern unsigned char D_8006ADC4[][2];
+extern u16 D_800B5280[];
+short *func_8003EAD8(short);
+short func_8003E9E4(short);
+
+static inline unsigned char card_ord2(unsigned char c)
+{
+    short i;
+
+    for (i = 0; i < 0x5F; i++) {
+        if (D_8006AE84[i] == c) {
+            return i + 0x20;
+        }
+    }
+    return 0;
+}
+
+short func_8003CB48(unsigned char *name, short slot)
+{
+    u16 buf[0x100];
+    short r;
+    short i;
+    short j;
+    short k;
+    unsigned char c;
+    char *p;
+    int fd;
+    int fd0;
+    u32 size;
+    u32 blocks;
+    u32 off;
+    u32 n;
+    u32 idx;
+    u16 sum;
+    short err;
+
+    if (D_8007F4A8) {
+        cardA_wait();
+    }
+    do {
+        r = func_8003BCC4();
+    } while (r < 0);
+    if (r != 0) {
+        return -1;
+    }
+    p = (char *)func_8003B654(name, 1);
+    if (p == 0) {
+        return -1;
+    }
+    size = func_8003EAD8(slot)[1] * 2 + 2;
+    blocks = (size + 0x20FF) >> 13;
+    fd = func_80050424(p, 2);
+    fd0 = fd;
+    if (fd == -1) {
+        fd = func_80050424(p, (blocks << 16) | 0x200);
+        if (fd == fd0) {
+            return 1;
+        }
+        func_80050464(fd);
+        fd = func_80050424(p, 2);
+        if (fd == fd0) {
+            return -1;
+        }
+    }
+    for (i = 0; i < 8; i++) {
+        c = card_ord2(name[i]);
+        if (c < 0x20) {
+            break;
+        }
+        D_8006ABC4[0x24 + i * 2] = D_8006ADC4[c - 0x20][0];
+        D_8006ABC4[0x25 + i * 2] = D_8006ADC4[c - 0x20][1];
+    }
+    for (; i < 8; i++) {
+        D_8006ABC4[0x24 + i * 2] = D_8006ADC4[0][0];
+        D_8006ABC4[0x25 + i * 2] = D_8006ADC4[0][1];
+    }
+    sum = 0;
+    err = 1;
+    k = func_8003E9E4(slot);
+    if (func_80050454(fd, D_8006ABC4, 0x100) == 0x100) {
+        for (off = 0; off < size; off += n) {
+            n = size - off;
+            if (n > 0x200) {
+                n = 0x200;
+            }
+            for (j = 0; j < (int)(n / 2); j++) {
+                idx = off + j * 2;
+                if (idx != 0) {
+                    buf[j] = D_800B5280[k];
+                    if (idx == 6) {
+                        buf[j] |= 0x400;
+                    }
+                } else {
+                    buf[j] = 0;
+                }
+                if (off + j * 2 >= size - 2) {
+                    buf[j] = sum;
+                } else {
+                    sum += buf[j];
+                }
+                k++;
+                if (k >= 0x1000) {
+                    k = 0;
+                }
+            }
+            n = (n + 0x7F) & ~0x7F;
+            if (func_80050454(fd, buf, n) != n) {
+                break;
+            }
+        }
+        if (off >= size) {
+            err = 0;
+        }
+    }
+    if (func_80050464(fd) == -1) {
+        err = 1;
+    }
+    if (err) {
+        return -1;
+    }
+    return 0;
+}
 
 #ifdef NON_MATCHING
 /* logic matches; orig keeps n<<16 in an extra callee-saved reg (s5) so the frame is 0x38 and every reg shifts */
@@ -625,9 +747,6 @@ close:
 INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003CF88);
 #endif
 
-#ifdef NON_MATCHING
-/* reg alloc: orig compares later opens against a copy of the first fd ($s2)
- * instead of a hoisted -1 constant */
 short func_8003D238(void)
 {
     SaveData save;
@@ -636,6 +755,7 @@ short func_8003D238(void)
     int sum;
     int *w;
     int fd;
+    int fd0;
     short err;
 
     do {
@@ -669,14 +789,15 @@ short func_8003D238(void)
     save.sum = sum;
     D_8006ACC4[3] = 1;
     fd = func_80050424(D_8001087C, 2);
+    fd0 = fd;
     if (fd == -1) {
         fd = func_80050424(D_8001087C, 0x10200);
-        if (fd == -1) {
+        if (fd == fd0) {
             return 1;
         }
         func_80050464(fd);
         fd = func_80050424(D_8001087C, 2);
-        if (fd == -1) {
+        if (fd == fd0) {
             return -1;
         }
     }
@@ -696,9 +817,6 @@ short func_8003D238(void)
     }
     return 0;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003D238);
-#endif
 
 short func_8003D4D8(void)
 {

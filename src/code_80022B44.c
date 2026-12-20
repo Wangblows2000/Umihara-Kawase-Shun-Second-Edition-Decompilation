@@ -525,7 +525,97 @@ void *func_80023B98(void *ot, short x, short y, short flags, void *dv)
 INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80023B98);
 #endif
 
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80023DE8);
+/* Rotated (by 90 degree steps) sprite */
+void *func_80023DE8(void *ot, short x, short y, short flags, SprDef *d, short rot)
+{
+    POLY_FT4 *p;
+    short w, h;
+    short idx;
+    short x0, y0, x1, y1;
+    short ax, bx, cx, dx;
+
+    h = d->h;
+    w = d->w;
+    if ((unsigned short)(y + 0x20) >= 0x120) {
+        return 0;
+    }
+    if ((unsigned short)(x + 0x20) >= 0x180) {
+        return 0;
+    }
+    idx = D_8007F3F0;
+    if ((unsigned)(idx + 0x14) > 0x200) {
+        return 0;
+    }
+    D_8007F3F0 = idx + 0x14;
+    p = (POLY_FT4 *)&D_800A4140[D_8007F364][idx];
+    func_80055CD4(p);
+    func_80055C84(p, 1);
+    func_80055C54(p, 0);
+    p->u0 = d->u;
+    p->v0 = d->v;
+    p->u1 = d->u + w - 1;
+    p->v1 = d->v;
+    p->u2 = d->u;
+    p->v2 = d->v + h - 1;
+    p->u3 = d->u + w - 1;
+    p->v3 = d->v + h - 1;
+    x0 = d->x;
+    y0 = d->y;
+    ax = cx = x0;
+    x1 = x0 + w - 1;
+    bx = dx = x1;
+    y1 = y0 + h - 1;
+    if (!(flags & 1)) {
+        ax = cx = -x0;
+        bx = dx = -x1;
+    }
+    switch (rot) {
+    case 0:
+        p->x0 = x + ax;
+        p->y0 = y + y0;
+        p->x1 = x + bx;
+        p->y1 = y + y0;
+        p->x2 = x + cx;
+        p->y2 = y + y1;
+        p->x3 = x + dx;
+        p->y3 = y + y1;
+        break;
+    case 1:
+        p->x0 = x - y0;
+        p->y0 = y + ax;
+        p->x1 = x - y0;
+        p->y1 = y + bx;
+        p->x2 = x - y1;
+        p->y2 = y + cx;
+        p->x3 = x - y1;
+        p->y3 = y + dx;
+        break;
+    case 2:
+        p->x0 = x - ax;
+        p->y0 = y - y0;
+        p->x1 = x - bx;
+        p->y1 = y - y0;
+        p->x2 = x - cx;
+        p->y2 = y - y1;
+        p->x3 = x - dx;
+        p->y3 = y - y1;
+        break;
+    case 3:
+        p->x0 = x + y0;
+        p->y0 = y - ax;
+        p->x1 = x + y0;
+        p->y1 = y - bx;
+        p->x2 = x + y1;
+        p->y2 = y - cx;
+        p->x3 = x + y1;
+        p->y3 = y - dx;
+        break;
+    }
+    p->tpage = d->tpage;
+    p->clut = d->clut;
+    func_80055BD4(ot, p);
+    return p;
+}
 
 INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_800240E0);
 

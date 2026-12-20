@@ -39,4 +39,21 @@ INCLUDE_ASM("asm/nonmatchings/lib/libsnd_800662E4", func_80066884);
 
 INCLUDE_ASM("asm/nonmatchings/lib/libsnd_800662E4", func_80066944);
 
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_800662E4", func_80066974);
+/* SsVabClose */
+void func_80066974(short vab_id)
+{
+    long used;
+
+    if ((u_short)vab_id >= 16) {
+        return;
+    }
+    used = D_800BC960[vab_id];
+    if (used < 3 && used != 0) {
+        func_8005C2D4(D_800BC9C0[vab_id]);
+        D_800BC960[vab_id] = 0;
+        D_800BC9B8--;
+        if (func_80063D3C() == 1) {
+            func_80063D14(0);
+        }
+    }
+}

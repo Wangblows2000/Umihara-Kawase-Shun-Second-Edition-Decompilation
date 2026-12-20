@@ -41,6 +41,13 @@ extern u_char D_8007CFD8[], D_8007D034[];
 extern u_long D_8007D074[];
 extern u_long D_8007D088;
 extern void func_80052ED8(char *s, RECT_ *r);
+extern short D_8007CFCC, D_8007CFCE;
+extern int D_8007D104, D_8007D108;
+extern volatile int D_8007D0F0, D_8007D0F4;
+extern int D_8007D100;
+extern volatile u_long *D_8007D0EC;
+extern char D_80010EFC[], D_80010F30[];
+void func_800559D4(void);
 
 INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80052774);
 
@@ -217,7 +224,20 @@ u_long func_80054274(int x, int y)
     return 0xE5000000 | ((y & 0x7FF) << 11) | (x & 0x7FF);
 }
 
-INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80054290);
+/* get_tw */
+u_long func_80054290(RECT_ *tw)
+{
+    u_long pat[4];
+
+    if (tw) {
+        pat[0] = (tw->x & 0xFF) >> 3;
+        pat[2] = (-tw->w & 0xFF) >> 3;
+        pat[1] = (tw->y & 0xFF) >> 3;
+        pat[3] = (-tw->h & 0xFF) >> 3;
+        return 0xE2000000 | (pat[1] << 15) | (pat[0] << 10) | (pat[3] << 5) | pat[2];
+    }
+    return 0;
+}
 
 /* _status */
 u_long func_80054310(void)
@@ -290,13 +310,66 @@ INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80055118);
 
 INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80055268);
 
-INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_800553A4);
+/* set_alarm */
+void func_800553A4(void)
+{
+    D_8007D104 = func_8005A2B4(-1) + 0xF0;
+    D_8007D108 = 0;
+}
 
+#ifdef NON_MATCHING
+/* get_alarm: only diff is D_8007D108++ (original keeps &D_8007D108 in a base register) */
+int func_800553D8(void)
+{
+    if (D_8007D104 < func_8005A2B4(-1) || D_8007D108++ > 0xF0000) {
+        *D_8007D0D0;
+        func_80050974(D_80010EFC, (D_8007D0F0 - D_8007D0F4) & 0x3F, *D_8007D0D0, *D_8007D0DC, *D_8007D0D4);
+        D_8007D100 = func_8005A650(0);
+        D_8007D0F0 = D_8007D0F4 = 0;
+        *D_8007D0DC = 0x401;
+        *D_8007D0EC |= 0x800;
+        *D_8007D0D0 = 0x02000000;
+        *D_8007D0D0 = 0x01000000;
+        func_8005A650(D_8007D100);
+        return -1;
+    }
+    return 0;
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_800553D8);
+#endif
 
-INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_8005551C);
+/* _version */
+int func_8005551C(int mode)
+{
+    *D_8007D0D0 = 0x10000007;
+    if ((*D_8007D0CC & 0xFFFFFF) != 2) {
+        *D_8007D0CC = (*D_8007D0D0 & 0x3FFF) | 0xE1001000;
+        *D_8007D0CC;
+        return 0;
+    }
+    if (!(mode & 8)) {
+        return 1;
+    }
+    *D_8007D0D0 = 0x09000001;
+    return 2;
+}
 
-INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_800555BC);
+/* LoadImage2 (set_alarm inlined) */
+int func_800555BC(RECT_ *rect, u_long *p)
+{
+    func_80052ED8(D_80010F30, rect);
+    D_8007D104 = func_8005A2B4(-1) + 0xF0;
+    D_8007D108 = 0;
+    while ((*D_8007D0DC & 0x01000000) || !(*D_8007D0D0 & 0x04000000)) {
+        if (func_800553D8()) {
+            return -1;
+        }
+    }
+    func_8005A534(2, func_800559D4);
+    D_8007CFC0->dws(rect, p);
+    return 0;
+}
 
 INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_800556A8);
 

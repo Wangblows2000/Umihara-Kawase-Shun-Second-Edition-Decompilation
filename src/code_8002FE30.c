@@ -417,6 +417,7 @@ void func_80030828(short x, int y, short idx)
     short off0;
     short b;
     short s;
+    short ny;
     short c;
     short n;
     Obj62 *o;
@@ -833,6 +834,8 @@ extern OTBUF D_8007FCB8[];
 unsigned short func_80055B74(int, int, int, int);
 
 #ifdef NON_MATCHING
+/* 417/418 insns, ~179 aligned diffs: regalloc (orig tx=s6, ty=s5, clut on stack),
+ * n = ... uses the unextended tx/96 quotient in orig. */
 void func_800316F4(short x, short y, short w, short h, int flags)
 {
     SPRT s;
@@ -962,6 +965,8 @@ INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_800316F4);
 extern OTBUF D_8007FCA8[];
 
 #ifdef NON_MATCHING
+/* same size, 58 aligned diffs: s0/s1 swap (orig x=s0, c=s1) and u1/u3 = w-1
+ * scheduling. */
 void func_80031D7C(short x, short y, short w, short h, int flags)
 {
     POLY_FT4 p;
@@ -1200,7 +1205,143 @@ void func_80032678(short x, short y, short top, short hgt, short idx, short arg)
     }
 }
 
+#ifdef NON_MATCHING
+/* 422/414 insns, ~179 aligned diffs: orig keeps h in fp, v in s6, i in s7, a
+ * stack copy of v at 0x50 for row, and does not hoist the row sign math. */
+void func_80032880(short x, short y, short h, short v, short ang, short flags)
+{
+    POLY_FT4 p;
+    POLY_FT4 *q;
+    short ub;
+    short vb;
+    short c;
+    short cx;
+    short cy;
+    short vo;
+    short i;
+    short a;
+    short xa;
+    short xb;
+    short z1;
+    short z2;
+    short x1;
+    short x3;
+    short x0;
+    short x2;
+    short depth;
+    short s;
+    short ny;
+    short ucol;
+    short vt;
+    short row;
+    short j;
+    short rh;
+    short yy;
+    short y0;
+    short y1;
+    short y2;
+    short y3;
+    short u;
+
+    if (flags & 1) {
+        ub = 0x60;
+        c = 0xD;
+    } else {
+        c = 0xE;
+        ub = 0;
+    }
+    vb = 0;
+    func_80055CD4(&p);
+    SetShadeTex(&p, 0);
+    SetSemiTrans(&p, 0);
+    p.clut = GetClut(0, c + 0x1E2);
+    p.tpage = func_80055B74(1, 0, 0x200, 0x100);
+    cx = D_800A4070[0];
+    cy = D_800A40F8[0];
+    vo = v;
+    x += 0x18;
+    while ((unsigned short)v >= 0x50) {
+        if (v >= 0) {
+            v %= 0x50;
+        } else {
+            v += 0x50;
+        }
+    }
+    for (i = 0; i < 16; i++) {
+        a = ang + i * 64;
+        xa = x + D_8006A0D8[(a - 0x100) & 0x3FF] * 24 / 1024;
+        xb = x + D_8006A0D8[(a - 0xC0) & 0x3FF] * 24 / 1024;
+        z1 = (D_8006A0D8[a & 0x3FF] >> 4) + 0x3C0;
+        z2 = (D_8006A0D8[(a + 0x40) & 0x3FF] >> 4) + 0x3C0;
+        x0 = x2 = ((xa - cx) * z1 >> 10) + 0xA0;
+        x1 = x3 = ((xb - cx) * z2 >> 10) + 0xA0;
+        depth = ((z1 + z2) >> 6) + 3;
+        if (x0 < x1) {
+            ny = -D_8006A0D8[(a + 0x20) & 0x3FF];
+            s = -(D_8006A0D8[(a - 0xE0) & 0x3FF] * 373 + ny * 592) / 1024;
+            if (s < 0) {
+                s = 0;
+            }
+            p.r0 = p.g0 = p.b0 = s / 8 + 0x40;
+            ucol = (i & 7) * 12;
+            vt = v;
+            if (D_8007F438 == 2 && (i & 8)) {
+                vt += 0x28;
+                while (vt >= 0x50) {
+                    vt -= 0x50;
+                }
+            }
+            if (vo < 0) {
+                row = (vo - 0x4F) / 80;
+            } else {
+                row = vo / 80;
+            }
+            for (j = 0; j < h; j += rh, vt = 0) {
+                rh = 0x50 - vt;
+                if (h < j + rh) {
+                    rh = h - j;
+                }
+                yy = y + j;
+                y0 = ((yy - cy) * z1 >> 10) + 0x70;
+                y1 = ((yy - cy) * z2 >> 10) + 0x70;
+                y2 = ((yy + rh - cy) * z1 >> 10) + 0x70;
+                y3 = ((yy + rh - cy) * z2 >> 10) + 0x70;
+                if ((unsigned)(D_8007F40C + 10) >= 0x601) {
+                    break;
+                }
+                p.x0 = x0;
+                p.y0 = y0;
+                p.x1 = x1;
+                p.y1 = y1;
+                p.x2 = x2;
+                p.y2 = y2;
+                p.x3 = x3;
+                p.y3 = y3;
+                if (D_8007F438 == 1 && (row & 1)) {
+                    u = ucol + 0x30;
+                    while (u >= 0x60) {
+                        u -= 0x60;
+                    }
+                } else {
+                    u = ucol;
+                }
+                u += ub;
+                p.v0 = p.v1 = vb + vt;
+                p.v2 = p.v3 = rh + (vb + vt) - 1;
+                p.u0 = p.u2 = u;
+                p.u1 = p.u3 = u + 0xB;
+                q = (POLY_FT4 *)(D_8007F408 + D_8007F40C);
+                *q = p;
+                row++;
+                AddPrim(&D_8007FC30[D_8007F364].ot[depth], q);
+                D_8007F40C += 10;
+            }
+        }
+    }
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80032880);
+#endif
 
 #ifdef NON_MATCHING
 /* 11 insns: s-register allocation of x/ang/sx rotated (orig x=s3, ang=s4,
@@ -1215,6 +1356,7 @@ void func_80032EF8(short x, short y, short ang, short idx, short shade)
     short sy;
     SprDefS *d;
     short s;
+    short ny;
     short c;
     short cu;
     short cv;
@@ -1551,6 +1693,7 @@ void func_80033DEC(Mover *o, short id, short target)
     short a;
     short d;
     short s;
+    short ny;
     RopeSeg *r;
 
     p = &D_80081430;

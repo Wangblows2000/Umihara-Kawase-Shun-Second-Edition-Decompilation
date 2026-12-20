@@ -21,8 +21,8 @@ int func_80050884(char *s1, char *s2, int n)
 }
 
 #ifdef NON_MATCHING
-/* strncpy: loop code matches, but cc1 2.7.2 keeps a dead combine USE
-   pseudo in a stack slot (8-byte frame) */
+/* strncpy: matches with the GCC 2.8 combine REG_N_REFS fix (scratch
+   gcc-2.7.2.3-gcc28-backports.patch); stock 2.7.2 spills a dead USE pseudo */
 char *func_80050904(char *d, char *s, int n)
 {
     char *r;

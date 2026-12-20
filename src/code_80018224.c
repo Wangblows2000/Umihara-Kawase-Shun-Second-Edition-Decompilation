@@ -15,6 +15,13 @@ typedef struct {
     short w, h;
 } Sprt; /* 0x14 */
 
+typedef struct {
+    u32 tag;
+    u8 r0, g0, b0, code;
+    short x0, y0;
+    short x1, y1;
+} LineF2; /* 0x10 */
+
 /* sprite cell: offset, texture coordinates and size */
 typedef struct {
     u16 x, y;
@@ -120,7 +127,8 @@ typedef struct Player {
     /* 0xC4 */ short unkC4;
     /* 0xC6 */ short unkC6;
     /* 0xC8 */ short unkC8;
-    /* 0xCA */ u8 padCA[0x550 - 0xCA];
+    /* 0xCA */ u8 padCA[0x250 - 0xCA];
+    /* 0x250 */ LineF2 lines[2][24];
     /* 0x550 */ DrMode dm[2];
     /* 0x568 */ Sprt spr0[2];
     /* 0x590 */ Sprt spr1[2];
@@ -205,14 +213,16 @@ int func_8001EBD8(Player *o, int a);
 void func_80013A34(char *s);
 void func_800186E0(Player *o);
 void func_80013AF8(void);
-void func_80025D84(short x, short y, int a, int b);
+void func_80025D84();
 void func_80030C8C(short x, short y, int t);
 void func_800305DC(short x, short y, int t);
 void func_80030A7C(short x, short y, int t);
 void func_80030828(short x, short y, int t);
 short func_8001C290(short idx, short bx, short h, u8 m0, u8 m1, short n, u8 *out);
 
-void func_80018224(short x, short y, short dir) {
+void func_80018224(x, y, dir)
+short x, y, dir;
+{
     int r;
 
     D_80081430.x = x << 8;
@@ -340,8 +350,8 @@ INCLUDE_ASM("asm/nonmatchings/code_80018224", func_800186E0);
 /* 47 insns off (b must be short: it is loaded at entry). The table pointer t must share s0 with the (a+1)>>1 index; here it gets v1, so the index is computed before the table loads. */
 static inline void inl_SetSprt(Sprt *p, u16 u, u16 w, u16 h, short x, short y) {
     p->u0 = u;
-    p->x0 = x;
-    p->y0 = y;
+    q->x0 = x;
+    q->y0 = y;
     p->w = w;
     p->h = h;
 }
@@ -381,7 +391,145 @@ void func_80019AB4(Player *o, short x, short y, short a, short b, short ot) {
 INCLUDE_ASM("asm/nonmatchings/code_80018224", func_80019AB4);
 #endif
 
+#ifdef NON_MATCHING
+/* rope node, o + 0xA6 + 0x10 * k */
+typedef struct {
+    short x, y;
+    short unk4, unk6;
+    short flags;
+    u8 len;
+    u8 unkB;
+    short unkC, unkE;
+} RopeNode;
+
+extern short D_800A4030[];
+extern short D_800A40B8[];
+extern SVec2 D_80067964[];
+void func_80019AB4();
+
+#define PRJX(v) (((v) - D_800A4030[0x20]) * 60 / 64 + 0xA0)
+#define PRJY(v) (((v) - D_800A40B8[0x20]) * 60 / 64 + 0x70)
+
+void func_80019CF0(Player *o) {
+    LineF2 *p;
+    LineF2 *q;
+    RopeNode *n;
+    SVec2 *v;
+    short cnt, acc;
+    short *pn;
+    short i, d98, d9A;
+    short x, y, nx, ny, s, e, len, ex, ey, pos, next;
+    short sx, sy;
+    u16 f;
+
+    f = o->unk6C;
+    if (o->unk6C & 0x8000) {
+        if (f & 0x800) {
+            if (o->unk86 & 0x8000) {
+                sx = PRJX(o->unk88 >> 4);
+                sy = PRJY(o->unk8C >> 4);
+                func_80019AB4(o, sx, sy, (o->unk86 + 2) >> 2, (o->unk86 - o->unk90 * 2) >> 5, 0x25);
+            }
+        } else {
+            sx = PRJX(o->unkA6);
+            sy = PRJY(o->unkA8);
+            func_80019AB4(o, sx, sy, (((RopeNode *)&o->unkA6)->flags + 2) >> 2, f & 7, 0x21);
+        }
+        cnt = 0x18;
+        p = o->lines[D_8007F364];
+        pn = &o->unkB6;
+        acc = 0;
+        d98 = o->unk98 - 12;
+        if (d98 <= 0) {
+            d98 = 1;
+        }
+        d9A = o->unk9A;
+        if (d9A <= 0) {
+            d9A = 1;
+        }
+        i = 1;
+        n = (RopeNode *)&o->unkA6;
+        v = &D_800819E8[((n->flags + 4) >> 3) & 0x1F];
+        x = o->unkA6 + v->x;
+        y = o->unkA8 + v->y;
+        for (; i <= o->unkA4; i++) {
+            n = (RopeNode *)pn;
+            if ((n->flags & 0x80C0) != 0x80C0) {
+                s = d9A * acc / d98;
+                e = d9A * (acc + n->len) / d98;
+                len = e - s;
+                if (len <= 0) {
+                    len = 1;
+                }
+                if (i != o->unkA4) {
+                    ex = n[1].x - x;
+                    ey = n[1].y - y;
+                } else {
+                    if (o->flags & 1) {
+                        ex = o->unkA0 + D_80067964[o->unk78].x - x;
+                    } else {
+                        ex = o->unkA0 - D_80067964[o->unk78].x - x;
+                    }
+                    ey = o->unkA2 + D_80067964[o->unk78].y - y;
+                }
+                nx = x;
+                ny = y;
+                pos = s;
+                q = p;
+                while (1) {
+                    short ax, ay;
+
+                    next = (pos | 0xF) + 1;
+                    if (next > e) {
+                        next = e;
+                    }
+                    ax = x + ex * (next - s) / len;
+                    ay = y + ey * (next - s) / len;
+                    q->x0 = PRJX(nx);
+                    q->y0 = PRJY(ny);
+                    q->x1 = PRJX(ax);
+                    q->y1 = PRJY(ay);
+                    if (pos & 0x10) {
+                        q->r0 = 0xFF;
+                        q->g0 = 0xE6;
+                        ax = 0xF0;
+                    } else {
+                        q->r0 = 0xF0;
+                        q->g0 = 0x64;
+                        ax = 0x64;
+                    }
+                    q->b0 = ax;
+                    nx = ax;
+                    func_80055BD4(&D_8007FC30[D_8007F364].ot[0x21], q);
+                    q++;
+                    p++;
+                    cnt--;
+                    if (cnt <= 0 || next == e) {
+                        break;
+                    }
+                    ny = ay;
+                    pos = next;
+                }
+            }
+            if (cnt <= 0) {
+                break;
+            }
+            acc += n->len;
+            pn += 8;
+            x = pn[0];
+            y = pn[1];
+        }
+    } else {
+        if (o->unk86 & 0x8000) {
+            sx = PRJX(o->unk88 >> 4);
+            sy = PRJY(o->unk8C >> 4);
+            func_80019AB4(o, sx, sy, (o->unk86 + 2) >> 2, (o->unk86 - o->unk90 * 2) >> 5, 0x25);
+        }
+    }
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_80018224", func_80019CF0);
+#endif
 
 int func_8001A484(Player *o) {
     if (o->unk6C & 0x200) {
@@ -501,23 +649,12 @@ void func_8001A700(u8 *buf, short *hdr) {
     }
 }
 
-#ifdef NON_MATCHING
-/* structure close; regalloc/loop-invariant hoisting differ (extra saved reg) */
-static inline u8 getTile(short i) {
-    u8 r = 0;
-
-    if (!D_8007F310[i]) {
-        r = D_8007F318[i];
-    }
-    return r;
-}
-
 void func_8001AA38(void) {
     short i;
     short x, y;
     short idx, skip;
     short v;
-    u8 a;
+    u8 a, b;
 
     for (i = 0; i < 4; i++) {
         D_8007F398[i] = 0;
@@ -525,10 +662,19 @@ void func_8001AA38(void) {
     idx = 0;
     skip = 0;
     for (y = 0; y < D_8007F38A; y++, idx++) {
-        for (x = 0; x < D_8007F388 - 1; x++, idx++) {
+        for (x = 0; x < D_8007F388 - 1; idx++, x++) {
             if (skip == 0) {
-                a = getTile(idx);
-                v = getTile(idx + 1) | (a << 8);
+                if (D_8007F310[idx]) {
+                    a = 0;
+                } else {
+                    a = D_8007F318[idx];
+                }
+                if (D_8007F310[idx + 1]) {
+                    b = 0;
+                } else {
+                    b = D_8007F318[idx + 1];
+                }
+                v = b | (a << 8);
                 switch (v & 0xFF00) {
                 case 0x200:
                     if (!(v & 0xFC)) {
@@ -539,26 +685,24 @@ void func_8001AA38(void) {
                     if ((v & 0xFE) == 4) {
                         func_80018224((x << 3) + 8, (y << 3) + 8, v == 0x204);
                         skip = 1;
-                        D_8007F318[idx + 1] = 0;
-                        D_8007F318[idx] = 0;
+                        D_8007F318[idx] = D_8007F318[idx + 1] = 0;
                     }
                     break;
                 case 0x400:
                 case 0x500:
                     func_80025D84((x << 3) + 8, (y << 3) + 8, (v & 0xFF00) == 0x400, v & 0xFF);
                     skip = 1;
-                    D_8007F318[idx + 1] = 0;
-                    D_8007F318[idx] = 0;
+                    D_8007F318[idx] = D_8007F318[idx + 1] = 0;
                     break;
                 default:
                     if ((v & 0xFC00) == 0x1C00) {
-                        func_80030C8C(x, y, (u16)v >> 8);
+                        func_80030C8C(x, y, (u8)(v >> 8));
                     } else if ((v & 0xF000) == 0x2000) {
-                        func_800305DC(x, y, (u16)v >> 8);
+                        func_800305DC(x, y, (u8)(v >> 8));
                     } else if ((v & 0xF000) == 0x3000) {
-                        func_80030A7C(x, y, (u16)v >> 8);
+                        func_80030A7C(x, y, (u8)(v >> 8));
                     } else if ((v & 0xF800) == 0x4000 || (v & 0xF800) == 0x4800) {
-                        func_80030828(x, y, (u16)v >> 8);
+                        func_80030828(x, y, (u8)(v >> 8));
                     }
                     break;
                 }
@@ -568,9 +712,6 @@ void func_8001AA38(void) {
         }
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001AA38);
-#endif
 
 INCLUDE_RODATA("asm/nonmatchings/code_80018224", D_80010168);
 

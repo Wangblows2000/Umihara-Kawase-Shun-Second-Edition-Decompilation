@@ -48,19 +48,21 @@ void func_8005ADB0(void)
 
 /* setIntrDMA */
 #ifdef NON_MATCHING
-/* register allocation (ch/func swapped) and IOR association differ */
+/* setIntrDMA: only delay slots differ: the original fills the first beq and
+   the j with `move v0,a3` taken from the return path (as GCC 2.8 reorg does);
+   2.7.2 leaves the beq slot empty */
 void *func_8005AF30(int ch, void (*func)(void))
 {
     void (*old)(void) = D_8007E75C[ch];
 
-    if (func != old) {
-        if (func) {
-            D_8007E75C[ch] = func;
-            *D_8007E758 = (*D_8007E758 & 0xffffff) | (0x800000 | (1 << (ch + 16)));
-        } else {
-            D_8007E75C[ch] = 0;
-            *D_8007E758 = ((*D_8007E758 & 0xffffff) | 0x800000) & ~(1 << (ch + 16));
-        }
+    if (func == old)
+        return old;
+    if (func) {
+        D_8007E75C[ch] = func;
+        *D_8007E758 = (*D_8007E758 & 0xffffff) | 0x800000 | (1 << (ch + 16));
+    } else {
+        D_8007E75C[ch] = 0;
+        *D_8007E758 = ((*D_8007E758 & 0xffffff) | 0x800000) & ~(1 << (ch + 16));
     }
     return old;
 }

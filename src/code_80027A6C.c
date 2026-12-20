@@ -31,7 +31,7 @@ typedef struct Actor {
     ActorDef *unk28;        /* 0x28 */
     unsigned short unk2C;   /* 0x2C: state */
     short unk2E;
-    unsigned short unk30;
+    short unk30;
     short unk32;
 } Actor;
 
@@ -901,7 +901,6 @@ int func_80029538(Actor *o)
     return 1;
 }
 
-#ifdef NON_MATCHING
 static inline void func_8002973C_wander(Actor *o)
 {
     o->unk30 = (func_80027884() & 0x1FF) - 0x100;
@@ -914,6 +913,7 @@ void func_8002973C(Actor *o)
 {
     Spark *s;
     int t;
+    short u;
 
     switch (o->unk2C & 7) {
     default:
@@ -932,7 +932,11 @@ void func_8002973C(Actor *o)
         }
         if ((short)--o->unk30 < 0) {
             o->unk2C ^= 0x80;
-            o->unk30 = (o->unk2C & 0x80) ? 0x5A : (func_80027884() & 0xFF) + 0x1E;
+            if (o->unk2C & 0x80) {
+                o->unk30 = 0x5A;
+            } else {
+                o->unk30 = (func_80027884() & 0xFF) + 0x1E;
+            }
         }
         if (!(s->w & 2) && --o->unk2E != 0) {
             return;
@@ -946,11 +950,7 @@ void func_8002973C(Actor *o)
         return;
     case 1:
         if (o->unk32 != 0) {
-            if (o->unk32 >= 0) {
-                o->unk32--;
-            } else {
-                o->unk32++;
-            }
+            o->unk32 += (o->unk32 >= 0) ? -1 : 1;
         }
         t = 0x1C0;
         o->unk1C = ((o->unk1C - 0x1A0) & 0x1FF) + 0x200;
@@ -985,11 +985,7 @@ void func_8002973C(Actor *o)
         break;
     case 2:
         if (o->unk32 != 0) {
-            if (o->unk32 >= 0) {
-                o->unk32--;
-            } else {
-                o->unk32++;
-            }
+            o->unk32 += (o->unk32 >= 0) ? -1 : 1;
         }
         t = 0x1C0;
         o->unk1C = 0x400;
@@ -1016,7 +1012,11 @@ void func_8002973C(Actor *o)
         if (o->unk32 <= 0x20) {
             o->unk32++;
         }
-        o->unk1C = (unsigned int)(o->vx + 0xC0) <= 0x180 ? 0x500 : 0x400;
+        if ((unsigned int)(o->vx + 0xC0) <= 0x180) {
+            o->unk1C = 0x500;
+        } else {
+            o->unk1C = 0x400;
+        }
         if (o->vx <= 0) {
             o->flags |= 1;
         } else {
@@ -1044,7 +1044,11 @@ void func_8002973C(Actor *o)
         }
         break;
     case 4:
-        o->unk1C = (short)o->unk30 < 0 ? ((o->unk1C - 0x1A0) & 0x1FF) + 0x200 : 0x400;
+        if ((short)o->unk30 < 0) {
+            o->unk1C = ((o->unk1C - 0x1A0) & 0x1FF) + 0x200;
+        } else {
+            o->unk1C = 0x400;
+        }
         if (o->vx >= 0) {
             o->vx -= 4;
             if (o->vx < 5) {
@@ -1058,8 +1062,8 @@ void func_8002973C(Actor *o)
         }
         s = &D_800A4C80[(o->unk2C >> 8) & 0x7F];
         o->vy += (short)o->unk30;
-        if (o->unk32 != s->z) {
-            if (o->unk32 > s->z) {
+        if (s->z != o->unk32) {
+            if (s->z < o->unk32) {
                 o->unk32--;
             } else {
                 o->unk32++;
@@ -1104,11 +1108,6 @@ void func_8002973C(Actor *o)
         }
     }
 }
-#else
-INCLUDE_RODATA("asm/nonmatchings/code_80027A6C", jtbl_80010620);
-
-INCLUDE_ASM("asm/nonmatchings/code_80027A6C", func_8002973C);
-#endif
 
 void func_80029EBC(Actor *o)
 {

@@ -170,12 +170,11 @@ int func_800517B0(void)
     return 1;
 }
 
-#ifdef NON_MATCHING
-/* pad interrupt handler: only the frame differs (original 16 bytes, one
-   volatile int at 0(sp); this cc1 allocates 8) */
+/* pad interrupt handler (the 16-byte frame implies more unused volatile
+   locals than i) */
 int func_800517E8(void)
 {
-    volatile int i;
+    volatile int i, j, k;
 
     D_8006BDEC[5] = 0;
     i = 10;
@@ -183,9 +182,6 @@ int func_800517E8(void)
         ;
     return 0;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libapi_80051464", func_800517E8);
-#endif
 
 #ifdef NON_MATCHING
 /* pad interrupt verifier: this cc1 folds `if (x & 1) return 1; return 0;`

@@ -138,3 +138,15 @@
 - GCC 2.8 global-alloc priority is `floor_log2(refs)*refs/live_length*10000`, and ties go to the lower pseudo number. Read refs and live length from the `-da` .lreg dump ("used N times across M insns") and aim for the ratio you need instead of permuting.
 - A short local loaded from a `unsigned short[]` element gives an lhu, but combine does not learn the upper bits. That gives `li -16; and` and `srl` mixes.
 - cse canonicalises `(plus constreg X)` to `(plus X constreg)`.
+- If a call argument uses `sra` where you expect `srl`, the caller had no prototype in scope. Declare the callee without a parameter list (`void f();`).
+- `if (v) v += (v >= 0) ? -1 : 1;` gives a single lh.
+- loop.c moves an `if (c) { ...; goto X; }` block with no internal label to the first barrier of X's loop. Write duplicate blocks, not a shared label; cross-jumping merges them later.
+- To stop loop rotation (the exit test copied before the loop), put a declaration at the start of the loop body.
+- In cross-jumping, the copy that comes last in source order survives.
+- `x == -1 || x == 0` folds to `(u16)(x+1) < 2`. Two separate ifs do not fold.
+- If the target tests the copied register (`addu s0,v0; sll v0,s0,16`) after a call, the callee returns short. Make the callee's definition short too, so the prototypes agree.
+- Reusing a parameter variable as a temp makes it non-local, which stops local-alloc from tying registers.
+- An int temp built in steps (`t = a; t *= b;`) keeps the product's register choice free.
+- Call arguments not narrowed to short mean the callee was K&R-defined or unprototyped at the call.
+- Reorg's backward delay-slot search stops at code labels.
+- A `lui v0; lh v1,%lo(D_800A4070)(v0)` load with a mismatched base register is a table element (`D_800A4030[0x20]`). Camera positions are element 0x20 of the projection tables.

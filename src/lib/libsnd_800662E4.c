@@ -43,11 +43,10 @@ extern char D_800BC934; /* reserved voices */
 #ifdef NON_MATCHING
 char func_80066944(char voices)
 {
-    if (voices > 0 && voices < 25) {
-        D_800BC934 = voices;
-        return voices;
-    }
-    return -1;
+    if (voices < 1 || voices > 24)
+        return -1;
+    D_800BC934 = voices;
+    return voices;
 }
 #else
 INCLUDE_ASM("asm/nonmatchings/lib/libsnd_800662E4", func_80066944);

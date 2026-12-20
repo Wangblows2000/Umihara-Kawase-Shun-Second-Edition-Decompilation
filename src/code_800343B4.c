@@ -862,7 +862,239 @@ void func_80035E94(Obj1C0 *p)
 INCLUDE_ASM("asm/nonmatchings/code_800343B4", func_80035E94);
 #endif
 
+#ifdef NON_MATCHING
+typedef struct {
+    u32 tag;
+    u8 r0, g0, b0, code;
+    short x0, y0;
+    u8 u0, v0;
+    u16 clut;
+    short x1, y1;
+    u8 u1, v1;
+    u16 tpage;
+    short x2, y2;
+    u8 u2, v2;
+    u16 pad1;
+    short x3, y3;
+    u8 u3, v3;
+    u16 pad2;
+} WPoly;
+
+typedef struct {
+    short x, y, w, h;
+    u8 u, pad9, v, padB;
+    u16 tpage, clut;
+} WSpr;
+
+typedef struct {
+    u32 tag;
+    u8 r0, g0, b0, code;
+    short x0, y0;
+    short w, h;
+} TILE;
+
+short D_8007F410; /* water mode */
+short D_8007F412; /* water base level */
+WSpr *D_8007F414; /* water sprite */
+short D_8007F41C; /* water level */
+short D_8007F41E; /* previous water level */
+extern short D_800696C8[];
+extern short D_800A4030[];
+extern OTBUF D_8007FCE4[];
+short func_8002302C(short a, short *m);
+void func_80055D34();
+/* same size, ~75 aligned diffs: first wrap test uses sx (orig s4), case-1
+ * ybot/dh/ytop types (orig: no sext, ytop spilled as word), regalloc. Camera x
+ * is D_800A4030[0x20] (array access, own lui reg). */
+void func_80055CD4();
+
+void func_8003631C(void)
+{
+    WPoly *p;
+    TILE *t;
+    short w;
+    short h;
+    short sy;
+    short sx;
+    short x;
+    short nx;
+    short hh;
+    short cur;
+    short prev;
+    short ty;
+
+    D_8007F41E = D_8007F41C;
+    switch (D_8007F410) {
+    case 0:
+        h = D_8007F414->h;
+        w = D_8007F414->w;
+        D_8007F41C = D_8007F412;
+        sy = (D_8007F412 - D_800A40F8) * 72 / 64 + 0x70;
+        if (sy >= 0xE1) {
+            return;
+        }
+        sx = D_800A4030[0x20] * 72 / 64;
+        x = sx;
+        while ((u16)x >= (u16)w) {
+            if (x >= 0) {
+                x = x % w;
+            } else {
+                x = w - (short)(-x % w + 1);
+            }
+        }
+        hh = h * (func_8002302C(D_8007F40E * 4, D_800696C8) + 0x20) / 64;
+        sx = sx / w * w;
+        cur = func_8002302C(sx + D_8007F40E * 2, D_800696C8);
+        x = -x - 8;
+        if (x < 0x148) {
+            u8 uw = w;
+            u8 uh = h;
+
+            prev = cur;
+
+            do {
+                cur = func_8002302C(w + (sx + D_8007F40E * 2), D_800696C8);
+                if ((unsigned)(D_8007F40C + 0x14) >= 0x601) {
+                    break;
+                }
+                p = (WPoly *)(D_8007F408 + D_8007F40C);
+                D_8007F40C += 0x14;
+                func_80055CD4(p);
+                func_80055C84(p, 1);
+                func_80055C54(p, 1);
+                nx = x + w;
+                p->tpage = D_8007F414->tpage;
+                p->clut = D_8007F414->clut;
+                p->x0 = x + prev;
+                p->y0 = sy;
+                p->x1 = cur + nx;
+                p->y1 = sy;
+                p->x2 = x + prev;
+                p->y2 = sy + hh;
+                p->x3 = cur + nx;
+                p->y3 = sy + hh;
+                p->u0 = D_8007F414->u;
+                p->v0 = D_8007F414->v;
+                p->u1 = D_8007F414->u + uw;
+                p->v1 = D_8007F414->v;
+                p->u2 = D_8007F414->u;
+                p->v2 = D_8007F414->v + uh;
+                p->u3 = D_8007F414->u + uw;
+                p->v3 = D_8007F414->v + uh;
+                sx += w;
+                x = nx;
+                func_80055BD4(&D_8007FCE4[D_8007F364], p);
+                prev = cur;
+            } while (nx < 0x148);
+        }
+        ty = sy + hh;
+        if (ty < 0xE0 && (unsigned)(D_8007F40C + 8) < 0x601) {
+            t = (TILE *)(D_8007F408 + D_8007F40C);
+            D_8007F40C += 8;
+            func_80055D34(t);
+            func_80055C84(t, 0);
+            func_80055C54(t, 1);
+            t->r0 = 0;
+            t->g0 = 0x8B;
+            t->b0 = 0x83;
+            t->x0 = 0;
+            t->y0 = ty;
+            t->w = 0x140;
+            t->h = 0xE0 - ty;
+            func_80055BD4(&D_8007FCE4[D_8007F364], t);
+        }
+        break;
+    case 1:
+    {
+        int d;
+        int ybot;
+        int dh;
+        int ytop;
+
+        h = D_8007F414->h;
+        w = D_8007F414->w;
+        D_8007F41C = D_8007F412 + D_8006A0D8[(D_8007F40E * 8) & 0x3FF] / 64;
+        sy = (D_8007F41C - D_800A40F8) * 72 / 64 + 0x70;
+        if (sy >= 0xE1) {
+            return;
+        }
+        sx = (D_8007F40E + D_800A4030[0x20]) * 72 / 64;
+        x = sx;
+        while ((u16)x >= (u16)w) {
+            if (x >= 0) {
+                x = x % w;
+            } else {
+                x = w - (short)(-x % w + 1);
+            }
+        }
+        prev = D_8006A0D8[(D_8007F40E * 8 + 0x200) & 0x3FF] / 128;
+        cur = func_8002302C(w + (sx + D_8007F40E * 2), D_800696C8);
+        d = D_8006A0D8[(D_8007F40E * 8 + 0x80) & 0x3FF] * 3 / 512;
+        ybot = sy + (h + d) / 2;
+        dh = sy - d - ybot;
+        D_8007F41C += (h - (short)dh) / 4 - 2;
+        x = -x - 8;
+        ytop = ybot + dh;
+        if (x < 0x148) {
+            u8 uw = w;
+            u8 uh = h;
+
+        loop:
+            if ((unsigned)(D_8007F40C + 0x14) < 0x601) {
+                p = (WPoly *)(D_8007F408 + D_8007F40C);
+                D_8007F40C += 0x14;
+                func_80055CD4(p);
+                func_80055C84(p, 1);
+                func_80055C54(p, 1);
+                p->tpage = D_8007F414->tpage;
+                nx = x + w;
+                p->x0 = x + prev;
+                p->x1 = prev + nx;
+                p->x2 = x + cur;
+                p->y0 = ytop;
+                p->y2 = ybot;
+                p->x3 = cur + nx;
+                p->y3 = ybot;
+                p->clut = D_8007F414->clut;
+                p->y1 = ytop;
+                p->u0 = D_8007F414->u;
+                p->v0 = D_8007F414->v;
+                p->u1 = D_8007F414->u + uw - 1;
+                p->v1 = D_8007F414->v;
+                p->u2 = D_8007F414->u;
+                p->v2 = D_8007F414->v + uh;
+                p->u3 = D_8007F414->u + uw - 1;
+                p->v3 = D_8007F414->v + uh;
+                x = nx;
+                func_80055BD4(&D_8007FCE4[D_8007F364], p);
+                if (nx < 0x148) {
+                    goto loop;
+                }
+            }
+        }
+        ty = ybot;
+        if (ty < 0xE0 && (unsigned)(D_8007F40C + 8) < 0x601) {
+            t = (TILE *)(D_8007F408 + D_8007F40C);
+            D_8007F40C += 8;
+            func_80055D34(t);
+            func_80055C84(t, 0);
+            func_80055C54(t, 1);
+            t->r0 = 0;
+            t->g0 = 0x53;
+            t->b0 = 0x79;
+            t->x0 = 0;
+            t->y0 = ty;
+            t->w = 0x140;
+            t->h = 0xE0 - ty;
+            func_80055BD4(&D_8007FCE4[D_8007F364], t);
+        }
+        break;
+    }
+    }
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_800343B4", func_8003631C);
+#endif
 
 short func_80036C9C(short *tbl, short i)
 {

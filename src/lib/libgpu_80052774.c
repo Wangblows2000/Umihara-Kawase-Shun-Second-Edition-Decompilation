@@ -49,6 +49,9 @@ extern volatile u_long *D_8007D0EC;
 extern char D_80010EFC[], D_80010F30[];
 void func_800559D4(void);
 extern volatile u_long *D_8007D0E0, *D_8007D0E4, *D_8007D0E8;
+extern char D_80010D88[], D_80010DB4[], D_80010DC8[], D_80010DE4[];
+extern void *func_8005A534(int dma, void (*func)());
+void func_800559FC(u_char *p, int c, int n);
 
 INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80052774);
 
@@ -56,9 +59,38 @@ INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_800527A4);
 
 INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80052AF4);
 
-INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80052C68);
+#ifdef NON_MATCHING
+/* SetGraphDebug: the original reloads the level byte for the printf
+   instead of reusing (u_char)level */
+int func_80052C68(int level)
+{
+    u_char *p = &D_8007CFCA;
+    int old = *p;
 
-INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80052CC4);
+    *p = level;
+    if (*p)
+        D_8007CFC4(D_80010D88, p[0], p[-2], p[1]);
+    return old;
+}
+#else
+INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80052C68);
+#endif
+
+/* SetGraphQueue */
+int func_80052CC4(int mode)
+{
+    u_char *p = &D_8007CFC9;
+    int old = *p;
+
+    if (p[1] >= 2)
+        D_8007CFC4(D_80010DB4, mode);
+    if (mode != *p) {
+        D_8007CFC0->reset(1);
+        *p = mode;
+        func_8005A534(2, 0);
+    }
+    return old;
+}
 
 /* GetGraphDebug */
 int func_80052D68(void)
@@ -66,9 +98,31 @@ int func_80052D68(void)
     return D_8007CFCA;
 }
 
-INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80052D78);
+/* DrawSyncCallback */
+typedef void (*GPU_CB)();
+GPU_CB func_80052D78(GPU_CB func)
+{
+    u_char *p = &D_8007CFCA;
+    GPU_CB old;
 
-INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80052DD8);
+    if (*p >= 2)
+        D_8007CFC4(D_80010DC8, func);
+    old = *(GPU_CB *)(p + 10);
+    *(GPU_CB *)(p + 10) = func;
+    return old;
+}
+
+/* SetDispMask */
+void func_80052DD8(int mask)
+{
+    u_char *p = &D_8007CFCA;
+
+    if (*p >= 2)
+        D_8007CFC4(D_80010DE4, mask);
+    if (mask == 0)
+        func_800559FC(p + 0x6A, -1, 20);
+    D_8007CFC0->ctl(mask ? 0x3000000 : 0x3000001);
+}
 
 /* DrawSync */
 int func_80052E70(int mode)
@@ -216,8 +270,9 @@ u_long func_80054124(int dfe, int dtd, int tpage)
 }
 
 #ifdef NON_MATCHING
-/* get_cs: this cc1 adds a 16-byte frame (dead pseudo spilled) and reuses the
-   lh of the width where the original reloads it with lhu */
+/* get_cs: the frame goes away with the GCC 2.8 combine backport (scratch
+   gcc-2.7.2.3-gcc28-backports.patch); the original still loads the width
+   twice (lh for the test, lhu for the clamped value) where this reuses lh */
 u_long func_80054144(short x, short y)
 {
     x = (x < 0) ? 0 : ((x > D_8007CFCC - 1) ? D_8007CFCC - 1 : x);
@@ -356,7 +411,7 @@ void func_800553A4(void)
 
 #ifdef NON_MATCHING
 /* get_alarm: matches with the GCC 2.8 MEM post-increment backport (scratch
-   gcc-2.7.2.3-postinc-mem.patch); stock 2.7.2 lacks the old-value copy */
+   gcc-2.7.2.3-gcc28-backports.patch); stock 2.7.2 lacks the old-value copy */
 int func_800553D8(void)
 {
     if (D_8007D104 < func_8005A2B4(-1) || D_8007D108++ > 0xF0000) {

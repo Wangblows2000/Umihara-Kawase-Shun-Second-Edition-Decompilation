@@ -136,7 +136,7 @@ INCLUDE_ASM("asm/nonmatchings/lib/libetc_8005A4D4", func_8005A668);
 /* trapIntr */
 #ifdef NON_MATCHING
 /* trapIntr: natural source; with the GCC 2.8 MEM post-increment backport
-   (scratch gcc-2.7.2.3-postinc-mem.patch) only the regs of the two lhu in the
+   (scratch gcc-2.7.2.3-gcc28-backports.patch) only the regs of the two lhu in the
    final test are swapped */
 void func_8005A740(void)
 {

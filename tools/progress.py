@@ -9,7 +9,9 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GAME_END = 0x800502E0
 elf = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build", "slps_025.49.elf")
-nm = subprocess.run(["mips-linux-gnu-nm", elf], capture_output=True, text=True).stdout
+if not os.path.exists(elf):
+    sys.exit(f"{elf} missing: run make first")
+nm = subprocess.run(["mips-linux-gnu-nm", elf], capture_output=True, text=True, check=True).stdout
 nonm = {l.split()[2][:-len(".NON_MATCHING")] for l in nm.splitlines()
         if l.split()[-1].endswith(".NON_MATCHING")}
 rows = []

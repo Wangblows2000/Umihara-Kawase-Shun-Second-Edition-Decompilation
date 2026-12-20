@@ -1,51 +1,752 @@
 #include "common.h"
 
+typedef struct {
+    /* 0x0 */ short unk0;
+    /* 0x2 */ short unk2;
+    /* 0x4 */ short unk4;
+    /* 0x6 */ short unk6;
+    /* 0x8 */ unsigned char unk8[8];
+} Unk800B5190; /* 0x10 */
+
+extern Unk800B5190 D_800B5190[];
+extern short D_800B3170[];
+extern unsigned char D_8006AE84[];
+
+short D_8007F4A0;
+short D_8007F4A2;
+short D_8007F4A4;
+short D_8007F4A6;
+short D_8007F4A8;
+int D_8007F4AC;
+int D_8007F4B0;
+int D_8007F4B4;
+int D_8007F4B8;
+int D_8007F4BC;
+int D_8007F4C0;
+int D_8007F4C4;
+int D_8007F4C8;
+short D_8007F4CC;
+
+int func_8003C124(void);
+
+typedef struct {
+    /* 0x00 */ unsigned char unk0, unk1, unk2, unk3, unk4, unk5;
+    /* 0x06 */ unsigned short unk6;
+    /* 0x08 */ unsigned char unk8, unk9, unkA;
+} Entry12; /* 0xC */
+
+typedef struct {
+    /* 0x00 */ char pad0[0x14];
+    /* 0x14 */ unsigned char unk14[4];
+    /* 0x18 */ int unk18;
+    /* 0x1C */ int unk1C;
+    /* 0x20 */ char pad20[8];
+} StageInfo; /* 0x28 */
+
+typedef struct {
+    unsigned char unk0[4];
+    int unk4;
+    int unk8;
+    short unkC;
+    short unkE;
+    int unk10;
+} StageSave; /* 0x14 */
+
+typedef struct {
+    /* 0x000 */ StageSave stage[64];
+    /* 0x500 */ Entry12 rec[5];
+    /* 0x53C */ int unk53C[4];
+    /* 0x54C */ int sum;
+} SaveData; /* 0x550 */
+
+extern StageInfo D_800696D8[];
+extern Entry12 D_800B3130[];
+extern char D_8001087C[];
+extern unsigned char D_8006ACC4[]; /* 0x100-byte memory card file header */
+int func_80050454();
+
+int func_8003BCC4(void);
+int func_80050424();
+int func_80050444();
+int func_80050464();
+int func_8003B654();
+int func_80050404();
+int func_80050494();
+int func_800513E4();
+int func_80051CE4();
+
+int func_800513E4();
+int func_800513F4();
+int func_80051404();
+void func_8003B900();
+
+static inline void cardA_reset(void)
+{
+    func_80050404(D_8007F4AC);
+    func_80050404(D_8007F4B0);
+    func_80050404(D_8007F4B4);
+    func_80050404(D_8007F4B8);
+}
+
+static inline short cardA_wait(void)
+{
+    short r;
+
+    do {
+        if (func_80050404(D_8007F4AC) == 1) {
+            if (!D_8007F4CC) {
+                r = 0;
+                continue;
+            }
+        } else if (func_80050404(D_8007F4B0) == 1) {
+            r = 1;
+            continue;
+        } else if (func_80050404(D_8007F4B4) == 1) {
+            r = 2;
+            continue;
+        } else if (func_80050404(D_8007F4B8) != 1) {
+            r = -1;
+            continue;
+        }
+        D_8007F4CC = 0;
+        r = 3;
+    } while (r < 0);
+    return r;
+}
+
+static inline void cardB_reset(void)
+{
+    func_80050404(D_8007F4BC);
+    func_80050404(D_8007F4C0);
+    func_80050404(D_8007F4C4);
+    func_80050404(D_8007F4C8);
+}
+
+static inline int cardB_wait(void)
+{
+    for (;;) {
+        if (func_80050404(D_8007F4BC) == 1) {
+            return 0;
+        }
+        if (func_80050404(D_8007F4C0) == 1) {
+            return 1;
+        }
+        if (func_80050404(D_8007F4C4) == 1) {
+            return 2;
+        }
+        if (func_80050404(D_8007F4C8) == 1) {
+            return 3;
+        }
+    }
+}
+
 INCLUDE_RODATA("asm/nonmatchings/code_8003B900", D_80010890);
 
 INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003B900);
 
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003BCC4);
+int func_8003BCC4(void)
+{
+    short r;
+    short first;
 
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003C124);
+    cardA_reset();
+    func_800513E4(0);
+    r = cardA_wait();
+    D_8007F4A0 = r;
+    cardB_reset();
+    func_80051404(0);
+    cardB_wait();
+    cardA_reset();
+    func_800513F4(0);
+    r = cardA_wait();
+    first = r;
+    if (first == 0) {
+        return 0;
+    }
+    cardA_reset();
+    func_800513E4(0);
+    r = cardA_wait();
+    cardB_reset();
+    func_80051404(0);
+    cardB_wait();
+    cardA_reset();
+    func_800513F4(0);
+    r = cardA_wait();
+    if (r != first) {
+        return -1;
+    }
+    switch (r) {
+    case 1:
+    default:
+        return 2;
+    case 2:
+        return 1;
+    case 3:
+        return 4;
+    }
+}
 
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003C590);
+int func_8003C124(void)
+{
+    short r;
+    short first;
 
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003C6A4);
+    cardA_reset();
+    func_800513E4(0);
+    r = cardA_wait();
+    D_8007F4A0 = r;
+    cardB_reset();
+    func_80051404(0);
+    cardB_wait();
+    cardA_reset();
+    func_800513F4(0);
+    r = cardA_wait();
+    D_8007F4A6 = 0;
+    first = r;
+    if (first == 0) {
+        func_8003B900();
+        return 0;
+    }
+    cardA_reset();
+    func_800513E4(0);
+    r = cardA_wait();
+    cardB_reset();
+    func_80051404(0);
+    cardB_wait();
+    cardA_reset();
+    func_800513F4(0);
+    r = cardA_wait();
+    if (r != first) {
+        return -1;
+    }
+switch (r) {
+    case 1:
+    default:
+        return 2;
+    case 2:
+        return 1;
+    case 3:
+        return 4;
+    }
+}
+
+short func_8003C590(void)
+{
+    short r;
+
+    if (!D_8007F4A8) {
+        func_80050404(D_8007F4AC);
+        func_80050404(D_8007F4B0);
+        func_80050404(D_8007F4B4);
+        func_80050404(D_8007F4B8);
+        func_800513E4(0);
+        D_8007F4A8 = 1;
+    }
+    if (func_80050404(D_8007F4AC) == 1) {
+        if (!D_8007F4CC) {
+            r = 0;
+            goto end;
+        }
+    } else if (func_80050404(D_8007F4B0) == 1) {
+        r = 1;
+        goto end;
+    } else if (func_80050404(D_8007F4B4) == 1) {
+        r = 2;
+        goto end;
+    } else if (func_80050404(D_8007F4B8) != 1) {
+        r = -1;
+        goto end;
+    }
+    D_8007F4CC = 0;
+    r = 3;
+end:
+    if (r >= 0) {
+        D_8007F4A8 = 0;
+        if (r != D_8007F4A0) {
+            D_8007F4A0 = r;
+            do {
+                D_8007F4A2 = func_8003C124();
+            } while (D_8007F4A2 < 0);
+        }
+    }
+    return D_8007F4A2;
+}
+
+int func_8003C6A4(void)
+{
+    short r;
+    int t;
+
+    if (D_8007F4A8) {
+        do {
+            if (func_80050404(D_8007F4AC) == 1) {
+                if (!D_8007F4CC) {
+                    r = 0;
+                    continue;
+                }
+            } else if (func_80050404(D_8007F4B0) == 1) {
+                r = 1;
+                continue;
+            } else if (func_80050404(D_8007F4B4) == 1) {
+                r = 2;
+                continue;
+            } else if (func_80050404(D_8007F4B8) != 1) {
+                r = -1;
+                continue;
+            }
+            D_8007F4CC = 0;
+            r = 3;
+        } while (r < 0);
+    }
+    D_8007F4A8 = 0;
+    do {
+        D_8007F4A2 = func_8003C124();
+    } while (D_8007F4A2 < 0);
+    if (D_8007F4A2 == 4) {
+        t = func_80051CE4(0);
+        D_8007F4CC = 1;
+        t = t != 1;
+    } else {
+        t = -1;
+    }
+    return t;
+}
 
 INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003C790);
 
 INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003CB48);
 
+#ifdef NON_MATCHING
+/* logic matches; orig keeps n<<16 in an extra callee-saved reg (s5) so the frame is 0x38 and every reg shifts */
+extern short D_800B3190[];
+int func_80050434();
+
+short func_8003CF88(short slot)
+{
+    short r;
+    short n;
+    short i;
+    short sum;
+    short err;
+    int len;
+    int p;
+    int fd;
+
+    if (D_8007F4A8) {
+        do {
+            if (func_80050404(D_8007F4AC) == 1) {
+                if (!D_8007F4CC) {
+                    r = 0;
+                    continue;
+                }
+            } else if (func_80050404(D_8007F4B0) == 1) {
+                r = 1;
+                continue;
+            } else if (func_80050404(D_8007F4B4) == 1) {
+                r = 2;
+                continue;
+            } else if (func_80050404(D_8007F4B8) != 1) {
+                r = -1;
+                continue;
+            }
+            D_8007F4CC = 0;
+            r = 3;
+        } while (r < 0);
+    }
+    do {
+        r = func_8003BCC4();
+    } while (r < 0);
+    if (r == 1) {
+        return 1;
+    }
+    if (r == 4) {
+        return 2;
+    }
+    if (r != 0) {
+        return -1;
+    }
+    if (slot >= D_8007F4A6 || !(p = func_8003B654(D_800B5190[slot].unk8, D_800B3170[slot]))) {
+        return -1;
+    }
+    fd = func_80050424(p, 1);
+    err = -1;
+    if (fd == -1) {
+        return 3;
+    }
+    if (func_80050434(fd, 0x100, 0) != -1 && func_80050444(fd, D_800B3190, 0x80) == 0x80) {
+        n = D_800B3190[1] * 2 + 2;
+        if (n > 0 && n <= 0x2000) {
+            if (n > 0x80) {
+                len = (n - 1) & 0xFFFF80;
+                if (func_80050444(fd, &D_800B3190[0x40], len) != len) {
+                    goto close;
+                }
+            }
+            sum = 0;
+            for (i = 0; i < (n >> 1) - 1; i++) {
+                sum += D_800B3190[i];
+            }
+            err = (D_800B3190[i] != sum) ? 4 : 0;
+        }
+    }
+close:
+    if (func_80050464(fd) == -1) {
+        err = -1;
+    }
+    return err ? 4 : 0;
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003CF88);
+#endif
 
+#ifdef NON_MATCHING
+/* reg alloc: orig compares later opens against a copy of the first fd ($s2)
+ * instead of a hoisted -1 constant */
+short func_8003D238(void)
+{
+    SaveData save;
+    short r;
+    short i;
+    int sum;
+    int *w;
+    int fd;
+    short err;
+
+    do {
+        r = func_8003BCC4();
+    } while (r < 0);
+    if (r != 0) {
+        return -1;
+    }
+    for (i = 0; i < 0x40; i++) {
+        save.stage[i].unk0[0] = D_800696D8[i].unk14[0];
+        save.stage[i].unk0[1] = D_800696D8[i].unk14[1];
+        save.stage[i].unk0[2] = D_800696D8[i].unk14[2];
+        save.stage[i].unk0[3] = D_800696D8[i].unk14[3];
+        save.stage[i].unk4 = D_800696D8[i].unk18;
+        save.stage[i].unk8 = D_800696D8[i].unk1C;
+        save.stage[i].unkC = 0;
+        save.stage[i].unkE = 0;
+        save.stage[i].unk10 = 0;
+    }
+    for (i = 0; i < 5; i++) {
+        save.rec[i] = D_800B3130[i];
+    }
+    for (i = 0; i < 4; i++) {
+        save.unk53C[i] = 0;
+    }
+    w = (int *)&save;
+    sum = 0;
+    for (i = 0; i < 0x153; i++) {
+        sum += w[i];
+    }
+    save.sum = sum;
+    D_8006ACC4[3] = 1;
+    fd = func_80050424(D_8001087C, 2);
+    if (fd == -1) {
+        fd = func_80050424(D_8001087C, 0x10200);
+        if (fd == -1) {
+            return 1;
+        }
+        func_80050464(fd);
+        fd = func_80050424(D_8001087C, 2);
+        if (fd == -1) {
+            return -1;
+        }
+    }
+    err = 1;
+    if (func_80050454(fd, D_8006ACC4, 0x100) == 0x100) {
+        if (func_80050454(fd, &save, 0x580) != 0x580) {
+            err = 1;
+        } else {
+            err = 0;
+        }
+    }
+    if (func_80050464(fd) == -1) {
+        err = 1;
+    }
+    if (err) {
+        return -1;
+    }
+    return 0;
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003D238);
+#endif
 
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003D4D8);
+short func_8003D4D8(void)
+{
+    SaveData save;
+    unsigned char hdr[0x100];
+    short r;
+    int fd;
+    short err;
+    short i;
+    int sum;
+    int *w;
 
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003D720);
+    do {
+        r = func_8003BCC4();
+    } while (r < 0);
+    if (r == 1) {
+        return 1;
+    }
+    if (r == 4) {
+        return 2;
+    }
+    if (r != 0) {
+        return -1;
+    }
+    fd = func_80050424(D_8001087C, 1);
+    if (fd == -1) {
+        return 3;
+    }
+    err = 4;
+    if (func_80050444(fd, hdr, 0x100) == 0x100 && hdr[3] == 1) {
+        if (func_80050444(fd, &save, 0x580) != 0x580) {
+            err = 4;
+        } else {
+            err = 0;
+        }
+    }
+    if (func_80050464(fd) == -1) {
+        err = 4;
+    }
+    if (err) {
+        return err;
+    }
+    w = (int *)&save;
+    sum = 0;
+    for (i = 0; i < 0x153; i++) {
+        sum += w[i];
+    }
+    if (save.sum != sum) {
+        return 4;
+    }
+    for (i = 0; i < 0x40; i++) {
+        D_800696D8[i].unk14[0] = save.stage[i].unk0[0];
+        D_800696D8[i].unk14[1] = save.stage[i].unk0[1];
+        D_800696D8[i].unk14[2] = save.stage[i].unk0[2];
+        D_800696D8[i].unk14[3] = save.stage[i].unk0[3];
+        D_800696D8[i].unk18 = save.stage[i].unk4;
+        D_800696D8[i].unk1C = save.stage[i].unk8;
+    }
+    for (i = 0; i < 5; i++) {
+        D_800B3130[i] = save.rec[i];
+    }
+    return 0;
+}
 
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003D72C);
+short func_8003D720(void)
+{
+    return D_8007F4A6;
+}
 
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003D768);
+Unk800B5190 *func_8003D72C(short i)
+{
+    if (i < 0 || i >= D_8007F4A6) {
+        return 0;
+    }
+    return &D_800B5190[i];
+}
 
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003D7A0);
+short func_8003D768(void)
+{
+    D_8007F4A8 = 0;
+    do {
+        D_8007F4A2 = func_8003C124();
+    } while (D_8007F4A2 < 0);
+    return D_8007F4A2;
+}
 
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003D7D0);
+short func_8003D7A0(void)
+{
+    if (!D_8007F4A2) {
+        return 15 - D_8007F4A4;
+    }
+    return -1;
+}
 
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003D844);
+int func_8003D7D0(short i)
+{
+    int r;
 
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003D8D0);
+    if (i < D_8007F4A6) {
+        r = func_8003B654(D_800B5190[i].unk8, D_800B3170[i]);
+        if (r) {
+            return func_80050494(r) != 1;
+        }
+    }
+    return 1;
+}
 
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003D970);
+short func_8003D844(void)
+{
+    if (func_80050404(D_8007F4AC) == 1) {
+        if (!D_8007F4CC) {
+            return 0;
+        }
+    } else if (func_80050404(D_8007F4B0) == 1) {
+        return 1;
+    } else if (func_80050404(D_8007F4B4) == 1) {
+        return 2;
+    } else if (func_80050404(D_8007F4B8) != 1) {
+        return -1;
+    }
+    D_8007F4CC = 0;
+    return 3;
+}
 
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003D9B8);
+short func_8003D8D0(void)
+{
+    short r;
 
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003DA28);
+    do {
+        if (func_80050404(D_8007F4AC) == 1) {
+            if (!D_8007F4CC) {
+                r = 0;
+                continue;
+            }
+        } else if (func_80050404(D_8007F4B0) == 1) {
+            r = 1;
+            continue;
+        } else if (func_80050404(D_8007F4B4) == 1) {
+            r = 2;
+            continue;
+        } else if (func_80050404(D_8007F4B8) != 1) {
+            r = -1;
+            continue;
+        }
+        D_8007F4CC = 0;
+        r = 3;
+    } while (r < 0);
+    return r;
+}
 
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003DA70);
+void func_8003D970(void)
+{
+    func_80050404(D_8007F4AC);
+    func_80050404(D_8007F4B0);
+    func_80050404(D_8007F4B4);
+    func_80050404(D_8007F4B8);
+}
 
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003DAC8);
+int func_8003D9B8(void)
+{
+    for (;;) {
+        if (func_80050404(D_8007F4BC) == 1) {
+            return 0;
+        }
+        if (func_80050404(D_8007F4C0) == 1) {
+            return 1;
+        }
+        if (func_80050404(D_8007F4C4) == 1) {
+            return 2;
+        }
+        if (func_80050404(D_8007F4C8) == 1) {
+            return 3;
+        }
+    }
+}
 
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003DB00);
+void func_8003DA28(void)
+{
+    func_80050404(D_8007F4BC);
+    func_80050404(D_8007F4C0);
+    func_80050404(D_8007F4C4);
+    func_80050404(D_8007F4C8);
+}
 
+unsigned char func_8003DA70(unsigned char c)
+{
+    short i;
+
+    for (i = 0; i < 0x5F; i++) {
+        if (D_8006AE84[i] == c) {
+            return i + 0x20;
+        }
+    }
+    return 0;
+}
+
+unsigned char func_8003DAC8(unsigned char c)
+{
+    if ((unsigned char)(c - 0x20) >= 0x5F) {
+        return 0;
+    }
+    return D_8006AE84[c - 0x20];
+}
+
+void func_8003DB00(void)
+{
+    short r;
+
+    if (D_8007F4A8) {
+        do {
+            if (func_80050404(D_8007F4AC) == 1) {
+                if (!D_8007F4CC) {
+                    r = 0;
+                    continue;
+                }
+            } else if (func_80050404(D_8007F4B0) == 1) {
+                r = 1;
+                continue;
+            } else if (func_80050404(D_8007F4B4) == 1) {
+                r = 2;
+                continue;
+            } else if (func_80050404(D_8007F4B8) != 1) {
+                r = -1;
+                continue;
+            }
+            D_8007F4CC = 0;
+            r = 3;
+        } while (r < 0);
+    }
+}
+
+#ifdef NON_MATCHING
+/* ~116 insns: wrap-loop entry duplication and idx/old register choice differ; orig keeps the new index in the idx register */
+extern u16 D_800B5280[]; /* 0x1000-entry ring buffer */
+extern short D_8007F368;
+extern u16 D_8007F330;
+u16 D_8007F4D8;
+
+static inline short rb_wrap(int j)
+{
+    while ((u16)j >= 0x1000) {
+        if ((short)j >= 0) {
+            j = (short)j - (((short)j >> 12) << 12);
+        } else {
+            j += 0x1000;
+        }
+    }
+    return j;
+}
+
+short func_8003DBA4(void)
+{
+    u16 idx = D_8007F4D8;
+    u16 n;
+
+    for (;;) {
+        if (D_800B5280[idx] == 0xFFFF) {
+            if (D_800B5280[rb_wrap(idx + 3)] & 0x8000) {
+                return idx;
+            }
+            n = idx + D_800B5280[rb_wrap(idx + 1)];
+            if (n >= 0x1000) {
+                n -= 0x1000;
+            }
+            D_800B5280[rb_wrap(idx)] = n;
+            D_800B5280[rb_wrap(n)] = 0xFFFF;
+            D_800B5280[rb_wrap(n + 1)] = 6;
+            D_800B5280[rb_wrap(n + 2)] = D_8007F368;
+            D_800B5280[rb_wrap(n + 3)] = D_8007F330 & 1;
+            return n;
+        }
+        idx = D_800B5280[rb_wrap(idx)];
+    }
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003DBA4);
+#endif

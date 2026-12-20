@@ -132,10 +132,40 @@ def main():
     for tu in tus:
         copy(f"src/{tu}.c", os.path.join(SNAP, "src", tu + ".c"))
         copy(f"asm/nonmatchings/{tu}", os.path.join(SNAP, "asm", "nonmatchings", tu))
+    head_tus = set(subprocess.run(["git", "show", "HEAD:tus.txt"], cwd=ROOT,
+                                  capture_output=True, text=True).stdout.split())
+    new_tus = [t for t in tus if t not in head_tus]
+    layout_reverted = False
+
+    def revert_layout():
+        """Drop TU splits made since HEAD: shared tables and split parents
+        go back to HEAD, new TUs are removed."""
+        for f in ("funcs.txt", "tus.txt", "ref/tu_layout.txt", "slps_025.49.ld"):
+            r = subprocess.run(["git", "show", f"HEAD:{f}"], cwd=ROOT, capture_output=True, text=True)
+            open(os.path.join(SNAP, f), "w").write(r.stdout)
+        names = set()
+        for t in new_tus:
+            names |= set(re.findall(r"\bfunc_[0-9A-F]{8}\b", open(f"src/{t}.c").read()))
+            os.remove(os.path.join(SNAP, "src", t + ".c"))
+            shutil.rmtree(os.path.join(SNAP, "asm", "nonmatchings", t), ignore_errors=True)
+        for t in head_tus:
+            hv = subprocess.run(["git", "show", f"HEAD:src/{t}.c"], cwd=ROOT, capture_output=True, text=True).stdout
+            if any(re.search(r'INCLUDE_ASM\("[^"]+",\s*%s\)' % n, hv) for n in names) and t not in reverted:
+                print(f"revert {t}: split parent")
+                reverted.append(t)
+                open(os.path.join(SNAP, "src", t + ".c"), "w").write(hv)
+                copy(os.path.join(SNAP, "build", "head_nonmatchings", t), os.path.join(SNAP, "asm", "nonmatchings", t))
+        reverted.extend(new_tus)
+
     while True:
         bad, why = first_bad(SNAP)
         if bad is None:
             break
+        if "multiple definition" in why or (bad in new_tus and not layout_reverted):
+            print(f"revert TU layout: {why.splitlines()[-1] if why else bad}")
+            layout_reverted = True
+            revert_layout()
+            continue
         if bad in reverted or bad == "?":
             sys.exit(f"cannot fix snapshot: {bad}: {why}")
         print(f"revert {bad}: {why}")

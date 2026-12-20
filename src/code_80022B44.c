@@ -1,30 +1,223 @@
 #include "common.h"
 
+/* Heap block header: blocks form a singly linked list in address order,
+ * size == 0 marks a free (or sentinel) block. Payload follows header. */
+typedef struct HeapBlk {
+    struct HeapBlk *next;
+    int size;               /* bytes incl. header, 0 = free */
+} HeapBlk;
+
+/* Globals defined by this TU (gp-relative here, absolute elsewhere) */
+short D_8007F3E0;           /* RNG state */
+HeapBlk *D_8007F3E4;        /* heap head */
+char *D_8007F3E8;           /* heap end */
+HeapBlk **D_8007F3EC;
+
+extern short D_8007F368;
+extern short D_80068504[];  /* hypot ratio table, 129 entries */
+extern short D_8006A0D8[];  /* sine table, 1024 entries */
+
+void *func_80037ECC(char *name, void *dest);
+void func_80037EEC(void *p);
+void *func_80023164(void *file, int idx);
+void *func_800513B4(unsigned int size);
+void func_800513C0(void *p);
+
 INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80022B44);
 
 INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80022D34);
 
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_8002302C);
+short func_8002302C(short a, short *m)
+{
+    short v;
+
+    v = D_8006A0D8[(a * m[3] >> 8) & 0x3FF] * m[7] / 1024;
+    v = D_8006A0D8[((a * m[2] >> 8) + v) & 0x3FF] * m[6] / 1024;
+    v = D_8006A0D8[((a * m[1] >> 8) + v) & 0x3FF] * m[5] / 1024;
+    return D_8006A0D8[((a * m[0] >> 8) + v) & 0x3FF] * m[4] / 1024;
+}
 
 INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80023164);
 
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_8002339C);
+void func_8002339C(void)
+{
+    unsigned int lo, hi, mid;
+    HeapBlk *p;
+    int *q;
 
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80023468);
+    lo = 0;
+    hi = 0x200000;
+    do {
+        mid = ((lo + hi) >> 1) & ~3;
+        p = func_800513B4(mid);
+        if (p != NULL) {
+            func_800513C0(p);
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    } while (lo < hi - 4);
+    p = func_800513B4(lo);
+    if (p == NULL) {
+        func_80013AF8();
+    }
+    D_8007F3E4 = p;
+    D_8007F3E8 = (char *)D_8007F3E4 + lo;
+    *(int *)D_8007F3E4 = 0;
+    q = (int *)D_8007F3E4 + 1;
+    *q = 0;
+    D_8007F3EC = &D_8007F3E4;
+}
 
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_800234D0);
+/* heap alloc */
+void *func_80023468(int size)
+{
+    HeapBlk *b, *next, *nb;
+    char *end;
 
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80023580);
+    size = (size + 11) & ~3;
+    b = D_8007F3E4;
+    do {
+        next = b->next;
+        nb = (HeapBlk *)((char *)b + b->size);
+        end = (char *)next;
+        if (next == NULL) {
+            end = D_8007F3E8;
+        }
+        if (end - (char *)nb >= size) {
+            nb->next = next;
+            nb->size = size;
+            if (b != nb) {
+                b->next = nb;
+            }
+            return nb + 1;
+        }
+        b = next;
+    } while (next != NULL);
+    return NULL;
+}
 
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80023690);
+/* heap free + coalesce */
+void func_800234D0(void *ptr)
+{
+    HeapBlk *b, *n;
+    HeapBlk *target;
 
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80023740);
+    b = D_8007F3E4;
+    target = (HeapBlk *)ptr - 1;
+    for (;;) {
+        if (b == target) {
+            if (b->size == 0) {
+                func_80013AF8();
+            }
+            b->size = 0;
+            break;
+        }
+        b = b->next;
+        if (b == NULL) {
+            func_80013AF8();
+        }
+    }
+    b = D_8007F3E4;
+    while ((n = b->next) != NULL) {
+        if (n->size == 0) {
+            b->next = n->next;
+        } else {
+            b = n;
+        }
+    }
+}
 
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80023790);
+/* Approximate hypot(a, b) */
+short func_80023580(short a, short b)
+{
+    if (a == 0 && b == 0) {
+        return 0;
+    }
+    if (a < 0) {
+        a = -a;
+    }
+    if (b < 0) {
+        b = -b;
+    }
+    if (a < b) {
+        return (D_80068504[(a << 7) / b] * b) >> 8;
+    }
+    return (D_80068504[(b << 7) / a] * a) >> 8;
+}
 
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_800237DC);
+/* identical to func_800234D0 */
+void func_80023690(void *ptr)
+{
+    HeapBlk *b, *n;
+    HeapBlk *target;
 
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_800237F4);
+    b = D_8007F3E4;
+    target = (HeapBlk *)ptr - 1;
+    for (;;) {
+        if (b == target) {
+            if (b->size == 0) {
+                func_80013AF8();
+            }
+            b->size = 0;
+            break;
+        }
+        b = b->next;
+        if (b == NULL) {
+            func_80013AF8();
+        }
+    }
+    b = D_8007F3E4;
+    while ((n = b->next) != NULL) {
+        if (n->size == 0) {
+            b->next = n->next;
+        } else {
+            b = n;
+        }
+    }
+}
+
+void *func_80023740(char *name, int idx)
+{
+    void *file;
+    void *r;
+
+    file = func_80037ECC(name, 0);
+    r = func_80023164(file, idx);
+    func_80037EEC(file);
+    return r;
+}
+
+void func_80023790(void)
+{
+    RECT r;
+
+    r.x = 0;
+    r.y = 0;
+    r.w = 0x140;
+    r.h = 0x1E0;
+    func_80052FF4(&r, 0, 0, 0);
+    func_8005A2B4(0);
+}
+
+void func_800237DC(void)
+{
+    D_8007F3E0 = D_8007F368;
+}
+
+short func_800237F4(void)
+{
+    int x;
+
+    x = (D_8007F3E0 - 0x789B) & 0xFFFF;
+    x = (x << 9) | (x >> 7);
+    x = (x ^ 0xBCDE) & 0xFFFF;
+    x = (x << 14) | (x >> 2);
+    x = (x + 0x1969) & 0xFFFF;
+    x = (x << 15) | (x >> 1);
+    D_8007F3E0 += x;
+    return D_8007F3E0;
+}
 
 INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80023850);
 

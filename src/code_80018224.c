@@ -1,22 +1,306 @@
 #include "common.h"
 
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_80018224);
+/* Player object (D_80081430) */
+typedef struct Player {
+    /* 0x00 */ short flags;
+    /* 0x02 */ short unk2;
+    /* 0x04 */ int x;
+    /* 0x08 */ int y;
+    /* 0x0C */ int vx;
+    /* 0x10 */ int vy;
+    /* 0x14 */ int unk14;
+    /* 0x18 */ short unk18;
+    /* 0x1A */ short unk1A;
+    /* 0x1C */ short unk1C;
+    /* 0x1E */ short unk1E;
+    /* 0x20 */ short unk20;
+    /* 0x22 */ short unk22;
+    /* 0x24 */ short unk24;
+    /* 0x26 */ short unk26;
+    /* 0x28 */ short unk28;
+    /* 0x2A */ short unk2A;
+    /* 0x2C */ short unk2C;
+    /* 0x2E */ short unk2E;
+    /* 0x30 */ short unk30;
+    /* 0x32 */ short unk32;
+    /* 0x34 */ short unk34;
+    /* 0x36 */ short unk36;
+    /* 0x38 */ short unk38;
+    /* 0x3A */ short unk3A;
+    /* 0x3C */ short unk3C;
+    /* 0x3E */ short unk3E;
+    /* 0x40 */ short unk40;
+    /* 0x42 */ short unk42;
+    /* 0x44 */ short unk44;
+    /* 0x46 */ short unk46;
+    /* 0x48 */ short unk48;
+    /* 0x4A */ short unk4A;
+    /* 0x4C */ short unk4C;
+    /* 0x4E */ short unk4E;
+    /* 0x50 */ short unk50;
+    /* 0x52 */ short unk52;
+    /* 0x54 */ short unk54;
+    /* 0x56 */ short unk56;
+    /* 0x58 */ short unk58;
+    /* 0x5A */ short unk5A;
+    /* 0x5C */ short unk5C;
+    /* 0x5E */ short unk5E;
+    /* 0x60 */ short unk60;
+    /* 0x62 */ short unk62;
+    /* 0x64 */ short unk64;
+    /* 0x66 */ short unk66;
+    /* 0x68 */ short unk68;
+    /* 0x6A */ short unk6A;
+    /* 0x6C */ short unk6C;
+    /* 0x6E */ short unk6E;
+    /* 0x70 */ short unk70;
+    /* 0x72 */ short unk72;
+    /* 0x74 */ short unk74;
+    /* 0x76 */ short unk76;
+    /* 0x78 */ short unk78;
+    /* 0x7A */ short unk7A;
+    /* 0x7C */ short unk7C;
+    /* 0x7E */ short unk7E;
+    /* 0x80 */ short unk80;
+    /* 0x82 */ short unk82;
+    /* 0x84 */ short unk84;
+    /* 0x86 */ short unk86;
+    /* 0x88 */ int unk88;
+    /* 0x8C */ int unk8C;
+    /* 0x90 */ short unk90;
+    /* 0x92 */ short unk92;
+    /* 0x94 */ short unk94;
+    /* 0x96 */ short unk96;
+    /* 0x98 */ short unk98;
+    /* 0x9A */ short unk9A;
+    /* 0x9C */ short unk9C;
+    /* 0x9E */ short unk9E;
+    /* 0xA0 */ short unkA0;
+    /* 0xA2 */ short unkA2;
+    /* 0xA4 */ short unkA4;
+    /* 0xA6 */ short unkA6;
+    /* 0xA8 */ short unkA8;
+    /* 0xAA */ short unkAA;
+    /* 0xAC */ short unkAC;
+    /* 0xAE */ u8 unkAE;
+    /* 0xAF */ u8 unkAF;
+    /* 0xB0 */ short unkB0;
+    /* 0xB2 */ short unkB2;
+    /* 0xB4 */ short unkB4;
+    /* 0xB6 */ short unkB6;
+    /* 0xB8 */ short unkB8;
+    /* 0xBA */ short unkBA;
+    /* 0xBC */ short unkBC;
+    /* 0xBE */ short unkBE;
+    /* 0xC0 */ short unkC0;
+    /* 0xC2 */ short unkC2;
+    /* 0xC4 */ short unkC4;
+    /* 0xC6 */ short unkC6;
+    /* 0xC8 */ short unkC8;
+} Player;
 
-INCLUDE_RODATA("asm/nonmatchings/code_80018224", jtbl_80010144);
+/* generic object (0x34 bytes), D_800A4940[] */
+typedef struct Obj {
+    /* 0x00 */ short flags;
+    /* 0x02 */ u16 unk2;
+    /* 0x04 */ int x;
+    /* 0x08 */ int y;
+    /* 0x0C */ int vx;
+    /* 0x10 */ int vy;
+    /* 0x14 */ int unk14;
+    /* 0x18 */ int unk18;
+    /* 0x1C */ short unk1C;
+    /* 0x1E */ short unk1E;
+    /* 0x20 */ short unk20;
+    /* 0x22 */ short unk22;
+    /* 0x24 */ short unk24;
+    /* 0x26 */ short unk26;
+    /* 0x28 */ short unk28;
+    /* 0x2A */ short unk2A;
+    /* 0x2C */ short unk2C;
+    /* 0x2E */ short unk2E;
+    /* 0x30 */ short unk30;
+    /* 0x32 */ short unk32;
+} Obj;
 
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_80018300);
+typedef struct {
+    short x, y;
+} SVec2;
 
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001840C);
+typedef struct {
+    u8 r, g, b, a;
+} Byte4;
 
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_800184F4);
+extern Player D_80081430;
+extern short D_8008144C[];
+extern SVec2 D_800819E8[];
+extern short D_8006A0D8[];
+extern short D_80080190[];
+extern u16 D_8007F342;
+extern short D_8007F3D0;
+extern short D_8007F398[];
+extern Byte4 D_80084A68[];
+extern Obj D_800A4940[];
 
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_80018518);
+extern u8 D_80067DF4[][8];
+extern u8 D_800682F4[];
+extern u8 D_80068314[];
 
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_80018528);
+u8 D_8007F250[8];
+u8 D_8007F258[8];
+u16 D_8007F30A;
+short D_8007F30C;
+u8 *D_8007F310;
+u8 *D_8007F318;
+u8 *D_8007F324;
+u8 *D_8007F328;
+u8 *D_8007F344;
+u8 *D_8007F348;
+u8 *D_8007F34C;
+u8 *D_8007F358;
+short D_8007F38A;
+short D_8007F388;
+short D_8007F394;
+short D_8007F3B6;
+short D_8007F3B8;
 
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_80018620);
+int func_8001AD60(Player *o);
+void func_8003AD78(int a);
+void func_80014864(Player *o);
+short func_80022D34(int dx, int dy);
+void func_80026C78(Obj *o);
+int func_8001EBD8(Player *o, int a);
+void func_80013A34(char *s);
+void func_800186E0(Player *o);
+void func_80013AF8(void);
+void func_80025D84(short x, short y, int a, int b);
+void func_80030C8C(short x, short y, int t);
+void func_800305DC(short x, short y, int t);
+void func_80030A7C(short x, short y, int t);
+void func_80030828(short x, short y, int t);
+short func_8001C290(short idx, short bx, int h, int m0, int m1, int n, u8 *out);
 
-INCLUDE_RODATA("asm/nonmatchings/code_80018224", D_80010158);
+void func_80018224(short x, short y, short dir) {
+    int r;
+
+    D_80081430.x = x << 8;
+    D_80081430.y = (y << 8) - 0x800;
+    D_80081430.vy = 0x600;
+    D_80081430.flags = (D_80081430.flags & 0xFFFE) | (dir != 0);
+    r = func_8001AD60(&D_80081430);
+    if (r & 0x8000) {
+        D_80081430.flags |= 2;
+    }
+    D_80081430.unk1A = (r >> 16) & 0xFF;
+    D_80081430.vx = D_80080190[D_80081430.unk1A];
+    D_80081430.vy = 0;
+    D_80081430.unk38 = (D_80081430.x >> 8) - (D_80081430.flags & 1);
+    D_80081430.unk3A = D_80081430.y >> 8;
+}
+
+void func_80018300(Player *o, short type) {
+    if ((o->flags & 0x8000) && !o->unk5C && !o->unk50) {
+        o->unk50 = 0x3C;
+        o->unk62 = 0;
+        o->unk6C |= 0x80;
+        D_8007F342 |= 0x400;
+        switch (type) {
+        case 3:
+            func_8003AD78(0xB);
+            o->unk52 = 1;
+            o->unk54 = 0x80;
+            o->unk58 = 0x20;
+            o->unk56 = 0;
+            o->unk20 = 0xF5;
+            break;
+        case 0:
+        case 1:
+        case 4:
+            func_8003AD78(8);
+            o->unk54 = 0x80;
+            o->unk52 = 0;
+            o->unk56 = 0;
+            o->unk20 = 0xEF;
+            break;
+        case 2:
+            o->unk54 = 2;
+            o->unk52 = 0;
+            o->unk20 = 0xEF;
+            break;
+        }
+    }
+}
+
+void func_8001840C(short x, short y) {
+    Byte4 *p;
+    int i;
+
+    x -= 0x18;
+    y -= 0x20;
+    D_8007F3B6 = x;
+    D_8007F394 = 0;
+    D_8007F3B8 = y;
+    i = ((y >> 4) + 1) * D_8007F3D0 + 2;
+    p = &D_80084A68[(x >> 4) + i];
+    p[0].a += 0x2A;
+    p[1].a += 0x2A;
+    p[2].a += 0x2A;
+    p += D_8007F3D0;
+    p[0].a += 0x2A;
+    p[1].a += 0x2A;
+    p[2].a += 0x2A;
+    p += D_8007F3D0;
+    p[0].a += 0x2A;
+    p[1].a += 0x2A;
+    p[2].a += 0x2A;
+}
+
+void func_800184F4(void) {
+    func_80014864(&D_80081430);
+}
+
+void func_80018518(void) {
+    D_8008144C[0] = -1;
+}
+
+void func_80018528(Player *o) {
+    short i;
+
+    o->unk6C = 0;
+    o->unk6E = 0;
+    o->unk70 = 0;
+    o->unk72 = 0;
+    o->unk74 = 0;
+    o->unk76 = 0;
+    o->unk9A = 0;
+    o->unk98 = 0;
+    o->unk9C = 0;
+    o->unk9E = 0;
+    o->unk7C = 0;
+    o->unk80 = 0;
+    o->unk78 = 0;
+    o->unk7A = 0;
+    o->unkA2 = 0;
+    o->unkA0 = 0;
+    o->unk96 = 0;
+    o->unk86 = 0;
+    for (i = 0; i < 32; i++) {
+        D_800819E8[i].x = D_8006A0D8[((i << 5) + 0x100) & 0x3FF] * 14 / 1024;
+        D_800819E8[i].y = D_8006A0D8[(i << 5) & 0x3FF] * 14 / 1024;
+    }
+}
+
+void func_80018620(Player *o) {
+    short a;
+
+    a = func_80022D34(o->unkB6 - o->unkC6, o->unkB8 - o->unkC8);
+    o->unk92 = (D_8006A0D8[a & 0x3FF] + 8) >> 4;
+    o->unk94 = (D_8006A0D8[(a - 0x100) & 0x3FF] + 8) >> 4;
+    o->unk88 = o->unkA6 << 4;
+    o->unk8C = o->unkA8 << 4;
+    o->unk86 = o->unkAE | 0x8000;
+    o->unk90 = (o->unk92 < 0) ? 0x30 : -0x30;
+}
 
 INCLUDE_ASM("asm/nonmatchings/code_80018224", func_800186E0);
 
@@ -24,21 +308,194 @@ INCLUDE_ASM("asm/nonmatchings/code_80018224", func_80019AB4);
 
 INCLUDE_ASM("asm/nonmatchings/code_80018224", func_80019CF0);
 
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001A484);
+int func_8001A484(Player *o) {
+    if (o->unk6C & 0x200) {
+        o->unk6C = (o->unk6C & ~0x200) | 0x800;
+        func_8003AD78(7);
+        func_80018620(o);
+        return 1;
+    }
+    return 0;
+}
 
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001A4DC);
+void func_8001A4DC(Player *o) {
+    Obj *e;
 
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001A584);
+    if (o->unk7C && (o->unk7C & 0xF000) == 0x1000) {
+        e = &D_800A4940[o->unk7C & 0xFF];
+        if (e->unk24 && e->unk24 != -0x10) {
+            func_80026C78(e);
+        }
+        e->unk24 = 0x78;
+        e->flags &= 0xE0FF;
+    }
+    o->unk6C &= 0x9FFF;
+}
 
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001A654);
+/* ":\n:ERROR!!\n:\n" -- shared with func_800186E0 (still asm) */
+INCLUDE_RODATA("asm/nonmatchings/code_80018224", D_80010158);
+extern char D_80010158[];
 
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001A6B8);
+void func_8001A584(Player *o) {
+    Obj *e;
 
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001A6DC);
+    if (func_8001EBD8(o, 0)) {
+        func_80013A34(D_80010158);
+    }
+    o->unk9A = o->unk98;
+    func_8001A484(o);
+    if (o->unk7C && (o->unk7C & 0xF000) == 0x1000) {
+        e = &D_800A4940[o->unk7C & 0xFF];
+        if (e->unk24 && e->unk24 != -0x10) {
+            func_80026C78(e);
+        }
+        e->unk24 = 0x78;
+        e->flags &= 0xE0FF;
+    }
+    o->unk6C &= 0x9FFF;
+}
 
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001A700);
+void func_8001A654(Player *o) {
+    o->unk92 = (o->unkA6 - o->unkB6 >= 0) ? 0x18 : -0x18;
+    o->unk94 = -0x40;
+    o->unk88 = o->unkA6 << 4;
+    o->unk8C = o->unkA8 << 4;
+    o->unk86 = o->unkAE | 0x8000;
+    o->unk90 = (o->unk92 < 0) ? 0x30 : -0x30;
+}
 
+void func_8001A6B8(void) {
+    func_80018528(&D_80081430);
+}
+
+void func_8001A6DC(void) {
+    func_800186E0(&D_80081430);
+}
+
+static inline void fill4(u8 *p, short j, int s, u8 c) {
+    p[j] = c;
+    p[s + j] = c;
+    p[j + s * 2] = c;
+    p[j + s * 3] = c;
+}
+
+void func_8001A700(u8 *buf, short *hdr) {
+    int i;
+    short j;
+    u8 *src1;
+    u8 *src2;
+    u8 *p;
+    int w, h;
+    u8 c;
+
+    D_8007F388 = hdr[1] * 2;
+    D_8007F38A = hdr[2] * 2;
+    for (i = 0; i < 0x8000; i++) {
+        buf[i] = 0;
+    }
+    if (D_8007F388 * (D_8007F38A + 8) * 2 > 0x7FFF) {
+        func_80013AF8();
+    }
+    D_8007F348 = buf + D_8007F388 * 4 - D_8007F388;
+    D_8007F328 = buf + D_8007F388 * (D_8007F38A + 8);
+    D_8007F358 = D_8007F328 + D_8007F388 * 4 - D_8007F388;
+    D_8007F324 = buf;
+    D_8007F310 = buf + D_8007F388 * 4;
+    D_8007F318 = D_8007F328 + D_8007F388 * 4;
+    D_8007F344 = D_8007F310 + D_8007F388 * D_8007F38A;
+    D_8007F34C = D_8007F318 + D_8007F388 * D_8007F38A;
+    src1 = (u8 *)&hdr[hdr[0] + 1] + hdr[4] * 2;
+    src2 = src1 + D_8007F388 * D_8007F38A;
+    for (j = 0; j < D_8007F388 * D_8007F38A; j++) {
+        D_8007F310[j] = *src1++;
+        D_8007F318[j] = *src2++;
+    }
+    w = D_8007F388;
+    h = D_8007F38A;
+    D_8007F30A = w << 3;
+    D_8007F30C = h << 3;
+    D_8007F348 = D_8007F310 - w;
+    D_8007F358 = D_8007F318 - w;
+    D_8007F344 = D_8007F310 + w * h;
+    D_8007F34C = D_8007F318 + w * h;
+    for (j = 0; j < D_8007F388; j++) {
+        fill4(D_8007F348, j, -D_8007F388, D_800682F4[D_8007F310[j]]);
+        fill4(D_8007F344, j, D_8007F388, D_80068314[D_8007F344[j - D_8007F388]]);
+        fill4(D_8007F358, j, -D_8007F388, D_8007F318[j]);
+        fill4(D_8007F34C, j, D_8007F388, D_8007F34C[j - D_8007F388]);
+    }
+}
+
+#ifdef NON_MATCHING
+/* structure close; regalloc/loop-invariant hoisting differ (extra saved reg) */
+static inline u8 getTile(short i) {
+    u8 r = 0;
+
+    if (!D_8007F310[i]) {
+        r = D_8007F318[i];
+    }
+    return r;
+}
+
+void func_8001AA38(void) {
+    short i;
+    short x, y;
+    short idx, skip;
+    short v;
+    u8 a;
+
+    for (i = 0; i < 4; i++) {
+        D_8007F398[i] = 0;
+    }
+    idx = 0;
+    skip = 0;
+    for (y = 0; y < D_8007F38A; y++, idx++) {
+        for (x = 0; x < D_8007F388 - 1; x++, idx++) {
+            if (skip == 0) {
+                a = getTile(idx);
+                v = getTile(idx + 1) | (a << 8);
+                switch (v & 0xFF00) {
+                case 0x200:
+                    if (!(v & 0xFC)) {
+                        D_8007F318[idx + 1] = 0;
+                        skip = 1;
+                        D_8007F398[v & 3] = x + y * D_8007F388;
+                    }
+                    if ((v & 0xFE) == 4) {
+                        func_80018224((x << 3) + 8, (y << 3) + 8, v == 0x204);
+                        skip = 1;
+                        D_8007F318[idx + 1] = 0;
+                        D_8007F318[idx] = 0;
+                    }
+                    break;
+                case 0x400:
+                case 0x500:
+                    func_80025D84((x << 3) + 8, (y << 3) + 8, (v & 0xFF00) == 0x400, v & 0xFF);
+                    skip = 1;
+                    D_8007F318[idx + 1] = 0;
+                    D_8007F318[idx] = 0;
+                    break;
+                default:
+                    if ((v & 0xFC00) == 0x1C00) {
+                        func_80030C8C(x, y, (u16)v >> 8);
+                    } else if ((v & 0xF000) == 0x2000) {
+                        func_800305DC(x, y, (u16)v >> 8);
+                    } else if ((v & 0xF000) == 0x3000) {
+                        func_80030A7C(x, y, (u16)v >> 8);
+                    } else if ((v & 0xF800) == 0x4000 || (v & 0xF800) == 0x4800) {
+                        func_80030828(x, y, (u16)v >> 8);
+                    }
+                    break;
+                }
+            } else {
+                skip--;
+            }
+        }
+    }
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001AA38);
+#endif
 
 INCLUDE_RODATA("asm/nonmatchings/code_80018224", D_80010168);
 
@@ -56,12 +513,79 @@ INCLUDE_RODATA("asm/nonmatchings/code_80018224", D_800104A8);
 
 INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001AD60);
 
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001BDDC);
+int func_8001BDDC(short x, short y) {
+    short i;
+    short end;
+    short sub;
+    short mask;
+    u8 *p;
+
+    x -= 8;
+    if (y < 0) {
+        y = 0;
+    }
+    if (y > D_8007F30C) {
+        y = D_8007F30C;
+    }
+    if ((u16)x > (u16)(D_8007F30A - 0x10)) {
+        return -1;
+    }
+    i = x & 7;
+    sub = y & 7;
+    mask = 0xFF << i;
+    p = D_8007F310 + (x >> 3) + (y >> 3) * D_8007F388;
+    end = i | 0x10;
+    for (; i < end; i = (i + 8) & ~7, p++) {
+        if (end - i < 8) {
+            mask &= (0xFF << (end - i)) ^ 0xFF;
+        }
+        if (D_80067DF4[*p][sub] & mask) {
+            return -1;
+        }
+        mask = 0xFF;
+    }
+    return 0;
+}
 
 INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001BF00);
 
 INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001C290);
 
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001C620);
+short func_8001C620(int x, int y, u8 *out, short *pos) {
+    short px, py;
+    short bx, by;
+    short h;
+    short n, i;
+    short idx;
+
+    py = (y >> 8) - 6;
+    by = py & 7;
+    px = (x >> 8) - 6;
+    bx = px & 7;
+    if (py < -0xC) {
+        py = -0xC;
+        by = 4;
+    }
+    if (py >= D_8007F30C) {
+        py = D_8007F30C;
+        by = 0;
+    }
+    h = by + 0xC;
+    if ((u16)px > (u16)(D_8007F30A - 0xC)) {
+        out[0] = D_8007F250[by];
+        n = ((h | 7) - by) >> 3;
+        for (i = 1; i < n; i++) {
+            out[i] = 0xFF;
+        }
+        out[n] = D_8007F258[h & 7];
+        return -1;
+    }
+    idx = D_8007F388 * (py >> 3) + (px >> 3);
+    pos[0] = px;
+    pos[1] = py;
+    pos[2] = bx;
+    pos[3] = by;
+    return func_8001C290(idx, bx, 0xC, D_8007F250[by], D_8007F258[h & 7], h >> 3, out);
+}
 
 INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001C7BC);

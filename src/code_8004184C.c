@@ -1,0 +1,283 @@
+#include "common.h"
+
+/* MDEC movie playback (PsyQ "movie" sample derived) */
+typedef struct {
+    unsigned long *vlcbuf[2]; /* 0x00 */
+    int vlcid;                /* 0x08 */
+    unsigned short *imgbuf[2];/* 0x0C */
+    int imgid;                /* 0x14 */
+    RECT rect[4];             /* 0x18 */
+    int rectid;               /* 0x38 */
+    RECT slice;               /* 0x3C */
+    int isdone;               /* 0x44 */
+} DECENV;
+
+typedef struct {
+    unsigned short id;
+    unsigned short type;
+    unsigned short secCount;
+    unsigned short nSectors;
+    unsigned long frameCount;
+    unsigned long frameSize;
+    unsigned short width;
+    unsigned short height;
+} StHEADER;
+
+typedef struct {
+    unsigned char minute, second, sector, track;
+} CdlLOC;
+
+typedef struct {
+    CdlLOC pos;
+    unsigned long size;
+    char name[16];
+} CdlFILE;
+
+extern DECENV D_800B7308;
+extern short D_8007F5EA;
+
+short D_8007F33A;
+RECT D_8007F508;
+unsigned long *D_8007F510;
+unsigned long *D_8007F514;
+unsigned long *D_8007F518;
+unsigned short *D_8007F51C;
+unsigned short *D_8007F520;
+int D_8007F524;
+int D_8007F528;
+int D_8007F52C;
+short D_8007F538;
+short D_8007F53C;
+short D_8007F54C;
+short D_8007F54E;
+short D_8007F552;
+short D_8007F556;
+short D_8007F558;
+char *D_8007F568;
+unsigned char *D_8007F57C;
+extern RECT D_8006B6A0[];
+extern short D_800B7570[5];
+
+typedef struct {
+    short unk0;
+    unsigned char unk2;
+    unsigned char pad3[0x25];
+} StageInfo; /* 0x28 */
+extern StageInfo D_800696D8[];
+
+void func_80041C38();
+int func_80044608();
+short func_80044794(int, int (*)());
+
+int D_8007F320;
+int D_8007F354;
+int D_8007F35C;
+int D_8007F570;
+short D_8007F58A;
+short D_8007F590;
+short D_8007F2E4;
+short D_8007F364;
+char **D_8007F574;
+char *D_8007F584;
+char **D_8007F58C;
+char *D_8007F594;
+short func_80041A14(void);
+
+typedef struct {
+    unsigned int tag;
+    unsigned char r0, g0, b0, code;
+    short x0, y0;
+    unsigned char u0, v0;
+    unsigned short clut;
+    short w, h;
+} SPRT; /* 0x14 */
+
+SPRT **D_8007F548;
+short D_8007F554;
+short D_8007F31E;
+void func_8004F90C(SPRT *p, short x, short y, int u, int v, short clut, int w, int h);
+
+void func_8003FB5C(void);
+void func_8003FC78(DECENV *dec, int x, int y, int step);
+void func_8003FD04(CdlLOC *loc, void (*cb)(void));
+void func_8003FD74(DECENV *dec);
+void func_8003FDF8(DECENV *dec, int mode);
+unsigned long *func_8003FEBC(DECENV *dec);
+void func_8003FF80(CdlLOC *loc);
+int func_8004024C();
+
+/* file-scope consts: emitted at the start of this TU's .rodata, before the
+ * jump table of func_80041A14 (used by func_80044294 / func_80044404) */
+typedef struct {
+    short v[5][3];
+} MenuPos;
+const MenuPos D_800108FC = {
+    { { 0x100, 0x200, 0x10 }, { 0x100, 0x200, 0xC }, { 0x100, 0x200, 0xC },
+      { 0x100, 0x200, 0xC }, { 0, 0, 0 } }
+};
+const char D_8001091C[] = "\\RENSYUU.BIN;1";
+
+short func_8004184C(short arg) {
+    char a[0x180];
+    char b[0x180];
+    char *pa[2];
+    char c[0x1400];
+    char d[0x1400];
+    char *pc[2];
+    char e[0x3250];
+    DRAWENV *draw;
+    DRAWENV *draw2;
+    short ret;
+
+    func_80052DD8(0);
+    func_80052E70(0);
+    func_80055B34(&D_8007FF68[0], 0, 0, 0x140, 0xF0);
+    func_80055B34(&D_8007FF68[1], 0, 0xF0, 0x140, 0xF0);
+    draw = &D_8007FEB0[0];
+    func_80055A74(draw, 0, 8, 0x140, 0xE0);
+    draw2 = &D_8007FEB0[1];
+    func_80055A74(draw2, 0, 0xF8, 0x140, 0xE0);
+    draw->r0 = 0;
+    draw->g0 = 100;
+    draw->b0 = 0x80;
+    draw2->r0 = 0;
+    draw2->g0 = 100;
+    draw2->b0 = 0x80;
+    D_8007FEB0[1].isbg = 0;
+    D_8007FEB0[0].isbg = 0;
+    func_80053294(&D_8007FC30[0], 0x50);
+    func_80053294(&D_8007FC30[1], 0x50);
+    pa[0] = a;
+    pa[1] = b;
+    D_8007F58C = pa;
+    pc[0] = c;
+    pc[1] = d;
+    D_8007F574 = pc;
+    D_8007F594 = e;
+    D_8007F364 = 0;
+    func_80044294();
+    func_80044404();
+    D_8007F2E4 = 0;
+    if (arg == 0) {
+        D_8007F590 = 0;
+        func_8004469C();
+    } else {
+        D_8007F590 = 1;
+    }
+    func_80052DD8(1);
+    D_8007F2E4 = 0;
+    while ((ret = func_80041A14()) == -2);
+    func_80052E70(0);
+    func_80023690(D_8007F568);
+    func_80023690(D_8007F584);
+    return ret;
+}
+
+short func_80041A14(void) {
+    short ret;
+    int t;
+
+    func_80044608();
+    D_8007F570 = D_8007F35C;
+    D_8007F320 = D_8007F35C & ~D_8007F354;
+    D_8007F354 = D_8007F35C;
+    if (D_8007F320) {
+        func_80043344((short)D_8007F320);
+    }
+    t = D_8007F320 & 0x880;
+    if ((t != 0) | (D_8007F590 != 0)) {
+        if (t) {
+            func_8003AD78(0x14);
+        }
+        ret = func_80044794(3, func_80044608);
+        D_8007F590 = 0;
+        switch (ret) {
+        case -1:
+        case 0:
+            break;
+        case 1:
+            return D_8007F58A;
+        case 2:
+            func_80044294();
+            func_8004469C();
+            break;
+        case 3:
+            break;
+        case 4:
+            return -1;
+        }
+    }
+    if (D_8007F320 & 0x40) {
+        return -1;
+    }
+    return -2;
+}
+
+/* loop-invariant constants (-1, -2, &D_800696D8[id]) get hoisted out of the
+ * second loop by our build; the original keeps them inside */
+int func_80041B24(short id) {
+    short i;
+
+    for (i = 0; i != 5; i++) {
+        if (D_800B7570[i] == id) {
+            return i;
+        }
+    }
+    for (i = 0; i != 5; i++) {
+        if (D_800B7570[i] == -1) {
+            D_800B7570[i] = id;
+            if (id != -2) {
+                func_80041C38(i, D_800696D8[id].unk2, D_800696D8[id].unk0);
+            } else {
+                func_80041C38(i, 4, -2);
+            }
+            return i;
+        }
+    }
+    return 0;
+}
+
+void func_80041C38(idx, n, num)
+short idx;
+short n;
+short num;
+{
+    RECT rect;
+    unsigned char buf[0x1900];
+    unsigned char *src;
+    RECT *r;
+    short i;
+    short q;
+
+    src = D_8007F57C + n * 0x1900;
+    for (i = 0; i != 0x1900; i++) {
+        buf[i] = *src++;
+    }
+    if (num != -2) {
+        if (num < 10) {
+            func_80044710(&buf[0x5BC], D_8007F568 + num * 0x90);
+        } else {
+            q = num / 10;
+            func_80044710(&buf[0x5AE], D_8007F568 + q * 0x90);
+            q = num % 10;
+            func_80044710(&buf[0x5CA], D_8007F568 + q * 0x90);
+        }
+    }
+    rect.x = D_8006B6A0[idx].x + D_8006B6A0[idx].w / 2;
+    rect.y = D_8006B6A0[idx].y + D_8006B6A0[idx].h;
+    rect.w = 40;
+    rect.h = 80;
+    func_8005311C(&rect, buf);
+    func_80052E70(0);
+    rect.x = D_8006B6A0[idx].x + D_8006B6A0[idx].w / 2 + 40;
+    src = D_8007F57C + n * 0x1900;
+    rect.y = D_8006B6A0[idx].y + D_8006B6A0[idx].h;
+    rect.w = 40;
+    rect.h = 80;
+    func_8005311C(&rect, src);
+    func_80052E70(0);
+}
+
+INCLUDE_ASM("asm/nonmatchings/code_8004184C", func_80041E4C);
+
+INCLUDE_ASM("asm/nonmatchings/code_8004184C", func_80042610);

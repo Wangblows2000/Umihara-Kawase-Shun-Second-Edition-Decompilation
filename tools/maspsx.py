@@ -32,8 +32,10 @@ def expand_div(op, rd, rs, rt, unsigned, want_hi):
     if not rt.startswith("$"):
         return [f"{op}\t{rd},{rs},{rt}"]
     l1 = new_label()
-    out = [".set\tnoreorder", f"bnez\t{rt},{l1}",
-           f"{'divu' if unsigned else 'div'}\t$0,{rs},{rt}", "break\t7", f"{l1}:"]
+    # ASPSX order (verified against SLPS_025.49): div first, then the
+    # zero check with a nop in its delay slot.
+    out = [".set\tnoreorder", f"{'divu' if unsigned else 'div'}\t$0,{rs},{rt}",
+           f"bnez\t{rt},{l1}", "nop", "break\t7", f"{l1}:"]
     if not unsigned:
         l2 = new_label()
         out += ["addiu\t$at,$0,-1", f"bne\t{rt},$at,{l2}", "lui\t$at,0x8000",
@@ -64,7 +66,66 @@ def collect_small(lines, gval):
     return small
 
 
+LOAD_OPS = {"lb", "lbu", "lh", "lhu", "lw", "lwl", "lwr"}
+SRC_ALL_OPS = {"sb", "sh", "sw", "swl", "swr", "beq", "bne", "blez", "bgtz",
+               "bltz", "bgez", "beqz", "bnez", "jr", "mthi", "mtlo", "mult",
+               "multu", "div", "divu", "jalr", "j"}
+
+
+def parse_insn(s):
+    m = re.match(r"^([a-z][\w.]*)\s*(.*?)\s*(#.*)?$", s)
+    if not m or s.endswith(":") or s.startswith("."):
+        return None, []
+    return m.group(1), [a.strip() for a in m.group(2).split(",")] if m.group(2) else []
+
+
+def reads_reg(op, args, reg):
+    srcs = args if op in SRC_ALL_OPS else args[1:]
+    pat = re.compile(r"(^|[^\w$])" + re.escape(reg) + r"($|[^\w])")
+    return any(pat.search(a) for a in srcs)
+
+
+def label_load_nops(lines):
+    """ASPSX fills a load delay that crosses a label with a nop placed AFTER
+    the label; GNU as would put it before the label. Emit it explicitly."""
+    out = []
+    reorder = True
+    last_load = None
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if s == ".set\tnoreorder" or s == ".set noreorder":
+            reorder = False
+        elif s == ".set\treorder" or s == ".set reorder":
+            reorder = True
+        if re.match(r"^[$\w.]+:$", s):
+            out.append(line)
+            if reorder and last_load:
+                # next real instruction
+                for nxt in lines[i + 1:]:
+                    t = nxt.strip()
+                    if not t or t.startswith("#"):
+                        continue
+                    op, args = parse_insn(t)
+                    if op is None:
+                        break
+                    if reads_reg(op, args, last_load):
+                        out.append("\tnop")
+                    break
+            last_load = None
+            continue
+        op, args = parse_insn(s)
+        if op is not None:
+            last_load = args[0] if op in LOAD_OPS and args else None
+        out.append(line)
+    return out
+
+
 def process(lines, gval=8):
+    out = process_main(lines, gval)
+    return label_load_nops(out)
+
+
+def process_main(lines, gval=8):
     small = collect_small(lines, gval)
     out = []
     for raw in lines:

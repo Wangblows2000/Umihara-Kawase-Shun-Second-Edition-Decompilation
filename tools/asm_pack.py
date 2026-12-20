@@ -101,8 +101,9 @@ def run_splat():
     shutil.copy(os.path.join(sa, "data", "57864.data.s"), os.path.join(ROOT, "asm", "data", "57864.data.s"))
 
 
-def unpack():
-    run_splat()
+def unpack(local=False):
+    if not local:
+        run_splat()
     maps = ref_maps()
     cur = None
     buf = []
@@ -135,5 +136,7 @@ if __name__ == "__main__":
         sys.exit(pack())
     if sys.argv[1:] == ["unpack"]:
         unpack()
+    elif sys.argv[1:] == ["unpack-local"]:  # reuse existing ref/ and asm/header, data
+        unpack(local=True)
     else:
         sys.exit(__doc__)

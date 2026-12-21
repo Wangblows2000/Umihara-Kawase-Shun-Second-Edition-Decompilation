@@ -1292,7 +1292,6 @@ static inline short scan_max(u8 *p, short sx, short base, short max) {
 
 int func_8001AD60(Player *o) {
     short buf[16];
-    short buf2[8];
     int nx, ny, sny, ox;
     short px0, py0;
     short dir;

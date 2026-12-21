@@ -286,3 +286,30 @@ merges sext+and+shift into `srl v,(x<<16),24` sharing the `sll`; the target (and
 - A loop counter and a later temp in the same register (for example a1) usually mean one variable in the original. Merging `at`/`step`/`i` took 186E0 from 121 to 80 differing insns.
 - `if (c < 4) { n++; } else { if (c < 8) n++; x = d & 0xF; }` (assignment after the inner if) stops jump2 from cross-jumping the two `n++` tails.
 - Leaf functions have no outgoing-argument area, so locals start at sp+0 and spill slots follow them. Read local array sizes from the gap between the last array access and the first spill slot.
+
+### Round 8 tricks (func_800316F4 / func_8004FC30 / func_8003631C)
+- `short / const` is *shortened* by c-typeck (HImode division), so `tx / 96`
+  used in an int expression gets `sll/sra 16`. If the target uses the raw
+  quotient, cast the whole factor: `n = (short)(a / 96 - b / 96 + 1) * (short)(...)`
+  narrows the minus/plus/mult to HImode and smul widens with no extension.
+  Likewise write remainders as `tx % 96` (not `tx - tx / 96 * 96`).
+- A hoisted `negu sN, scroll` before a loop with `addu` inside comes from
+  `-scroll + tbl[j]` (the negation is a loop invariant); `tbl[j] - scroll`
+  gives a plain `subu`.
+- Pad edge detect with `lw v1; nor v0,zero,sP; addu sP,v1` is
+  `pad = D; if (pad & ~prev & mask) break; ... prev = pad;` at the loop end.
+- CSE head choice for a copy `x = sx`: x becomes canonical only if its last
+  reference (function-wide stream order) is after sx's. Variables shared by
+  several switch cases get their last reference in the last case, so declare
+  case-local copies (`case 1: { short xx; ... }`) to control which register
+  the first wrap test reads. Reordering `x = nx; sx += w;` at the loop end
+  also flips it.
+- Target has the same copy in the loop-entry branch delay slot and in the
+  latch delay slot: write the copy as the first statement of the do-while
+  (`do { prev = cur; cur = f(); ... }`), not before the loop and at its end.
+- loop.c: every already-moved invariant doubles insn_count for the rest of
+  that loop, and each move lowers threshold by 3. This decides whether a
+  constant address is hoisted out of one loop level or both.
+- func_80066A94 (_SsVabOpenHeadWithMode) matched. (1) The target's `vabid < 16` test branches straight to the shared error block, not to the later `vab_id >= 16` test: `} else goto fail; if (vab_id >= 16) { fail: unlock(0); return -1; }`. (2) An a1/a2 swap was a global-alloc priority tie (`floor_log2(refs) * refs / live_length` is integer math, so both were 0 and the lower pseudo number won). A local `u_long form = hdr->form;` gave the load an earlier pseudo and fixed it. The permuter found this as `new_var`.
+- With a volatile loop counter, `for (...; i++)` re-reads i after the store, but `i += 1` does not (func_8005C744 tail).
+- In func_8005C744, `(RAW & 0xFF) | (rate << 8) | (mode << 8)` keeps the RAW lhu first. `((rate | mode) << 8)` lets sched hoist the `or` above the load. Neither gives the target's `or` then `sll`, so 12 insns still differ.

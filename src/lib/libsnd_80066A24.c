@@ -53,10 +53,10 @@ long func_80063D3C(void);       /* _spu_getInTransfer */
 void func_80063D14(long mode);  /* _spu_setInTransfer */
 
 /* _SsVabOpenHeadWithMode: the original keeps the constant 1 of the in-transfer test in s1 and branches straight to the epilogue */
-#ifdef NON_MATCHING
 short func_80066A94(u_char *addr, short vabid, long (*alloc)(), long sb)
 {
     long vag_lens[256];
+    u_long form;
     short vab_id;
     VabHdr *hdr;
     SVM_PROG *prog;
@@ -101,13 +101,14 @@ short func_80066A94(u_char *addr, short vabid, long (*alloc)(), long sb)
     p += 0x20;
     hdr = (VabHdr *)addr;
     D_800BC938 = 0;
-    if ((hdr->form >> 8) != 0x564142) {
+    form = hdr->form;
+    if ((form >> 8) != 0x564142) {
         D_800BC960[vab_id] = 0;
         func_80063D14(0);
         D_800BC9B8--;
         return -1;
     }
-    if ((hdr->form & 0xFF) == 'p' && hdr->ver >= 5) {
+    if ((form & 0xFF) == 'p' && hdr->ver >= 5) {
         D_800BC922 = 128;
     } else {
         D_800BC922 = 64;
@@ -169,6 +170,3 @@ short func_80066A94(u_char *addr, short vabid, long (*alloc)(), long sb)
     D_800BC960[vab_id] = 2;
     return vab_id;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_80066A24", func_80066A94);
-#endif

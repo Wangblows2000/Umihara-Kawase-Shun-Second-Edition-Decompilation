@@ -142,21 +142,38 @@ typedef struct Obj {
     /* 0x08 */ int y;
     /* 0x0C */ int vx;
     /* 0x10 */ int vy;
-    /* 0x14 */ int unk14;
-    /* 0x18 */ int unk18;
+    /* 0x14 */ short w;
+    /* 0x16 */ short h;
+    /* 0x18 */ short unk18;
+    /* 0x1A */ short unk1A;
     /* 0x1C */ short unk1C;
     /* 0x1E */ short unk1E;
     /* 0x20 */ short unk20;
     /* 0x22 */ short unk22;
     /* 0x24 */ short unk24;
     /* 0x26 */ short unk26;
-    /* 0x28 */ short unk28;
-    /* 0x2A */ short unk2A;
+    /* 0x28 */ struct ObjInfo *info;
     /* 0x2C */ short unk2C;
     /* 0x2E */ short unk2E;
     /* 0x30 */ short unk30;
     /* 0x32 */ short unk32;
 } Obj;
+
+/* Obj type info: max hook offsets at 0x34/0x36 */
+typedef struct ObjInfo {
+    u8 pad[0x34];
+    short hx, hy;
+} ObjInfo;
+
+/* rope node, o + 0xA6 + 0x10 * k */
+typedef struct {
+    short x, y;
+    short unk4, unk6;
+    short flags;
+    u8 len;
+    u8 unkB;
+    short unkC, unkE;
+} RopeNode;
 
 typedef struct {
     short x, y;
@@ -344,7 +361,446 @@ void func_80018620(Player *o) {
     o->unk90 = (o->unk92 < 0) ? 0x30 : -0x30;
 }
 
+/* BEGIN func_800186E0 */
+#ifdef NON_MATCHING
+extern char D_80010158[];
+extern u16 D_8007F630[];
+extern u16 D_8007F830[];
+extern short D_80067C6C[];
+extern u16 D_80067CAC[];
+extern u16 D_80067CBC[];
+extern u16 D_80067CCC[];
+extern u16 D_80067CDC[];
+short func_8001D814(short x, short y);
+int func_8001A484(Player *o);
+
+static inline int inl_A484(Player *o) {
+    if (o->unk6C & 0x200) {
+        o->unk6C = (o->unk6C & ~0x200) | 0x800;
+        func_8003AD78(7);
+        func_80018620(o);
+        return 1;
+    }
+    return 0;
+}
+
+static inline void inl_A4DC(Player *o) {
+    Obj *e;
+
+    if (o->unk7C && (o->unk7C & 0xF000) == 0x1000) {
+        e = &D_800A4940[o->unk7C & 0xFF];
+        if (e->unk24 && e->unk24 != -0x10) {
+            func_80026C78(e);
+        }
+        e->unk24 = 0x78;
+        e->flags &= 0xE0FF;
+    }
+    o->unk6C &= 0x9FFF;
+}
+
+static inline void inl_A584(Player *o) {
+    if (func_8001EBD8(o, 0)) {
+        func_80013A34(D_80010158);
+    }
+    o->unk9A = o->unk98;
+    func_8001A484(o);
+    inl_A4DC(o);
+}
+
+void func_800186E0(Player *o) {
+    RopeNode *rn;
+    RopeNode *p;
+    Obj *e;
+    short a, d, i, old, held, step;
+    short x, y, best, bi;
+    short vx, vy;
+    u16 ddx, ddy;
+    u16 v;
+    u8 len;
+    short removed;
+    short t, at;
+
+    if (o->unk86 & 0x8000) {
+        o->unk94 += 5;
+        if (o->unk94 >= 0x60) {
+            o->unk94 = 0x60;
+        }
+        o->unk8C += o->unk94;
+        o->unk88 += o->unk92;
+        if (o->unk90) {
+            if (o->unk90 < 0) {
+                o->unk90++;
+            } else {
+                o->unk90--;
+            }
+            o->unk86 = ((o->unk86 + o->unk90) & 0xFF) | 0x8000;
+        }
+        if ((o->unk8C >> 8) > D_8007F30C + 0x20) {
+            o->unk86 = 0;
+        }
+    }
+    if (o->unk1E & 0xF20) {
+        o->unk6C |= 0x1000;
+        o->unk70 = o->unk1C;
+    }
+    if (!(o->unk1C & 0xF20)) {
+        o->unk6C &= 0xEFFF;
+    }
+    rn = (RopeNode *)&o->unkA6;
+    if (!(o->unk6C & 0x8000)) {
+        if (o->unk76) {
+            if (o->unk76 >= 0x1D) {
+                o->unk76 = 0;
+            } else {
+                if (o->unk76 >= 5) {
+                    o->unk76 = 4;
+                }
+                o->unk76--;
+            }
+        }
+        if ((o->unk6C & 0x1000) && (o->flags & 0xB000) == 0x8000 && o->unk80 == 0 && o->unk5C == 0 &&
+            o->unk50 == 0 && o->unk62 < 0x50 && o->unk64 == 0) {
+            a = ((u16)o->unk70 >> 8) & 0xF;
+            if (a == 0) {
+                a = o->unk70 & 0xF;
+            }
+            a = D_80067C6C[a];
+            if (a == -1) {
+                a = (o->flags & 1) << 2;
+            }
+            o->unk6C = a | 0xA000;
+            o->unk6E = 0;
+            rn[0].x = rn[0].unkC = rn[0].unk4 = rn[1].x = rn[1].unkC = rn[1].unk4 = o->unk38;
+            rn[0].y = rn[0].unkE = rn[0].unk6 = rn[1].y = rn[1].unkE = rn[1].unk6 = o->unk3A;
+            o->unk74 = o->unk72 = 0x80;
+            rn[0].unkB = 0;
+            o->unkA4 = o->unk76 = 1;
+            o->unk98 = 0;
+            o->unk9A = 0;
+            o->unk9C = 0;
+            o->unk9E = 0;
+            o->unk7C = 0;
+            o->unk7E = 0;
+            o->unk78 = 0;
+            o->unk7A = 0;
+            o->unk96 = 0;
+            rn[0].flags = D_80067CAC[a];
+            o->unk86 = 0;
+            func_8003AD78(4);
+            if (func_8001EBD8(o, 0)) {
+                func_80013A34(D_80010158);
+            }
+            o->unk9A = o->unk98;
+            inl_A484(o);
+        }
+        return;
+    }
+    if (o->unk76 < 0x20) {
+        o->unk76++;
+    }
+    if (o->unk6C & 0x4000) {
+        if (!(o->unk1C & 0xF20) || (o->unk6C & 0x80)) {
+            inl_A584(o);
+            return;
+        }
+        if (o->unk7C && (o->unk7C & 0xF000) == 0x1000) {
+            e = &D_800A4940[o->unk7C & 0xFF];
+            o->unkA6 = e->unk1E + o->unk82;
+            o->unkA8 = e->unk20 + o->unk84;
+        }
+        d = (o->unk1C & 0xF) | ((o->flags & 2) << 3);
+        old = o->unk9A;
+        held = 0;
+        if (d == o->unk9C) {
+            if (o->unk9E < 4) {
+                o->unk9E++;
+            } else {
+                held = d & 0xF;
+                if (o->unk9E < 8) {
+                    o->unk9E++;
+                }
+            }
+        } else {
+            o->unk9C = d;
+            o->unk9E = 0;
+        }
+        if (held == 1) {
+            o->unk9A += (o->unk9E < 6) ? 1 : 2;
+            if (o->unk9A >= 0x70) {
+                o->unk9A = 0x70;
+            }
+        }
+        if (held == 4) {
+            i = o->unk9A;
+            o->unk9A -= (o->unk9E < 6) ? 1 : 2;
+            if (o->unk9A < 0 && (o->unk7C & 0xF000) != 0x1000) {
+                o->unk9A = 0;
+            }
+            t = o->unk9A - o->unk98;
+            if (t < -8) {
+                if (t < -0x18) {
+                    o->unk9A = i;
+                } else if (o->flags & 2) {
+                    o->unk9A++;
+                }
+            }
+        }
+        if (old == o->unk9A) {
+            o->unk7A = 0;
+        } else {
+            o->unk7A++;
+        }
+        if (func_8001EBD8(o, 0)) {
+            func_80013A34(D_80010158);
+        }
+        if (inl_A484(o)) {
+            inl_A4DC(o);
+            return;
+        }
+        t = o->unk98 - o->unk9A - 0x3C;
+        if (t >= 0) {
+            o->unk96 += t;
+            if (o->unk96 >= 0x40) {
+                o->unk6C = (o->unk6C & 0x9FFF) | 0x800;
+                func_8003AD78(7);
+                func_80018620(o);
+                inl_A4DC(o);
+                return;
+            }
+        } else {
+            o->unk96 = 0;
+        }
+        if (D_8007F830[rn[0].unkB] & 2) {
+            inl_A4DC(o);
+        }
+        return;
+    }
+    if (o->unk6C & 0x2000) {
+        for (i = 8; i != 0; i--) {
+            t = func_8001D814(o->unkA6, o->unkA8);
+            if (t == 0) {
+                break;
+            }
+            o->unkA8 += D_8007F630[t & 0xFF];
+            if (i == 1) {
+                func_80013A34(D_80010158);
+            }
+        }
+        d = o->unk6C & 7;
+        if (o->unk6C & 1) {
+            vx = 0xC8;
+            vy = 0xA0;
+        } else {
+            vx = vy = 0x100;
+        }
+        ddx = D_80067CBC[d];
+        x = o->unkA6;
+        y = o->unkA8;
+        ddy = D_80067CCC[d];
+        for (i = 4; i != 0; i--) {
+            o->unk72 -= vx;
+            if (o->unk72 < 0) {
+                o->unk72 += 0x100;
+                x += ddx;
+            }
+            o->unk74 -= vy;
+            if (o->unk74 < 0) {
+                o->unk74 += 0x100;
+                y += ddy;
+            }
+            if ((u16)x >= D_8007F30A) {
+                inl_A584(o);
+                return;
+            }
+            t = func_8001D814(x, y);
+            if (t) {
+                if (y < -0xC || y >= D_8007F30C + 0xC || (D_8007F830[t & 0xFF] & 2)) {
+                    func_8003AD78(5);
+                    inl_A584(o);
+                    return;
+                }
+                o->unk7C = 0;
+                o->unk6C = (o->unk6C & 0x9FFF) | 0x4000;
+                if (x == o->unkA6) {
+                    d = 1;
+                } else {
+                    d = (x - o->unkA6 >= 0) ? 2 : 0;
+                }
+                if (y == o->unkA8) {
+                    d |= 4;
+                } else if (y - o->unkA8 >= 0) {
+                    d |= 8;
+                }
+                d = D_80067CDC[d];
+                o->unk6C = (o->unk6C & 0xFFF8) | d;
+                rn[0].unkC = o->unkA6 + D_80067CBC[d];
+                rn[0].unkE = o->unkA8 + D_80067CCC[d];
+                if (func_8001EBD8(o, 0)) {
+                    func_80013A34(D_80010158);
+                }
+                o->unk9A = o->unk98;
+                if (inl_A484(o)) {
+                    inl_A4DC(o);
+                    return;
+                }
+                rn[0].unkB = func_8001D814(rn[0].unkC, rn[0].unkE);
+                func_8003AD78(5);
+                return;
+            }
+            o->unkA6 = x;
+            o->unkA8 = y;
+        }
+        best = 0xFFFF;
+        for (i = bi = 0; i < 16; i++) {
+            e = &D_800A4940[i];
+            if ((e->flags & 0x9000) == 0x8000) {
+                x = e->unk1E - o->unkA6;
+                if (x < 0) {
+                    x = -x;
+                }
+                y = e->unk20 + e->unk18 - o->unkA8;
+                if (y < 0) {
+                    y = -y;
+                }
+                if (x + y < 0x100) {
+                    v = e->unk24 + ((x + y) << 4);
+                    if (v < (u16)best) {
+                        best = v;
+                        bi = i;
+                    }
+                }
+            }
+        }
+        if ((u16)best != 0xFFFF) {
+            e = &D_800A4940[bi];
+            if ((u16)(e->w + (e->unk1E - o->unkA6)) <= e->w * 2 &&
+                (u16)(e->h + (e->unk20 + e->unk18 - o->unkA8)) <= e->h * 2) {
+                o->unk7C = bi | 0x1000;
+                if (e->unk24 >= 0) {
+                    e->unk24 = -1;
+                }
+                o->unk80 = 0;
+                t = o->unkA6 - e->unk1E;
+                o->unk82 = t;
+                at = t;
+                if (t < 0) {
+                    at = -t;
+                }
+                if (e->info->hx < at) {
+                    v = e->info->hx;
+                    if (t < 0) {
+                        v = -v;
+                    }
+                    o->unk82 = v;
+                }
+                t = o->unkA8 - e->unk20;
+                o->unk84 = t;
+                at = t;
+                if (t < 0) {
+                    at = -t;
+                }
+                if (e->info->hy < at) {
+                    v = e->info->hy;
+                    if (t < 0) {
+                        v = -v;
+                    }
+                    o->unk84 = v;
+                }
+                rn[0].unkB = 0;
+                o->unk6C = (o->unk6C & 0x9FFF) | 0x4000;
+                if (func_8001EBD8(o, 0)) {
+                    func_80013A34(D_80010158);
+                }
+                o->unk9A = o->unk98;
+                func_8003AD78(6);
+                return;
+            }
+        }
+        if (func_8001EBD8(o, 0)) {
+            func_80013A34(D_80010158);
+        }
+        o->unk9A = o->unk98;
+        if ((o->unk1C & 0xF20) && !(o->unk6C & 0x80) && o->unk98 < 0x68) {
+            return;
+        }
+        inl_A4DC(o);
+        return;
+    }
+    o->unk98 -= 8;
+    if (o->unk98 < 0) {
+    gone:
+        o->unk7C = 0;
+        o->unk6C &= 0x1000;
+        return;
+    }
+    step = -8;
+    removed = 0;
+loop:
+    len = rn[1].len;
+    if (len + step < 0) {
+        if (--o->unkA4 == 0) {
+            goto gone;
+        }
+        step += len;
+        p = &rn[1];
+        for (i = 0; i <= o->unkA4; i++) {
+            p[i] = p[i + 1];
+        }
+        removed = 1;
+        goto loop;
+    }
+    step = len + step;
+    rn[1].len = step;
+    if ((o->unk1C & 0xF20) && !(o->unk6C & 0x1900) && !(o->flags & 0x2000) && !(D_8007F830[rn[1].unkB] & 2)) {
+        if ((u8)step < 2) {
+            step = ~(u8)step;
+            goto loop;
+        }
+        if (removed) {
+            o->unk7C = 0;
+            rn[0].x = rn[1].x;
+            rn[0].y = rn[1].y;
+            a = func_80022D34(rn[2].x - rn[1].x, rn[2].y - rn[1].y);
+            rn[0].flags = (rn[0].flags & 0x7800) | (((a - 0xF8) >> 2) & 0xFC);
+            rn[0].unkB = rn[1].unkB;
+            if (rn[1].unkC == rn[1].x) {
+                d = (rn[1].unkE < rn[1].y) ? 6 : 2;
+            } else {
+                d = (rn[1].unkC < rn[1].x) << 2;
+            }
+            o->unk6C = (o->unk6C & 0xFFF8) | d;
+            rn[0].unkC = o->unkA6 + D_80067CBC[d];
+            rn[1].flags &= 0x7FFF;
+            rn[0].unkE = o->unkA8 + D_80067CCC[d];
+            if (func_8001EBD8(o, 0xFFFF)) {
+                func_80013A34(D_80010158);
+            }
+            if (inl_A484(o)) {
+                inl_A4DC(o);
+                return;
+            }
+            o->unk6C = (o->unk6C & 0x9FFF) | 0x4000;
+            o->unk9A = o->unk98;
+            func_8003AD78(5);
+            return;
+        }
+    }
+    x = rn[1].x - rn[2].x;
+    y = rn[1].y - rn[2].y;
+    t = x * rn[1].len / len;
+    at = y * rn[1].len / len;
+    rn[1].flags = (rn[1].flags & 0x7FFF) | 0x4000;
+    rn[1].x = rn[2].x + t;
+    rn[1].y = rn[2].y + at;
+    a = func_80022D34(x, y);
+    if (func_8001EBD8(o, (a + 0x100) & 0x3FF)) {
+        func_80013A34(D_80010158);
+    }
+    o->unk6C = (o->unk6C & 0xFFF8) | (((rn[0].flags + 0x90) & 0xE0) >> 5);
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_80018224", func_800186E0);
+#endif
 
 #ifdef NON_MATCHING
 /* 47 insns off (b must be short: it is loaded at entry). The table pointer t must share s0 with the (a+1)>>1 index; here it gets v1, so the index is computed before the table loads. */
@@ -395,16 +851,6 @@ INCLUDE_ASM("asm/nonmatchings/code_80018224", func_80019AB4);
 /* func_80019CF0: structure matches (91 insns off aligned). Remaining: the target keeps
    the line pointer in two registers (t2 and an s0 copy, both stepped by 0x10) and
    i in t9; here p is spilled. */
-/* rope node, o + 0xA6 + 0x10 * k */
-typedef struct {
-    short x, y;
-    short unk4, unk6;
-    short flags;
-    u8 len;
-    u8 unkB;
-    short unkC, unkE;
-} RopeNode;
-
 extern short D_800A4030[];
 extern short D_800A40B8[];
 extern SVec2 D_80067964[];
@@ -727,7 +1173,391 @@ INCLUDE_RODATA("asm/nonmatchings/code_80018224", D_80010468);
 
 INCLUDE_RODATA("asm/nonmatchings/code_80018224", D_800104A8);
 
+/* BEGIN func_8001AD60 */
+#ifdef NON_MATCHING
+extern short D_800680F4[][8];
+extern short D_80067EF4[][8];
+extern short D_80010168[][16];
+extern u16 D_80010368[];
+extern u16 D_800103A8[];
+extern short D_800103E8[];
+extern short D_80010428[];
+extern u16 D_80010468[];
+extern u16 D_800104A8[];
+u8 D_8007F238[8];
+u8 D_8007F240[8];
+
+#define TILE(x, y) D_8007F310[((y) >> 3) * D_8007F388 + ((x) >> 3)]
+
+static inline void scan_up(short *q, u8 *p, short sx, short base) {
+    short *c0, *c1, *c2;
+    short n;
+
+    c2 = &D_800680F4[p[D_8007F388 * 2]][sx];
+    c1 = &D_800680F4[p[D_8007F388]][sx];
+    c0 = &D_800680F4[p[0]][sx];
+    p++;
+    for (n = 16; n != 0; n--) {
+        *q = *c0 + base;
+        if (*c1) {
+            *q = *c1 + base + 8;
+            if (*c2) {
+                *q = *c2 + base + 0x10;
+            }
+        }
+        q++;
+        c0++;
+        c1++;
+        c2++;
+        if ((++sx & 7) == 0) {
+            c0 = D_800680F4[p[0]];
+            c2 = D_800680F4[p[D_8007F388 * 2]];
+            c1 = D_800680F4[p[D_8007F388]];
+            p++;
+        }
+    }
+}
+
+static inline void scan_down(short *q, u8 *p, short sx, short base) {
+    short *c0, *c1, *c2, *c3;
+    short n;
+
+    c3 = &D_80067EF4[*(p - D_8007F388 * 3)][sx];
+    c2 = &D_80067EF4[*(p - D_8007F388 * 2)][sx];
+    c1 = &D_80067EF4[*(p - D_8007F388)][sx];
+    c0 = &D_80067EF4[p[0]][sx];
+    p++;
+    for (n = 16; n != 0; n--) {
+        *q = *c0 + base;
+        if (*c1 < 8) {
+            *q = *c1 + base - 8;
+            if (*c2 < 8) {
+                *q = *c2 + base - 0x10;
+                if (*c3 < 8) {
+                    *q = *c3 + base - 0x18;
+                }
+            }
+        }
+        q++;
+        c0++;
+        c1++;
+        c2++;
+        c3++;
+        if ((++sx & 7) == 0) {
+            c0 = D_80067EF4[p[0]];
+            c3 = D_80067EF4[*(p - D_8007F388 * 3)];
+            c2 = D_80067EF4[*(p - D_8007F388 * 2)];
+            c1 = D_80067EF4[*(p - D_8007F388)];
+            p++;
+        }
+    }
+}
+
+static inline short scan_max(u8 *p, short sx, short base, short max) {
+    short *c0, *c1, *c2;
+    short n, v;
+
+    c2 = &D_800680F4[p[D_8007F388 * 2]][sx];
+    c1 = &D_800680F4[p[D_8007F388]][sx];
+    c0 = &D_800680F4[p[0]][sx];
+    p++;
+    for (n = 16; n != 0; n--) {
+        v = *c0 + base;
+        if (*c1) {
+            v = *c1 + base + 8;
+            if (*c2) {
+                v = *c2 + base + 0x10;
+            }
+        }
+        c0++;
+        c1++;
+        c2++;
+        if ((++sx & 7) == 0) {
+            c0 = D_800680F4[p[0]];
+            c2 = D_800680F4[p[D_8007F388 * 2]];
+            c1 = D_800680F4[p[D_8007F388]];
+            p++;
+        }
+        if (max < v) {
+            max = v;
+        }
+    }
+    return max;
+}
+
+int func_8001AD60(Player *o) {
+    short buf[16];
+    int ox, nx, ny, sny;
+    short px0, py0;
+    short dir;
+    u16 flags;
+    short res, count;
+    short bx, top, y0, max, mn, v;
+    short i, sx, n, l, x2;
+    int r;
+    short dx, d, m;
+    short *c0, *c1, *c2, *c3;
+    short *q;
+    u8 *p;
+    short base;
+    u16 m48, m50, mask;
+    short lift;
+    short idx, sy;
+    int w;
+    u8 hit;
+    int hi;
+
+    ox = o->x;
+    m48 = 0;
+    px0 = (ox >> 8) - 8;
+    py0 = (o->y >> 8) + 0x10;
+    nx = ox + o->vx;
+    ny = o->y + o->vy;
+    dir = o->vx;
+    flags = 0;
+    if ((nx >> 8) - 8 < 0) {
+        nx = 0x800;
+        flags = 0x2000;
+    }
+    if ((short)D_8007F30A < (nx >> 8) + 8) {
+        nx = ((short)D_8007F30A - 8) << 8;
+        flags = (flags & ~0x2000) | 0x1000;
+    }
+    count = 3;
+    do {
+        m50 = lift = res = 0;
+        sny = ny;
+        bx = (nx >> 8) - 8;
+        top = (ny >> 8) - 0x10;
+        y0 = py0;
+        if (top < -0x20) {
+            y0 = top = -0x20;
+        }
+        if (top >= D_8007F30C) {
+            y0 = top = D_8007F30C;
+        }
+        p = D_8007F310 + (top >> 3) * D_8007F388 + (bx >> 3);
+        scan_up(buf, p, bx & 7, top & 0xFFF8);
+        max = top;
+        q = buf;
+        for (n = 16; n != 0; n--) {
+            if (max < *q) {
+                max = *q;
+            }
+            q++;
+        }
+        if (top < max) {
+            dx = bx - px0;
+            if (dx < 0) {
+                dx = -dx;
+            }
+            if (dx + 2 < (max - (y0 - 0x20)) * 2) {
+                l = buf[0] >= max;
+                r = buf[15] >= max;
+                if (l && buf[15] >= max) {
+                bump:
+                    if (dir >= 0) {
+                        res = 2;
+                    } else {
+                        res = 3;
+                    }
+                    goto sw;
+                }
+                if (l && !r && dir < 0) {
+                    for (i = 14; i >= 0; i--) {
+                        if (buf[i] >= max) {
+                            break;
+                        }
+                    }
+                    if (i < 0) {
+                        goto r3;
+                    }
+                    if (D_800103E8[TILE(bx + i, max - 1)]) {
+                        nx = (bx + i + 9) << 8;
+                        flags = (flags & ~0x1000) | 0x2000;
+                        res = 1;
+                        goto sw;
+                    }
+                    goto r3;
+                } else if (!l && r && dir > 0) {
+                    for (i = 1; i < 16; i++) {
+                        if (buf[i] >= max) {
+                            break;
+                        }
+                    }
+                    if (i >= 16) {
+                        goto r2;
+                    }
+                    if (D_80010428[TILE(bx + i, max - 1)]) {
+                        nx = ((bx + i) << 8) - 0x701;
+                        flags = (flags & ~0x2000) | 0x1000;
+                        res = 1;
+                        goto sw;
+                    }
+                    goto r2;
+                }
+            }
+            flags |= 0x4000;
+            ny = (max << 8) + 0x1000;
+            m50 = D_80010468[TILE(bx, buf[0])] | D_800104A8[TILE(bx + 15, buf[15])];
+        }
+
+        bx = (nx >> 8) - 8;
+        top = (ny >> 8) + 0xF;
+        y0 = py0;
+        if (top < 0) {
+            y0 = top = 0;
+        }
+        if (top >= D_8007F30C + 0x1F) {
+            y0 = top = D_8007F30C + 0x1F;
+        }
+        p = D_8007F310 + (top >> 3) * D_8007F388 + (bx >> 3);
+        scan_down(buf, p, bx & 7, top & 0xFFF8);
+        m48 = D_80010368[TILE(bx, buf[0])] | D_800103A8[TILE(bx + 15, buf[15])];
+        mask = m48 | D_80010368[TILE(bx + 7, buf[7])] | D_800103A8[TILE(bx + 8, buf[8])];
+        mn = top + 1;
+        max = top;
+        q = buf;
+        c0 = D_80010168[(short)mask];
+        for (n = 16; n != 0; n--) {
+            if (*q + *c0 < mn) {
+                mn = *q + *c0;
+            }
+            if (*q < max) {
+                max = *q;
+            }
+            q++;
+            c0++;
+        }
+        lift = max - mn;
+        if (mn <= top) {
+            m = 8;
+            dx = bx - px0;
+            if (dx < 0) {
+                dx = -dx;
+                m = 2;
+            }
+            d = lift - o->unk2;
+            if (d < 0) {
+                d = 0;
+            }
+            if (d >= 4) {
+                d = 3;
+            }
+            if (flags & 0x4000) {
+                flags &= 0x3FFF;
+                goto bump;
+            }
+            if ((mask & m) ? (y0 - mn <= dx * 2 + (d + 3)) : ((y0 - mn) * 2 <= dx + (d * 2 + 6))) {
+                top = mn - 0x20;
+                p = D_8007F310 + (top >> 3) * D_8007F388 + (bx >> 3);
+                max = scan_max(p, bx & 7, top & 0xFFF8, top);
+                if (top < max) {
+                    goto bump;
+                }
+                flags |= 0x8000;
+                ny = (mn << 8) - 0xF01;
+            } else {
+                goto bump;
+            }
+        }
+
+        bx = (nx >> 8) - 8;
+        top = (ny >> 8) - 8;
+        if (top < -0x18) {
+            top = -0x18;
+        }
+        if (top >= D_8007F30C + 8) {
+            top = D_8007F30C + 8;
+        }
+        p = D_8007F310 + (top >> 3) * D_8007F388;
+        if (D_80067CF4[p[bx >> 3]][bx & 7] || D_80067CF4[p[(bx >> 3) + D_8007F388]][bx & 7]) {
+        r3:
+            res = 3;
+        } else {
+            x2 = (nx >> 8) + 7;
+                if (D_80067CF4[p[x2 >> 3]][x2 & 7] || D_80067CF4[p[(x2 >> 3) + D_8007F388]][x2 & 7]) {
+            r2:
+                res = 2;
+            }
+        }
+    sw:
+        if (res == 0) {
+            break;
+        }
+        switch (res) {
+        case 2:
+            nx = (((bx + 0xF) & 0xFFF8) << 8) - 0x701;
+            ny = sny;
+            if (nx < 0 || nx < ox - 0x200) {
+                flags |= 1;
+                count = 0;
+            }
+            flags = (flags & ~0x2000) | 0x1000;
+            break;
+        case 3:
+            nx = ((bx & 0xFFF8) + 0x10) << 8;
+            ny = sny;
+            if (nx >= (short)D_8007F30A << 8 || nx > ox + 0x200) {
+                flags |= 1;
+                count = 0;
+            }
+            flags = (flags & ~0x1000) | 0x2000;
+            break;
+        }
+    } while (--count >= 0);
+    hi = 0;
+    if (!(flags & 1)) {
+        o->x = nx;
+        o->y = ny;
+        o->unk2 = lift;
+        if (flags & 0x8000) {
+            top = (ny >> 8) + 0x10;
+            sy = top & 7;
+            bx = (nx >> 8) - 8;
+            sx = bx & 7;
+            idx = (top >> 3) * D_8007F388 + (bx >> 3);
+            flags = (flags & 0xF0FF) | ((m48 & 0xF) << 8);
+            hit = 0;
+            p = D_8007F310 + idx;
+            if (D_80067DF4[p[0]][sy] & D_8007F238[sx]) {
+                hit = D_8007F318[idx];
+            }
+            if (D_80067DF4[p[1]][sy] && hit < D_8007F318[idx + 1]) {
+                hit = D_8007F318[idx + 1];
+            }
+            if ((D_80067DF4[D_8007F310[idx + 2]][sy] & D_8007F240[sx]) && hit < D_8007F318[idx + 2]) {
+                hit = D_8007F318[idx + 2];
+            }
+            sy -= 6;
+            if (sy < 0) {
+                sy &= 7;
+                idx -= D_8007F388;
+            }
+            if ((D_80067DF4[D_8007F310[idx]][sy] & D_8007F238[sx]) && hit < D_8007F318[idx]) {
+                hit = D_8007F318[idx];
+            }
+            if (D_80067DF4[D_8007F310[idx + 1]][sy] && hit < D_8007F318[idx + 1]) {
+                hit = D_8007F318[idx + 1];
+            }
+            if ((D_80067DF4[D_8007F310[idx + 2]][sy] & D_8007F240[sx]) && hit < D_8007F318[idx + 2]) {
+                hit = D_8007F318[idx + 2];
+            }
+            hi = hit;
+        } else {
+            flags &= 0xF0FF;
+        }
+        if (flags & 0x4000) {
+            flags = (flags & 0xFF3F) | m50;
+        } else {
+            flags &= 0xFF3F;
+        }
+    }
+    return (hi << 16) | flags;
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001AD60);
+#endif
 
 int func_8001BDDC(short x, short y) {
     short i;

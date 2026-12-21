@@ -15,7 +15,56 @@ void func_80055F74(u_long ev, u_long spec); /* DeliverEvent */
 
 INCLUDE_ASM("asm/nonmatchings/lib/libspu_8005B304", func_8005B304);
 
+extern u_short D_8007E7B0; /* _spu_tsa */
+extern char D_800114EC[]; /* "SPU:T/O [%s]\n" */
+extern char D_8001150C[]; /* "wait (wrdy H -> L)" */
+extern char D_80011520[]; /* "wait (dmaf clear/W)" */
+int func_80050974(char *fmt, ...); /* printf */
+
+#ifdef NON_MATCHING
+/* _spu_writeByIO */
+void func_8005B584(u_short *addr, u_long size)
+{
+    u_short stat;
+    long n, j;
+    u_long i;
+
+    stat = D_8007E798->spustat & 0x7FF;
+    D_8007E798->trans_addr = D_8007E7B0;
+    func_8005BDDC();
+    while (size) {
+        n = 0x40;
+        if (size <= 0x40) {
+            n = size;
+        }
+        for (j = 0; j < n; j += 2) {
+            D_8007E798->trans_data = *addr++;
+        }
+        D_8007E798->spucnt = (D_8007E798->spucnt & ~0x30) | 0x10;
+        func_8005BDDC();
+        i = 0;
+        while (D_8007E798->spustat & 0x400) {
+            if (++i > 0xF00) {
+                func_80050974(D_800114EC, D_8001150C);
+                break;
+            }
+        }
+        func_8005BDDC();
+        func_8005BDDC();
+        size -= n;
+    }
+    D_8007E798->spucnt &= ~0x30;
+    i = 0;
+    while ((D_8007E798->spustat & 0x7FF) != stat) {
+        if (++i > 0xF00) {
+            func_80050974(D_800114EC, D_80011520);
+            break;
+        }
+    }
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/lib/libspu_8005B304", func_8005B584);
+#endif
 
 /* _spu_FiDMA; 4 diffs: reorg steals i++ into the loop branch slot and emits a compensating i-- on the exit path, the original does not */
 void func_8005B744(void)
@@ -56,7 +105,7 @@ INCLUDE_ASM("asm/nonmatchings/lib/libspu_8005B304", func_8005B8A8);
 extern long D_8007E7B4; /* _spu_transMode */
 extern u_short D_8007E7B0; /* _spu_tsa */
 long func_8005B8A8(); /* _spu_t */
-void func_8005B584(u_char *addr, u_long size); /* _spu_writeByIO */
+void func_8005B584(u_short *addr, u_long size); /* _spu_writeByIO */
 
 /* _spu_write */
 u_long func_8005BB28(u_char *addr, u_long size)

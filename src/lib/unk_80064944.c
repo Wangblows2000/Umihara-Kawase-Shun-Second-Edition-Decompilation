@@ -19,4 +19,35 @@ u_short func_80064990(short a, short b)
     return func_800649F8(a, b, D_800BC930[idx].center, D_800BC930[idx].shift);
 }
 
-INCLUDE_ASM("asm/nonmatchings/lib/unk_80064944", func_800649F8);
+extern u_short D_8007F0F8[]; /* note table */
+extern u_short D_8007F110[]; /* fine table */
+
+/* note2pitch2 */
+u_short func_800649F8(short note, short fine, u_char center, u_char shift)
+{
+    short calc, ns, oct, idx, f;
+    u_long pitch;
+
+    calc = shift + fine;
+    ns = note + calc / 128 - center;
+    f = calc % 128;
+    if (f < 0) {
+        f += 128;
+        ns--;
+        ns += f / 128;
+    }
+    oct = ns / 12 - 2;
+    idx = ns % 12;
+    if (idx < 0) {
+        idx += 12;
+        oct = ns / 12 - 3;
+    }
+    pitch = (D_8007F0F8[idx] * D_8007F110[f]) >> 16;
+    if (oct >= 0) {
+        pitch = 0x3FFF;
+    } else {
+        pitch += 1 << (-oct - 1);
+        pitch >>= -oct;
+    }
+    return pitch;
+}

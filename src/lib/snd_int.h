@@ -85,9 +85,18 @@ typedef struct {
     short unk0;         /* 0x00 */
     short unk2;         /* 0x02 */
     short unk4;         /* 0x04 */
-    char pad6[0x10 - 0x6];
+    short unk6;         /* 0x06 */
+    short vol;          /* 0x08 */
+    u_char pan;         /* 0x0A */
+    char padB[1];
+    short channel;      /* 0x0C */
+    short note;         /* 0x0E */
     short seq_sep_no;   /* 0x10 */
-    char pad12[0x1D - 0x12];
+    short prog;         /* 0x12 */
+    short pg;           /* 0x14 index into _svm_pg */
+    short tone;         /* 0x16 */
+    short vab_id;       /* 0x18 */
+    char pad1A[0x1D - 0x1A];
     u_char unk1D;       /* 0x1D */
     char pad1E[0x38 - 0x1E];
 } SVM_VOICE;
@@ -153,39 +162,56 @@ extern volatile SPU_RXX *D_8007E798; /* _spu_RXX */
 typedef struct {
     u_char *read_pos;    /* 0x00 */
     u_char *loop_pos;    /* 0x04 */
-    char pad08[0x14 - 0x08];
+    u_char *unk08;       /* 0x08 */
+    u_char *unk0C;       /* 0x0C */
+    char pad10[0x14 - 0x10];
     u_char unk14;        /* 0x14 */
-    char pad15[0x17 - 0x15];
+    u_char unk15;        /* 0x15 */
+    u_char unk16;        /* 0x16 */
     u_char channel;      /* 0x17 */
     u_char unk18;        /* 0x18 */
     u_char unk19;        /* 0x19 */
-    char pad1A[0x1E - 0x1A];
+    u_char unk1A;        /* 0x1A */
+    u_char unk1B;        /* 0x1B */
+    u_char unk1C;        /* 0x1C */
+    u_char unk1D;        /* 0x1D */
     u_char unk1E;        /* 0x1E */
-    char pad1F[0x20 - 0x1F];
-    u_char unk20;        /* 0x20 */
-    u_char unk21;        /* 0x21 */
-    char pad22[0x26 - 0x22];
+    u_char unk1F;        /* 0x1F */
+    char unk20;          /* 0x20 loop count */
+    char unk21;          /* 0x21 loops played */
+    char unk22;          /* 0x22 next sep */
+    char unk23;          /* 0x23 next seq */
+    char pad24[0x26 - 0x24];
     char vab_id;         /* 0x26 */
     u_char panpot[16];   /* 0x27 */
     u_char programs[16]; /* 0x37 */
     char pad47[0x48 - 0x47];
     short unk48;         /* 0x48 */
     short unk4A;         /* 0x4A */
-    char pad4C[0x58 - 0x4C];
+    short unk4C;         /* 0x4C */
+    short unk4E;         /* 0x4E */
+    short unk50;         /* 0x50 resolution */
+    short unk52;         /* 0x52 */
+    short unk54;         /* 0x54 */
+    short unk56;         /* 0x56 */
     short voll;          /* 0x58 */
     short volr;          /* 0x5A */
-    char pad5C[0x60 - 0x5C];
+    short unk5C;         /* 0x5C */
+    short unk5E;         /* 0x5E */
     u_short vol[16];     /* 0x60 */
     short channel_mute;  /* 0x80 */
-    char pad82[0x88 - 0x82];
+    char pad82[0x84 - 0x82];
+    long unk84;          /* 0x84 */
     long unk88;          /* 0x88 total delta time */
-    char pad8C[0x90 - 0x8C];
+    long unk8C;          /* 0x8C */
     long delta_value;    /* 0x90 */
-    char pad94[0x98 - 0x94];
+    long unk94;          /* 0x94 */
     long flags;          /* 0x98 */
     long unk9C;          /* 0x9C */
     long unkA0;          /* 0xA0 */
-    char padA4[0xB0 - 0xA4];
+    long unkA4;          /* 0xA4 */
+    long unkA8;          /* 0xA8 */
+    long unkAC;          /* 0xAC */
 } SEQ_STRUCT;
 
 extern SEQ_STRUCT *D_800BB870[]; /* _ss_score */

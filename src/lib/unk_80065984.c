@@ -51,7 +51,79 @@ short func_80065AB4(short vab_id, short prog)
     return D_800BC924[prog].mpan;
 }
 
+#ifdef NON_MATCHING
+extern char D_800BC934;             /* spuVmMaxVoice */
+extern unsigned int D_8007E9D8;     /* _snd_vmask */
+extern u_char *D_800BC92C;          /* _svm_vh */
+extern short D_800BC920;            /* _svm_stereo_mono */
+extern short D_800BC670[]; /* _svm_sreg_buf, 8 shorts per voice */
+extern u_char D_800BC650[];         /* _svm_sreg_dirty */
+
+/* _SsVmSetSeqVol */
+short func_80065B04(short seq_sep_no, short voll, short volr)
+{
+    SEQ_STRUCT *score;
+    short i;
+    int vol;
+    u_int uvol, tl, tr;
+    u_short l, r;
+    u_char pan;
+
+    score = D_800BB870[seq_sep_no & 0xFF] + ((seq_sep_no & 0xFF00) >> 8);
+    score->voll = voll;
+    score->volr = volr;
+    if ((u_short)score->voll >= 0x7F) {
+        score->voll = 0x7F;
+    }
+    if ((u_short)score->volr >= 0x7F) {
+        score->volr = 0x7F;
+    }
+    for (i = 0; i < D_800BC934; i++) {
+        if (!(D_8007E9D8 & (1 << i)) && D_800BC110[i].seq_sep_no == seq_sep_no && D_800BC110[i].vab_id == score->vab_id) {
+            func_80066884(D_800BC110[i].vab_id, D_800BC110[i].prog);
+            vol = D_800BC110[i].vol * (short)score->vol[D_800BC110[i].channel] / 127;
+            vol *= 0x3FFF;
+            vol = vol * D_800BC92C[0x18] / 16129;
+            uvol = (u_int)(vol * D_800BC924[D_800BC110[i].pg].mvol * D_800BC930[D_800BC110[i].prog * 16 + D_800BC110[i].tone].vol) / 16129;
+            tl = uvol * (u_short)score->voll / 127;
+            tr = uvol * (u_short)score->volr / 127;
+            pan = D_800BC930[D_800BC110[i].prog * 16 + D_800BC110[i].tone].pan;
+            if (pan < 64) {
+                l = tl;
+                r = tr * pan / 63;
+            } else {
+                l = tl * (127 - pan) / 63;
+                r = tr;
+            }
+            pan = D_800BC924[D_800BC110[i].pg].mpan;
+            if (pan < 64) {
+                r = r * pan / 63;
+            } else {
+                l = l * (127 - pan) / 63;
+            }
+            pan = D_800BC110[i].pan;
+            if (pan < 64) {
+                r = r * pan / 63;
+            } else {
+                l = l * (127 - pan) / 63;
+            }
+            if (D_800BC920 == 1) {
+                if (l < r) {
+                    l = r;
+                } else {
+                    r = l;
+                }
+            }
+            D_800BC670[i * 8] = l * l / 0x3FFF;
+            D_800BC670[i * 8 + 1] = r * r / 0x3FFF;
+            D_800BC650[i] |= 3;
+        }
+    }
+    return seq_sep_no;
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/lib/unk_80065984", func_80065B04);
+#endif
 
 /* _SsVmGetSeqVol */
 short func_80066070(short seq_sep_no, short *voll, short *volr)

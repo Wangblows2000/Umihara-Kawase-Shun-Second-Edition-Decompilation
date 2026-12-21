@@ -448,6 +448,7 @@ Three more GCC 2.8 backports are applied (tools/patches/gcc-2.7.2.3-*.patch):
 - expr-postinc: a post-increment of a memory value keeps a copy of the old value.
 - combine-refcount: try_combine clears REG_N_REFS of a dead intermediate register. This removes the spurious 8-16 byte frames.
 - reorg-deadregs: 2.8.1 find_dead_or_set_registers, so delay slots can be filled from branch targets.
-All 307 matched lib functions need the full set. Leaving out any one patch
+- combine-nonzero: set_nonzero_bits_and_sign_copies without the reg_n_sets>1 / reg_basic_block<0 checks (as in 2.8.1), so separate lh/lhu loads survive. Neutral on every existing match, and 5 libgpu functions need it.
+All 307 matched lib functions need the first four patches. Leaving out any one patch
 breaks 13-21 of them, so SN's cc1psx for this SDK evidently carried these changes.
 Experiment with another cc1 through the LIB_CC1 env variable (read by tools/buildcfg.py).

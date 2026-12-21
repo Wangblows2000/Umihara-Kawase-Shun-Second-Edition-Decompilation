@@ -61,7 +61,65 @@ inline void func_800586D4(void)
 }
 
 
-INCLUDE_ASM("asm/nonmatchings/lib/libcd_800586D4", func_80058708);
+extern int func_8005650C(void *madr, int size);  /* CdGetSector */
+extern int func_8005652C(void *madr, int size);  /* CdGetSector2 */
+extern int func_80056570(int mode);              /* CdDataSync */
+extern char D_800113CC[];
+
+/* cb_read: ready callback of CdRead */
+void func_80058708(u_char intr, u_char *result)
+{
+    u_long header[3];
+
+    D_8007D4F8.result = result;
+    if (intr == 1) {
+        if (D_8007D4F8.rcnt > 0) {
+            if (D_8007D4F8.size == 0x200) {
+                if (D_8007D12C & 1) {
+                    func_8005654C(0);
+                    func_8005652C(header, 3);
+                    func_80056570(0);
+                    func_8005654C(func_8005897C);
+                } else {
+                    func_8005650C(header, 3);
+                }
+                if (func_8005A178((CdlLOC *)header) != D_8007D4F8.pos) {
+                    func_80057D04(D_800113CC);
+                    D_8007D4F8.rcnt = -1;
+                }
+            }
+            if (D_8007D12C & 1) {
+                func_8005652C(D_8007D4F8.buf, D_8007D4F8.size);
+            } else {
+                func_8005650C(D_8007D4F8.buf, D_8007D4F8.size);
+                D_8007D4F8.buf += D_8007D4F8.size;
+                D_8007D4F8.rcnt -= 1;
+                D_8007D4F8.pos += 1;
+            }
+        }
+    } else {
+        D_8007D4F8.rcnt = -1;
+    }
+    D_8007D4F8.ctime = func_8005A2B4(-1);
+    if (D_8007D4F8.rcnt < 0) {
+        func_80058A4C(1);
+    }
+    if (func_8005A2B4(-1) > D_8007D4F8.stime + 1200) {
+        D_8007D4F8.rcnt = -1;
+    }
+    if (D_8007D4F8.rcnt == 0 || func_8005A2B4(-1) > D_8007D4F8.stime + 1200) {
+        func_8005611C(D_8007D4F8.old_ready);
+        if (D_8007D12C & 1) {
+            func_8005654C(D_8007D4F8.old_data);
+        }
+        func_80056108((CdlCB)func_800586D4);
+        func_8005626C(9, 0);
+        D_8007D4F8.done = 1;
+        if (D_8007D128) {
+            D_8007D128(D_8007D4F8.rcnt == 0 ? 2 : 5, result);
+        }
+    }
+}
 
 /* cb_data: data-ready callback of CdRead */
 void func_8005897C(void)
@@ -134,7 +192,45 @@ int func_80058A4C(int retry)
 INCLUDE_ASM("asm/nonmatchings/lib/libcd_800586D4", func_80058A4C);
 #endif
 
+#ifdef NON_MATCHING
+static inline int cd_read_wait(void)
+{
+    int t;
+
+    if (!D_8007D4F8.done) {
+        return 1;
+    }
+    t = func_8005A2B4(-1);
+    while (D_8007D4F8.done) {
+        if ((u_int)(func_8005A2B4(-1) - t) > 120) {
+            func_800586D4();
+            return -1;
+        }
+    }
+    return 0;
+}
+
+/* CdReadBreak?; only diff is the toolchain gap: ASPSX leaves the volatile done store after the jal noreorder block out of the j slot, GNU as -O2 fills it (as in CdRead) */
+void func_80058C34(void)
+{
+    if (D_8007D12C & 1) {
+        func_80056570(0);
+    }
+    D_8007D4F8.rcnt = 0;
+    if (cd_read_wait()) {
+        func_8005611C(D_8007D4F8.old_ready);
+        if (D_8007D12C & 1) {
+            func_8005654C(D_8007D4F8.old_data);
+        }
+        func_80056108((CdlCB)func_800586D4);
+        func_8005626C(9, 0);
+        D_8007D4F8.done = 1;
+        cd_read_wait();
+    }
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/lib/libcd_800586D4", func_80058C34);
+#endif
 
 #ifdef NON_MATCHING
 /* CdRead; only delay-slot filling differs (13 diffs): the original leaves the volatile done store out of the j slot */

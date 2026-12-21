@@ -91,7 +91,7 @@ extern short D_800A40F8[];
 extern unsigned short D_800814B0[];
 
 void func_80024E18(Actor *o, short a, short b);
-void *func_80023B98(void *ot, short x, short y, short z, void *p);
+void *func_80023B98(void *ot, short x, short y, short z, SprDef *p);
 void *func_80024864(void *ot, short x, short y, short z, void *p, short a, short b);
 
 SprDef *D_8007F384;
@@ -545,14 +545,11 @@ void func_80023850(void)
     }
 }
 
-#ifdef NON_MATCHING
 /* 36 insns differ: regalloc only (d / sx / sy / w swap callee-saved regs). */
-void *func_80023B98(void *ot, short x, short y, short flags, void *dv)
+void *func_80023B98(void *ot, short x, short y, short flags, SprDef *d)
 {
-    SprDef *d = dv;
     POLY_FT4 *p;
     short sx, sy, w, h;
-    short x1, y2;
     short idx;
 
     w = d->w;
@@ -582,35 +579,45 @@ void *func_80023B98(void *ot, short x, short y, short flags, void *dv)
     func_80055C84(p, 1);
     func_80055C54(p, 0);
     if (flags & 1) {
-        x1 = sx + w - 1;
+        p->x0 = sx;
+        p->y0 = sy;
+        p->x1 = sx + w - 1;
+        p->y1 = sy;
+        p->x2 = sx;
+        p->y2 = sy + h - 1;
+        p->x3 = sx + w - 1;
+        p->y3 = sy + h - 1;
+        p->u0 = d->u;
+        p->v0 = d->v;
+        p->u1 = d->u + w - 1;
+        p->v1 = d->v;
+        p->u2 = d->u;
+        p->v2 = d->v + h - 1;
+        p->u3 = d->u + w - 1;
+        p->v3 = d->v + h - 1;
     } else {
-        x1 = sx - w + 1;
+        p->x0 = sx;
+        p->y0 = sy;
+        p->x1 = sx - w + 1;
+        p->y1 = sy;
+        p->x2 = sx;
+        p->y2 = sy + h - 1;
+        p->x3 = sx - w + 1;
+        p->y3 = sy + h - 1;
+        p->u0 = d->u;
+        p->v0 = d->v;
+        p->u1 = d->u + w - 1;
+        p->v1 = d->v;
+        p->u2 = d->u;
+        p->v2 = d->v + h - 1;
+        p->u3 = d->u + w - 1;
+        p->v3 = d->v + h - 1;
     }
-    y2 = sy + h - 1;
-    p->x0 = sx;
-    p->y0 = sy;
-    p->x1 = x1;
-    p->y1 = sy;
-    p->x2 = sx;
-    p->y2 = y2;
-    p->x3 = x1;
-    p->y3 = y2;
-    p->u0 = d->u;
-    p->v0 = d->v;
-    p->u1 = d->u + w - 1;
-    p->v1 = d->v;
-    p->u2 = d->u;
-    p->v2 = d->v + h - 1;
-    p->u3 = d->u + w - 1;
-    p->v3 = d->v + h - 1;
     p->tpage = d->tpage;
     p->clut = d->clut;
     func_80055BD4(ot, p);
     return p;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80023B98);
-#endif
 
 /* Rotated (by 90 degree steps) sprite */
 void *func_80023DE8(void *ot, short x, short y, short flags, SprDef *d, short rot)
@@ -1022,13 +1029,13 @@ void func_80025090(Actor *o, short pri)
         }
         if ((unsigned short)o->unk24 >= 0x40 || (o->unk24 & 8)) {
             if (o->unk24 != -0x20) {
-                func_80023B98(&D_8007FC30[D_8007F364].ot[pri], x, y, o->flags, p);
+                func_80023B98(&D_8007FC30[D_8007F364].ot[pri], x, y, o->flags, (SprDef *)p);
             } else {
                 func_80024864(&D_8007FC30[D_8007F364].ot[33], x, y, o->flags, p, (short)D_800814B0[0] >> 5, 0x1000);
             }
         }
     } else {
-        func_80023B98(&D_8007FC30[D_8007F364].ot[pri], x, y, o->flags, &p[(o->unk1C >> 8) + 1]);
+        func_80023B98(&D_8007FC30[D_8007F364].ot[pri], x, y, o->flags, (SprDef *)&p[(o->unk1C >> 8) + 1]);
     }
 }
 

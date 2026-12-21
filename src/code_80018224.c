@@ -513,19 +513,20 @@ void func_800186E0(Player *o) {
         }
         d = (o->unk1C & 0xF) | ((o->flags & 2) << 3);
         old = o->unk9A;
-        n = 0;
         if (d == o->unk9C) {
             if (o->unk9E < 4) {
                 o->unk9E++;
+                n = 0;
             } else {
+                n = d & 0xF;
                 if (o->unk9E < 8) {
                     o->unk9E++;
                 }
-                n = d & 0xF;
             }
         } else {
             o->unk9C = d;
             o->unk9E = 0;
+            n = 0;
         }
         if (n == 1) {
             o->unk9A += (o->unk9E < 6) ? 1 : 2;

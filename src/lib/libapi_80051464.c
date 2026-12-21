@@ -30,10 +30,10 @@ extern volatile short *D_8006BDEC;
 extern volatile int *D_8006BDF0;
 
 typedef struct {
-    volatile void *next;            /* volatile: keeps the 51738 stores in order */
+    void *next;
     int (*func1)();
     int (*func2)();
-    volatile int mask;
+    int mask;
 } INTRQ;
 
 extern INTRQ D_800B7698;         /* pad interrupt queue entry */
@@ -139,28 +139,28 @@ void func_80051700(void)
     D_8006BDE8 = 0;
 }
 
-#ifdef NON_MATCHING
-/* _patch_pad_intr: the original stores func1/func2 through a base register
-   (&q.func1) and passes base - 4, but stores next/mask absolutely; here CSE
-   turns them into -4(base) / 0xC(base-4). Volatile next/mask fixed the store
-   order (8 -> 6 aligned) */
+/* The original stores func1/func2 through a base register (&q.func1) but
+   next/mask absolutely: those two stores come from an inlined function
+   (integrate.c substitutes the constant argument into the addresses, and cse
+   never rewrites a constant address). */
+static inline void intrq_unlink(INTRQ *q)
+{
+    q->next = 0;
+    q->mask = 0;
+}
+
+/* _patch_pad_intr */
 int func_80051738(void)
 {
-    int (**p)() = &D_800B7698.func1;
-
     func_80051564();
-    p[0] = func_800517E8;
-    p[1] = func_80051850;
-    D_800B7698.next = 0;
-    D_800B7698.mask = 0;
+    D_800B7698.func1 = func_800517E8;
+    D_800B7698.func2 = func_80051850;
+    intrq_unlink(&D_800B7698);
     func_800518E4(1, &D_800B7698);
     func_800518D4(1, &D_800B7698);
     func_80051574();
     return 1;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libapi_80051464", func_80051738);
-#endif
 
 /* _remove_pad_intr */
 int func_800517B0(void)

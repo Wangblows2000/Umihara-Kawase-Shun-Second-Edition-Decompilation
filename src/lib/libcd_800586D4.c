@@ -148,10 +148,10 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libcd_800586D4", D_800113E4);
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd_800586D4", D_800113FC);
 
 #ifdef NON_MATCHING
-/* cd_read_retry; error-block register choice lets jump.c cross-jump the paths (19 diffs) */
 int func_80058A4C(int retry)
 {
     u_char param[4];
+    u_char mode;
 
     func_80056108(0);
     func_8005611C(0);
@@ -176,8 +176,9 @@ int func_80058A4C(int retry)
         }
     }
     func_8005602C();
-    param[0] = D_8007D4F8.mode;
-    if (param[0] != func_80055F94() || retry) {
+    mode = D_8007D4F8.mode;
+    param[0] = mode;
+    if (mode != func_80055F94() || retry) {
         if (func_80056130(0xE, param, 0) == 0) {
             D_8007D4F8.rcnt = -1;
             return D_8007D4F8.rcnt;
@@ -275,13 +276,11 @@ int func_80058DD4(int sectors, u_long *buf, int mode)
     return func_80058A4C(0) > 0;
 }
 
-#ifdef NON_MATCHING
-/* CdReadSync; the original reuses the in-loop &done register after the loop (register allocation diffs) */
 int func_80058F70(int mode, u_char *result)
 {
     int ret;
 
-    do {
+    while (1) {
         if (func_8005A2B4(-1) > D_8007D4F8.stime + 1200) {
             ret = -1;
         } else if (D_8007D4F8.rcnt < 0 || func_8005A2B4(-1) > D_8007D4F8.ctime + 60) {
@@ -290,19 +289,14 @@ int func_80058F70(int mode, u_char *result)
         } else {
             ret = D_8007D4F8.rcnt;
         }
-        if (mode) {
-            break;
+        if (mode || !((D_8007D4F8.done && ret == 0) || ret > 0)) {
+            func_800560E8(1, result);
+            if (D_8007D4F8.done && ret == 0)
+                ret = 1;
+            return ret;
         }
-    } while ((D_8007D4F8.done && ret == 0) || ret > 0);
-    func_800560E8(1, result);
-    if (D_8007D4F8.done && ret == 0) {
-        ret = 1;
     }
-    return ret;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libcd_800586D4", func_80058F70);
-#endif
 
 /* CdReadCallback */
 CdlCB func_80059074(CdlCB func)

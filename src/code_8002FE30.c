@@ -137,6 +137,8 @@ short func_80033B88(short id, Player *p);
 
 extern short D_800A4070[]; /* scroll x */
 extern short D_800A40F8[]; /* scroll y */
+extern short D_800A4030[]; /* camera x per zoom level */
+extern short D_800A40B8[]; /* camera y per zoom level */
 extern unsigned short D_8007F830[];
 
 void func_80031520(short x, short y, short idx, short dy, short clut, int flags);
@@ -1096,8 +1098,8 @@ void func_80032320(short x, short y, short w, short k)
     short y1;
     short sx;
     short sy;
-    int fx;
-    int fy;
+    short fx;
+    short fy;
     short xr;
     short xx;
     short ax0, ay0, ax1, ay1, ax2, ay2, ax3, ay3;
@@ -1115,19 +1117,19 @@ void func_80032320(short x, short y, short w, short k)
     p.tpage = func_80055B74(0, 0, 0x200, 0);
     y0 = y - 0x10;
     y1 = y0 + k;
+    p.u0 = 0;
+    p.v0 = 0x50;
+    p.u1 = 0xF;
+    p.v1 = 0x50;
+    p.u2 = 0;
+    p.v2 = k + 0x4F;
+    p.u3 = 0xF;
+    p.v3 = k + 0x4F;
     sx = D_800A4070[0];
     fx = D_800A4070[0];
     sy = D_800A40F8[0];
     fy = D_800A40F8[0];
-    p.v0 = 0x50;
-    p.v1 = 0x50;
-    p.v2 = k + 0x4F;
-    p.v3 = k + 0x4F;
-    p.u0 = 0;
-    p.u1 = 0xF;
-    p.u2 = 0;
-    p.u3 = 0xF;
-    for (i = 0, xx = x; i < 3; i++, xx += 16) {
+    for (xx = x, i = 0; i < 3; i++, xx += 16) {
         if ((unsigned)(D_8007F40C + 10) < 0x601) {
             xr = xx + 16;
             if (i & 1) {

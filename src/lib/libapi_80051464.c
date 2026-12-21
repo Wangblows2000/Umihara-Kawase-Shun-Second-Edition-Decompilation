@@ -183,19 +183,14 @@ int func_800517E8(void)
     return 0;
 }
 
-#ifdef NON_MATCHING
-/* pad interrupt verifier: this cc1 folds `if (x & 1) return 1; return 0;`
-   into returning x & 1 */
 int func_80051850(void)
 {
     volatile int *p = D_8006BDF0;
-
     if (p[1] & 1) {
         if (p[0] & 1)
-            return 1;
+            goto ok;
     }
     return 0;
+ok:
+    return 1;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libapi_80051464", func_80051850);
-#endif

@@ -1013,9 +1013,9 @@ void func_8003631C(void)
     case 1:
     {
         int d;
-        int ybot;
-        int dh;
-        int ytop;
+        short ybot;
+        short dh;
+        short ytop;
 
         h = D_8007F414->h;
         w = D_8007F414->w;
@@ -1038,7 +1038,7 @@ void func_8003631C(void)
         d = D_8006A0D8[(D_8007F40E * 8 + 0x80) & 0x3FF] * 3 / 512;
         ybot = sy + (h + d) / 2;
         dh = sy - d - ybot;
-        D_8007F41C += (h - (short)dh) / 4 - 2;
+        D_8007F41C = D_8007F41C + (h - dh) / 4 - 2;
         x = -x - 8;
         ytop = ybot + dh;
         if (x < 0x148) {
@@ -1078,8 +1078,8 @@ void func_8003631C(void)
                 }
             }
         }
-        ty = ybot;
-        if (ty < 0xE0 && (unsigned)(D_8007F40C + 8) < 0x601) {
+        sy = ybot;
+        if (sy < 0xE0 && (unsigned)(D_8007F40C + 8) < 0x601) {
             t = (TILE *)(D_8007F408 + D_8007F40C);
             D_8007F40C += 8;
             func_80055D34(t);
@@ -1089,9 +1089,9 @@ void func_8003631C(void)
             t->g0 = 0x53;
             t->b0 = 0x79;
             t->x0 = 0;
-            t->y0 = ty;
+            t->y0 = sy;
             t->w = 0x140;
-            t->h = 0xE0 - ty;
+            t->h = 0xE0 - sy;
             func_80055BD4(&D_8007FCE4[D_8007F364], t);
         }
         break;

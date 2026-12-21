@@ -411,7 +411,7 @@ static inline void inl_A584(Player *o) {
 void func_800186E0(Player *o) {
     RopeNode *p;
     Obj *e;
-    short a, d, i, old, held, step;
+    short a, d, i, old, step;
     short x, y, best, bi;
     short vx, vy;
     u16 ddx, ddy;
@@ -471,6 +471,7 @@ void func_800186E0(Player *o) {
             o->unk6E = 0;
             o->unkA6 = o->unkB2 = o->unkAA = o->unkB6 = o->unkC2 = o->unkBA = o->unk38;
             o->unkA8 = o->unkB4 = o->unkAC = o->unkB8 = o->unkC4 = o->unkBC = o->unk3A;
+            RN[0].flags = D_80067CAC[a];
             o->unk74 = o->unk72 = 0x80;
             RN[0].unkB = 0;
             o->unkA4 = o->unk76 = 1;
@@ -483,7 +484,6 @@ void func_800186E0(Player *o) {
             o->unk78 = 0;
             o->unk7A = 0;
             o->unk96 = 0;
-            RN[0].flags = D_80067CAC[a];
             o->unk86 = 0;
             func_8003AD78(4);
             if (func_8001EBD8(o, 0)) {
@@ -509,12 +509,12 @@ void func_800186E0(Player *o) {
         }
         d = (o->unk1C & 0xF) | ((o->flags & 2) << 3);
         old = o->unk9A;
-        held = 0;
+        x = 0;
         if (d == o->unk9C) {
             if (o->unk9E < 4) {
                 o->unk9E++;
             } else {
-                held = d & 0xF;
+                x = d & 0xF;
                 if (o->unk9E < 8) {
                     o->unk9E++;
                 }
@@ -523,13 +523,13 @@ void func_800186E0(Player *o) {
             o->unk9C = d;
             o->unk9E = 0;
         }
-        if (held == 1) {
+        if (x == 1) {
             o->unk9A += (o->unk9E < 6) ? 1 : 2;
             if (o->unk9A >= 0x70) {
                 o->unk9A = 0x70;
             }
         }
-        if (held == 4) {
+        if (x == 4) {
             i = o->unk9A;
             o->unk9A -= (o->unk9E < 6) ? 1 : 2;
             if (o->unk9A < 0 && (o->unk7C & 0xF000) != 0x1000) {

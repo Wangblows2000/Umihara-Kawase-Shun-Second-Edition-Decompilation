@@ -392,7 +392,6 @@ void *func_8005366C(void *env)
     return env;
 }
 
-#ifdef NON_MATCHING
 /* PutDispEnv */
 extern char D_80010EE4[];
 extern u_char D_8007D0C4[];
@@ -403,6 +402,7 @@ DISPENV_ *func_800536A0(DISPENV_ *env)
     int mode = 0x08000000;
     int k;
     int d;
+    int fits;
     volatile RECT_ *r;
 
     if (D_8007CFC8.debug >= 2)
@@ -431,7 +431,8 @@ DISPENV_ *func_800536A0(DISPENV_ *env)
             else
                 mode |= 3;
         }
-        if (env->disp.h > (env->pad0 == 0 ? 256 : 288))
+        fits = env->disp.h <= (env->pad0 ? 288 : 256);
+        if (!fits)
             mode |= 0x24;
         D_8007CFC0->ctl(mode);
         env->pad0 = 8;
@@ -453,11 +454,9 @@ DISPENV_ *func_800536A0(DISPENV_ *env)
             k = 3;
         else
             k = 4;
-        hs = env->screen.x * D_8007D0C4[k] + D_8007D09C[(env->pad0 * 5 + k) * 2];
+        hs = D_8007D09C[(env->pad0 * 5 + k) * 2] + env->screen.x * D_8007D0C4[k];
         d = D_8007D09C[(env->pad0 * 5 + k) * 2 + 1] - D_8007D09C[(env->pad0 * 5 + k) * 2];
-        if (env->screen.w)
-            d = (d * env->screen.w) >> 8;
-        he = hs + d;
+        he = hs + (env->screen.w ? (d * env->screen.w) >> 8 : d);
         if (env->pad0) {
             hs = (hs < 0x21C) ? 0x21C : ((hs > 0xC94) ? 0xC94 : hs);
             he = (he < hs + D_8007D0C4[k] * 4) ? hs + D_8007D0C4[k] * 4 : ((he > 0xCBC) ? 0xCBC : he);
@@ -475,9 +474,6 @@ DISPENV_ *func_800536A0(DISPENV_ *env)
     func_80055A34(&D_8007CFC8.disp, env, 0x14);
     return env;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_800536A0);
-#endif
 
 /* GetDispEnv */
 void *func_80053B98(void *env)

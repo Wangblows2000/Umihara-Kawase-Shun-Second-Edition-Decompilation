@@ -34,7 +34,9 @@ This config matches all 15 small functions tested, from 7 libraries:
 
 ```
 cc1:   tools/gcc-2.7.2/cc1   (GNU 2.7.2.3, already built in the repo)
-flags: -quiet -O2 -G0 -mgas -mips1 -mcpu=3000 -fno-builtin -g0 -w
+flags: -quiet -O2 -G0 -mgas -mips1 -mcpu=3000 -g0 -w
+       (builtins ON since round 7: CD_cachefile inlines strcpy(name, ".")
+        as sh / lh+lb block moves; dropping -fno-builtin changed no other match)
        (no -msoft-float, no -mgpopt, no -msplit-addresses)
 maspsx: tools/maspsx.py unchanged (run it with -G0 when an object has .comm data)
 as:    mips-linux-gnu-as ... -O2 -G0      <- -O2, not the game's -O1
@@ -383,7 +385,7 @@ voice manager) by position and callers.
 
 1. **Second toolchain profile** (tools/buildcfg.py, by whoever owns tools/):
    `LIB_CC1 = tools/gcc-2.7.2/cc1`,
-   `LIB_FLAGS = -quiet -O2 -G0 -mgas -mips1 -mcpu=3000 -fno-builtin -g0 -w`,
+   `LIB_FLAGS = -quiet -O2 -G0 -mgas -mips1 -mcpu=3000 -g0 -w` (no -fno-builtin, see section 2),
    maspsx `-G0`, `as -O2 -G0`. Select it by path (e.g. everything under
    `src/lib/`). fdiff/nmdiff/promote need a `--lib` switch (or path detection)
    and the trailing-nop rule from section 2. maspsx already handles 2.7.2's

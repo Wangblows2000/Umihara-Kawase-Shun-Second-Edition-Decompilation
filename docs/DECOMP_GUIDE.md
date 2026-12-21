@@ -240,3 +240,16 @@ merges sext+and+shift into `srl v,(x<<16),24` sharing the `sll`; the target (and
 - An argument computed into a short local before the other loads (`short n = sep_no | (seq_no << 8);`), and `pan & 0xFF` instead of `(u_char)pan` for a char passed as a stack argument, fixed the schedule of _SsContPanpot (func_8005EC44).
 - `(D_800B9978 + dir - 1)->pos` folds to `dir*44 + (base-44)`. `D_800B9978[dir - 1].pos` multiplies `(dir-1)*44` (func_800583C4).
 - Tried and rejected: the 2.8.1 reload_cse_regs pass (reload1.c + toplev.c). In full it breaks 36 lib matches (it replaces constants with registers that hold them, e.g. `addu a0,a0,a1` for `+1`). Limited to MEM operands in simplify_operands it gives 0 regressions but only func_80058A4C 23 -> 22 and func_80065B04 95 -> 99, so it was not adopted.
+
+### Round 7 lib tricks (agent r7 lib)
+- Lib flags no longer use -fno-builtin. 2.7.2 expands `strcpy(dst, "..")` with a constant string into a block move: 2 bytes as lhu/sh, 3 bytes as lh+lb / sh+sb when the destination alignment is known. A target with such moves plus no strcpy call wants the literal in the source, and the .rodata string symbols then come from the C file (func_800583C4 CD_cachefile).
+- `if (a & 1) { if (b & 1) goto ok; } return 0; ok: return 1;` gives a v0/v1 order that `return (a & 1) && (b & 1);` and its if/else forms do not (func_80051850).
+- A loop whose exit test and return sit inside the loop body (`while (1) { ...; if (cond) { cleanup; return ret; } }`) lets loop.c share a hoisted invariant address register with the exit code. With the return after the loop, the address is rebuilt with a fresh lui (func_80058F70 CdReadSync).
+- PutDispEnv (func_800536A0): a store-flag local (`fits = h <= (pal ? 288 : 256); if (!fits) mode |= 0x24;`) and an `x ? (d * x) >> 8 : d` expression inside the sum, in place of an if that reassigns d, fixed both the branch shape and the operand order.
+- Tried and rejected: the 2.8.1 local-alloc update_equiv_regs change that moves a single-use init insn to just before its use when outside a loop. It caused 0 regressions and fixed nothing: only func_80059ECC changed (100 -> 96 insns).
+- The permuter queue trick `while pgrep -f "permuter.py X"; do sleep; done; ...` never ends, because pgrep -f matches the waiting shell's own command line. Use `pgrep -f "[p]ermuter.py X"` or wait on a PID.
+
+- Large-draft triage: diff opcodes with registers and branch targets stripped (difflib over mnemonic+imm) to separate structure diffs from regalloc noise; fix those first.
+- A target `addu sN,vX` copy right after a few conditional ORs into vX (then more ORs into sN) means the source built the first part in a separate variable and assigned it (func_80014864 pad bits).
+- Unextended short temps: if target computes `k + 1` without sll/sra before passing to a short param, the result var is short (e.g. `short ny = k + 1`), not int.
+- Sweeping "merge var u into v" over same-type shorts can cut regalloc diffs a lot (func_800186E0: held->x, aligned 1115->609), but keep only merges that read naturally.

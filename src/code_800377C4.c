@@ -694,15 +694,20 @@ short func_80038DDC(short *p)
     short count;
     short first;
     short clut;
-    int mode;
+    short mode;
     int x;
-    short ncol, per, n;
+    short ncol;
+    short per;
+    short n;
     short i;
     short *q;
     int ofs;
     RECT *r;
     SprEnt *e;
-    short u, v, w, h;
+    short u;
+    short v;
+    short w;
+    short h;
     unsigned short *src;
 
     count = (*(short *)(p + 2) - 8) / 12;
@@ -723,8 +728,8 @@ short func_80038DDC(short *p)
         break;
     }
     clut = 0;
-    ncol = p[1];
-    if (ncol != 0) {
+    if (p[1] != 0) {
+        ncol = p[1];
         per = 1 << p[0];
         src = (unsigned short *)((char *)p + *(int *)(p + 2));
         while (ncol > 0) {
@@ -768,9 +773,9 @@ short func_80038DDC(short *p)
             v = r->y;
             D_8007F43E++;
             e->tpage = func_80055B74(mode, 0, x & 0xFFC0, r->y & 0xFF00);
+            e->x = (x - (x & 0xFFC0)) * D_8007F2C8[mode];
             e->y = v & 0xFF;
             e->clut = clut;
-            e->x = (x - (x & 0xFFC0)) * D_8007F2C8[mode];
         }
     }
     return first;

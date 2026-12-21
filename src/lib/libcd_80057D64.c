@@ -49,15 +49,10 @@ extern char D_800112CC[]; /* "CD_newmedia: Read error (PT:%08x)\n" */
 extern char D_800112F0[]; /* "CD_newmedia: sarching dir..\n" */
 extern char D_80011310[]; /* "\t%08x,%04x,%04x,%s\n" */
 extern char D_80011324[]; /* "CD_newmedia: %d dir entries found\n" */
-extern char D_80011348[]; /* "CD_cachefile: dir not found\n" */
-extern char D_80011368[]; /* "CD_cachefile: searching...\n" */
-extern char D_80011384[]; /* "." */
-extern char D_80011388[]; /* ".." */
-extern char D_8001138A[];
-extern char D_8001138C[]; /* "\t(%02x:%02x:%02x) %8d %s\n" */
-extern char D_800113A8[]; /* "CD_cachefile: %d files found\n" */
 
 extern int func_80050974(char *fmt, ...);             /* printf */
+extern char *strcpy(char *dst, const char *src);      /* inlined: builtins on */
+extern char *strcpy(char *dst, const char *src);      /* builtin */
 extern int func_800507C4(char *s1, char *s2);         /* strcmp */
 extern int func_80050884(char *s1, char *s2, int n);  /* strncmp */
 extern char *func_80055A34(char *d, char *s, int n);  /* memcpy */
@@ -97,20 +92,6 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_800112F0);
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011310);
 
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011324);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011348);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011368);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011384);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011388);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_8001138A);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_8001138C);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_800113A8);
 
 /* CdSearchFile */
 CdlFILE *func_80057D64(CdlFILE *fp, char *name)
@@ -250,7 +231,6 @@ int func_80058320(int dir, char *name)
 }
 
 /* CD_cachefile */
-#ifdef NON_MATCHING
 int func_800583C4(int dir)
 {
     u_char *cp;
@@ -261,11 +241,11 @@ int func_800583C4(int dir)
         return 1;
     if (func_80058660(1, (D_800B9978 + dir - 1)->pos, (u_long *)D_800BAF78) != 1) {
         if (D_8007D1C8 > 0)
-            func_80050974(D_80011348);
+            func_80050974("CD_cachefile: dir not found\n");
         return -1;
     }
     if (D_8007D1C8 > 1)
-        func_80050974(D_80011368);
+        func_80050974("CD_cachefile: searching...\n");
     cp = D_800BAF78;
     i = 0;
     while (cp < D_800BAF78 + 2048) {
@@ -276,11 +256,10 @@ int func_800583C4(int dir)
         *(B4 *)&D_800B9378[i].size = *(B4 *)(cp + 10);
         switch (i) {
         case 0:
-            *(u_short *)D_800B9378[0].name = *(u_short *)D_80011384;
+            strcpy(D_800B9378[0].name, ".");
             break;
         case 1:
-            *(short *)D_800B9378[1].name = *(short *)D_80011388;
-            D_800B9378[1].name[2] = D_8001138A[0];
+            strcpy(D_800B9378[1].name, "..");
             break;
         default:
             func_80055A34(D_800B9378[i].name, (char *)cp + 33, cp[32]);
@@ -288,7 +267,7 @@ int func_800583C4(int dir)
             break;
         }
         if (D_8007D1C8 > 1)
-            func_80050974(D_8001138C, D_800B9378[i].pos.minute, D_800B9378[i].pos.second,
+            func_80050974("\t(%02x:%02x:%02x) %8d %s\n", D_800B9378[i].pos.minute, D_800B9378[i].pos.second,
                           D_800B9378[i].pos.sector, D_800B9378[i].size, D_800B9378[i].name);
         cp += cp[0];
         if (++i >= 64)
@@ -298,12 +277,9 @@ int func_800583C4(int dir)
     if (i < 64)
         D_800B9378[i].name[0] = 0;
     if (D_8007D1C8 > 1)
-        func_80050974(D_800113A8, i);
+        func_80050974("CD_cachefile: %d files found\n", i);
     return 1;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libcd_80057D64", func_800583C4);
-#endif
 
 /* cd_read */
 int func_80058660(int sectors, int lba, u_long *buf)

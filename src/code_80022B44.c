@@ -88,7 +88,7 @@ typedef struct {
 extern Spr16 D_80080390[];
 extern short D_800A4070[];
 extern short D_800A40F8[];
-extern unsigned short D_800814B0;
+extern unsigned short D_800814B0[];
 
 void func_80024E18(Actor *o, short a, short b);
 void *func_80023B98(void *ot, short x, short y, short z, void *p);
@@ -1025,7 +1025,7 @@ void func_80025090(Actor *o, short pri)
             if (o->unk24 != -0x20) {
                 func_80023B98(&D_8007FC30[D_8007F364].ot[pri], x, y, o->flags, p);
             } else {
-                func_80024864(&D_8007FC30[D_8007F364].ot[33], x, y, o->flags, p, (short)D_800814B0 >> 5, 0x1000);
+                func_80024864(&D_8007FC30[D_8007F364].ot[33], x, y, o->flags, p, (short)D_800814B0[0] >> 5, 0x1000);
             }
         }
     } else {
@@ -1052,7 +1052,7 @@ void func_800252B0(Actor *o, short pri)
             if (o->unk24 != -0x20) {
                 func_80024C44(&D_8007FC30[D_8007F364].ot[pri], x, y, 0x80, (SprDef *)p);
             } else {
-                func_80024864(&D_8007FC30[D_8007F364].ot[33], x, y, 0, p, (short)D_800814B0 >> 5, 0x1000);
+                func_80024864(&D_8007FC30[D_8007F364].ot[33], x, y, 0, p, (short)D_800814B0[0] >> 5, 0x1000);
             }
         }
     } else {

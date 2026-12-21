@@ -158,3 +158,4 @@
 - gp-relative access needs tentative definitions (`u8 D_x[8];`). Declaring the symbol `extern` gives absolute addressing.
 - To avoid a base-pointer register the target does not use, write the fields directly off the main struct.
 - `if (c ? A : B)` gives a beqz/j layout.
+- To keep a volatile store out of a jalr delay slot (and to get a base-register pseudo), store through a computed pointer: `*(volatile int *)(p + 8) = 0;`.

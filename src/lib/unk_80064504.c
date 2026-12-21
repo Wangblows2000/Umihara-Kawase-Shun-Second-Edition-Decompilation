@@ -67,4 +67,49 @@ u_char func_80064504(void)
     return found;
 }
 
+/* _SsVmDoAllocate; 32 diffs: cse picks &_svm_cur.vag / &_svm_cur.prog as address anchors in the original */
+#ifdef NON_MATCHING
+/* ProgAtr as the voice manager uses it: the SPU addresses of the VAGs are kept in its reserved words */
+typedef struct {
+    char pad0[0xC];
+    u_short vag_addr[2]; /* 0xC */
+} SVM_PG;
+
+extern SVM_PG *D_800BC924;     /* _svm_pg */
+extern u_short D_800BC670[];   /* _svm_sreg_buf, 8 per voice */
+extern u_char D_800BC650[];    /* _svm_sreg_dirty */
+extern long D_800BC7F8[];      /* _svm_envx_hist */
+extern short D_800BC8D8;       /* _svm_rr_add */
+
+void func_80064774(void)
+{
+    long i;
+    short vi;
+    u_short adsr2;
+    short rr;
+    VagAtr *tn;
+
+    vi = D_800BC940.voice << 3;
+    D_800BC110[D_800BC940.voice].unk6 = 0x7FFF;
+    for (i = 0; i < 16; i++) {
+        D_800BC7F8[i] &= ~(1 << D_800BC940.voice);
+    }
+    if ((D_800BC940.vag & 1) > 0) {
+        D_800BC670[vi + 3] = D_800BC924[(D_800BC940.vag - 1) / 2].vag_addr[0];
+    } else {
+        D_800BC670[vi + 3] = D_800BC924[(D_800BC940.vag - 1) / 2].vag_addr[1];
+    }
+    D_800BC650[D_800BC940.voice] |= 8;
+    tn = &D_800BC930[D_800BC940.prog * 16 + (char)D_800BC940.tone];
+    D_800BC670[vi + 4] = tn->adsr1;
+    adsr2 = tn->adsr2;
+    rr = D_800BC8D8 + (adsr2 & 0x1F);
+    if (rr >= 0x20) {
+        rr = 0x1F;
+    }
+    D_800BC670[vi + 5] = rr | (adsr2 & 0xFFE0);
+    D_800BC650[D_800BC940.voice] |= 0x30;
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/lib/unk_80064504", func_80064774);
+#endif

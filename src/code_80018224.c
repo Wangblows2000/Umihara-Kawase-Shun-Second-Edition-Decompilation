@@ -1628,10 +1628,10 @@ short func_8001BF00(short x, short y) {
     nm = ~m;
     c = s = px & 7;
     do {
+    q = p + 1;
     if (TCOL(p, c, 7) & m) {
         goto fail;
     }
-    q = p + 1;
     p += D_8007F388;
     if (TCOL(p, c, 7)) {
         goto fail;

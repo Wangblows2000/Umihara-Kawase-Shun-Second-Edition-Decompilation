@@ -1,7 +1,7 @@
 function,vram,size,status
 func_8001164C,8001164C,E0,matching
 func_8001172C,8001172C,318,matching
-func_80011A44,80011A44,1C38,asm
+func_80011A44,80011A44,1C38,matching
 func_8001367C,8001367C,3B8,matching
 func_80013A34,80013A34,18,matching
 func_80013A4C,80013A4C,8,matching
@@ -422,7 +422,7 @@ func_80044608,80044608,94,matching
 func_8004469C,8004469C,54,matching
 func_800446F0,800446F0,20,matching
 func_80044710,80044710,84,matching
-func_80044794,80044794,CF4,asm
+func_80044794,80044794,CF4,matching
 func_80045488,80045488,1B4,matching
 func_8004563C,8004563C,1AC,matching
 func_800457E8,800457E8,1AC,matching

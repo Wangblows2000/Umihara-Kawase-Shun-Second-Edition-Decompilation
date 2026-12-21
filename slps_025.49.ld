@@ -31,6 +31,7 @@ SECTIONS
         build/src/code_8003F9C0.o(.rodata);
         build/src/code_8004184C.o(.rodata);
         build/src/code_80042CDC.o(.rodata);
+        . += 4;
         build/src/code_80047488.o(.rodata);
         build/src/code_8004AC74.o(.rodata);
         build/src/code_8004CBF4.o(.rodata);

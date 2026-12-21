@@ -535,10 +535,6 @@ typedef struct {
 } Unk800B5190; /* 0x10 */
 Unk800B5190 *func_8003D72C(short i);
 
-#ifdef NON_MATCHING
-/* 59 diffs, all register assignment: target has -1 const in s4 and sel in s5,
- * &D_800696D8 in s6 and res in s7; here the two pairs are swapped (global-alloc
- * priority near-ties: sel 3210 vs -1 3175, res 1904 vs addr 1857). */
 DR_MODE **D_8007F5D0;
 SPRT **D_8007F5B4;
 void (*D_8007F5D8)(void);
@@ -594,7 +590,6 @@ short func_80044794(short mode, void (*cb)(void)) {
     short sub;
     short sub2;
     short sub3;
-    short i;
 
     sel = 0;
     dmp[0] = dm[0];
@@ -791,85 +786,86 @@ short func_80044794(short mode, void (*cb)(void)) {
             D_8007F5A0 = 0;
             D_8007F5DC = 0;
             for (;;) {
-            i = sub3;
-            if (i == 0) {
-                r = func_80046960(0);
-            }
-            if (i == 1) {
-                D_8007F598 = 2;
-                D_8007F5AA = 0;
-                r = func_80046960(1);
-            }
-            if (r == -1) {
-                D_8007F5A8 = 2;
-                k = 1;
-                goto top;
-            }
-            if (r == 0) {
-                D_8007F5A8 = 2;
-                k = 1;
-                goto top;
-            }
-            sub2 = 0;
-            D_8007F5CE = D_8007F5A0 + D_8007F5DC - 1;
-            loop2c:
-                D_8007F5BA = 0;
-                if (sub2 == -2) {
-                    continue;
+                if (sub3 == 0) {
+                    r = func_80046960(0);
                 }
-                if (sub2 == 0) {
-                    for (i = 0; i != 8; i++) {
-                        D_800B75B0[i] = 0x40;
-                    }
-                    D_800B75B0[8] = 0;
-                    for (i = 0;; i++) {
-                        unsigned char ch;
-                        if ((ch = D_8006B768[i]) == 0) {
-                            break;
-                        }
-                        D_800B75B0[i] = ch;
-                    }
-                    if (D_800696D8[*func_8003EAD8(D_8007F5CE)].num >= 10) {
-                        D_800B75B0[i] = D_800696D8[*func_8003EAD8(D_8007F5CE)].num / 10 + 0x10;
-                        D_800B75B0[i + 1] = D_800696D8[*func_8003EAD8(D_8007F5CE)].num % 10 + 0x10;
-                    } else {
-                        D_800B75B0[i] = D_800696D8[*func_8003EAD8(D_8007F5CE)].num + 0x10;
-                    }
-                    D_8007F5CA = func_8003EAD8(D_8007F5CE)[3];
-                    D_8007F5C6 = func_8003EAD8(D_8007F5CE)[2];
-                    D_8007F5BC = D_800696D8[*func_8003EAD8(D_8007F5CE)].b2;
+                if (sub3 == 1) {
                     D_8007F598 = 2;
                     D_8007F5AA = 0;
-                    res = func_80047160(0);
+                    r = func_80046960(1);
                 }
-                if (sub2 == 1) {
-                    D_8007F598 = 3;
-                    D_8007F5AA = 0;
-                    res = func_80047160(2);
+                if (r == -1) {
+                    D_8007F5A8 = 2;
+                    k = 1;
+                    goto top;
                 }
-                if (res == -1) {
-                    D_8007F5A8 = 3;
-                    sub3 = 1;
-                    continue;
+                if (r == 0) {
+                    D_8007F5A8 = 2;
+                    k = 1;
+                    goto top;
                 }
-                if (res == 0) {
-                    i = func_8004C7F8(0);
-                    if (i == 0) {
-                        if ((short)func_80047EFC(D_8007F5CE) == 0) {
-                            D_8007F5A6 = -1;
-                            sub2 = -2;
-                            sub3 = 1;
+                sub2 = 0;
+                D_8007F5CE = D_8007F5A0 + D_8007F5DC - 1;
+                for (;;) {
+                    short i;
+
+                    D_8007F5BA = 0;
+                    if (sub2 == -2) {
+                        break;
+                    }
+                    if (sub2 == 0) {
+                        for (i = 0; i != 8; i++) {
+                            D_800B75B0[i] = 0x40;
+                        }
+                        D_800B75B0[8] = 0;
+                        for (i = 0;; i++) {
+                            unsigned char ch;
+                            if ((ch = D_8006B768[i]) == 0) {
+                                break;
+                            }
+                            D_800B75B0[i] = ch;
+                        }
+                        if (D_800696D8[*func_8003EAD8(D_8007F5CE)].num >= 10) {
+                            D_800B75B0[i] = D_800696D8[*func_8003EAD8(D_8007F5CE)].num / 10 + 0x10;
+                            D_800B75B0[i + 1] = D_800696D8[*func_8003EAD8(D_8007F5CE)].num % 10 + 0x10;
                         } else {
+                            D_800B75B0[i] = D_800696D8[*func_8003EAD8(D_8007F5CE)].num + 0x10;
+                        }
+                        D_8007F5CA = func_8003EAD8(D_8007F5CE)[3];
+                        D_8007F5C6 = func_8003EAD8(D_8007F5CE)[2];
+                        D_8007F5BC = D_800696D8[*func_8003EAD8(D_8007F5CE)].b2;
+                        D_8007F598 = 2;
+                        D_8007F5AA = 0;
+                        res = func_80047160(0);
+                    }
+                    if (sub2 == 1) {
+                        D_8007F598 = 3;
+                        D_8007F5AA = 0;
+                        res = func_80047160(2);
+                    }
+                    if (res == -1) {
+                        D_8007F5A8 = 3;
+                        sub3 = 1;
+                        break;
+                    }
+                    if (res == 0) {
+                        i = func_8004C7F8(0);
+                        if (i == 0) {
+                            if ((short)func_80047EFC(D_8007F5CE) == 0) {
+                                D_8007F5A6 = -1;
+                                sub2 = -2;
+                                sub3 = 1;
+                            } else {
+                                D_8007F5A6 = -1;
+                                sub2 = 1;
+                            }
+                        }
+                        if (i == -1) {
                             D_8007F5A6 = -1;
                             sub2 = 1;
                         }
                     }
-                    if (i == -1) {
-                        D_8007F5A6 = -1;
-                        sub2 = 1;
-                    }
                 }
-                goto loop2c;
             }
         case 3:
             sub = 0;
@@ -937,6 +933,8 @@ short func_80044794(short mode, void (*cb)(void)) {
                 sub2 = 0;
                 for (;;) {
                     Unk800B5190 *p;
+                    short i;
+
                     D_8007F5BA = 0;
                     if (sub2 == -2) {
                         break;
@@ -1012,13 +1010,6 @@ short func_80044794(short mode, void (*cb)(void)) {
         }
     }
 }
-#else
-INCLUDE_RODATA("asm/nonmatchings/code_80042CDC", jtbl_80010954);
-
-INCLUDE_RODATA("asm/nonmatchings/code_80042CDC", jtbl_8001096C);
-
-INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_80044794);
-#endif
 
 short func_80045488(short flag, short mode) {
     short max;

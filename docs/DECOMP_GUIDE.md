@@ -574,3 +574,6 @@ instead of sweeping variants blind.
   Also: `beqz` over the rest of a loop body with its slot filled from the fall-through means do/while; in a `for` the skipped-to label sits before NOTE_INSN_LOOP_VTOP and reorg predicts it taken.
   `(short_var & 0x3FFF) | 0x8000 | (int & ~0xFFFF)` puts the `ori 0x8000` on the other operand, while 0x4000 (fits a short) stays with the var: tells short from u16.
 - sched.c pending-list flush (func_800186E0): a store is made to depend on every earlier memory ref in its block when more than 32 refs are pending, so in blocks with 30+ loads/stores count the refs (gccdbg s) before permuting statements: one ref more or less moves the flush. func_800186E0 needs the flush at exactly 32 pending refs; a cc1 with `>= 32` instead of `> 32` fixes it and changes no matched game function, `>= 31` breaks func_8003AD78.
+- func_80011A44 MATCHED (453 -> 0): in a huge loop, a constant or address that the draft hoists and the target rebuilds at each use (`addiu v0,zero,1`) can mean loop.c's insn_count is too low.
+  The missing insns were duplicated source tails (the exit code in each switch case, AddPrim calls in each draw branch) that jump2 merges later. Undoing `goto skip` sharing took it from 213 to 22.
+  Splitting a function-wide pointer/short into block locals (`StageDef *p; short ev;`) then fixed the last v0/v1/a0 swaps.

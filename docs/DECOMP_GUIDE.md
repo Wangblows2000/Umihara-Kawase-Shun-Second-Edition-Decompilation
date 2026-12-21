@@ -310,6 +310,17 @@ merges sext+and+shift into `srl v,(x<<16),24` sharing the `sll`; the target (and
 - loop.c: every already-moved invariant doubles insn_count for the rest of
   that loop, and each move lowers threshold by 3. This decides whether a
   constant address is hoisted out of one loop level or both.
-- func_80066A94 (_SsVabOpenHeadWithMode) matched. (1) The target's `vabid < 16` test branches straight to the shared error block, not to the later `vab_id >= 16` test: `} else goto fail; if (vab_id >= 16) { fail: unlock(0); return -1; }`. (2) An a1/a2 swap was a global-alloc priority tie (`floor_log2(refs) * refs / live_length` is integer math, so both were 0 and the lower pseudo number won). A local `u_long form = hdr->form;` gave the load an earlier pseudo and fixed it. The permuter found this as `new_var`.
+- func_80066A94 (_SsVabOpenHeadWithMode) matched. (1) The target's `vabid < 16` test branches straight to the shared error block, not to the later `vab_id >= 16` test: `} else goto fail; if (vab_id >= 16) { fail: unlock(0); return -1; }`. (2) An a1/a2 swap was a global-alloc priority tie (global.c allocno_compare: `floor_log2(refs) * refs / live_length * 10000`; both were 2*4/16 = 1*3/6 = 0.5, so the lower pseudo number won). A local `u_long form = hdr->form;` gave the load an earlier pseudo and fixed it. The permuter found this as `new_var`.
 - With a volatile loop counter, `for (...; i++)` re-reads i after the store, but `i += 1` does not (func_8005C744 tail).
 - In func_8005C744, `(RAW & 0xFF) | (rate << 8) | (mode << 8)` keeps the RAW lhu first. `((rate | mode) << 8)` lets sched hoist the `or` above the load. Neither gives the target's `or` then `sll`, so 12 insns still differ.
+
+### Round 9 notes (dead ends, to save the next attempt time)
+- func_8003631C: the last `sb ..0x25` uses the a1 arg copy in the original
+  because sched1 put `a1 = p` before the last store (local-alloc's
+  optimize_reg_copy_1 then rewrote the store). Reordering the UV stores,
+  setUVWH-style comma statements and moving `x = nx; sx += w;` did not change it.
+- func_8004FC30: wrapping dm/sp/dm2/sp2 in one local struct folds the
+  0x60/0x130 offsets into the store displacements (the target keeps a separate
+  `addiu 0x60` / `addiu 0x130`), so the arrays were separate locals.
+- func_80030828: the original's dead `addu t6,t0,zero` is not caused by the
+  inline helper's `n` initialisation (`short n = 0;`, `n = 0; for (;...)`).

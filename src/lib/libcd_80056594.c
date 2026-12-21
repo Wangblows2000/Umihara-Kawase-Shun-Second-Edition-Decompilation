@@ -70,13 +70,8 @@ extern int func_8005A628(void);            /* CheckCallback */
 int func_80056594(void);
 void func_800574D4(void);
 
-#define COPY8(d, s)                                                 \
-    if (d) {                                                        \
-        u_char *_d = (u_char *)(d), *_s = (u_char *)(s);            \
-        int _n = 8;                                                 \
-        while (_n--)                                                \
-            *_d++ = *_s++;                                          \
-    }
+#define COPY8(d, s) { u_char *_d = (u_char *)(d), *_s = (u_char *)(s); int _n = 8; if (_d) while (_n--) *_d++ = *_s++; }
+
 
 static inline void set_alarm(char *name)
 {
@@ -127,9 +122,99 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_800110FC);
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_80011110);
 
 /* getintr */
+#ifdef NON_MATCHING
+extern int D_8007D1D4;     /* shell open count */
+extern int D_8007D284[];   /* commands whose Acknowledge completes them */
+extern int D_8007D384[];   /* commands whose Acknowledge carries status */
+extern char D_800110D4[];  /* "DiskError: " */
+extern char D_800110E0[];  /* "com=%s,code=(%02x:%02x)\n" */
+extern char D_800110FC[];  /* "CDROM: unknown intr" */
+extern char D_80011110[];  /* "(%d)\n" */
+
+int func_80056594(void)
+{
+    volatile u_char intr;
+    u_char result[8];
+    int i, j;
+    int err = 0;
+
+    *D_8007D484 = 1;
+    intr = *D_8007D490 & 7;
+    if (intr == 0)
+        return 0;
+    while (intr != (*D_8007D490 & 7))
+        intr = *D_8007D490 & 7;
+    for (i = 0; i < 8; i++) {
+        if (!(*D_8007D484 & 0x20))
+            break;
+        result[i] = *D_8007D488;
+    }
+    for (j = i; j < 8; j++)
+        result[j] = 0;
+    *D_8007D484 = 1;
+    *D_8007D490 = 7;
+    *D_8007D48C = 7;
+    if (intr != 3 || D_8007D384[D_8007D1DD]) {
+        if (!(D_8007D1CC & 0x10) && (result[0] & 0x10))
+            D_8007D1D4++;
+        D_8007D1CC = result[0];
+        D_8007D1D0 = result[1];
+        err = result[0] & 0x1D;
+    }
+    if (intr == 5) {
+        if (D_8007D1C8 > 2)
+            func_80050974(D_800110D4);
+        if (D_8007D1C8 > 2)
+            func_80050974(D_800110E0, D_8007D1E4[D_8007D1DD], D_8007D1CC, D_8007D1D0);
+    }
+    switch (intr) {
+    case 3:
+        if (err) {
+            D_8007D49C.sync = 5;
+            COPY8(D_800B9340, result);
+            return 2;
+        }
+        if (D_8007D284[D_8007D1DD]) {
+            D_8007D49C.sync = 3;
+            COPY8(D_800B9340, result);
+            return 1;
+        }
+        D_8007D49C.sync = 2;
+        COPY8(D_800B9340, result);
+        return 2;
+    case 2:
+        D_8007D49C.sync = err ? 5 : 2;
+        COPY8(D_800B9340, result);
+        return 2;
+    case 1:
+        if (err && i == 1)
+            err = 0;
+        D_8007D49C.ready = err ? 5 : 1;
+        COPY8(D_800B9348, result);
+        *D_8007D484 = 0;
+        *D_8007D490 = 0;
+        return 4;
+    case 4:
+        D_8007D49C.ready = D_8007D49C.c = 4;
+        COPY8(D_800B9350, result);
+        COPY8(D_800B9348, result);
+        return 4;
+    case 5:
+        D_8007D49C.sync = D_8007D49C.ready = 5;
+        COPY8(D_800B9340, result);
+        COPY8(D_800B9348, result);
+        return 6;
+    default:
+        func_80057D04(D_800110FC);
+        func_80050974(D_80011110, intr);
+        return 0;
+    }
+}
+#else
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", jtbl_8001111C);
 
 INCLUDE_ASM("asm/nonmatchings/lib/libcd_80056594", func_80056594);
+#endif
 
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_80011130);
 

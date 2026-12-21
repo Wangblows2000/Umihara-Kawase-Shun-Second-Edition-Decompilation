@@ -23,17 +23,97 @@ extern u_char D_800BC960[];     /* _svm_vab_used */
 extern long D_800BC9C0[];       /* _svm_vab_start */
 extern u_short D_800BC9B8;      /* _svm_vab_count? */
 extern short D_800BC922;        /* kMaxPrograms */
-extern ProgAtr *D_800BC898[];
+typedef struct {
+    char pad0[0x18];
+    u_char mvol; /* 0x18 */
+} VabHdr;
+
+extern VabHdr *D_800BC898[];   /* _svm_vab_vh */
 extern ProgAtr *D_800BC858[];
 extern VagAtr *D_800BC8E0[];
 extern ProgAtr *D_800BC924;     /* _svm_pg */
-extern ProgAtr *D_800BC92C;
+extern VabHdr *D_800BC92C;     /* _svm_vh */
 extern SVM_CUR1 D_800BC941;
 void func_8005C2D4(long addr); /* SpuFree */
 long func_80063D3C(void);
 void func_80063D14(long mode);
 
+extern char D_800BC934;            /* spuVmMaxVoice */
+extern unsigned int D_8007E9D8;    /* _snd_vmask */
+extern short D_800BC954;
+extern short D_800BC920;           /* mono flag */
+extern u_short D_800BC670[];       /* _svm_sreg_buf, 8 per voice */
+extern u_char D_800BC650[];        /* _svm_sreg_dirty */
+short func_80066884(short vab_id, short prog);
+
+/* _SsVmSetVol */
+#ifdef NON_MATCHING
+long func_800662E4(short seq_sep_no, short vab_id, short prog, u_short vol, u_short pan)
+{
+    SEQ_STRUCT *score;
+    long count;
+    short v;
+    long t;
+    u_long u, l, r, p, l0, r0;
+
+    count = 0;
+    score = &D_800BB870[seq_sep_no & 0xFF][(seq_sep_no & 0xFF00) >> 8];
+    func_80066884(vab_id, prog);
+    D_800BC954 = seq_sep_no;
+    if (pan == 0)
+        pan = 1;
+    if (vol == 0)
+        vol = 1;
+    for (v = 0; v < D_800BC934; v++) {
+        if (D_8007E9D8 & (1 << v))
+            continue;
+        if (D_800BC110[v].seq_sep_no != seq_sep_no || D_800BC110[v].pg != prog
+            || D_800BC110[v].vab_id != vab_id)
+            continue;
+        if ((short)score->vol[score->channel] != vol && (short)score->vol[score->channel] == 0)
+            score->vol[score->channel] = 1;
+        t = D_800BC110[v].vol * vol / 127;
+        t = t * (D_800BC92C->mvol * 0x3FFF) / 16129;
+        u = (u_long)(t * D_800BC924[prog].mvol
+                     * D_800BC930[D_800BC110[v].prog * 16 + D_800BC110[v].tone].vol) / 16129;
+        l0 = u * (u_short)score->voll / 127;
+        r0 = u * (u_short)score->volr / 127;
+        p = D_800BC930[D_800BC110[v].prog * 16 + D_800BC110[v].tone].pan;
+        if (p < 64) {
+            r = r0 * p / 63;
+            l = l0;
+        } else {
+            l = l0 * (127 - p) / 63;
+            r = r0;
+        }
+        p = D_800BC924[D_800BC110[v].pg].mpan;
+        if (p < 64)
+            r = r * p / 63;
+        else
+            l = l * (127 - p) / 63;
+        p = pan & 0xFF;
+        if (p < 64)
+            r = r * p / 63;
+        else
+            l = l * (127 - p) / 63;
+        if (D_800BC920 == 1) {
+            if (l < r)
+                l = r;
+            else
+                r = l;
+        }
+        l = l * l / 0x3FFF;
+        r = r * r / 0x3FFF;
+        D_800BC670[v * 8] = l;
+        D_800BC670[v * 8 + 1] = r;
+        D_800BC650[v] |= 3;
+        count++;
+    }
+    return count;
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/lib/libsnd_800662E4", func_800662E4);
+#endif
 
 /* _SsVmVSetUp */
 short func_80066884(short vab_id, short prog)

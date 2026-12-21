@@ -15,18 +15,16 @@ extern int D_800B9324;
 extern int D_800B932C;
 
 /* StGetNext */
-#ifdef NON_MATCHING
-/* 1 insn: the original's not-taken branch of the first test goes back to
-   the status reload; cse follow-jumps here skips it */
+/* the sector status is volatile (the CD interrupt updates it) */
 int func_800594A4(u_long **addr, u_long **header)
 {
-    u_short *h = (u_short *)&D_800B9338[D_800B9324];
+    volatile u_short *h = (volatile u_short *)&D_800B9338[D_800B9324];
 
     if (*h == 1) {
         D_800B9324 = 0;
         if (D_800B932C)
             *h = 0;
-        h = (u_short *)&D_800B9338[D_800B9324];
+        h = (volatile u_short *)&D_800B9338[D_800B9324];
     }
     if (*h != 2)
         return 1;
@@ -35,6 +33,3 @@ int func_800594A4(u_long **addr, u_long **header)
     *header = (u_long *)h;
     return 0;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libcd_800594A4", func_800594A4);
-#endif

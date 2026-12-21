@@ -464,3 +464,6 @@ instead of sweeping variants blind.
   gets the counter's register (fade in FC30) - natural if the code reads well.
 - Duplicate stores in if/else (`if (j) x = t; else x = 0;`) -> ternary
   `x = j != 0 ? t : 0;` changes the branch shape to orig's.
+
+- Library (round 8): func_8005B584 (_spu_writeByIO) matched with `void f(u_char *addr, u_long size) { u_short *p = (u_short *)addr; ...*p++ }`. The pointer param is copied into a local late, so a0 stays live past the first load and that load takes a1. A plain `u_short *addr` param is copied at entry and frees a0. The caller passes u_char * (_spu_write).
+- A hardware register indexed by a channel, `*(volatile u_long *)(0x1F801088 + ((ch) << 4))`, gives `lui; addu; lw 0x1088` at every access, with ch<<4 shared. Written `(ch) * 16`, the MULT stays symbolic under EXPAND_SUM and memory_address forces the whole sum into one register (`lui; ori 0x1088; addu`). See func_80059ECC.

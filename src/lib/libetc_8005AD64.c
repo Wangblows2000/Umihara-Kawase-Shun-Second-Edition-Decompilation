@@ -51,7 +51,6 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005AD64", D_800114BC);
 INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005AD64", D_800114D8);
 
 /* setIntrDMA */
-#ifdef NON_MATCHING
 /* setIntrDMA: only delay slots differ: the original fills the first beq and
    the j with `move v0,a3` taken from the return path (as GCC 2.8 reorg does);
    2.7.2 leaves the beq slot empty */
@@ -70,9 +69,6 @@ void *func_8005AF30(int ch, void (*func)(void))
     }
     return old;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libetc_8005AD64", func_8005AF30);
-#endif
 
 /* memclr */
 void func_8005AFDC(int *p, int n)

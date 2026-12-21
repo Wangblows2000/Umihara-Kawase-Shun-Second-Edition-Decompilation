@@ -194,3 +194,12 @@ Every variant either changed nothing or broke existing matches. The remaining dr
 - cse-notregcost: 2.8 notreg_cost, so a lowpart truncating SUBREG of a pseudo costs like a register in cse. Without it, short/char parameters get a second register (the HImode/QImode param pseudo is kept apart from the incoming SImode pseudo: `addu t1,a2` copies on entry, `move v1,a0` before an sb). 13 lib drafts matched with it, 0 regressions.
 - reorg-ujump: 2.8 fill_simple_delay_slots also fills an unconditional jump from its target. Signs that you need it: a conditional branch slot stolen from a following `j` (steal_delay_list_from_fallthrough), a `j` whose slot holds the 2nd insn of the target block, a `j join` filled before the earlier branch to the else block.
 - When a lib near-miss is about which register or which delay-slot insn, compile it with tools/gcc-2.8.1/cc1 and the lib flags. If 2.8.1 gets it right, diff the pass in /home/user/gcc and backport. Rebuild with `GCC_WORK=<scratch> sh tools/build_gcc.sh 2.7.2`, then run `LIB_CC1=<new cc1> tools/checkc.py --nm src/lib/*.c` to check every match.
+
+### Library cc1: make_extraction backport (tools/patches/gcc-2.7.2.3-combine-extraction.patch)
+`(short_x & 0xFF00) >> 8` where the sign-extended `short_x` is also used later: stock 2.7.2 combine
+merges sext+and+shift into `srl v,(x<<16),24` sharing the `sll`; the target (and 2.8.1) keeps
+`sll; sra; andi 0xff00; sra 8`. Cause: 2.8.1's `make_extraction` (may return 0, uses
+`wanted_inner_reg_mode`). The patch backports it plus the null checks in its callers
+(find_split_point, make_field_assignment). Found by stepping both cc1s in gdb with
+`break recog_for_combine if insn->fld[0].rtint == UID` + `call (void)debug_rtx(*pnewpat)`
+(rebuild combine.o with -O0 -g in a scratch GCC_WORK tree first).

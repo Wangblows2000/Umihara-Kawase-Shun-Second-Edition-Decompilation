@@ -234,7 +234,6 @@ void func_80058C34(void)
     }
 }
 
-#ifdef NON_MATCHING
 /* CdRead; only delay-slot filling differs (13 diffs): the original leaves the volatile done store out of the j slot */
 int func_80058DD4(int sectors, u_long *buf, int mode)
 {
@@ -275,9 +274,6 @@ int func_80058DD4(int sectors, u_long *buf, int mode)
     }
     return func_80058A4C(0) > 0;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libcd_800586D4", func_80058DD4);
-#endif
 
 #ifdef NON_MATCHING
 /* CdReadSync; the original reuses the in-loop &done register after the loop (register allocation diffs) */

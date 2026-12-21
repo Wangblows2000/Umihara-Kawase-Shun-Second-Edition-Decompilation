@@ -1,0 +1,284 @@
+--- a/combine.c	2026-12-21 12:54:19.131441331 +0000
++++ b/combine.c	2026-12-21 12:54:19.132826065 +0000
+@@ -2597,11 +2597,14 @@
+ 	      && XEXP (*split, 0) == SET_DEST (x)
+ 	      && XEXP (*split, 1) == const0_rtx)
+ 	    {
+-	      SUBST (SET_SRC (x),
+-		     make_extraction (GET_MODE (SET_DEST (x)),
+-				      XEXP (SET_SRC (x), 0),
+-				      pos, NULL_RTX, 1, 1, 0, 0));
+-	      return find_split_point (loc, insn);
++	      rtx extraction = make_extraction (GET_MODE (SET_DEST (x)),
++						XEXP (SET_SRC (x), 0),
++						pos, NULL_RTX, 1, 1, 0, 0);
++	      if (extraction != 0)
++		{
++		  SUBST (SET_SRC (x), extraction);
++		  return find_split_point (loc, insn);
++		}
+ 	    }
+ 	  break;
+ 
+@@ -5045,7 +5048,8 @@
+      ignore the POS lowest bits, etc.  */
+   enum machine_mode is_mode = GET_MODE (inner);
+   enum machine_mode inner_mode;
+-  enum machine_mode wanted_mem_mode = byte_mode;
++  enum machine_mode wanted_inner_mode = byte_mode;
++  enum machine_mode wanted_inner_reg_mode = word_mode;
+   enum machine_mode pos_mode = word_mode;
+   enum machine_mode extraction_mode = word_mode;
+   enum machine_mode tmode = mode_for_size (len, MODE_INT, 1);
+@@ -5092,7 +5096,8 @@
+ 
+   if (tmode != BLKmode
+       && ! (spans_byte && inner_mode != tmode)
+-      && ((pos_rtx == 0 && pos == 0 && GET_CODE (inner) != MEM
++      && ((pos_rtx == 0 && (pos % BITS_PER_WORD) == 0
++	   && GET_CODE (inner) != MEM
+ 	   && (! in_dest
+ 	       || (GET_CODE (inner) == REG
+ 		   && (movstrict_optab->handlers[(int) tmode].insn_code
+@@ -5112,8 +5117,8 @@
+ 	 field.  If the original and current mode are the same, we need not
+ 	 adjust the offset.  Otherwise, we do if bytes big endian.  
+ 
+-	 If INNER is not a MEM, get a piece consisting of the just the field
+-	 of interest (in this case POS must be 0).  */
++	 If INNER is not a MEM, get a piece consisting of just the field
++	 of interest (in this case POS % BITS_PER_WORD must be 0).  */
+ 
+       if (GET_CODE (inner) == MEM)
+ 	{
+@@ -5137,10 +5142,11 @@
+ 	    new = gen_rtx (SUBREG, tmode, inner,
+ 			   (WORDS_BIG_ENDIAN
+ 			    && GET_MODE_SIZE (inner_mode) > UNITS_PER_WORD
+-			    ? ((GET_MODE_SIZE (inner_mode)
+-				- GET_MODE_SIZE (tmode))
+-			       / UNITS_PER_WORD)
+-			    : 0));
++			    ? (((GET_MODE_SIZE (inner_mode)
++				 - GET_MODE_SIZE (tmode))
++				/ UNITS_PER_WORD)
++			       - pos / BITS_PER_WORD)
++			    : pos / BITS_PER_WORD));
+ 	  else
+ 	    new = inner;
+ 	}
+@@ -5185,12 +5191,12 @@
+ 	  || (pos_rtx != 0 && len != 1)))
+     return 0;
+ 
+-  /* Get the mode to use should INNER be a MEM, the mode for the position,
++  /* Get the mode to use should INNER not be a MEM, the mode for the position,
+      and the mode for the result.  */
+ #ifdef HAVE_insv
+   if (in_dest)
+     {
+-      wanted_mem_mode = insn_operand_mode[(int) CODE_FOR_insv][0];
++      wanted_inner_reg_mode = insn_operand_mode[(int) CODE_FOR_insv][0];
+       pos_mode = insn_operand_mode[(int) CODE_FOR_insv][2];
+       extraction_mode = insn_operand_mode[(int) CODE_FOR_insv][3];
+     }
+@@ -5199,7 +5205,7 @@
+ #ifdef HAVE_extzv
+   if (! in_dest && unsignedp)
+     {
+-      wanted_mem_mode = insn_operand_mode[(int) CODE_FOR_extzv][1];
++      wanted_inner_reg_mode = insn_operand_mode[(int) CODE_FOR_extzv][1];
+       pos_mode = insn_operand_mode[(int) CODE_FOR_extzv][3];
+       extraction_mode = insn_operand_mode[(int) CODE_FOR_extzv][0];
+     }
+@@ -5208,7 +5214,7 @@
+ #ifdef HAVE_extv
+   if (! in_dest && ! unsignedp)
+     {
+-      wanted_mem_mode = insn_operand_mode[(int) CODE_FOR_extv][1];
++      wanted_inner_reg_mode = insn_operand_mode[(int) CODE_FOR_extv][1];
+       pos_mode = insn_operand_mode[(int) CODE_FOR_extv][3];
+       extraction_mode = insn_operand_mode[(int) CODE_FOR_extv][0];
+     }
+@@ -5224,40 +5230,48 @@
+       && GET_MODE_SIZE (pos_mode) < GET_MODE_SIZE (GET_MODE (pos_rtx)))
+     pos_mode = GET_MODE (pos_rtx);
+ 
+-  /* If this is not from memory or we have to change the mode of memory and
+-     cannot, the desired mode is EXTRACTION_MODE.  */
+-  if (GET_CODE (inner) != MEM
+-      || (inner_mode != wanted_mem_mode
+-	  && (mode_dependent_address_p (XEXP (inner, 0))
+-	      || MEM_VOLATILE_P (inner))))
+-    wanted_mem_mode = extraction_mode;
++  /* If this is not from memory, the desired mode is wanted_inner_reg_mode;
++     if we have to change the mode of memory and cannot, the desired mode is
++     EXTRACTION_MODE.  */
++  if (GET_CODE (inner) != MEM)
++    wanted_inner_mode = wanted_inner_reg_mode;
++  else if (inner_mode != wanted_inner_mode
++	   && (mode_dependent_address_p (XEXP (inner, 0))
++	       || MEM_VOLATILE_P (inner)))
++    wanted_inner_mode = extraction_mode;
+ 
+   orig_pos = pos;
+ 
+   if (BITS_BIG_ENDIAN)
+     {
+-      /* If position is constant, compute new position.  Otherwise,
+-	 build subtraction.  */
++      /* POS is passed as if BITS_BIG_ENDIAN == 0, so we need to convert it to
++	 BITS_BIG_ENDIAN style.  If position is constant, compute new
++	 position.  Otherwise, build subtraction.
++	 Note that POS is relative to the mode of the original argument.
++	 If it's a MEM we need to recompute POS relative to that.
++	 However, if we're extracting from (or inserting into) a register,
++	 we want to recompute POS relative to wanted_inner_mode.  */
++      int width = (GET_CODE (inner) == MEM
++		   ? GET_MODE_BITSIZE (is_mode)
++		   : GET_MODE_BITSIZE (wanted_inner_mode));
++
+       if (pos_rtx == 0)
+-	pos = (MAX (GET_MODE_BITSIZE (is_mode),
+-		    GET_MODE_BITSIZE (wanted_mem_mode))
+-	       - len - pos);
++	pos = width - len - pos;
+       else
+ 	pos_rtx
+ 	  = gen_rtx_combine (MINUS, GET_MODE (pos_rtx),
+-			     GEN_INT (MAX (GET_MODE_BITSIZE (is_mode),
+-					   GET_MODE_BITSIZE (wanted_mem_mode))
+-				      - len),
+-			     pos_rtx);
++			     GEN_INT (width - len), pos_rtx);
++      /* POS may be less than 0 now, but we check for that below.
++	 Note that it can only be less than 0 if GET_CODE (inner) != MEM.  */
+     }
+ 
+   /* If INNER has a wider mode, make it smaller.  If this is a constant
+      extract, try to adjust the byte to point to the byte containing
+      the value.  */
+-  if (wanted_mem_mode != VOIDmode
+-      && GET_MODE_SIZE (wanted_mem_mode) < GET_MODE_SIZE (is_mode)
++  if (wanted_inner_mode != VOIDmode
++      && GET_MODE_SIZE (wanted_inner_mode) < GET_MODE_SIZE (is_mode)
+       && ((GET_CODE (inner) == MEM
+-	   && (inner_mode == wanted_mem_mode
++	   && (inner_mode == wanted_inner_mode
+ 	       || (! mode_dependent_address_p (XEXP (inner, 0))
+ 		   && ! MEM_VOLATILE_P (inner))))))
+     {
+@@ -5268,7 +5282,7 @@
+ 	 If it is mixed, we must adjust.  */
+ 	     
+       /* If bytes are big endian and we had a paradoxical SUBREG, we must
+-	 adjust OFFSET to compensate. */
++	 adjust OFFSET to compensate.  */
+       if (BYTES_BIG_ENDIAN
+ 	  && ! spans_byte
+ 	  && GET_MODE_SIZE (inner_mode) < GET_MODE_SIZE (is_mode))
+@@ -5278,18 +5292,18 @@
+       if (pos_rtx == 0)
+ 	{
+ 	  offset += pos / BITS_PER_UNIT;
+-	  pos %= GET_MODE_BITSIZE (wanted_mem_mode);
++	  pos %= GET_MODE_BITSIZE (wanted_inner_mode);
+ 	}
+ 
+       if (BYTES_BIG_ENDIAN != BITS_BIG_ENDIAN
+ 	  && ! spans_byte
+-	  && is_mode != wanted_mem_mode)
++	  && is_mode != wanted_inner_mode)
+ 	offset = (GET_MODE_SIZE (is_mode)
+-		  - GET_MODE_SIZE (wanted_mem_mode) - offset);
++		  - GET_MODE_SIZE (wanted_inner_mode) - offset);
+ 
+-      if (offset != 0 || inner_mode != wanted_mem_mode)
++      if (offset != 0 || inner_mode != wanted_inner_mode)
+ 	{
+-	  rtx newmem = gen_rtx (MEM, wanted_mem_mode,
++	  rtx newmem = gen_rtx (MEM, wanted_inner_mode,
+ 				plus_constant (XEXP (inner, 0), offset));
+ 	  RTX_UNCHANGING_P (newmem) = RTX_UNCHANGING_P (inner);
+ 	  MEM_VOLATILE_P (newmem) = MEM_VOLATILE_P (inner);
+@@ -5298,13 +5312,23 @@
+ 	}
+     }
+ 
+-  /* If INNER is not memory, we can always get it into the proper mode. */
++  /* If INNER is not memory, we can always get it into the proper mode.  If we
++     are changing its mode, POS must be a constant and smaller than the size
++     of the new mode.  */
+   else if (GET_CODE (inner) != MEM)
+-    inner = force_to_mode (inner, extraction_mode,
+-			   pos_rtx || len + orig_pos >= HOST_BITS_PER_WIDE_INT
+-			   ? GET_MODE_MASK (extraction_mode)
+-			   : (((HOST_WIDE_INT) 1 << len) - 1) << orig_pos,
+-			   NULL_RTX, 0);
++    {
++      if (GET_MODE (inner) != wanted_inner_mode
++	  && (pos_rtx != 0
++	      || orig_pos + len > GET_MODE_BITSIZE (wanted_inner_mode)))
++	return 0;
++
++      inner = force_to_mode (inner, wanted_inner_mode,
++			     pos_rtx
++			     || len + orig_pos >= HOST_BITS_PER_WIDE_INT
++			     ? GET_MODE_MASK (wanted_inner_mode)
++			     : (((HOST_WIDE_INT) 1 << len) - 1) << orig_pos,
++			     NULL_RTX, 0);
++    }
+ 
+   /* Adjust mode of POS_RTX, if needed.  If we want a wider mode, we
+      have to zero extend.  Otherwise, we can just use a SUBREG.  */
+@@ -5317,7 +5341,7 @@
+ 
+   /* Make POS_RTX unless we already have it and it is correct.  If we don't
+      have a POS_RTX but we do have an ORIG_POS_RTX, the latter must
+-     be a CONST_INT. */
++     be a CONST_INT.  */
+   if (pos_rtx == 0 && orig_pos_rtx != 0 && INTVAL (orig_pos_rtx) == pos)
+     pos_rtx = orig_pos_rtx;
+ 
+@@ -6476,7 +6500,9 @@
+     {
+       assign = make_extraction (VOIDmode, dest, 0, XEXP (XEXP (src, 0), 1),
+ 				1, 1, 1, 0);
+-      return gen_rtx (SET, VOIDmode, assign, const0_rtx);
++      if (assign != 0)
++	return gen_rtx (SET, VOIDmode, assign, const0_rtx);
++      return x;
+     }
+ 
+   else if (GET_CODE (src) == AND && GET_CODE (XEXP (src, 0)) == SUBREG
+@@ -6492,7 +6518,9 @@
+       assign = make_extraction (VOIDmode, dest, 0,
+ 				XEXP (SUBREG_REG (XEXP (src, 0)), 1),
+ 				1, 1, 1, 0);
+-      return gen_rtx (SET, VOIDmode, assign, const0_rtx);
++      if (assign != 0)
++	return gen_rtx (SET, VOIDmode, assign, const0_rtx);
++      return x;
+     }
+ 
+   /* If SRC is (ior (ashift (const_int 1) POS DEST)), this is a set of a
+@@ -6505,7 +6533,9 @@
+     {
+       assign = make_extraction (VOIDmode, dest, 0, XEXP (XEXP (src, 0), 1),
+ 				1, 1, 1, 0);
+-      return gen_rtx (SET, VOIDmode, assign, const1_rtx);
++      if (assign != 0)
++	return gen_rtx (SET, VOIDmode, assign, const1_rtx);
++      return x;
+     }
+ 
+   /* The other case we handle is assignments into a constant-position
+@@ -6539,6 +6569,8 @@
+     return x;
+ 
+   assign = make_extraction (VOIDmode, dest, pos, NULL_RTX, len, 1, 1, 0);
++  if (assign == 0)
++    return x;
+ 
+   /* The mode to use for the source is the mode of the assignment, or of
+      what is inside a possible STRICT_LOW_PART.  */

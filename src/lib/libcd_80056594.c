@@ -234,7 +234,6 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_800111A8);
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_800111B4);
 
 /* CD_sync */
-#ifdef NON_MATCHING
 int func_80056AF8(int mode, u_char *result)
 {
     int st;
@@ -254,9 +253,6 @@ int func_80056AF8(int mode, u_char *result)
             return 0;
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libcd_80056594", func_80056AF8);
-#endif
 
 /* CD_ready */
 int func_80056D78(int mode, u_char *result)

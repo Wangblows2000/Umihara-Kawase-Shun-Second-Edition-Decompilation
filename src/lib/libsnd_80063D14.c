@@ -50,8 +50,7 @@ u_short func_80064944(void);                                   /* note2pitch */
 void func_800651E4(u_char voice, u_short pitch);               /* vmPSetUp */
 long func_80064270(short seq_sep_no, short vab_id, short prog, u_short note); /* _SsVmKeyOff */
 
-/* _SsVmKeyOn: differs only in the score index ((x & 0xFF00) >> 8 is combined to srl) and the s-register choice */
-#ifdef NON_MATCHING
+/* _SsVmKeyOn */
 long func_80063D54(short seq_sep_no, short vab_id, short prog, u_short note, u_short vol, u_short pan)
 {
     SEQ_STRUCT *score = &D_800BB870[seq_sep_no & 0xFF][(seq_sep_no & 0xFF00) >> 8];
@@ -129,9 +128,6 @@ long func_80063D54(short seq_sep_no, short vab_id, short prog, u_short note, u_s
     }
     return mask;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_80063D14", func_80063D54);
-#endif
 
 extern char D_800BC934;         /* spuVmMaxVoice */
 extern unsigned int D_8007E9D8; /* _snd_vmask */

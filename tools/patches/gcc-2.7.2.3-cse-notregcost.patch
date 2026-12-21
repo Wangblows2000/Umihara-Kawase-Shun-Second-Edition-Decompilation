@@ -1,0 +1,48 @@
+--- a/cse.c
++++ b/cse.c
+@@ -483,7 +483,7 @@
+    ? (CHEAP_REG (X) ? 0					\
+       : REGNO (X) >= FIRST_PSEUDO_REGISTER ? 1		\
+       : 2)						\
+-   : rtx_cost (X, SET) * 2)
++   : notreg_cost (X))
+ 
+ /* Determine if the quantity number for register X represents a valid index
+    into the `qty_...' variables.  */
+@@ -609,6 +609,7 @@
+ 	   || XEXP (X, 0) == virtual_outgoing_args_rtx)))
+ 
+ static void new_basic_block	PROTO((void));
++static int notreg_cost		PROTO((rtx));
+ static void make_new_qty	PROTO((int));
+ static void make_regs_eqv	PROTO((int, int));
+ static void delete_reg_equiv	PROTO((int));
+@@ -677,6 +678,28 @@
+    to make the cost of the corresponding register-to-register instruction
+    N times that of a fast register-to-register instruction.  */
+ 
++/* Internal function, to compute cost when X is not a register; called
++   from COST macro to keep it simple.  */
++
++static int
++notreg_cost (x)
++     rtx x;
++{
++  return ((GET_CODE (x) == SUBREG
++	   && GET_CODE (SUBREG_REG (x)) == REG
++	   && GET_MODE_CLASS (GET_MODE (x)) == MODE_INT
++	   && GET_MODE_CLASS (GET_MODE (SUBREG_REG (x))) == MODE_INT
++	   && (GET_MODE_SIZE (GET_MODE (x))
++	       < GET_MODE_SIZE (GET_MODE (SUBREG_REG (x))))
++	   && subreg_lowpart_p (x)
++	   && TRULY_NOOP_TRUNCATION (GET_MODE_BITSIZE (GET_MODE (x)),
++				     GET_MODE_BITSIZE (GET_MODE (SUBREG_REG (x)))))
++	  ? (CHEAP_REG (SUBREG_REG (x)) ? 0
++	     : (REGNO (SUBREG_REG (x)) >= FIRST_PSEUDO_REGISTER ? 1
++		: 2))
++	  : rtx_cost (x, SET) * 2);
++}
++
+ #define COSTS_N_INSNS(N) ((N) * 4 - 2)
+ 
+ int

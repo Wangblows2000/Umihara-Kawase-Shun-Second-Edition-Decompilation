@@ -72,24 +72,17 @@ extern int func_80050974(char *fmt, ...); /* printf */
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80059584", D_8001141C);
 
 /* StCdInterrupt2 */
-#ifdef NON_MATCHING
 /* One CD sector of a stream: read the 32-byte sector header into the ring,
    check channel/frame/sector order, then DMA the 504 data words. If
    D_800B9328 is set the stream comes from memory instead of the CD.
    func_80059EA0 / func_80059ECC are called with one more argument than they
    take, so they were not declared here.
-   Left (nmdiff), both understood:
-   - 12 insns at `loc` copy: the target loads 0x20843 and D_8007D5C8 before the
-     lwl/swl block move. 2.7.2 expand_block_move builds bare BLK MEMs without
-     MEM_IN_STRUCT_P, so sched1 keeps the load after the move. 2.8.1 uses
-     change_address (orig_dest/orig_src, ...). With that port in a private
-     2.7.2 cc1 these insns match.
-   - 3 insns: stat/stat2 live at sp+0x22/0x24, here 0x20/0x22. sp+0x20 is
-     never accessed in the target: an unused volatile u_short declared first
-     (or a u_short[3]) would explain it. Not added here: no evidence of what
-     it was. */
+   `unused` is never read or written: the target frame has a halfword at
+   sp+0x20, before stat and stat2, that no instruction touches. Its name and
+   type are inferred. */
 void func_80059584(void)
 {
+    volatile u_short unused;
     volatile u_short stat;
     volatile u_short stat2;
     CdlLOC loc;
@@ -255,9 +248,6 @@ void func_80059584(void)
     if (D_800B9328 && D_800B9314)
         func_80059234();
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libcd_80059584", func_80059584);
-#endif
 
 /* _memcpy_w */
 void func_80059EA0(u_long *d, u_long *s, u_int n)

@@ -413,22 +413,11 @@ int func_8003C6A4(void)
     return t;
 }
 
-#ifdef NON_MATCHING
-/* 17 insns: `flag = 1` before the size clamp fixes the size/flag s3/s4 swap,
- * but cse then uses flag's reg as the shift count (sllv, li s4 too early);
- * orig sets flag after the clamp. Both leftovers are greg priority ties
- * (gccdbg): i r86 17 refs/61 live = 11147 vs the 2nd loop's 0x25 giv 7/13 =
- * 10769 (orig: giv first), and with flag set after the clamp flag r92 9/40 =
- * 6750 vs size r88 14/70 = 6000 (orig: size first, needs 16 refs). One extra
- * loop level around the code from the first read to the ret = 0 test solves
- * both: `do { if (read != 0x100) break; ... } while (0); close(fd);` with
- * flag set after the clamp is a full MATCH (0). Not promoted: bare
- * do/while(0). Loop/type/decl-order/min/inline-helper sweeps: no change.
- * Two separate do/while(0) macros also give 0 (one around `if (n > size)
- * n = size;`, size 16 refs; one around both title loops), but the macro
- * around the title loops breaks the matched func_8003CB48 (22 insns), so it
- * was not shared code and the single enclosing loop is the likelier source.
- * i's 61 live insns are all visible in the target: no hidden copy to find. */
+/* Renames a save file on the card and rewrites the title in its header, with
+ * a new checksum. Every failure after the open leaves through `break`, so
+ * the file is always closed. The one-trip do/while (0) is inferred from the
+ * register allocation: size, flag, i and the title index get the target
+ * registers only with one more loop level around this code. */
 extern char D_800B3110[];
 extern unsigned char D_8006ADC4[][2];
 int func_80050834();
@@ -476,7 +465,7 @@ short func_8003C790(unsigned char *name, short slot)
     if (p == 0) {
         return 1;
     }
-ret = func_80050484(p, D_800B3110) != 1;
+    ret = func_80050484(p, D_800B3110) != 1;
     if (ret) {
         return ret;
     }
@@ -485,7 +474,10 @@ ret = func_80050484(p, D_800B3110) != 1;
         return 1;
     }
     ret = 1;
-    if (func_80050444(fd, buf, 0x100) == 0x100) {
+    do {
+        if (func_80050444(fd, buf, 0x100) != 0x100) {
+            break;
+        }
         for (i = 0; i < 8; i++) {
             c = card_ord(name[i]);
             if (c < 0x20) {
@@ -498,7 +490,12 @@ ret = func_80050484(p, D_800B3110) != 1;
             buf[0x24 + i * 2] = D_8006ADC4[0][0];
             buf[0x25 + i * 2] = D_8006ADC4[0][1];
         }
-        if (func_80050434(fd, 0, 0) != -1 && func_80050454(fd, buf, 0x100) == 0x100) {
+        if (func_80050434(fd, 0, 0) == -1) {
+            break;
+        }
+        if (func_80050454(fd, buf, 0x100) != 0x100) {
+            break;
+        }
             size = 0x80;
             sum = 0;
             off = 0;
@@ -518,10 +515,10 @@ ret = func_80050484(p, D_800B3110) != 1;
                 if (off == 0) {
                     size = ((short *)buf)[1] * 2 + 2;
                     ((u16 *)buf)[3] |= 0x400;
-                    flag = 1;
                     if (size < n) {
                         n = size;
                     }
+                    flag = 1;
                 }
                 for (j = 0; j < n / 2; j++) {
                     if (off + j * 2 >= size - 2) {
@@ -545,14 +542,10 @@ ret = func_80050484(p, D_800B3110) != 1;
             if (off >= size) {
                 ret = 0;
             }
-        }
-    }
+    } while (0);
     func_80050464(fd);
     return ret;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003C790);
-#endif
 
 extern unsigned char D_8006ABC4[];
 extern unsigned char D_8006ADC4[][2];
@@ -678,27 +671,16 @@ short func_8003CB48(unsigned char *name, short slot)
     return 0;
 }
 
-#ifdef NON_MATCHING
-/* 4 insns (aligned), a v0/v1 swap: orig has `sll v1,v0,1; addiu v0,v1,2;
- * sll s5,v0,16; addiu v0,v1,1`, here 2*x is in v0 and 2*x+2 in v1.
+/* Checks a save file: reads its size, then its data, and compares the
+ * checksum stored in the last halfword. Returns 0 (good), 4 (bad) or the card
+ * status.
  * - The bound is `size / 2 - 1`: size is even, so combine drops the sign-bit
- *   add and leaves `(use (n<<16 reg))` at the label. That use makes the reg
- *   cross the call (s5) and gives sra s1,1; a second use-only pseudo gives
- *   the 8 spare frame bytes (no pad[] needed).
- * - `size = n` before the range test puts the sll s5 before the test.
- * - Left: the 2*x pseudo is block-local, so local-alloc ties it to the lh and
- *   to 2*x+1 (all v0). Orig gives it v1, which happens when it is live in two
- *   basic blocks. Orig had a second conditional between `size = n` and the
- *   range test whose body was a dead store: flow deletes the store, the
- *   branch still splits the block for local-alloc, and jump2 then deletes it
- *   without a trace. `if (size <= 0) { len = 0; }` there is a full MATCH (0);
- *   any condition on n or size works, and any variable that is used elsewhere
- *   but overwritten before its next read (len, p, sum). Not promoted: that is
- *   a dead statement and the target does not show what the original said.
- *   Forms where the store is live, and parity tests that combine folds, fail.
- * - `for (i = sum = 0; ...)` gives the orig loop (first test against r, known
- *   0, in s4; i copied from sum). The inline helper reproduces the unfolded
- *   (slot<<4)+D_800B5190+8 address. */
+ *   add; its leftover `use` gives the 8 spare frame bytes.
+ * - `if (size <= 0) len = 0;` never matters (len is set again before it is
+ *   read). Its presence is inferred: 2*x is live in two basic blocks in the
+ *   target although no branch is left between them, which is what a removed
+ *   `if` with a dead store leaves behind. The exact wording is not known.
+ * - `for (i = sum = 0; ...)`: the first test is against r, known 0. */
 extern short D_800B3190[];
 int func_80050434();
 
@@ -763,6 +745,9 @@ short func_8003CF88(short slot)
     if (func_80050434(fd, 0x100, 0) != -1 && func_80050444(fd, D_800B3190, 0x80) == 0x80) {
         n = D_800B3190[1] * 2 + 2;
         size = n;
+        if (size <= 0) {
+            len = 0;
+        }
         if (n > 0 && n <= 0x2000) {
             if (size > 0x80) {
                 len = (size - 1) & 0xFFFF80;
@@ -782,9 +767,6 @@ close:
     }
     return err ? 4 : 0;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8003B900", func_8003CF88);
-#endif
 
 short func_8003D238(void)
 {

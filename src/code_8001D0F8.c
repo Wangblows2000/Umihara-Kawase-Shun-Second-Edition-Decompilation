@@ -400,9 +400,19 @@ short func_8001D900(Rope *, RSeg *, short *, short *);
 short func_80023580(int, int);
 
 #ifdef NON_MATCHING
-/* Structure/code length match (1202 vs 1206); register allocation differs:
- * the original keeps the row product in s7 (live across the whole loop,
- * all t-regs and s0-s6 conflict), out in s6, nx/ny in s1/s0. */
+/* 1208 vs 1206 insns, 353 aligned differ: register allocation and the delay slots that follow
+ * from it. This C is right except for loop notes: with a LOOP_BEG/LOOP_END pair around each
+ * case body (top0..top3) and one around the outer part (from `stride =` to `return -1`) the
+ * function compiles to the target except for 4 insns. flow.c weights refs by loop depth, so C, x
+ * and y (pri 23837/21117/19619 instead of ~8000) get t1/t3/t4, sp gets t0 and out gets s6.
+ * They cannot be loops that iterate: loop.c then hoists D_80068394 / D_80068374 and the constants
+ * 2 and 3, which the target reloads inside (aligned 359-431 with do/while, for(;;)+continue,
+ * while). Only one-trip blocks match, i.e. do { .. break .. } while (0) with break for `found`
+ * and `done`, probably macros in the original. We have no plausible macro, so they are not used.
+ * The 4 insns: `T[ox + (p[+-stride] << 3)]` adds base + index, the target index + base. Only an
+ * (int)T cast gives that.
+ * Fixed: row product inlined (stays in LO -> s7), step code written out per arm (jump2 merges
+ * it, x gets its refs), int octants, 0x10 - A angle folding, separate f and side/quad. */
 extern short D_80068334[];
 extern u8 D_80068374[];
 extern u8 D_80068394[];
@@ -417,20 +427,21 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
     short dir;
     short mode;
     int stride;
-    int row;
     u8 *T;
     u8 *p, *sp, *q;
     u8 b, c;
-    int v;
-    short d3;
     short dx, dy;
-    short d, d0;
+    int d, d3;
+    int d0;
+    int quad, side;
     short d1, d2;
     short nx, ny;
     short px, py, yy, idx;
     int e;
-    int a, r;
+    short t;
+    int r;
     short A, B, C;
+    short f;
     short ox;
 
     x = buf[0];
@@ -448,15 +459,12 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                 yy = D_8007F30C - 1;
             }
         }
-        row = D_8007F388 * (yy >> 3);
-        idx = row + (px >> 3);
+        idx = D_8007F388 * (yy >> 3) + (px >> 3);
         if (D_8007F310[idx]) {
             py -= D_8007F630[D_8007F318[idx]];
         }
-        a = (py - s->unk6) * (s[1].unk4 - s->unk4);
-        e = (x - s->unk4) * (s[1].unk6 - s->unk6);
         r = 0;
-        if (a - e < 0) {
+        if ((py - s->unk6) * (s[1].unk4 - s->unk4) - (x - s->unk4) * (s[1].unk6 - s->unk6) < 0) {
             r = -1;
         }
         fl = r & 0x2000;
@@ -486,13 +494,12 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
     T = D_80067CF4;
 loop:
     {
-        row = (y >> 3) * stride;
-        p = &D_8007F310[(x >> 3) + row];
+        p = &D_8007F310[(x >> 3) + (y >> 3) * stride];
         mode = D_80068334[(short)(dir | (short)(fl & 0x2000) >> 9)];
         C = 0;
         switch (mode) {
         case 0:
-            d = dir & 3;
+            quad = dir & 3;
         top0:
             {
                 b = *p;
@@ -502,13 +509,13 @@ loop:
                 }
                 if ((b & 0x16) == 0x16) {
                     if (b & 8) {
-                        if (d == 3) {
+                        if (quad == 3) {
                             for (;;) {
                                 C = x;
                                 sp = p;
                                 c ^= 1;
-                                B = c & 1;
-                                if (!B) {
+                                f = c & 1;
+                                if (!f) {
                                     p++;
                                     x += 8;
                                 }
@@ -521,21 +528,26 @@ loop:
                             p = sp;
                             x = C;
                             ox = 7;
-                            if (B) {
+                            if (f) {
                                 ox = 3;
                             }
                             C = 1;
                             if (ox != 7) {
                                 goto found;
                             }
-                            v = T[p[1] * 8] & 2;
+                            if (!(T[p[1] * 8] & 2)) {
+                                goto found;
+                            }
+                            p++;
+                            x += 8;
+                            goto next0;
                         } else {
                             for (;;) {
                                 C = x;
                                 sp = p;
                                 c ^= 1;
-                                B = c & 1;
-                                if (B) {
+                                f = c & 1;
+                                if (f) {
                                     p--;
                                     x -= 8;
                                 }
@@ -547,8 +559,9 @@ loop:
                             }
                             p = sp;
                             x = C;
-                            ox = (B == 0) << 2;
-                            C = 7;                            if (!(T[ox + p[stride] * 8] & 1)) {
+                            ox = (f == 0) << 2;
+                            C = 7;
+                            if (!(T[ox + (p[stride] << 3)] & 1)) {
                                 goto found;
                             }
                             p += stride;
@@ -556,7 +569,7 @@ loop:
                             goto next0;
                         }
                     } else {
-                        if (d == 2) {
+                        if (quad == 2) {
                             for (;;) {
                                 C = y;
                                 sp = p;
@@ -590,8 +603,8 @@ loop:
                                 C = y;
                                 sp = p;
                                 c ^= 1;
-                                B = c & 1;
-                                if (!B) {
+                                f = c & 1;
+                                if (!f) {
                                     p -= stride;
                                     y -= 8;
                                 }
@@ -604,8 +617,13 @@ loop:
                             ox = 7;
                             p = sp;
                             y = C;
-                            C = B << 2;
-                            v = (T[p[1] * 8] >> C) & 1;
+                            C = f ? 4 : 0;
+                            if (!((T[p[1] * 8] >> C) & 1)) {
+                                goto found;
+                            }
+                            p++;
+                            x += 8;
+                            goto next0;
                         }
                     }
                 } else {
@@ -614,7 +632,12 @@ loop:
                         if (!(c = p[1] & 0x1F)) {
                             goto found;
                         }
-                        v = (T[c * 8] >> C) & 1;
+                        if (!((T[c * 8] >> C) & 1)) {
+                            goto found;
+                        }
+                        p++;
+                        x += 8;
+                        goto next0;
                     } else {
                         q = p + stride;
                         C = 7;
@@ -624,15 +647,14 @@ loop:
                         if (!(c = p[1] & 0x1F)) {
                             goto found;
                         }
-                        v = T[c * 8] >> 7;
+                        if (!(T[c * 8] >> 7)) {
+                            goto found;
+                        }
+                        p++;
+                        x += 8;
+                        goto next0;
                     }
                 }
-                if (!v) {
-                    goto found;
-                }
-                p++;
-                x += 8;
-                goto next0;
             d2_0:
                 p = q;
                 y += 8;
@@ -644,7 +666,7 @@ loop:
             }
             return -1;
         case 1:
-            d3 = dir & 3;
+            side = dir & 3;
         top1:
             {
                 b = *p;
@@ -654,13 +676,13 @@ loop:
                 }
                 if ((b & 0x16) == 0x12) {
                     if (b & 8) {
-                        if (d3 == 3) {
+                        if (side == 3) {
                             for (;;) {
                                 C = x;
                                 sp = p;
                                 c ^= 1;
-                                B = c & 1;
-                                if (!B) {
+                                f = c & 1;
+                                if (!f) {
                                     p++;
                                     x += 8;
                                 }
@@ -673,21 +695,26 @@ loop:
                             p = sp;
                             x = C;
                             ox = 7;
-                            if (B) {
+                            if (f) {
                                 ox = 3;
                             }
                             C = 6;
                             if (ox != 7) {
                                 goto found;
                             }
-                            v = T[p[1] * 8] & 0x40;
+                            if (!(T[p[1] * 8] & 0x40)) {
+                                goto found;
+                            }
+                            p++;
+                            x += 8;
+                            goto next1;
                         } else {
                             for (;;) {
                                 C = x;
                                 sp = p;
                                 c ^= 1;
-                                B = c & 1;
-                                if (B) {
+                                f = c & 1;
+                                if (f) {
                                     p--;
                                     x -= 8;
                                 }
@@ -699,8 +726,9 @@ loop:
                             }
                             p = sp;
                             x = C;
-                            ox = (B == 0) << 2;
-                            C = 0;                            if (!(T[ox + p[-stride] * 8] & 0x80)) {
+                            ox = (f == 0) << 2;
+                            C = 0;
+                            if (!(T[ox + (p[-stride] << 3)] & 0x80)) {
                                 goto found;
                             }
                             p -= stride;
@@ -708,7 +736,7 @@ loop:
                             goto next1;
                         }
                     } else {
-                        if (d3 == 2) {
+                        if (side == 2) {
                             for (;;) {
                                 C = y;
                                 sp = p;
@@ -742,8 +770,8 @@ loop:
                                 C = y;
                                 sp = p;
                                 c ^= 1;
-                                B = c & 1;
-                                if (!B) {
+                                f = c & 1;
+                                if (!f) {
                                     p += stride;
                                     y += 8;
                                 }
@@ -757,10 +785,15 @@ loop:
                             p = sp;
                             y = C;
                             C = 7;
-                            if (B) {
+                            if (f) {
                                 C = 3;
                             }
-                            v = (T[p[1] * 8] >> C) & 1;
+                            if (!((T[p[1] * 8] >> C) & 1)) {
+                                goto found;
+                            }
+                            p++;
+                            x += 8;
+                            goto next1;
                         }
                     }
                 } else {
@@ -769,7 +802,12 @@ loop:
                         if (!(c = p[1] & 0x1F)) {
                             goto found;
                         }
-                        v = (T[c * 8] >> C) & 1;
+                        if (!((T[c * 8] >> C) & 1)) {
+                            goto found;
+                        }
+                        p++;
+                        x += 8;
+                        goto next1;
                     } else {
                         q = p - stride;
                         C = 0;
@@ -779,15 +817,14 @@ loop:
                         if (!(c = p[1] & 0x1F)) {
                             goto found;
                         }
-                        v = T[c * 8] & 1;
+                        if (!(T[c * 8] & 1)) {
+                            goto found;
+                        }
+                        p++;
+                        x += 8;
+                        goto next1;
                     }
                 }
-                if (!v) {
-                    goto found;
-                }
-                p++;
-                x += 8;
-                goto next1;
             d2_1:
                 p = q;
                 y -= 8;
@@ -799,7 +836,7 @@ loop:
             }
             return -1;
         case 2:
-            d3 = dir & 3;
+            side = dir & 3;
         top2:
             {
                 b = *p;
@@ -809,13 +846,13 @@ loop:
                 }
                 if ((b & 0x16) == 0x14) {
                     if (b & 8) {
-                        if (d3 == 3) {
+                        if (side == 3) {
                             for (;;) {
                                 C = x;
                                 sp = p;
                                 c ^= 1;
-                                B = c & 1;
-                                if (B) {
+                                f = c & 1;
+                                if (f) {
                                     p--;
                                     x -= 8;
                                 }
@@ -827,19 +864,24 @@ loop:
                             }
                             p = sp;
                             x = C;
-                            ox = (B == 0) << 2;
+                            ox = (f == 0) << 2;
                             C = 1;
                             if (ox != 0) {
                                 goto found;
                             }
-                            v = T[p[-1] * 8 + 7] & 2;
+                            if (!(T[p[-1] * 8 + 7] & 2)) {
+                                goto found;
+                            }
+                            p--;
+                            x -= 8;
+                            goto next2;
                         } else {
                             for (;;) {
                                 C = x;
                                 sp = p;
                                 c ^= 1;
-                                B = c & 1;
-                                if (!B) {
+                                f = c & 1;
+                                if (!f) {
                                     p++;
                                     x += 8;
                                 }
@@ -852,10 +894,11 @@ loop:
                             p = sp;
                             x = C;
                             ox = 7;
-                            if (B) {
+                            if (f) {
                                 ox = 3;
                             }
-                            C = 7;                            if (!(T[ox + p[stride] * 8] & 1)) {
+                            C = 7;
+                            if (!(T[ox + (p[stride] << 3)] & 1)) {
                                 goto found;
                             }
                             p += stride;
@@ -863,7 +906,7 @@ loop:
                             goto next2;
                         }
                     } else {
-                        if (d3 == 2) {
+                        if (side == 2) {
                             for (;;) {
                                 C = y;
                                 sp = p;
@@ -897,8 +940,8 @@ loop:
                                 C = y;
                                 sp = p;
                                 c ^= 1;
-                                B = c & 1;
-                                if (B) {
+                                f = c & 1;
+                                if (f) {
                                     p -= stride;
                                     y -= 8;
                                 }
@@ -911,8 +954,13 @@ loop:
                             ox = 0;
                             p = sp;
                             y = C;
-                            C = (B == 0) << 2;
-                            v = (T[p[-1] * 8 + 7] >> C) & 1;
+                            C = (f == 0) << 2;
+                            if (!((T[p[-1] * 8 + 7] >> C) & 1)) {
+                                goto found;
+                            }
+                            p--;
+                            x -= 8;
+                            goto next2;
                         }
                     }
                 } else {
@@ -921,7 +969,12 @@ loop:
                         if (!(c = p[-1] & 0x1F)) {
                             goto found;
                         }
-                        v = (T[c * 8 + 7] >> C) & 1;
+                        if (!((T[c * 8 + 7] >> C) & 1)) {
+                            goto found;
+                        }
+                        p--;
+                        x -= 8;
+                        goto next2;
                     } else {
                         q = p + stride;
                         C = 7;
@@ -931,15 +984,14 @@ loop:
                         if (!(c = p[-1] & 0x1F)) {
                             goto found;
                         }
-                        v = T[c * 8 + 7] >> 7;
+                        if (!(T[c * 8 + 7] >> 7)) {
+                            goto found;
+                        }
+                        p--;
+                        x -= 8;
+                        goto next2;
                     }
                 }
-                if (!v) {
-                    goto found;
-                }
-                p--;
-                x -= 8;
-                goto next2;
             d2_2:
                 p = q;
                 y += 8;
@@ -951,7 +1003,7 @@ loop:
             }
             return -1;
         case 3:
-            d3 = dir & 3;
+            side = dir & 3;
         top3:
             {
                 b = *p;
@@ -961,13 +1013,13 @@ loop:
                 }
                 if ((b & 0x16) == 0x10) {
                     if (b & 8) {
-                        if (d3 == 3) {
+                        if (side == 3) {
                             for (;;) {
                                 C = x;
                                 sp = p;
                                 c ^= 1;
-                                B = c & 1;
-                                if (B) {
+                                f = c & 1;
+                                if (f) {
                                     p--;
                                     x -= 8;
                                 }
@@ -979,19 +1031,24 @@ loop:
                             }
                             p = sp;
                             x = C;
-                            ox = (B == 0) << 2;
+                            ox = (f == 0) << 2;
                             C = 6;
                             if (ox != 0) {
                                 goto found;
                             }
-                            v = T[p[-1] * 8 + 7] & 0x40;
+                            if (!(T[p[-1] * 8 + 7] & 0x40)) {
+                                goto found;
+                            }
+                            p--;
+                            x -= 8;
+                            goto next3;
                         } else {
                             for (;;) {
                                 C = x;
                                 sp = p;
                                 c ^= 1;
-                                B = c & 1;
-                                if (!B) {
+                                f = c & 1;
+                                if (!f) {
                                     p++;
                                     x += 8;
                                 }
@@ -1004,10 +1061,11 @@ loop:
                             p = sp;
                             x = C;
                             ox = 7;
-                            if (B) {
+                            if (f) {
                                 ox = 3;
                             }
-                            C = 0;                            if (!(T[ox + p[-stride] * 8] & 0x80)) {
+                            C = 0;
+                            if (!(T[ox + (p[-stride] << 3)] & 0x80)) {
                                 goto found;
                             }
                             p -= stride;
@@ -1015,7 +1073,7 @@ loop:
                             goto next3;
                         }
                     } else {
-                        if (d3 == 2) {
+                        if (side == 2) {
                             for (;;) {
                                 C = y;
                                 sp = p;
@@ -1049,8 +1107,8 @@ loop:
                                 C = y;
                                 sp = p;
                                 c ^= 1;
-                                B = c & 1;
-                                if (B) {
+                                f = c & 1;
+                                if (f) {
                                     p += stride;
                                     y += 8;
                                 }
@@ -1064,10 +1122,15 @@ loop:
                             p = sp;
                             y = C;
                             C = 3;
-                            if (B) {
+                            if (f) {
                                 C = 7;
                             }
-                            v = (T[p[-1] * 8 + 7] >> C) & 1;
+                            if (!((T[p[-1] * 8 + 7] >> C) & 1)) {
+                                goto found;
+                            }
+                            p--;
+                            x -= 8;
+                            goto next3;
                         }
                     }
                 } else {
@@ -1076,7 +1139,12 @@ loop:
                         if (!(c = p[-1] & 0x1F)) {
                             goto found;
                         }
-                        v = (T[c * 8 + 7] >> C) & 1;
+                        if (!((T[c * 8 + 7] >> C) & 1)) {
+                            goto found;
+                        }
+                        p--;
+                        x -= 8;
+                        goto next3;
                     } else {
                         q = p - stride;
                         C = 0;
@@ -1086,15 +1154,14 @@ loop:
                         if (!(c = p[-1] & 0x1F)) {
                             goto found;
                         }
-                        v = T[c * 8 + 7] & 1;
+                        if (!(T[c * 8 + 7] & 1)) {
+                            goto found;
+                        }
+                        p--;
+                        x -= 8;
+                        goto next3;
                     }
                 }
-                if (!v) {
-                    goto found;
-                }
-                p--;
-                x -= 8;
-                goto next3;
             d2_3:
                 p = q;
                 y -= 8;
@@ -1116,9 +1183,11 @@ loop:
         C = mode | (short)(fl & 0x2000) >> 11;
         nx = x + D_800683B4[C];
         ny = y + D_800683C4[C];
+        e = fl;
         if (D_800683C4[C] == 0) {
-            fl |= 0x1000;
+            e |= 0x1000;
         }
+        fl = e;
         d = (nx - s->x < 0) ? 8 : 0;
         if (ny - s->y < 0) {
             d |= 4;
@@ -1154,17 +1223,17 @@ loop:
         }
         if (d1 != d2) {
             C = D_800683D4[dir];
-            e = C - D_800683D4[d1];
-            A = e & 0xF;
-            if (e & 8) {
-                A = 0x10 - (e & 0xF);
+            t = C - D_800683D4[d1];
+            A = t & 0xF;
+            if (t & 8) {
+                A = 0x10 - A;
             }
-            e = C - D_800683D4[d2];
-            B = e & 0xF;
-            if (e & 8) {
-                B = 0x10 - (e & 0xF);
+            t = C - D_800683D4[d2];
+            B = t & 0xF;
+            if (t & 8) {
+                B = 0x10 - B;
             }
-            if (B < A) {
+            if (A > B) {
                 d1 = d2;
             }
         }

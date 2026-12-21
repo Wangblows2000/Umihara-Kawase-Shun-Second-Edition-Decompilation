@@ -400,26 +400,18 @@ void func_800305DC(short x, int y, short idx)
 extern Obj62 D_800A76C0[];
 extern Obj62 D_800A66E0[];
 
-#ifdef NON_MATCHING
-/* 1 insn short: the target has a dead `addu $t6, $t0, $zero` before the loop.
- * It is not a copy of n but a second variable set to 0, which
- * reload_cse_regs turned into a copy of the register already holding 0.
- * Its uses were folded by combine (nonzero_bits = 0) after flow had run, so
- * the set stayed and took $t6 (yy moves to $t7, the mflo temp to $t8).
- * This MATCHES with `short a; a = 0;` before `b = q[2];` and
- * `if (a != 0) { o->a[0] = a; }` before the `b != 0` test. It fits the data
- * (q[1] is cleared but never read; func_800305DC has `a = q[1]`), but the
- * branch can never run, so it is left out until someone accepts it.
- * Second exact form: `a = q[1];` right after `q[1] = 0;` (cse forwards the
- * stored 0), with the same `if (a != 0)`. $t6 is written once and never read,
- * so every source form needs a variable that is always 0 at its uses. An
- * inline helper called with a constant 0 for `a` does not do it (integrate
- * folds the constant away, 8 aligned again). */
+/* Clears the tiles at (x, y) and in the row below, and adds the spot to object
+ * idx (starting the object if it was not in use).
+ * `a = q[1]` reads the byte after it was cleared, so a is always 0 and
+ * o->a[0] is never set here (func_800305DC reads the same byte before clearing
+ * it). The target proves that variable: it sets $t6 to 0 and never uses it.
+ * The order of the clear and the read is inferred from that. */
 void func_80030828(short x, int y, short idx)
 {
     unsigned char *q;
     unsigned char *q2;
     short off0;
+    short a;
     short b;
     short s;
     short ny;
@@ -441,6 +433,7 @@ void func_80030828(short x, int y, short idx)
     q2[1] = 0;
     q[2] = 0;
     q[1] = 0;
+    a = q[1];
     n = func_800305DC_clr(x + y * D_8007F388, y, idx);
     if (ii < 0x48) {
         o = &D_800A76C0[ii];
@@ -467,6 +460,9 @@ void func_80030828(short x, int y, short idx)
             o->unk2 = s;
             o->unkA = s;
         }
+        if (a != 0) {
+            o->a[0] = a;
+        }
         if (b != 0) {
             o->b[0] = b;
         }
@@ -489,9 +485,6 @@ void func_80030828(short x, int y, short idx)
         }
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80030828);
-#endif
 
 void func_80030A7C(short x, int y, short idx)
 {

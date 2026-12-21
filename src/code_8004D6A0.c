@@ -95,6 +95,8 @@ void func_80013B04();
 void func_80053294();
 
 short D_8007F364;
+short D_8007F618;
+short D_8007F61A;
 short D_8007F61C;
 short D_8007F61E;
 short D_8007F620;
@@ -1015,13 +1017,12 @@ void func_8004FAD0(short i)
 extern short D_8006BD08[4][4];
 extern short D_8006BD28[];
 extern short D_8006BD30[];
-short D_8007F618[2];
 
-#ifdef NON_MATCHING
-/* ~64 aligned diffs. (&sp[i][j])->f vs sp[i][j].f picks orig's two address
- * forms; fade reuses i. Remaining: loop-end scheduling of w/h loads and of
- * D_8007F618[1], main loop pad/prev share s6 in orig (ours: copy in j delay
- * slot), c in a2. spd test form `pad & ((pad & 0x4000) | 0x1000)` is odd. */
+/* D_8007F618/D_8007F61A are two scalar shorts, not an
+ * array: a scalar fixed-address load may be scheduled across the sp/sp2
+ * struct stores, an array element may not. Odd spot: spd test form
+ * `pad & ((pad & 0x4000) | 0x1000)` (orig andi/ori/and). */
+
 int func_8004FC30(int idx)
 {
     DrMode12 dm[2][4];
@@ -1035,8 +1036,7 @@ int func_8004FC30(int idx)
     int scroll;
     int wait;
     unsigned int pad;
-    unsigned int prev;
-    int c;
+    unsigned int trg;
 
     func_80023790();
     func_80055B34(&D_8007FF68[0], 0, 0, 0x140, 0xF0);
@@ -1059,30 +1059,30 @@ int func_8004FC30(int idx)
             (&sp[i][j])->y0 = 0;
             (&sp[i][j])->u0 = 0;
             (&sp[i][j])->v0 = 0;
-            D_8007F618[0] = D_8007F620 - D_8006BD08[2][j];
-            if (D_8007F618[0] >= 0x100) {
-                D_8007F618[0] = 0x100;
+            D_8007F618 = D_8007F620 - D_8006BD08[2][j];
+            if (D_8007F618 >= 0x100) {
+                D_8007F618 = 0x100;
             }
-            if (D_8007F618[0] < 0) {
-                D_8007F618[0] = 0;
+            if (D_8007F618 < 0) {
+                D_8007F618 = 0;
             }
             sp[i][j].w = D_8006BD08[3][j];
-            sp[i][j].h = D_8007F618[0];
+            sp[i][j].h = D_8007F618;
         }
     }
     for (i = 0; i < 2; i++) {
         for (j = 0; j < 2; j++) {
-            D_8007F618[1] = D_8007F61C >> 1;
+            D_8007F61A = D_8007F61C >> 1;
             func_80055D54(&dm2[i][j], 0, 0, D_8006BD28[j], 0);
             sp2[i][j].tag = 0x04000000;
             sp2[i][j].code = 0x67;
             sp2[i][j].clut = 0x7CC0;
-            (&sp2[i][j])->u0 = 0;
             (&sp2[i][j])->x0 = 0x138 - D_8007F622 * 2;
-            (&sp2[i][j])->y0 = 0xD8 - D_8007F618[1];
-            (&sp2[i][j])->v0 = j != 0 ? D_8007F618[1] : 0;
+            (&sp2[i][j])->y0 = 0xD8 - D_8007F61A;
+            (&sp2[i][j])->u0 = 0;
+            (&sp2[i][j])->v0 = j != 0 ? D_8007F61A : 0;
             (&sp2[i][j])->w = D_8007F622 * 2;
-            (&sp2[i][j])->h = D_8007F618[1];
+            (&sp2[i][j])->h = D_8007F61A;
         }
     }
     func_80052DD8(1);
@@ -1094,14 +1094,15 @@ int func_8004FC30(int idx)
     } else {
         scroll = D_8007F620 - 0xE0;
     }
-    prev = 0xFFFF;
+    pad = 0xFFFF;
     for (;;) {
         func_80052E70(0);
         func_80013B04();
         D_8007F364 = (D_8007F364 + 1) & 1;
         func_80053294(&D_8007FC30[D_8007F364], 0x50);
+        trg = D_8007F35C & ~pad;
         pad = D_8007F35C;
-        if (pad & ~prev & 0x8C0) {
+        if (trg & 0x8C0) {
             break;
         }
         if (spd != 0 && (pad & ((pad & 0x4000) | 0x1000))) {
@@ -1138,17 +1139,14 @@ int func_8004FC30(int idx)
             if (wait & 0x20) {
                 i = 0x40 - i;
             }
-            i *= 8;
-            i -= 0x40;
+            i = i * 8 - 0x40;
             if (i < 0) {
                 i = 0;
             }
             if (i >= 0x80) {
                 i = 0x80;
             }
-            c = (i << 16) | ((i << 8) | 0x66000000) | i;
-            *(int *)&sp2[D_8007F364][1].r0 = c;
-            *(int *)&sp2[D_8007F364][0].r0 = c;
+            *(int *)&sp2[D_8007F364][0].r0 = *(int *)&sp2[D_8007F364][1].r0 = 0x66000000 | (i << 16) | (i << 8) | i;
             func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &sp2[D_8007F364][0]);
             func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &dm2[D_8007F364][0]);
             func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &sp2[D_8007F364][1]);
@@ -1161,12 +1159,8 @@ int func_8004FC30(int idx)
                 func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &dm[D_8007F364][i]);
             }
         }
-        prev = pad;
     }
     func_80052E70(0);
     func_80052DD8(0);
     return 0;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8004D6A0", func_8004FC30);
-#endif

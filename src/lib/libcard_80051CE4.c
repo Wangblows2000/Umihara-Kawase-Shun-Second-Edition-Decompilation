@@ -1,7 +1,9 @@
 #include "lib.h"
 
 #ifdef NON_MATCHING
-/* _card_format */
+/* _card_format. `u_char sum` gives the target's xor/move/sb v0 checksum loop
+   (157 -> 111 raw), but it swaps s2/s3 (chan vs dir base, 51 -> 78 aligned),
+   and the retval join block layout still differs. */
 typedef struct {
     char d[32];
 } CARD_BLK32;

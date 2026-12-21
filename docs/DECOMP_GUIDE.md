@@ -467,3 +467,48 @@ instead of sweeping variants blind.
 
 - Library (round 8): func_8005B584 (_spu_writeByIO) matched with `void f(u_char *addr, u_long size) { u_short *p = (u_short *)addr; ...*p++ }`. The pointer param is copied into a local late, so a0 stays live past the first load and that load takes a1. A plain `u_short *addr` param is copied at entry and frees a0. The caller passes u_char * (_spu_write).
 - A hardware register indexed by a channel, `*(volatile u_long *)(0x1F801088 + ((ch) << 4))`, gives `lui; addu; lw 0x1088` at every access, with ch<<4 shared. Written `(ch) * 16`, the MULT stays symbolic under EXPAND_SUM and memory_address forces the whole sum into one register (`lui; ori 0x1088; addu`). See func_80059ECC.
+
+### Round 11 tricks (subagent)
+- Scheduling across struct stores (sched1 alias rule): alias.c's true_dependence
+  says a MEM_IN_STRUCT store through a varying address cannot conflict with a
+  scalar (non-struct) load at a fixed address. An array element `G[1]` counts
+  as "in struct" even with a constant index, so its load stays behind the
+  stores. If orig hoists loads of a global above stores into local
+  structs/arrays, the global is a plain scalar: split `short D_8007F618[2]`
+  into `short D_8007F618; short D_8007F61A;` (func_8004FC30, 64 -> MATCH).
+  The new symbol must be pinned for nmdiff (`D_X = 0xADDR;` in
+  undefined_syms_auto.txt), or else only its gp offset differs.
+- loop.c leaves an invariant inside an outer loop when its register is a
+  user variable (REG_USERVAR_P) that is set after a conditional jump in
+  that loop (maybe_never) and used in another basic block. An address
+  constant that orig hoists only out of the inner loop (s-reg loaded at
+  the inner preheader), while ours hoists it out of every loop, means orig
+  had a variable: `ot = D_8007FCBC; ... AddPrim(&ot[D_8007F364], d);`
+  inside the inner loop (func_800316F4 -> MATCH). `ot = &D_8007FCBC[idx]`
+  does not work, because the base must be the variable.
+- Edge-trigger pad: orig `lw v1; nor v0,zero,old; move old,v1; and v0,old,v0`
+  is `trg = D_8007F35C & ~pad; pad = D_8007F35C; if (trg & 0x8C0) break;`
+  (one CSE'd load, pad keeps one register across iterations).
+- `*(int *)&a.r0 = *(int *)&b.r0 = expr;` (chained) in place of a `c` temp
+  fixes the a2/a3 swap of the colour value (FC30).
+- reload spill-reg choice (order_regs_for_reload): the hard reg whose
+  global-allocated pseudos have the fewest total refs is taken as the spill
+  register, and its pseudos go to the stack. A param that ends up in its arg
+  slot with `lw s7,0x88(sp)` reloads (func_8001AD60) means s7 had the fewest
+  refs in orig.
+
+### Lib round 9 tricks (subagent)
+- A "symbol" in a draft that no other file uses can be the real array minus a
+  folded constant index. func_800635C4 (_SpuSetAnyVoice) used D_800BB630, but
+  that is `&_spu_RQ[-0xC4]`, with _spu_RQ = D_800BB7B8 (0x800BB630 + 0x188).
+  Write `D_800BB7B8[addr - 0xC4]`, as ps2sdk's `_spu_RQ[word_idx - 188]`
+  does. The folded address then has the same `sll/addu/lhu` shape as the
+  `_spu_RXX[addr]` arm, and jump2 cross-jumps the two if/else arms down to
+  the base load alone (`lui a0; addiu a0; bnez; lui a0; lw a0`). Without it,
+  CSE carries `addr*2` from a shared prologue into the switch cases.
+- The order of volatile loads inside one expression: in
+  `((rq[a2] & 0xFF) << 16) | rq[a1]`, rq[a2] is loaded first. Putting each
+  load into its own temp statement made sched1 interleave the address math
+  differently in each arm, and that broke the cross-jump (32 -> MATCH).
+- An `xor v0,a1,v0; bgez; move a1,v0` checksum loop followed by `sb v0` means
+  a `u_char` accumulator (func_80051CE4). An int one gives `xor a1,a1,v0`.

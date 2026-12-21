@@ -827,11 +827,9 @@ extern short D_8007F438;
 extern OTBUF D_8007FCB8[];
 unsigned short func_80055B74(int, int, int, int);
 
-#ifdef NON_MATCHING
-/* Header matches (v = vy copy is the extra live value; `tx/=96; v=vy;
- * ty/=80` order gives tx=s6/ty=s5, c spilled). Frame 0xA0 vs 0xA8.
- * Remaining: orig hoists &D_8007FCBC only out of branch 1's inner column
- * loop (ours: out of both loops), sext(h) copy in a2 + caller-save slot. */
+/* `ot = D_8007FCBC` (a user variable set in the inner loop) is what keeps
+ * loop.c from hoisting the base out of branch 1's outer loop; v = vy is the
+ * extra live value behind the 0xA8 frame. */
 void func_800316F4(short x, short y, short w, short h, int flags)
 {
     SPRT s;
@@ -850,6 +848,7 @@ void func_800316F4(short x, short y, short w, short h, int flags)
     short u;
     short v;
     SPRT *d;
+    OTBUF *ot;
 
     if (flags & 1) {
         ub = 0x60;
@@ -906,9 +905,10 @@ void func_800316F4(short x, short y, short w, short h, int flags)
                     } else {
                         s.w = w - i;
                     }
+                    ot = D_8007FCBC;
                     d = (SPRT *)(D_8007F408 + D_8007F40C);
                     *d = s;
-                    AddPrim(&D_8007FCBC[D_8007F364], d);
+                    AddPrim(&ot[D_8007F364], d);
                     D_8007F40C += 5;
                     s.u0 = ub;
                 }
@@ -956,9 +956,6 @@ void func_800316F4(short x, short y, short w, short h, int flags)
         D_8007F40C += 3;
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_800316F4);
-#endif
 
 extern OTBUF D_8007FCA8[];
 

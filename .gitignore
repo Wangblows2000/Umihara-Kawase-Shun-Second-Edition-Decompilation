@@ -12,3 +12,4 @@ asm/
 ref/text_full.s
 ref/rodata_full.s
 split.log
+reports/

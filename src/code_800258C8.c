@@ -462,12 +462,6 @@ Obj *func_80026428(int x, int y, short p)
     return o;
 }
 
-#ifdef NON_MATCHING
-/* 13 insns differ: the original copies the D_8007F388 load into w with a
- * plain move after both mults (y * D_8007F388 uses the load directly);
- * here w = D_8007F388 becomes an andi 0xFFFF that the first mult reuses,
- * which also permutes the m2 / (short)w registers. The original also
- * saves an unused $s0. */
 short func_80026680(short ang, int *px, int *py)
 {
     D_80081430_t *p;
@@ -477,8 +471,8 @@ short func_80026680(short ang, int *px, int *py)
     short cy;
     short i;
     short k;
-    int idx;
-    int w;
+    u16 idx;
+    u16 w;
     u16 n;
     u8 *m1;
     u8 *m2;
@@ -492,8 +486,8 @@ short func_80026680(short ang, int *px, int *py)
     cy = y;
     if ((u16)cx < D_8007F388) {
         n = D_8007F388 * D_8007F38A;
+        idx = cx + (u16)cy * D_8007F388;
         w = D_8007F388;
-        idx = x + y * D_8007F388;
         m1 = D_8007F310;
         m2 = D_8007F318;
         for (i = 0; i < 10; i++) {
@@ -519,9 +513,6 @@ short func_80026680(short ang, int *px, int *py)
     }
     return 0;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_800258C8", func_80026680);
-#endif
 
 void func_80026850(void)
 {

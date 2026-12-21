@@ -414,7 +414,11 @@ int func_8003C6A4(void)
 }
 
 #ifdef NON_MATCHING
-/* 29 insns: regalloc swaps (i/buf-offset a2/a3, size/flag s3/s4); structure matches */
+/* 17 insns: `flag = 1` before the size clamp fixes the size/flag s3/s4 swap,
+ * but cse then uses flag's reg as the shift count (sllv, li s4 too early);
+ * orig sets flag after the clamp. Left: i (a3 in orig) vs the 2nd loop's
+ * 0x25 giv (a2): greg priority i 68/61 = 1.11 > giv 14/13 = 1.08 here, orig
+ * needs i below the giv. Loop/type/decl-order sweeps: no change. */
 extern char D_800B3110[];
 extern unsigned char D_8006ADC4[][2];
 int func_80050834();
@@ -504,10 +508,10 @@ ret = func_80050484(p, D_800B3110) != 1;
                 if (off == 0) {
                     size = ((short *)buf)[1] * 2 + 2;
                     ((u16 *)buf)[3] |= 0x400;
+                    flag = 1;
                     if (size < n) {
                         n = size;
                     }
-                    flag = 1;
                 }
                 for (j = 0; j < n / 2; j++) {
                     if (off + j * 2 >= size - 2) {
@@ -665,9 +669,13 @@ short func_8003CB48(unsigned char *name, short slot)
 }
 
 #ifdef NON_MATCHING
-/* 19 insns (aligned): r is kept raw in s6 for `i = r` (orig: r only in s4,
- * i starts from the known-zero sum reg), and orig holds the n<<16 temp in
- * s5 with n in s1. The inline helper reproduces the unfolded
+/* 21 insns (aligned): `for (i = sum = 0; ...)` gives the orig loop exactly
+ * (first test against r, known 0, in s4; i copied from sum). Left: orig
+ * holds the n<<16 temp in s5 (a callee-saved reg, so it must cross the
+ * func_80050444 call at greg time, but no later insn reads it) with n in s1;
+ * here combine folds (n >> 1) into `sra s1,17` of the n<<16 reg, so one
+ * s-reg fewer (frame regs differ). int n, n / 2, (short) casts: no help.
+ * The inline helper reproduces the unfolded
  * (slot<<4)+D_800B5190+8 address; pad[] gives the 0x38 frame. */
 extern short D_800B3190[];
 int func_80050434();
@@ -739,8 +747,7 @@ short func_8003CF88(short slot)
                     goto close;
                 }
             }
-            sum = 0;
-            for (i = r; i < (n >> 1) - 1; i++) {
+            for (i = sum = 0; i < (n >> 1) - 1; i++) {
                 sum += D_800B3190[i];
             }
             err = (D_800B3190[i] != sum) ? 4 : 0;

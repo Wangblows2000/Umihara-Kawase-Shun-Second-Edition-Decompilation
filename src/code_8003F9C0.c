@@ -572,16 +572,13 @@ void func_800413B4(void) {
     D_8007F558 = 0;
 }
 
-#ifdef NON_MATCHING
-/* 33 insns: register allocation (target v/h/c/u in a0/a2/v1/a3, c/16 in a1);
- * modelled on func_8004BE40 (code_8004AC74) */
+/* Same shape as func_8004BE40 (code_8004AC74). */
 void func_800415A4(short x, short y, short *str) {
     int v, h, w;
     int c;
     v = h = w = 0;
 
-    goto test;
-loop: {
+    for (; *str != 0; str++, x += w) {
         if (D_8007F554 < 0x80) {
             switch (((unsigned short)*str >> 12) & 7) {
             case 0:
@@ -615,14 +612,7 @@ loop: {
             D_8007F554++;
         }
     }
-    str++;
-    x += w;
-test:
-    if (*str != 0) goto loop;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8003F9C0", func_800415A4);
-#endif
 
 void func_80041760(void) {
     D_8007F53C = 0;

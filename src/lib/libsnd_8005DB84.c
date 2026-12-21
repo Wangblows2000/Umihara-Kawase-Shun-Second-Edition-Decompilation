@@ -2,7 +2,6 @@
 
 /* _SsGetSeqData; 3 diffs: the original sets v0 = 0 in the slot of a beqz
    to the return, gcc here puts the read_pos store there instead */
-#ifdef NON_MATCHING
 long func_8005DB84(short sep_no, short seq_no)
 {
     SEQ_STRUCT *score = &D_800BB870[sep_no][seq_no];
@@ -24,6 +23,3 @@ long func_8005DB84(short sep_no, short seq_no)
     score->unk88 += n * 10;
     return n * 10;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_8005DB84", func_8005DB84);
-#endif

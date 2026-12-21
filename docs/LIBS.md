@@ -453,7 +453,9 @@ Three more GCC 2.8 backports are applied (tools/patches/gcc-2.7.2.3-*.patch):
 - cse-notregcost: 2.8.1 cse cost for a truncating subreg of a register.
 - combine-extraction: 2.8.1 make_extraction (plus null checks in callers); keeps `(short_x & 0xFF00) >> 8` as andi+sra.
 - extendmem: 2.8.1 lets a zero/sign-extend read straight from memory (optabs.c emit_unop_insn, expr.c NOP_EXPR without copy_to_reg). Needed by func_80052C68, no regressions.
-- Rejected: the 2.8 jump.c rewrite of `if (c) { x = a; goto l; } x = b;` matches func_80055FC0 and func_8005DB84 but breaks func_80055268 and func_8005C514.
+- jump-gotoset: the 2.8.1 jump.c rewrite of `if (c) { x = a; goto l; } x = b;` into `x = a; if (c) goto l; x = b;`, exactly as in 2.8.1 (every jump pass). Matches func_80055FC0, func_8005DB84, func_800576E4, strlen (func_80051374) and func_80065094. func_80055268 and func_8005C514 only needed their natural source forms back: `return (busy && n == 0) ? 1 : n;` and the full `if (keystat) { if (vol) return 1; else return 3; } else { if (vol) return 2; else return 0; }`. (A variant that ran the rewrite only after loop optimization kept the old sources but lost func_800576E4.)
+- jump-storeflag: 2.8.1 store-flag condition for `x = a; if (c) x = b;` with one constant zero: the other constant must be a power of two when branches are cheap (STORE_FLAG_VALUE 1). No regressions; func_80057040 45 -> 36, and func_800576E4 needs it (with jump-gotoset).
+- mips-calladdr: 2.8.1 call patterns `(call (mem (match_operand "call_insn_operand" "ri")))` instead of a `"m"` operand (mips.md, mips.c call_insn_operand, PREDICATE_CODES). With the address as an operand, local-alloc gets a v0 suggestion for a function-pointer pseudo that dies in a `call_value` (qty_phys_sugg), so `lw $v0,fp; ...; jalr $v0` instead of $v1. Matches func_80052ED8, func_800536A0 drops 59 -> 18, no regressions.
 All 307 matched lib functions need the first four patches. Leaving out any one patch
 breaks 13-21 of them, so SN's cc1psx for this SDK evidently carried these changes.
 Experiment with another cc1 through the LIB_CC1 env variable (read by tools/buildcfg.py).

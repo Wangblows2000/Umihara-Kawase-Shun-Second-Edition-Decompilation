@@ -1783,9 +1783,11 @@ short func_8001C620(int x, int y, u8 *out, short *pos) {
 }
 
 #ifdef NON_MATCHING
-/* func_8001C7BC: 43 insns off (aligned), same size minus one reorg delay-slot steal.
-   Left: hit/y2 get s7/fp swapped, sx/yy get s0/s1 swapped, and the
-   (u16)x2 < D_8007F30A load is CSEd early (lhu a3) instead of reloaded in the block. */
+/* func_8001C7BC: 12 insns off (aligned), 590 vs 591 insns. `short sx` fixed the sx/yy s0/s1
+   swap; inlining y2 as (ny2 >> 8) fixed the hit/y2 s7/fp swap. Left: the
+   (u16)x2 < D_8007F30A load is CSEd early (lhu a3) instead of reloaded in the block.
+   cc1 -fno-cse-skip-blocks gives the target reload: target cse did not skip the
+   `if (o->vx >= 0) x2 = x0 + 5;` block (tried ?:, if/else, reorders, short decl). */
 u8 D_8007F260[8];
 u8 D_8007F268[8];
 u8 D_8007F270[8];
@@ -1801,7 +1803,8 @@ int func_8001C7BC(Player *o) {
     int nx, ny, ny2;
     int av;
     short hit, flags, tx;
-    int sx, x2, cx, cy;
+    short sx;
+    int x2, cx, cy;
     short i, j, yy, x3, by, py, k;
     int m;
     int prev;
@@ -1875,11 +1878,8 @@ int func_8001C7BC(Player *o) {
             hit = 0;
         }
         if (tx >= 0) {
-            int y2;
-
             ny2 = (ny | 0xFF) + ((tx - 11) << 8);
-            y2 = ny2 >> 8;
-            if ((av >> 8) < ((oy >> 8) - y2 - 1) * 2) {
+            if (((oy >> 8) - (ny2 >> 8) - 1) * 2 > (av >> 8)) {
                 goto check;
             }
             sx = nx >> 8;
@@ -1898,7 +1898,7 @@ int func_8001C7BC(Player *o) {
                 int k;
 
                 px = x3;
-                py = y2 + 0x1B;
+                py = (ny2 >> 8) + 0x1B;
                 s = bx = px & 7;
                 by = py & 7;
                 if (py < -0xC) {

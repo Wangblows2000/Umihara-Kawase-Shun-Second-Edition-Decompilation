@@ -382,7 +382,6 @@ inline void func_80057698(void)
 }
 
 /* CD_init */
-#ifdef NON_MATCHING
 int func_800576E4(void)
 {
     func_80057D04(D_8001119C);
@@ -402,9 +401,6 @@ int func_800576E4(void)
         return -1;
     return 0;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libcd_80056594", func_800576E4);
-#endif
 
 /* CD_datasync */
 int func_800578C4(int mode)

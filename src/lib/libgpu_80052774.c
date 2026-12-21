@@ -244,7 +244,6 @@ int func_80052E70(int mode)
     return D_8007CFC0->sync(mode);
 }
 
-#ifdef NON_MATCHING
 /* checkRECT: only the regs of the fn pointer and the 5th printf arg in the
    shared tail are swapped */
 void func_80052ED8(char *s, RECT_ *r)
@@ -266,9 +265,6 @@ void func_80052ED8(char *s, RECT_ *r)
         break;
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80052ED8);
-#endif
 
 /* ClearImage */
 int func_80052FF4(RECT_ *rect, u_char r, u_char g, u_char b)
@@ -584,35 +580,27 @@ u_long func_80054124(int dfe, int dtd, int tpage)
     return ((dtd) ? 0xE1000200 : 0xE1000000) | ((dfe) ? 0x400 : 0) | (tpage & 0x9FF);
 }
 
-#ifdef NON_MATCHING
 /* get_cs: with the cx/cy locals the y half matches (lh test, lhu value).
    For x, cse folds the first sext onto the incoming a0 copy, so x's raw
    value lands in a2 and its sext in a0 (target: raw a0, sext a2) */
 u_long func_80054144(short x, short y)
 {
-    short cx, cy;
+    short cy;
 
-    cx = (x < 0) ? 0 : ((x > D_8007CFCC - 1) ? D_8007CFCC - 1 : x);
+    x = (x < 0) ? 0 : ((x > D_8007CFCC - 1) ? D_8007CFCC - 1 : x);
     cy = (y < 0) ? 0 : ((y > D_8007CFCE - 1) ? D_8007CFCE - 1 : y);
-    return 0xE3000000 | ((cy & 0x3FF) << 10) | (cx & 0x3FF);
+    return 0xE3000000 | ((cy & 0x3FF) << 10) | (x & 0x3FF);
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80054144);
-#endif
 
-#ifdef NON_MATCHING
 /* get_ce: same problems as get_cs */
 u_long func_800541DC(short x, short y)
 {
-    short cx, cy;
+    short cy;
 
-    cx = (x < 0) ? 0 : ((x > D_8007CFCC - 1) ? D_8007CFCC - 1 : x);
+    x = (x < 0) ? 0 : ((x > D_8007CFCC - 1) ? D_8007CFCC - 1 : x);
     cy = (y < 0) ? 0 : ((y > D_8007CFCE - 1) ? D_8007CFCE - 1 : y);
-    return 0xE4000000 | ((cy & 0x3FF) << 10) | (cx & 0x3FF);
+    return 0xE4000000 | ((cy & 0x3FF) << 10) | (x & 0x3FF);
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_800541DC);
-#endif
 
 /* get_ofs */
 u_long func_80054274(int x, int y)
@@ -935,9 +923,7 @@ int func_80055268(int mode)
     n = (D_8007D0F0 - D_8007D0F4) & 0x3F;
     if (n)
         func_80054EB8();
-    if (((*D_8007D0DC & 0x01000000) || !(*D_8007D0D0 & 0x04000000)) && n == 0)
-        return 1;
-    return n;
+    return (((*D_8007D0DC & 0x01000000) || !(*D_8007D0D0 & 0x04000000)) && n == 0) ? 1 : n;
 }
 
 /* set_alarm */

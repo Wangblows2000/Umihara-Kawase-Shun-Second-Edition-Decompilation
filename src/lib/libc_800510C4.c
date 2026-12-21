@@ -90,7 +90,6 @@ flush:
     }
 }
 
-#ifdef NON_MATCHING
 /* strlen: the original enters the loop with `j test; nop` after
    `beqz s, ret0` (v0 = 0 in the slot); 2.7.2 lays the null test out differently */
 int func_80051374(char *s)
@@ -98,12 +97,9 @@ int func_80051374(char *s)
     int n;
 
     n = 0;
-    if (s != 0) {
-        while (*s++)
-            n++;
-    }
+    if (s == 0)
+        return 0;
+    while (*s++)
+        n++;
     return n;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libc_800510C4", func_80051374);
-#endif

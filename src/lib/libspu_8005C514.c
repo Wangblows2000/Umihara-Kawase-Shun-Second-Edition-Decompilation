@@ -18,14 +18,17 @@ long func_8005C514(u_long voice_bit)
     if (ch == -1)
         return -1;
     vol = (D_8007E798->voice + ch)->volumex;
-    if (!(D_8007E804 & (1 << ch))) {
+    if (D_8007E804 & (1 << ch)) {
+        if (vol)
+            return 1;
+        else
+            return 3;
+    } else {
         if (vol)
             return 2;
-        return 0;
+        else
+            return 0;
     }
-    if (vol)
-        return 1;
-    return 3;
 }
 
 void func_8005C744(void *attr); /* SpuSetVoiceAttr */

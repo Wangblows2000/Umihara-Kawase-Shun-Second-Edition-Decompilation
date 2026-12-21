@@ -782,8 +782,10 @@ INCLUDE_ASM("asm/nonmatchings/code_800343B4", func_80035998);
 #endif
 
 #ifdef NON_MATCHING
-/* 92 insns: p in t1 vs t0 (w[i] in t0 vs a3), ys-(lvl-16) reassociated
- * to (ys+16)-lvl; stack slots fixed by declaring kstep after thr. */
+/* 89 insns: p in t1 vs t0 (w[i] in t0 vs a3). fold reassociates the compare's
+ * ys-(lvl-16) to (ys+16)-lvl (orig: addiu lvl,-16 then subu, no sext); the
+ * (short) cast fixes yy only. Both loops differ only in flip/offset/colour,
+ * so the original may be one inline helper (args stop fold). Stack slots fixed by declaring kstep after thr. */
 extern short D_800696B8[];
 void func_80035560(short x, short y, short a, short idx, u16 col);
 void func_80035998(short x, short y, short h, short a, short idx, short flip);
@@ -841,7 +843,7 @@ void func_80035E94(Obj1C0 *p)
                 for (j = 0; j < p->w[i]; j += 2) {
                     lvl = func_800351C0_lvl(pos, thr);
                     if (lvl != 0) {
-                        yy = ys - (lvl - 16);
+                        yy = ys - (short)(lvl - 16);
                         func_80035998(xs, yy, lvl, D_800696B8[k & 7], p->unk2 + 1, 1);
                         if (D_800A40F8 < ys - (lvl - 16)) {
                             func_80035560(xs, yy, D_800696B8[k & 7], p->unk2, 0x9D);

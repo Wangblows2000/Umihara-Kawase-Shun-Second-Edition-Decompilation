@@ -957,8 +957,10 @@ INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_800316F4);
 extern OTBUF D_8007FCA8[];
 
 #ifdef NON_MATCHING
-/* same size, 58 aligned diffs: s0/s1 swap (orig x=s0, c=s1) and u1/u3 = w-1
- * scheduling. */
+/* 29 aligned diffs, temp registers only. nl/nr before nt/nb fixed the s0/s1
+ * swap (x vs c greg priority) and setUV4 order (u0,v0,u1,v1,...) fixed the
+ * w-1 schedule. Left: camera-y temp a3/t0/t1/t2 in the projection math, and
+ * in the 2nd uv block orig has the v constants in v1 and y&0xF in a3. */
 void func_80031D7C(short x, short y, short w, short h, int flags)
 {
     POLY_FT4 p;
@@ -982,22 +984,22 @@ void func_80031D7C(short x, short y, short w, short h, int flags)
     SetSemiTrans(&p, 0);
     p.clut = GetClut(c << 4, 0x1E2);
     p.tpage = func_80055B74(0, 0, 0x200, 0);
-    nb = y + h - (short)(D_800A40F8[0] - 0x70);
-    nt = y - (short)(D_800A40F8[0] - 0x70);
     nl = x - (short)(D_800A4070[0] - 0xA0);
     nr = x + w - (short)(D_800A4070[0] - 0xA0);
+    nt = y - (short)(D_800A40F8[0] - 0x70);
+    nb = y + h - (short)(D_800A40F8[0] - 0x70);
     fl = (x - D_800A4070[0]) * 56 / 64 + 0xA0;
     fr = (x + w - D_800A4070[0]) * 56 / 64 + 0xA0;
     ft = (y - D_800A40F8[0]) * 56 / 64 + 0x70;
     fb = (y + h - D_800A40F8[0]) * 56 / 64 + 0x70;
-    p.v0 = 0x40;
-    p.v1 = 0x40;
-    p.v2 = 0x4F;
-    p.v3 = 0x4F;
     p.u0 = 0;
+    p.v0 = 0x40;
     p.u1 = w - 1;
+    p.v1 = 0x40;
     p.u2 = 0;
+    p.v2 = 0x4F;
     p.u3 = w - 1;
+    p.v3 = 0x4F;
     if (nt >= 0x70 && (unsigned)(D_8007F40C + 10) < 0x601) {
         p.r0 = 0x9D;
         p.g0 = 0x9D;

@@ -4,8 +4,8 @@ extern long D_800BB868; /* _snd_openflag */
 
 INCLUDE_RODATA("asm/nonmatchings/lib/libsnd_8005E4E4", D_8001157C);
 
-/* SsSeqOpen; 2 diffs: the first two insns (seq_no = 0 and the copy of addr to a2) are scheduled the other way round */
-#ifdef NON_MATCHING
+/* SsSeqOpen: the u_char * copy of addr (initialised after seq_no = 0) sets
+   the order of the first two insns (found with decomp-permuter) */
 typedef struct {
     void (*noteon)();
     void (*programchange)();
@@ -57,13 +57,13 @@ void func_8005FEB4();
 void func_8005FEE4();
 void func_8005FF14(); /* _SsSetNrpnVabAttr19 */
 
-short func_8005E4E4(u_char *addr, short vab_id)
+short func_8005E4E4(u_long *addr, short vab_id)
 {
-    short seq_no;
+    short seq_no = 0;
+    u_char *data = (u_char *)addr;
     long i;
     short ret;
 
-    seq_no = 0;
     if (D_800BB868 == -1) {
         func_80050974(D_8001157C);
         return -1;
@@ -75,7 +75,7 @@ short func_8005E4E4(u_char *addr, short vab_id)
         }
     }
     D_800BB868 |= 1 << seq_no;
-    ret = func_80060544(seq_no, vab_id, addr);
+    ret = func_80060544(seq_no, vab_id, data);
     D_800BB7D0.noteon = func_800603F4;
     D_800BB7D0.programchange = func_800604D4;
     D_800BB7D0.metaevent = func_80060224;
@@ -118,6 +118,3 @@ short func_8005E4E4(u_char *addr, short vab_id)
     }
     return seq_no;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_8005E4E4", func_8005E4E4);
-#endif

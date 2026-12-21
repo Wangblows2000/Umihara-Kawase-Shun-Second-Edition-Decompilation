@@ -170,3 +170,8 @@ Tested against all 485 matched game functions and the 45 game drafts:
 
 Every variant either changed nothing or broke existing matches. The remaining drafts are source-shape problems.
 `GAME_CC1=path` (tools/buildcfg.py) overrides the game cc1 for experiments.
+
+## Permuter notes
+- decomp-permuter ignores branch targets by default and can report score 0 for wrong code. Run with `--no-ignore-branch-targets` and always confirm with nmdiff.
+- Reject matches that need junk (reusing a loop counter as a temp, shared zero temps). Keep the finding in the draft comment.
+- Matches found: statement reorder before a store (func_80013BF0), hoisting a `short` temp ahead of a test (func_80030C8C), `int` parameter narrowed only at its use (func_80032EF8).

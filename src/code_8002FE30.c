@@ -409,7 +409,9 @@ extern Obj62 D_800A66E0[];
 
 #ifdef NON_MATCHING
 /* 1 insn short: the original has a dead copy of n (= 0) before the loop
- * (addu $t6, $t0, $zero), which shifts yy to $t7 and the mflo temp to $t8. */
+ * (addu $t6, $t0, $zero), which shifts yy to $t7 and the mflo temp to $t8.
+ * decomp-permuter got to 3 reg diffs only with a shared zero temp for the
+ * q/q2/o->unk2/unk4 clears (not natural). */
 void func_80030828(short x, int y, short idx)
 {
     unsigned char *q;
@@ -553,10 +555,8 @@ void func_80030A7C(short x, int y, short idx)
     }
 }
 
-#ifdef NON_MATCHING
-/* 9 aligned: orig keeps n in $a3 (flag copied to $t0, sltiu scheduled right
- * after the load) and has an extra copy of (ii & 0xFE) before indexing
- * D_8007F630; here n is copied to $t0 and flag lands in $a3. */
+/* The pair index (ii & 0xFE) is computed before the flags test (found with
+ * decomp-permuter); computed inside the if, n and flag swap $a3/$t0. */
 static inline short func_80030C8C_clr(short off, short x, short idx)
 {
     short n;
@@ -584,6 +584,7 @@ void func_80030C8C(short x, int y, short idx)
     short c4;
     short n;
     short flag;
+    short pair;
     Obj164 *o;
     short xx;
     short yy;
@@ -611,13 +612,11 @@ void func_80030C8C(short x, int y, short idx)
     n = func_80030C8C_clr(x + y * D_8007F388, x, idx);
     flag = D_8007F310[yy * (short)D_8007F388 + xx - (short)D_8007F388] == 0;
     o = &D_800A3BD0[ii];
+    pair = ii & 0xFE;
     if (!(o->flags & 0x8000)) {
-        short k;
-
         o->flags = 0x8000;
-        k = ii & 0xFE;
-        D_8007F630[k] = -1;
-        D_8007F630[k + 1] = 1;
+        D_8007F630[pair] = -1;
+        D_8007F630[pair + 1] = 1;
     }
     {
         short k;
@@ -641,9 +640,6 @@ void func_80030C8C(short x, int y, short idx)
         }
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80030C8C);
-#endif
 
 void func_800351C0(void *, short);
 void func_800336D4(MapObjs *, short);
@@ -1343,10 +1339,9 @@ void func_80032880(short x, short y, short h, short v, short ang, short flags)
 INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80032880);
 #endif
 
-#ifdef NON_MATCHING
-/* 11 insns: s-register allocation of x/ang/sx rotated (orig x=s3, ang=s4,
- * sx=s2; we get x=s4, ang=s2, sx=s3). Everything else matches. */
-void func_80032EF8(short x, short y, short ang, short idx, short shade)
+/* ang is an int; only the cos index narrows it to short. With a short ang the
+ * s-registers of x/ang/sx rotate (found with decomp-permuter). */
+void func_80032EF8(short x, short y, int ang, short idx, short shade)
 {
     POLY_FT4 p;
     POLY_FT4 *q;
@@ -1376,7 +1371,7 @@ void func_80032EF8(short x, short y, short ang, short idx, short shade)
         cu = d->u + d->w / 2;
         cv = d->v + d->h / 2;
         s = D_8006A0D8[ang & 0x3FF] / 32;
-        c = D_8006A0D8[(ang + 0x100) & 0x3FF] / 32;
+        c = D_8006A0D8[((short)ang + 0x100) & 0x3FF] / 32;
         p.u0 = cu - s;
         p.v0 = cv - c;
         p.u1 = cu + c;
@@ -1403,9 +1398,6 @@ void func_80032EF8(short x, short y, short ang, short idx, short shade)
         D_8007F40C += 10;
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80032EF8);
-#endif
 
 void func_800331FC(short x, short y, int v, short h, short t)
 {

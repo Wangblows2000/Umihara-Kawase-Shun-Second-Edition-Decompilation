@@ -1159,8 +1159,7 @@ void func_80013B34(void) {
     func_80039E00();
 }
 
-#ifdef NON_MATCHING
-/* Close: only register allocation differs (switch temp/a1 copy swap a0<->v1). */
+/* case 1 sets unk6C before unk0 (statement order found with decomp-permuter). */
 void func_80013BF0(Player *o, short a1, short a2) {
     switch (a1 & 0xFF) {
     case 0:
@@ -1191,8 +1190,8 @@ void func_80013BF0(Player *o, short a1, short a2) {
             }
             o->unk10 = -0x400;
             o->unk60 = 0x3C;
-            o->unk0 = (o->unk0 & 0xFFFE) | ((a1 & 0x8000) == 0);
             o->unk6C |= 0x80;
+            o->unk0 = (o->unk0 & 0xFFFE) | ((a1 & 0x8000) == 0);
             if (o->unk62 == 0) {
                 o->unk62 = 0x78;
                 o->unk64 = 1;
@@ -1204,9 +1203,6 @@ void func_80013BF0(Player *o, short a1, short a2) {
         break;
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8001164C", func_80013BF0);
-#endif
 
 void func_80013DA0(Player *o) {
     short i;

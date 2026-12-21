@@ -407,11 +407,27 @@ instead of sweeping variants blind.
   reload (LAUNCH) as soon as its load latency allows, which is right after
   the sb. All 720 orders of the six SPRT field stores were tried, and the
   best is 6.
-- func_80035998 (2 left): the x add has to be placed after the next table
+- func_80035998 (matched): the x add has to be placed after the next table
   address and before sc0's +0x3C0. This is a tie on LUID among
-  LAUNCH-priority insns. `int dx0`, with `(short)(x + dx0)` inside the x0
-  expression, gives the add the right LUID. Where z's sign extension of sc0
-  is emitted decides the rest.
+  LAUNCH-priority insns, so the fix is statement order: `x0 = x + dx0;`
+  goes between the dx1 and sc1 lines, and `x1 = x + dx1;` goes after sc1.
+  Write `x + dx0`, not `dx0 + x`: expand_binop swaps a commutative op whose
+  target is op1, which gives the wrong addu operand order.
+- func_800252B0 (matched): the target splits the D_800814B0 address
+  (`lui` into its own register, then `lhu 0(reg)`). A small scalar extern
+  under -msplit-addresses stays one unsplit `(mem symbol)`. Declaring it
+  `extern unsigned short D_800814B0[];` and reading `D_800814B0[0]` splits
+  the address. A `short s = (short)D_800814B0[0] >> 5;` temp before the
+  call puts the load where the target has it.
+- func_80028864 (matched): the target emits each table base (`lui/addiu`)
+  before the index copy or sign extension. That is the order you get when
+  the index is the short var itself (`D_800693AC[d]`), because the int
+  extension of d is then emitted inside the index expression, after the
+  base. A separate `int a = r;` copy is emitted before the base and loses
+  the LUID tie. Set `d = o->unk2C & 7;` directly: combine then reduces
+  (int)d to a plain copy of the and result. Put the D_800693CC lines before
+  the D_800693EC lines so the shared d*4 index comes first. Use
+  `t = d + ((d & 4) ? -1 : 1);` so the last block also needs no copy var.
 - func_8005CD44 with gccdbg g: q (ns/12, r92, 5 refs / 11 live, pri 9090) is allocated before the idx copy (r81, 3/6, pri 5000) and takes v1. The target has them the other way round. Giving idx two more refs matches exactly: `idx = D_8007E888[idx]; pitch = ((u_short)idx * D_8007E8A0[fine]) >> 16;`. The coordinator accepted this table lookup in place, so 5CD44 is MATCHED and promoted. The permuter's do{}while(0) works for the same reason (loop-depth-weighted refs).
 - func_80061C74 with gccdbg g: the sep_no copy (r72, 2 refs / 59 live, pri 338) is allocated last. The target gives it a2 ahead of offset r90 (pri 5000) and base r82 (pri 3478). Priority alone cannot get there (it would need about 12 refs), so the target must have a2 conflicting with r90, or a preference.
 - func_800651E4 (_SsVmKeyOnNow-style vol/pan): Ghidra showed each pan byte loaded once and reused in both branches. One `u_char pan` local, reloaded for vag_pan/mpan/pan in turn, replaces the three `(u_char)D_800BC940.x` casts and takes it from 71 to 40. The permuter gets 15 with a junk `new_var = vi + 2` (rejected). It shows the target keeps each D_800BC670[vi+k] address folded instead of cse relating &D+0/&D+2 to a register holding &D+4.

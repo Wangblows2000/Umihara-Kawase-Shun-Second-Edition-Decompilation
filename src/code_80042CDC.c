@@ -223,23 +223,16 @@ void func_80043074(SVEC3 a, SVEC3 b, SVEC3 c, SVEC3 d, QUAD4 *p) {
     p->y3 = d.y * 100 / d.z + 0x80;
 }
 
-#ifdef NON_MATCHING
 short D_8007F2E4;
 
-/* 17 aligned diffs: regalloc only. Target pad a2, idx a3 (here a3/a1); in block 2
- * the srl result lands in a0 (arg) and b9 in v1, here v1/a2. */
-void func_80043344(int arg) {
-    unsigned int pad = arg & 0xFFFF;
-    short m;
-    short idx;
-    StageInfo *info;
-    m = -1;
-    idx = D_8007F588;
-    if (((pad >> 12) & 1) & (D_800B7370[(idx - 1) & 0xFF] != -1)) {
+/* Pad handler: 0x1000 steps back one entry in D_800B7370, 0x8000 / 0x4000 /
+ * 0x2000 append the stage's b9 / b8 / b10 link when b17 allows it. */
+void func_80043344(short pad) {
+    if (((pad & 0x1000) != 0) & (D_800B7370[(D_8007F588 - 1) & 0xFF] != -1)) {
         func_8003AD78(0x15);
         D_8007F2E4 = 0x801F;
         D_8007F56C = D_800B7370[D_8007F588];
-        D_800B7370[D_8007F588] = m;
+        D_800B7370[D_8007F588] = -1;
         D_8007F588 = (D_8007F588 - 1) & 0xFF;
         if (D_8007F56C == D_800696D8[D_800B7370[D_8007F588]].b9) {
             D_8007F2E4 = 0x841F;
@@ -250,27 +243,22 @@ void func_80043344(int arg) {
         if (D_8007F56C == D_800696D8[D_800B7370[D_8007F588]].b10) {
             D_8007F2E4 |= 0x200;
         }
-        D_800B7570[D_8007F594[1].sub.unk8] = m;
-        D_800B7570[D_8007F594[2].sub.unk8] = m;
-        D_800B7570[D_8007F594[3].sub.unk8] = m;
-        D_800B7570[D_8007F594[4].sub.unk8] = m;
+        D_800B7570[D_8007F594[1].sub.unk8] = -1;
+        D_800B7570[D_8007F594[2].sub.unk8] = -1;
+        D_800B7570[D_8007F594[3].sub.unk8] = -1;
+        D_800B7570[D_8007F594[4].sub.unk8] = -1;
         D_8007F594[4].unk0 = D_8007F594[0].unk0;
         D_8007F594[4].sub = D_8007F594[0].sub;
         D_8007F594[4].unkA0C = D_8007F594[0].unkA0C;
         D_8007F58A = D_800B7370[D_8007F588];
-        return;
-    }
-    arg <<= 16;
-    info = &D_800696D8[D_800B7370[idx]];
-    arg = (arg < 0) & (info->b9 != -1);
-    if (arg) {
-        if (info->b9 != -2 && (info->b17 & 2)) {
+    } else if (((pad & 0x8000) != 0) & (D_800696D8[D_800B7370[D_8007F588]].b9 != -1)) {
+        if (D_800696D8[D_800B7370[D_8007F588]].b9 != -2 && (D_800696D8[D_800B7370[D_8007F588]].b17 & 2)) {
             func_8003AD78(0x15);
             D_8007F588 = (D_8007F588 + 1) & 0xFF;
             D_800B7370[D_8007F588] = D_800696D8[D_800B7370[(D_8007F588 - 1) & 0xFF]].b9;
-            D_800B7570[D_8007F594[2].sub.unk8] = m;
-            D_800B7570[D_8007F594[3].sub.unk8] = m;
-            D_800B7570[D_8007F594[4].sub.unk8] = m;
+            D_800B7570[D_8007F594[2].sub.unk8] = -1;
+            D_800B7570[D_8007F594[3].sub.unk8] = -1;
+            D_800B7570[D_8007F594[4].sub.unk8] = -1;
             D_8007F594[4].unk0 = D_8007F594[0].unk0;
             D_8007F594[4].sub = D_8007F594[0].sub;
             D_8007F594[4].unkA0C = D_8007F594[0].unkA0C;
@@ -280,16 +268,14 @@ void func_80043344(int arg) {
             D_8007F2E4 = 0x401F;
             D_8007F58A = D_800B7370[D_8007F588];
         }
-        return;
-    }
-    if (((pad >> 14) & 1) & (info->b8 != -1)) {
-        if (info->b8 != -2 && (info->b17 & 1)) {
+    } else if (((pad & 0x4000) != 0) & (D_800696D8[D_800B7370[D_8007F588]].b8 != -1)) {
+        if (D_800696D8[D_800B7370[D_8007F588]].b8 != -2 && (D_800696D8[D_800B7370[D_8007F588]].b17 & 1)) {
             func_8003AD78(0x15);
             D_8007F588 = (D_8007F588 + 1) & 0xFF;
             D_800B7370[D_8007F588] = D_800696D8[D_800B7370[(D_8007F588 - 1) & 0xFF]].b8;
-            D_800B7570[D_8007F594[1].sub.unk8] = m;
-            D_800B7570[D_8007F594[3].sub.unk8] = m;
-            D_800B7570[D_8007F594[4].sub.unk8] = m;
+            D_800B7570[D_8007F594[1].sub.unk8] = -1;
+            D_800B7570[D_8007F594[3].sub.unk8] = -1;
+            D_800B7570[D_8007F594[4].sub.unk8] = -1;
             D_8007F594[4].unk0 = D_8007F594[0].unk0;
             D_8007F594[4].sub = D_8007F594[0].sub;
             D_8007F594[4].unkA0C = D_8007F594[0].unkA0C;
@@ -299,16 +285,14 @@ void func_80043344(int arg) {
             D_8007F2E4 = 0x101F;
             D_8007F58A = D_800B7370[D_8007F588];
         }
-        return;
-    }
-    if (((pad >> 13) & 1) & (info->b10 != -1)) {
-        if (info->b10 != -2 && (info->b17 & 4)) {
+    } else if (((pad & 0x2000) != 0) & (D_800696D8[D_800B7370[D_8007F588]].b10 != -1)) {
+        if (D_800696D8[D_800B7370[D_8007F588]].b10 != -2 && (D_800696D8[D_800B7370[D_8007F588]].b17 & 4)) {
             func_8003AD78(0x15);
             D_8007F588 = (D_8007F588 + 1) & 0xFF;
             D_800B7370[D_8007F588] = D_800696D8[D_800B7370[(D_8007F588 - 1) & 0xFF]].b10;
-            D_800B7570[D_8007F594[2].sub.unk8] = m;
-            D_800B7570[D_8007F594[1].sub.unk8] = m;
-            D_800B7570[D_8007F594[4].sub.unk8] = m;
+            D_800B7570[D_8007F594[2].sub.unk8] = -1;
+            D_800B7570[D_8007F594[1].sub.unk8] = -1;
+            D_800B7570[D_8007F594[4].sub.unk8] = -1;
             D_8007F594[4].unk0 = D_8007F594[0].unk0;
             D_8007F594[4].sub = D_8007F594[0].sub;
             D_8007F594[4].unkA0C = D_8007F594[0].unkA0C;
@@ -320,9 +304,6 @@ void func_80043344(int arg) {
         }
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_80042CDC", func_80043344);
-#endif
 
 void func_800439A4(short id) {
     unsigned short buf[4];

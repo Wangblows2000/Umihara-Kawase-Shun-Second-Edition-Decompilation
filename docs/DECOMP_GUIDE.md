@@ -512,3 +512,6 @@ instead of sweeping variants blind.
   differently in each arm, and that broke the cross-jump (32 -> MATCH).
 - An `xor v0,a1,v0; bgez; move a1,v0` checksum loop followed by `sb v0` means
   a `u_char` accumulator (func_80051CE4). An int one gives `xor a1,a1,v0`.
+- `andi rX,a0,0xFFFF; srl rX,12; andi 1` next to `sll a0,16; srl a0,31` on the same argument = one `short` parameter with plain mask tests (func_80043344, 17 -> MATCH):
+  `(pad & 0x1000) != 0` is narrowed to HImode, so the shift zero-extends pad; 0x8000 does not fit a short, so `(pad & 0x8000) != 0` is done in int on the sign-extended value.
+  The cached locals in the draft (`m = -1`, `idx = G`, `info = &tbl[G2[G]]`) had to go too: cse shares -1, the global load and the row address by itself.

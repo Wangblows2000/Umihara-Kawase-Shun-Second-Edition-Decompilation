@@ -81,8 +81,7 @@ short func_80065B04(short seq_sep_no, short voll, short volr)
     for (i = 0; i < D_800BC934; i++) {
         if (!(D_8007E9D8 & (1 << i)) && D_800BC110[i].seq_sep_no == seq_sep_no && D_800BC110[i].vab_id == score->vab_id) {
             func_80066884(D_800BC110[i].vab_id, D_800BC110[i].prog);
-            vol = D_800BC110[i].vol * (short)score->vol[D_800BC110[i].channel] / 127;
-            vol *= 0x3FFF;
+            vol = D_800BC110[i].vol * (short)score->vol[D_800BC110[i].channel] / 127 * 0x3FFF;
             vol = vol * D_800BC92C[0x18] / 16129;
             uvol = (u_int)(vol * D_800BC924[D_800BC110[i].pg].mvol * D_800BC930[D_800BC110[i].prog * 16 + D_800BC110[i].tone].vol) / 16129;
             tl = uvol * (u_short)score->voll / 127;
@@ -114,8 +113,10 @@ short func_80065B04(short seq_sep_no, short voll, short volr)
                     r = l;
                 }
             }
-            D_800BC670[i * 8] = l * l / 0x3FFF;
-            D_800BC670[i * 8 + 1] = r * r / 0x3FFF;
+            l = l * l / 0x3FFF;
+            r = r * r / 0x3FFF;
+            D_800BC670[i * 8] = l;
+            D_800BC670[i * 8 + 1] = r;
             D_800BC650[i] |= 3;
         }
     }

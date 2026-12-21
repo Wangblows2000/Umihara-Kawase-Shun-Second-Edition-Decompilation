@@ -1,0 +1,11 @@
+--- a/reload1.c	1995-11-05 16:22:22.000000000 +0000
++++ b/reload1.c	2026-12-21 19:15:36.960575065 +0000
+@@ -2349,7 +2349,7 @@
+       if (from_reg == -1)
+ 	{
+ 	  /* No known place to spill from => no slot to reuse.  */
+-	  x = assign_stack_local (GET_MODE (regno_reg_rtx[i]), total_size, -1);
++	  x = assign_stack_local (GET_MODE (regno_reg_rtx[i]), total_size, inherent_size == total_size ? 0 : -1);
+ 	  if (BYTES_BIG_ENDIAN)
+ 	    /* Cancel the  big-endian correction done in assign_stack_local.
+ 	       Get the address of the beginning of the slot.

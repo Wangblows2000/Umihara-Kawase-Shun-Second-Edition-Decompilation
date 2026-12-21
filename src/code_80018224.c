@@ -473,8 +473,8 @@ void func_800186E0(Player *o) {
             o->unkA6 = o->unkB2 = o->unkAA = o->unkB6 = o->unkC2 = o->unkBA = o->unk38;
             o->unkA8 = o->unkB4 = o->unkAC = o->unkB8 = o->unkC4 = o->unkBC = o->unk3A;
             RN[0].flags = D_80067CAC[bi];
-            o->unk74 = o->unk72 = 0x80;
             RN[0].unkB = 0;
+            o->unk74 = o->unk72 = 0x80;
             o->unkA4 = o->unk76 = 1;
             o->unk98 = 0;
             o->unk9A = 0;

@@ -35,6 +35,8 @@ typedef struct {
 extern VabHdr *D_800BC92C;   /* _svm_vh */
 extern short D_800BC920;     /* _svm_stereo_mono */
 extern u_short D_800BC670[]; /* _svm_sreg_buf, 8 per voice */
+extern u_short D_800BC672[];
+extern u_short D_800BC674[];
 extern u_char D_800BC650[];  /* _svm_sreg_dirty */
 extern u_short D_800BC104;   /* _svm_orev1 */
 extern u_short D_800BC106;   /* _svm_orev2 */
@@ -43,66 +45,65 @@ extern u_short D_800BC10A;   /* _svm_onos2 */
 
 /* _SsVmKeyOnNow: score index ((x & 0xFF00) >> 8 combined to srl), sreg_buf address anchors and l/r registers differ */
 #ifdef NON_MATCHING
-void func_800651E4(u_char vag_count, u_short pitch)
+void func_800651E4(short vag_count, u_short pitch)
 {
-    u_long vol;
-    u_long voll;
-    u_long volr;
-    u_long l;
-    u_long r;
+    long vab_vol;
+    u_long seq_left;
+    u_long seq_right;
+    u_long left;
+    u_long right;
     u_short vi;
-    short ssn;
-    long t;
+    short seq_sep_no;
     SEQ_STRUCT *score;
-    u_short lo;
-    u_short hi;
-    u_char pan;
+    u_long pan;
+    int lo;
+    int hi;
 
     vi = D_800BC940.voice * 8;
-    t = D_800BC92C->mvol * 0x3FFF;
-    vol = D_800BC940.vol * t / 16129;
-    vol = vol * D_800BC940.mvol * D_800BC940.vag_vol / 16129;
-    ssn = D_800BC940.seq_sep_no;
-    score = &D_800BB870[ssn & 0xFF][(ssn & 0xFF00) >> 8];
-    voll = volr = vol;
-    if (D_800BC940.seq_sep_no != 0x21) {
-        voll = vol * (u_short)score->voll / 127;
-        volr = vol * (u_short)score->volr / 127;
+    vab_vol = D_800BC92C->mvol * 0x3FFF;
+    seq_left = (D_800BC940.vol * vab_vol) / (127 * 127);
+    seq_right = (seq_left * D_800BC940.mvol * D_800BC940.vag_vol) / (127 * 127);
+    seq_sep_no = D_800BC940.seq_sep_no;
+    score = &D_800BB870[seq_sep_no & 0xFF][(seq_sep_no & 0xFF00) >> 8];
+    seq_left = seq_right;
+    if (seq_sep_no != 0x21) {
+        seq_left = (seq_right * (u_short)score->voll) / 127;
+        seq_right = (seq_right * (u_short)score->volr) / 127;
     }
-    pan = D_800BC940.vag_pan;
+    pan = (u_char)D_800BC940.vag_pan;
     if (pan < 64) {
-        l = voll;
-        r = volr * pan / 63;
+        left = seq_left;
+        right = (seq_right * pan) / 63;
     } else {
-        l = voll * (127 - pan) / 63;
-        r = volr;
+        left = (seq_left * (127 - pan)) / 63;
+        right = seq_right;
     }
-    pan = D_800BC940.mpan;
+    pan = (u_char)D_800BC940.mpan;
     if (pan < 64) {
-        r = r * pan / 63;
+        right = (right * pan) / 63;
     } else {
-        l = l * (127 - pan) / 63;
+        left = (left * (127 - pan)) / 63;
     }
-    pan = D_800BC940.pan;
+    pan = (u_char)D_800BC940.pan;
     if (pan < 64) {
-        r = r * pan / 63;
+        right = (right * pan) / 63;
     } else {
-        l = l * (127 - pan) / 63;
+        left = (left * (127 - pan)) / 63;
     }
     if (D_800BC920 == 1) {
-        if (l < r) {
-            l = r;
+        if (left < right) {
+            left = right;
         } else {
-            r = l;
+            right = left;
         }
     }
     if (D_800BC940.seq_sep_no != 0x21) {
-        l = l * l / 0x3FFF;
-        r = r * r / 0x3FFF;
+        left = (left * left) / 0x3FFF;
+        right = (right * right) / 0x3FFF;
     }
-    D_800BC670[vi + 2] = pitch;
-    D_800BC670[vi + 0] = l;
-    D_800BC670[vi + 1] = r;
+    D_800BC674[vi] = pitch;
+    D_800BC670[vi] = left;
+    D_800BC672[vi] = right;
     D_800BC650[D_800BC940.voice] |= 7;
     D_800BC110[D_800BC940.voice].unk4 = pitch;
     if (D_800BC940.voice < 16) {

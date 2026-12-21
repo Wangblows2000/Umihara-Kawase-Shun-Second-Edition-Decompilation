@@ -173,10 +173,10 @@ void func_8001164C(void)
     func_8003B3A4();
 }
 
-#ifdef NON_MATCHING
-/* main loop. 2 insns left: the first test reads v0 (here s0) and
- * `(short)ret == 0` gives andi 0xFFFF (target sll 16; `(ret << 16) == 0`
- * matches it). (char)(ret >> 8) < 0 avoids CSE of (short)ret.
+/* main loop. The attract loop is an inner for(;;) left with break: its
+ * NOTE_INSN_LOOP_END stops cse-follow-jumps into the switch block, so the
+ * switch keeps ret (s0) and the first test reads v0. `(short)ret == 0` is
+ * folded to a zero-extend compare (andi); `(ret << 16) == 0` gives sll 16.
  * Found: `unsigned short ret` fixes the ret = v0 copy order in cases 1/2
  * (an int ret is copied before a0 = 0); `ot = D_8007FC30` just before the
  * loop with the first OT calls on D_8007FC30 gives the s0 base + s3 copy. */
@@ -223,19 +223,21 @@ void func_8001172C(void) {
     func_8003B2D0();
     ot = D_8007FC30;
     for (;;) {
-        func_80052DD8(0);
-        func_80023790();
-        ret = func_8003FFD0(0);
-        if ((signed char)(ret >> 8) < 0) {
+        for (;;) {
+            func_80052DD8(0);
+            func_80023790();
+            ret = func_8003FFD0(0);
+            if ((short)ret >= 0) {
+                break;
+            }
             func_80052DD8(0);
             ret = func_80011A44(i);
             if (++i >= 4) {
                 i = 0;
             }
-            if ((short)ret == 0) {
+            if ((ret << 16) == 0) {
                 func_8004DD3C();
             }
-            continue;
         }
         func_80052DD8(0);
         switch ((short)ret) {
@@ -275,9 +277,6 @@ void func_8001172C(void) {
         }
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8001164C", func_8001172C);
-#endif
 
 INCLUDE_RODATA("asm/nonmatchings/code_8001164C", D_80010100);
 

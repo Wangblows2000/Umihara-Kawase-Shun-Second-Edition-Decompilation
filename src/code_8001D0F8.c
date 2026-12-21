@@ -139,7 +139,7 @@ int func_8001D0F8(short x, short y)
     short end;
     unsigned int mlo, mhi, m;
     short best;
-    int acc;
+    short acc;
     u8 *pa, *pb;
     short h0, h1;
     short b;

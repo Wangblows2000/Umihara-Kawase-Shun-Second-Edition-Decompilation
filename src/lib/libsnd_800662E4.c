@@ -48,64 +48,79 @@ short func_80066884(short vab_id, short prog);
 
 /* _SsVmSetVol */
 #ifdef NON_MATCHING
-long func_800662E4(short seq_sep_no, short vab_id, short prog, u_short vol, u_short pan)
+long func_800662E4(int seq_sep_no, int vab_id, int prog, u_short vol, u_short pan)
 {
-    SEQ_STRUCT *score;
-    long count;
+    long count = 0;
     short v;
-    long t;
-    u_long u, l, r, p, l0, r0;
+    SEQ_STRUCT *score = &D_800BB870[seq_sep_no & 0xFF][((short)seq_sep_no & 0xFF00) >> 8];
+    u_long lvol, rvol;
+    long master_gain, initial_gain;
+    u_long left, right;
+    u_char balance;
+    long tone_index;
 
-    count = 0;
-    score = &D_800BB870[seq_sep_no & 0xFF][(seq_sep_no & 0xFF00) >> 8];
-    func_80066884(vab_id, prog);
+    func_80066884((short)vab_id, (short)prog);
     D_800BC954 = seq_sep_no;
-    if (pan == 0)
+    if (pan == 0) {
         pan = 1;
-    if (vol == 0)
+    }
+    if (vol == 0) {
         vol = 1;
+    }
     for (v = 0; v < D_800BC934; v++) {
-        if (D_8007E9D8 & (1 << v))
+        if (D_8007E9D8 & (1 << v)) {
             continue;
-        if (D_800BC110[v].seq_sep_no != seq_sep_no || D_800BC110[v].pg != prog
-            || D_800BC110[v].vab_id != vab_id)
+        }
+        if (D_800BC110[v].seq_sep_no != (short)seq_sep_no || D_800BC110[v].pg != (short)prog
+            || D_800BC110[v].vab_id != (short)vab_id) {
             continue;
-        if ((short)score->vol[score->channel] != vol && (short)score->vol[score->channel] == 0)
-            score->vol[score->channel] = 1;
-        t = D_800BC110[v].vol * vol / 127;
-        t = t * (D_800BC92C->mvol * 0x3FFF) / 16129;
-        u = (u_long)(t * D_800BC924[prog].mvol
-                     * D_800BC930[D_800BC110[v].prog * 16 + D_800BC110[v].tone].vol) / 16129;
-        l0 = u * (u_short)score->voll / 127;
-        r0 = u * (u_short)score->volr / 127;
-        p = D_800BC930[D_800BC110[v].prog * 16 + D_800BC110[v].tone].pan;
-        if (p < 64) {
-            r = r0 * p / 63;
-            l = l0;
+        }
+        if ((short)score->vol[score->channel] != vol) {
+            if ((short)score->vol[score->channel] == 0) {
+                score->vol[score->channel] = 1;
+            }
+            initial_gain = D_800BC110[v].vol * vol / 127;
+            master_gain = D_800BC92C->mvol * 0x3FFF;
+            lvol = initial_gain * master_gain / (127 * 127);
+        }
+        initial_gain = D_800BC110[v].vol * vol / 127;
+        master_gain = D_800BC92C->mvol * 0x3FFF;
+        lvol = initial_gain * master_gain / (127 * 127);
+        tone_index = D_800BC110[v].prog * 16 + D_800BC110[v].tone;
+        rvol = (lvol * D_800BC924[(short)prog].mvol * D_800BC930[tone_index].vol) / (127 * 127);
+        lvol = (rvol * (u_short)score->voll) / 127;
+        rvol = (rvol * (u_short)score->volr) / 127;
+        balance = D_800BC930[tone_index].pan;
+        if (balance < 64) {
+            left = lvol;
+            right = (rvol * balance) / 63;
         } else {
-            l = l0 * (127 - p) / 63;
-            r = r0;
+            right = rvol;
+            left = (lvol * (127 - balance)) / 63;
         }
-        p = D_800BC924[D_800BC110[v].pg].mpan;
-        if (p < 64)
-            r = r * p / 63;
-        else
-            l = l * (127 - p) / 63;
-        p = pan & 0xFF;
-        if (p < 64)
-            r = r * p / 63;
-        else
-            l = l * (127 - p) / 63;
+        balance = D_800BC924[D_800BC110[v].pg].mpan;
+        if (balance < 64) {
+            right = (right * balance) / 63;
+        } else {
+            left = (left * (127 - balance)) / 63;
+        }
+        balance = (u_char)pan;
+        if (balance < 64) {
+            right = (right * balance) / 63;
+        } else {
+            left = (left * (127 - balance)) / 63;
+        }
         if (D_800BC920 == 1) {
-            if (l < r)
-                l = r;
-            else
-                r = l;
+            if (left < right) {
+                left = right;
+            } else {
+                right = left;
+            }
         }
-        l = l * l / 0x3FFF;
-        r = r * r / 0x3FFF;
-        D_800BC670[v * 8] = l;
-        D_800BC670[v * 8 + 1] = r;
+        left = (left * left) / 0x3FFF;
+        right = (right * right) / 0x3FFF;
+        D_800BC670[v * 8] = left;
+        D_800BC670[v * 8 + 1] = right;
         D_800BC650[v] |= 3;
         count++;
     }

@@ -47,7 +47,6 @@ void func_80060A34(char s_num, char attr, char mode)
 
 
 /* SpuSetCommonAttr (switch jump tables jtbl_800115EC/jtbl_8001160C are in asm/lib/rodata.s) */
-#ifdef NON_MATCHING
 void func_80060AF4(SpuCommonAttr *attr)
 {
     short vol_l = 0;
@@ -83,6 +82,9 @@ void func_80060AF4(SpuCommonAttr *attr)
                 vmode = 0xE000;
                 break;
             case 0:
+                vol_l = attr->mvol.left;
+                vmode = 0;
+                break;
             default:
                 vol_l = attr->mvol.left;
                 vmode = 0;
@@ -128,6 +130,9 @@ void func_80060AF4(SpuCommonAttr *attr)
                 vmode = 0xE000;
                 break;
             case 0:
+                vol_r = attr->mvol.right;
+                vmode = 0;
+                break;
             default:
                 vol_r = attr->mvol.right;
                 vmode = 0;
@@ -189,10 +194,3 @@ void func_80060AF4(SpuCommonAttr *attr)
         }
     }
 }
-#else
-INCLUDE_RODATA("asm/nonmatchings/lib/libsnd_80060A34", jtbl_800115EC);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libsnd_80060A34", jtbl_8001160C);
-
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_80060A34", func_80060AF4);
-#endif

@@ -125,21 +125,24 @@ extern Prim12 D_800A3FC8[];
 extern Prim20 D_800A3FE0[];
 extern Prim20 D_800A4008[];
 
-#ifdef NON_MATCHING
-/* Tile collision probe (returns height<<16 | hit mask). 25 insns differ:
- * in the original px stays live in $t0 until px >> 3, so the mask is built
- * before the row add (mflo/row add sit right before the loop test); here
- * px dies at px & 7 and the scheduler swaps the two. Needs D_80067DF4 as
- * u8[][8] and the separate mask temp m (gives the mlo copy). */
+/* Tile collision probe: tests the 4x4 box around (x, y) against the 1bpp
+ * tile shapes. Returns (highest attribute hit << 16) | hit mask.
+ * mhi must be short: sched1 then treats its set as non-birthing, so mask
+ * overlaps px >> 3 and gets $a0. hit must be narrower than best, or
+ * reload_cse turns the second zero into a copy. The & 0xFF on the plain
+ * char in the loop is redundant, but it gives the target's or operand
+ * order (hit |= b is 1 insn off). */
 int func_8001D0F8(short x, short y)
 {
     short px, py;
     short i;
     short row;
     short end;
-    unsigned int mlo, mhi, m;
+    int tx, ty;
+    unsigned int mask, mlo;
+    short mhi;
     short best;
-    short acc;
+    char hit;
     u8 *pa, *pb;
     short h0, h1;
     short b;
@@ -152,15 +155,17 @@ int func_8001D0F8(short x, short y)
     if (py >= D_8007F30C + 0x10) {
         py = D_8007F30C + 0x10;
     }
+    mask = 0xF;
+    hit = 0;
     best = 0;
-    acc = 0;
+    mask <<= px & 7;
+    mhi = mask >> 8;
+    mlo = mask;
+    ty = py >> 3;
+    tx = px >> 3;
+    row = D_8007F388 * ty + tx;
     i = py & 7;
-    row = D_8007F388 * (py >> 3);
-    m = 0xF << (px & 7);
-    mhi = m >> 8;
-    mlo = m;
-    row += px >> 3;
-    end = (py & 7) + 4;
+    end = i + 4;
     while (i < end) {
         pa = &D_80067DF4[D_8007F310[row]][i & 7];
         pb = &D_80067DF4[D_8007F310[row + 1]][i & 7];
@@ -172,52 +177,47 @@ int func_8001D0F8(short x, short y)
                 if ((mlo & b) && best < h0) {
                     best = h0;
                 }
-                if ((b & mhi) && best < h1) {
+                if ((mhi & b) && best < h1) {
                     best = h1;
                 }
             }
-            acc |= b;
+            hit = b | (hit & 0xFF);
             i++;
         } while ((i & 7) && i < end);
         row += D_8007F388;
     }
-    return (best << 16) | (acc & 0xFF);
+    return (best << 16) | (hit & 0xFF);
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8001D0F8", func_8001D0F8);
-#endif
 
-#ifdef NON_MATCHING
-/* Same length/frame; differs in loop.c hoisting: in the original the
- * (short)ox extension is not hoisted out of the outer loop (ox stays a
- * spilled short at 0x10(sp)); the (short)(ox - 3) casts get close to that
- * but add a truncation. Note the x-probe loop tests the j-loop counter.
- */
-int func_8001D0F8(short x, short y);
-
+/* Move o by its velocity (unkC, unk10), pushing it out of the terrain: try up
+ * to 7 px up, then 7 px down, then back along x; 3 attempts. Returns
+ * height << 16 | flags (the height is always 0 when nothing is hit), or 1 if
+ * the move is blocked. The leftward scan counts in i but then tests j, so the
+ * partial step back is never taken (kept from the original). */
 int func_8001D29C(Obj *o)
 {
-    int nx, ny;
     short ox, oy;
+    short n;
+    int nx, ny;
     short tx, ty;
     short i, j;
-    short n;
     int r, t, last;
     int lim;
-    u16 fl;
+    short hit, fl;
 
+    hit = 0;
     fl = 0;
     n = 0;
     ox = o->unk4 >> 8;
+    oy = o->unk8 >> 8;
     nx = o->unk4 + o->unkC;
     ny = o->unk8 + o->unk10;
-    oy = o->unk8 >> 8;
     do {
         if ((nx >> 8) < 2) {
             nx = 0x200;
             fl |= 0x2000;
         }
-        if ((short)D_8007F30A - 2 < (nx >> 8)) {
+        if ((nx >> 8) > (short)D_8007F30A - 2) {
             nx = ((short)D_8007F30A - 2) << 8;
             fl |= 0x1000;
         }
@@ -227,7 +227,7 @@ int func_8001D29C(Obj *o)
         if (r == 0) {
             o->unk4 = nx;
             o->unk8 = ny;
-            return fl;
+            return (hit << 16) | (u16)fl;
         }
         t = r;
         last = t;
@@ -243,7 +243,7 @@ int func_8001D29C(Obj *o)
         if (i < 8) {
             o->unk4 = nx;
             o->unk8 = ((ny - (i << 8)) | 0xFF) + 0x100;
-            return (last & 0xFFFF0000) | 0x8000 | (fl & 0x3FFF);
+            return (fl & 0x3FFF) | 0x8000 | (last & ~0xFFFF);
         }
         t = r;
         last = t;
@@ -259,19 +259,20 @@ int func_8001D29C(Obj *o)
         if (j < 8) {
             o->unk4 = nx;
             o->unk8 = (ny + (j << 8)) & ~0xFF;
-            return (fl & 0x3FFF) | 0x4000 | (last & 0xFFFF0000);
+            return (fl & 0x3FFF) | 0x4000 | (last & ~0xFFFF);
         }
         if (o->unkC >= 0) {
             lim = ((nx + 0x200) & 0xFFF800) - 0x200;
-            for (i = 1; i < 8; i++) {
-                if (tx - i >= (short)(ox - 3)) {
-                    if (lim < (tx - i) << 8) {
-                        if (func_8001D0F8(tx - i, ty) == 0) {
-                            break;
-                        }
+            i = 1;
+            do {
+                if (tx - i >= ox - 3 && lim < (tx - i) << 8) {
+                    t = func_8001D0F8(tx - i, ty);
+                    if (t == 0) {
+                        break;
                     }
                 }
-            }
+                i++;
+            } while (i < 8);
             if (j < 8) {
                 nx -= i << 8;
             } else {
@@ -283,15 +284,16 @@ int func_8001D29C(Obj *o)
             fl = (fl & 0xFFF) | 0x1000;
         } else {
             lim = ((nx - 0x200) & 0xFFF800) + 0xA00;
-            for (j = 1; j < 8; j++) {
-                if (tx + j <= (short)(ox + 3)) {
-                    if ((tx + j) << 8 < lim) {
-                        if (func_8001D0F8(tx + j, ty) == 0) {
-                            break;
-                        }
+            j = 1;
+            do {
+                if (tx + j <= ox + 3 && (tx + j) << 8 < lim) {
+                    t = func_8001D0F8(tx + j, ty);
+                    if (t == 0) {
+                        break;
                     }
                 }
-            }
+                j++;
+            } while (j < 8);
             if (j < 8) {
                 nx += j << 8;
             } else {
@@ -306,9 +308,6 @@ int func_8001D29C(Obj *o)
     } while (n < 3);
     return 1;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8001D0F8", func_8001D29C);
-#endif
 
 int func_8001D720(Obj *o)
 {
@@ -1415,13 +1414,7 @@ int func_8001F398(Seg *s, int x, int y)
     return r;
 }
 
-#ifdef NON_MATCHING
-/* Code/layout match; only callee-saved register assignment differs
- * (target: x=s0 out=s1 qy=s2 y=s3 qx=s4). The local dx/dy initialisers
- * emit D_80010548/D_80010554; the strings after them stay in D_80010560.
- * `x + *qx` (not `*qx + x`) gives the target's addu operand order. Current
- * order: qy s0, qx s1, out s2, x s3, y s4 (greg priorities qy > qx > out > x
- * > y; the target needs x > out > qy > y > qx). */
+/* The hit code is written out per probe; cross-jumping merges the two tails. */
 short func_8001F488(u16 *p, short ang, short *out)
 {
     short tmp[4];
@@ -1430,9 +1423,7 @@ short func_8001F488(u16 *p, short ang, short *out)
     short a;
     short k;
     int r;
-    int x, y;
-    u16 *e;
-    short *qx, *qy;
+    short x, y;
 
     if (out == NULL) {
         out = tmp;
@@ -1449,36 +1440,25 @@ short func_8001F488(u16 *p, short ang, short *out)
         return out[2] | 0x8000;
     }
     k = (a & 0x30) >> 4;
-    qx = &dx[k];
-    qy = &dy[k];
-    r = func_8001D814(x + *qx, y + *qy);
-    if (r == 0) {
-        if (!(a & 0xF)) {
-            goto end;
-        }
-        k++;
-        qx = &dx[k];
-        qy = &dy[k];
-        r = func_8001D814(x + *qx, y + *qy);
-        if (r == 0) {
-            return 0;
+    r = func_8001D814(x + dx[k], y + dy[k]);
+    if (r) {
+        out[0] = x + dx[k];
+        out[1] = y + dy[k];
+        return r;
+    }
+    if (a & 0xF) {
+        r = func_8001D814(x + dx[k + 1], y + dy[k + 1]);
+        if (r) {
+            out[0] = x + dx[k + 1];
+            out[1] = y + dy[k + 1];
+            return r;
         }
     }
-    out[0] = x + *qx;
-    out[1] = y + *qy;
-    return r;
-end:
     return 0;
 }
 
+
 INCLUDE_RODATA("asm/nonmatchings/code_8001D0F8", D_80010560);
-#else
-INCLUDE_RODATA("asm/nonmatchings/code_8001D0F8", D_80010548);
-
-INCLUDE_RODATA("asm/nonmatchings/code_8001D0F8", D_80010554);
-
-INCLUDE_ASM("asm/nonmatchings/code_8001D0F8", func_8001F488);
-#endif
 
 #ifdef NON_MATCHING
 /* Draft: 1296 vs 1348 insns. Rope lift/slide resolver: seg[0] wall

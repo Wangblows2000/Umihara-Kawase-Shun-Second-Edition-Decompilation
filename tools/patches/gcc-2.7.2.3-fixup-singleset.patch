@@ -1,0 +1,22 @@
+--- a/function.c
++++ b/function.c
+@@ -1968,7 +1968,8 @@
+ 	    && (GET_CODE (SET_DEST (x)) == REG
+ 		|| (GET_CODE (SET_DEST (x)) == SUBREG
+ 		    && GET_CODE (SUBREG_REG (SET_DEST (x))) == REG))
+-	    && x == single_set (PATTERN (insn)))
++	    && GET_MODE (var) == promoted_mode
++	    && x == single_set (insn))
+ 	  {
+ 	    rtx pat;
+ 
+@@ -2013,7 +2014,8 @@
+ 	    && (GET_CODE (SET_SRC (x)) == REG
+ 		|| (GET_CODE (SET_SRC (x)) == SUBREG
+ 		    && GET_CODE (SUBREG_REG (SET_SRC (x))) == REG))
+-	    && x == single_set (PATTERN (insn)))
++	    && GET_MODE (var) == promoted_mode
++	    && x == single_set (insn))
+ 	  {
+ 	    rtx pat;
+ 

@@ -44,7 +44,7 @@ extern void func_8005602C(void);                     /* CdFlush */
 extern int func_80056130(u_char com, u_char *param, u_char *result); /* CdControl */
 extern int func_8005A178(CdlLOC *p);                 /* CdPosToInt */
 extern int func_8005A2B4(int mode);                  /* VSync */
-extern int func_80057D04(char *s);                   /* puts */
+extern void func_80057D04(char *s);                   /* puts */
 extern int func_800560E8(int mode, u_char *result);  /* CdSync */
 extern int func_800563A0(u_char com, u_char *param, u_char *result); /* CdControlB */
 extern char D_800113E4[];

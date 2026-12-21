@@ -1,0 +1,87 @@
+--- a/config/mips/mips.c
++++ b/config/mips/mips.c
+@@ -2217,15 +2217,16 @@
+ /* ??? Should add code to use DWORD load/stores.  */
+ 
+ static void
+-block_move_loop (dest_reg, src_reg, bytes, align, orig_src)
++block_move_loop (dest_reg, src_reg, bytes, align, orig_dest, orig_src)
+      rtx dest_reg;		/* register holding destination address */
+      rtx src_reg;		/* register holding source address */
+      int bytes;			/* # bytes to move */
+      int align;			/* alignment */
++     rtx orig_dest;		/* original dest for change_address */
+      rtx orig_src;		/* original source for making a reg note */
+ {
+-  rtx dest_mem		= gen_rtx (MEM, BLKmode, dest_reg);
+-  rtx src_mem		= gen_rtx (MEM, BLKmode, src_reg);
++  rtx dest_mem		= change_address (orig_dest, BLKmode, dest_reg);
++  rtx src_mem		= change_address (orig_src, BLKmode, src_reg);
+   rtx align_rtx		= GEN_INT (align);
+   rtx label;
+   rtx final_src;
+@@ -2335,6 +2336,7 @@
+   int bytes	= (constp ? INTVAL (bytes_rtx) : 0);
+   int align	= INTVAL (align_rtx);
+   rtx orig_src	= operands[1];
++  rtx orig_dest	= operands[0];
+   rtx src_reg;
+   rtx dest_reg;
+ 
+@@ -2345,7 +2347,7 @@
+     align = UNITS_PER_WORD;
+ 
+   /* Move the address into scratch registers.  */
+-  dest_reg = copy_addr_to_reg (XEXP (operands[0], 0));
++  dest_reg = copy_addr_to_reg (XEXP (orig_dest, 0));
+   src_reg  = copy_addr_to_reg (XEXP (orig_src, 0));
+ 
+   if (TARGET_MEMCPY)
+@@ -2357,12 +2359,14 @@
+ #endif
+ 
+   else if (constp && bytes <= 2*MAX_MOVE_BYTES)
+-    emit_insn (gen_movstrsi_internal (gen_rtx (MEM, BLKmode, dest_reg),
+-				      gen_rtx (MEM, BLKmode, src_reg),
++    emit_insn (gen_movstrsi_internal (change_address (orig_dest, BLKmode,
++						      dest_reg),
++				      change_address (orig_src, BLKmode,
++						      src_reg),
+ 				      bytes_rtx, align_rtx));
+ 
+   else if (constp && align >= UNITS_PER_WORD && optimize)
+-    block_move_loop (dest_reg, src_reg, bytes, align, orig_src);
++    block_move_loop (dest_reg, src_reg, bytes, align, orig_dest, orig_src);
+ 
+   else if (constp && optimize)
+     {
+@@ -2392,13 +2396,14 @@
+       emit_jump_insn (gen_beq (aligned_label));
+ 
+       /* Unaligned loop.  */
+-      block_move_loop (dest_reg, src_reg, bytes, 1, orig_src);
++      block_move_loop (dest_reg, src_reg, bytes, 1, orig_dest, orig_src);
+       emit_jump_insn (gen_jump (join_label));
+       emit_barrier ();
+ 
+       /* Aligned loop.  */
+       emit_label (aligned_label);
+-      block_move_loop (dest_reg, src_reg, bytes, UNITS_PER_WORD, orig_src);
++      block_move_loop (dest_reg, src_reg, bytes, UNITS_PER_WORD, orig_dest,
++		       orig_src);
+       emit_label (join_label);
+ 
+       /* Bytes at the end of the loop.  */
+@@ -2410,8 +2415,10 @@
+ 
+ 	  else
+ #endif
+-	    emit_insn (gen_movstrsi_internal (gen_rtx (MEM, BLKmode, dest_reg),
+-					      gen_rtx (MEM, BLKmode, src_reg),
++	    emit_insn (gen_movstrsi_internal (change_address (orig_dest, BLKmode,
++							      dest_reg),
++					      change_address (orig_src, BLKmode,
++							      src_reg),
+ 					      GEN_INT (leftover),
+ 					      GEN_INT (align)));
+ 	}

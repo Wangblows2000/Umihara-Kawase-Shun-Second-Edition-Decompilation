@@ -9,7 +9,7 @@ extern volatile int D_8007D61C;     /* last Vcount */
 extern volatile int D_8007E748;     /* Vcount */
 extern char D_8001143C[];           /* "VSync: timeout\n" */
 
-extern int func_80057D04(char *s);              /* puts */
+extern void func_80057D04(char *s);              /* puts */
 extern int func_80051584(int val);              /* ChangeClearPad */
 extern int func_8005A4C4(int rcnt, int flag);   /* ChangeClearRCnt */
 

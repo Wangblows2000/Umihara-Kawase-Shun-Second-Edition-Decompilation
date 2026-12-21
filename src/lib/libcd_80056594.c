@@ -34,8 +34,8 @@ extern CdlCB D_8007D1C0; /* CD_cbsync */
 extern CdlCB D_8007D1C4; /* CD_cbready */
 extern char *D_8007D1E4[]; /* CD_comstr */
 extern char *D_8007D264[]; /* CD_intstr */
-/* per-command tables: [0] Acknowledge completes the command, [1] command
-   clears the ready status, [2] Acknowledge carries status, [3] parameter
+/* per-command tables: [0] command is still pending after
+   Acknowledge (a Complete interrupt follows), [1] command clears the ready status, [2] Acknowledge carries status, [3] parameter
    count */
 extern int D_8007D284[4][32];
 
@@ -63,7 +63,7 @@ extern char D_800111A8[]; /* "addr=%08x\n" */
 extern char D_800111B4[]; /* "CD_datasync" */
 
 extern int func_80050974(char *fmt, ...);  /* printf */
-extern int func_80057D04(char *s);         /* puts */
+extern void func_80057D04(char *s);         /* puts */
 extern int func_8005A2B4(int mode);        /* VSync */
 extern int func_8005A4D4(void);            /* ResetCallback */
 extern void *func_8005A504(int irq, void (*func)()); /* InterruptCallback */
@@ -125,7 +125,6 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_800110FC);
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_80011110);
 
 /* getintr */
-#ifdef NON_MATCHING
 extern int D_8007D1D4;     /* shell open count */
 extern char D_800110D4[];  /* "DiskError: " */
 extern char D_800110E0[];  /* "com=%s,code=(%02x:%02x)\n" */
@@ -134,8 +133,7 @@ extern char D_80011110[];  /* "(%d)\n" */
 
 int func_80056594(void)
 {
-    volatile u_char intr;
-    u_char result[8];
+    volatile u_char intr, result[8];
     int i, j;
     int err = 0;
 
@@ -160,7 +158,7 @@ int func_80056594(void)
             D_8007D1D4++;
         D_8007D1CC = result[0];
         D_8007D1D0 = result[1];
-        err = result[0] & 0x1D;
+        err = D_8007D1CC & 0x1D;
     }
     if (intr == 5) {
         if (D_8007D1C8 > 2)
@@ -211,11 +209,6 @@ int func_80056594(void)
         return 0;
     }
 }
-#else
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", jtbl_8001111C);
-
-INCLUDE_ASM("asm/nonmatchings/lib/libcd_80056594", func_80056594);
-#endif
 
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_80011130);
 

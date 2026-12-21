@@ -670,14 +670,6 @@ RECT *func_80038CC8(short w)
     return NULL;
 }
 
-#ifdef NON_MATCHING
-typedef struct {
-    char data[16];
-} Spr16;
-
-extern Spr16 D_80080390[];
-short D_8007F2C8[4];
-
 typedef struct {
     short u, v;
     short w, h;
@@ -687,31 +679,29 @@ typedef struct {
     short clut;
 } SprEnt;
 
+extern SprEnt D_80080390[];
+short D_8007F2C8[4];
+
 /* Uploads a sprite set (CLUTs + images) to VRAM, appends entries to D_80080390.
- * Returns the index of the first new entry. */
-short func_80038DDC(short *p)
+ * Returns the index of the first new entry. x and w double as the colour count
+ * of the current CLUT row and the maximum per row in the first loop. */
+short func_80038DDC(void *data)
 {
     short count;
     short first;
     short clut;
     short mode;
-    int x;
-    short ncol;
-    short per;
-    short n;
     short i;
+    short *p;
     short *q;
     int ofs;
     RECT *r;
     SprEnt *e;
-    short u;
-    short v;
-    short w;
-    short h;
-    unsigned short *src;
+    short x, y, w, h;
 
-    count = (*(short *)(p + 2) - 8) / 12;
     first = D_8007F43E;
+    p = data;
+    count = (*(short *)(p + 2) - 8) / 12;
     switch (p[0]) {
     default:
         mode = 1;
@@ -729,25 +719,23 @@ short func_80038DDC(short *p)
     }
     clut = 0;
     if (p[1] != 0) {
-        ncol = p[1];
-        per = 1 << p[0];
-        src = (unsigned short *)((char *)p + *(int *)(p + 2));
-        while (ncol > 0) {
-            n = ncol;
-            if (per < ncol) {
-                n = per;
+        w = 1 << p[0];
+        q = (short *)((char *)p + *(int *)(p + 2));
+        for (i = p[1]; i > 0; i -= x) {
+            x = i;
+            if (w < i) {
+                x = w;
             }
-            r = func_80038CC8(n);
-            func_8005311C(r, src);
-            src += n;
+            r = func_80038CC8(x);
+            func_8005311C(r, q);
+            q += x;
             clut = func_80055BB4(r->x, r->y);
-            ncol -= n;
         }
     }
     q = p + 4;
     for (i = 0; i < count; i++) {
-        u = *q++;
-        v = *q++;
+        x = *q++;
+        y = *q++;
         w = *q++;
         h = *q++;
         ofs = *(int *)q;
@@ -764,25 +752,22 @@ short func_80038DDC(short *p)
             if (D_8007F43E >= 0x100) {
                 func_80013AF8();
             }
-            e = (SprEnt *)&D_80080390[D_8007F43E];
-            e->u = u;
-            e->v = v;
+            e = &D_80080390[D_8007F43E];
+            e->u = x;
+            e->v = y;
             e->w = w;
             e->h = h;
-            x = r->x;
-            v = r->y;
             D_8007F43E++;
+            x = r->x;
+            y = r->y;
             e->tpage = func_80055B74(mode, 0, x & 0xFFC0, r->y & 0xFF00);
             e->x = (x - (x & 0xFFC0)) * D_8007F2C8[mode];
-            e->y = v & 0xFF;
+            e->y = y & 0xFF;
             e->clut = clut;
         }
     }
     return first;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_800377C4", func_80038DDC);
-#endif
 
 void func_80039160(short n)
 {

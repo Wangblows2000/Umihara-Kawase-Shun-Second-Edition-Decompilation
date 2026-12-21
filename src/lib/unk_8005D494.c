@@ -92,12 +92,13 @@ extern _SsFCALL D_800BB7D0; /* _SsFCALL */
 long func_8005DB84(short sep_no, short seq_no); /* _SsReadDeltaValue */
 
 /* _SsGetSeqData */
-#ifdef NON_MATCHING
 long func_8005D7D4(short sep_no, short seq_no)
 {
     SEQ_STRUCT *score = D_800BB870[sep_no] + seq_no;
-    u_char c;
-    u_char d;
+    u_char c;    /* status byte, or first data byte under running status */
+    u_char vel;
+    u_char note;
+    u_char data; /* control / program number or meta event type */
     long st;
     long ret = 0;
 
@@ -113,18 +114,20 @@ long func_8005D7D4(short sep_no, short seq_no)
         switch (st) {
         case 0x90:
             score->unk16 = st;
-            c = *score->read_pos++;
-            d = *score->read_pos++;
+            note = *score->read_pos++;
+            vel = *score->read_pos++;
             score->delta_value = func_8005DB84(sep_no, seq_no);
-            D_800BB7D0.noteon(sep_no, seq_no, c, d);
+            D_800BB7D0.noteon(sep_no, seq_no, note, vel);
             break;
         case 0xB0:
             score->unk16 = st;
-            D_800BB7D0.control[0](sep_no, seq_no, *score->read_pos++);
+            data = *score->read_pos++;
+            D_800BB7D0.control[0](sep_no, seq_no, data);
             break;
         case 0xC0:
             score->unk16 = st;
-            D_800BB7D0.programchange(sep_no, seq_no, *score->read_pos++);
+            data = *score->read_pos++;
+            D_800BB7D0.programchange(sep_no, seq_no, data);
             break;
         case 0xE0:
             score->unk16 = st;
@@ -133,21 +136,21 @@ long func_8005D7D4(short sep_no, short seq_no)
             break;
         case 0xF0:
             score->unk16 = 0xFF;
-            c = *score->read_pos++;
-            if (c == 0x2F) {
+            data = *score->read_pos++;
+            if (data == 0x2F) {
                 ret = 1;
                 func_8005D590(sep_no, seq_no, 0x2F);
             } else {
-                D_800BB7D0.metaevent(sep_no, seq_no, c);
+                D_800BB7D0.metaevent(sep_no, seq_no, data);
             }
             break;
         }
     } else {
         switch (score->unk16) {
         case 0x90:
-            d = *score->read_pos++;
+            vel = *score->read_pos++;
             score->delta_value = func_8005DB84(sep_no, seq_no);
-            D_800BB7D0.noteon(sep_no, seq_no, c, d);
+            D_800BB7D0.noteon(sep_no, seq_no, c, vel);
             break;
         case 0xB0:
             D_800BB7D0.control[0](sep_no, seq_no, c);
@@ -170,6 +173,3 @@ long func_8005D7D4(short sep_no, short seq_no)
     }
     return ret;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/unk_8005D494", func_8005D7D4);
-#endif

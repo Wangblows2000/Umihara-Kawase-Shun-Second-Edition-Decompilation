@@ -44,17 +44,19 @@ typedef char *va_list;
 
 extern int func_800509B4(int, char *, va_list); /* prnt */
 
-#ifdef NON_MATCHING
-/* printf: the original stores a0-a3 in the body (a2/a3 through a base
-   register sp+0x1C) and reloads fmt from 0x18(sp); 2.7.2's varargs prologue
-   stores them before the frame is allocated */
-int func_80050974(char *fmt, ...)
+/* printf: not a stdarg function (func_8005B8A8 shows the cc1 varargs prologue,
+   which stores a0-a3 before the frame is allocated). The arguments are put in
+   their home slots by hand, next to the stacked ones, so prnt can walk them.
+   Matches with the 2.8.1 single_set fix in function.c fixup_var_refs_1
+   (gcc-2.7.2.3-fixup-singleset.patch); without it fmt is copied through a
+   temporary (addu v1,a0,zero) instead of being reloaded from 0x18(sp). */
+int func_80050974(char *fmt, int a1, int a2, int a3)
 {
-    va_list ap;
+    int *ap;
 
-    ap = (va_list)&fmt + sizeof(fmt);
-    return func_800509B4(1, fmt, ap);
+    ap = (int *)&fmt + 1;
+    ap[0] = a1;
+    ap[1] = a2;
+    ap[2] = a3;
+    return func_800509B4(1, fmt, (va_list)ap);
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libc_80050884", func_80050974);
-#endif

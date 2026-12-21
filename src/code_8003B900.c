@@ -416,9 +416,14 @@ int func_8003C6A4(void)
 #ifdef NON_MATCHING
 /* 17 insns: `flag = 1` before the size clamp fixes the size/flag s3/s4 swap,
  * but cse then uses flag's reg as the shift count (sllv, li s4 too early);
- * orig sets flag after the clamp. Left: i (a3 in orig) vs the 2nd loop's
- * 0x25 giv (a2): greg priority i 68/61 = 1.11 > giv 14/13 = 1.08 here, orig
- * needs i below the giv. Loop/type/decl-order sweeps: no change. */
+ * orig sets flag after the clamp. Both leftovers are greg priority ties
+ * (gccdbg): i r86 17 refs/61 live = 11147 vs the 2nd loop's 0x25 giv 7/13 =
+ * 10769 (orig: giv first), and with flag set after the clamp flag r92 9/40 =
+ * 6750 vs size r88 14/70 = 6000 (orig: size first, needs 16 refs). One extra
+ * loop level around the code from the first read to the ret = 0 test solves
+ * both: `do { if (read != 0x100) break; ... } while (0); close(fd);` with
+ * flag set after the clamp is a full MATCH (0). Not promoted: bare
+ * do/while(0). Loop/type/decl-order/min/inline-helper sweeps: no change. */
 extern char D_800B3110[];
 extern unsigned char D_8006ADC4[][2];
 int func_80050834();
@@ -669,14 +674,21 @@ short func_8003CB48(unsigned char *name, short slot)
 }
 
 #ifdef NON_MATCHING
-/* 21 insns (aligned): `for (i = sum = 0; ...)` gives the orig loop exactly
- * (first test against r, known 0, in s4; i copied from sum). Left: orig
- * holds the n<<16 temp in s5 (a callee-saved reg, so it must cross the
- * func_80050444 call at greg time, but no later insn reads it) with n in s1;
- * here combine folds (n >> 1) into `sra s1,17` of the n<<16 reg, so one
- * s-reg fewer (frame regs differ). int n, n / 2, (short) casts: no help.
- * The inline helper reproduces the unfolded
- * (slot<<4)+D_800B5190+8 address; pad[] gives the 0x38 frame. */
+/* 4 insns (aligned), a v0/v1 swap: orig has `sll v1,v0,1; addiu v0,v1,2;
+ * sll s5,v0,16; addiu v0,v1,1`, here 2*x is in v0 and 2*x+2 in v1.
+ * - The bound is `size / 2 - 1`: size is even, so combine drops the sign-bit
+ *   add and leaves `(use (n<<16 reg))` at the label. That use makes the reg
+ *   cross the call (s5) and gives sra s1,1; a second use-only pseudo gives
+ *   the 8 spare frame bytes (no pad[] needed).
+ * - `size = n` before the range test puts the sll s5 before the test.
+ * - Left: the 2*x pseudo is block-local, so local-alloc ties it to the lh and
+ *   to 2*x+1 (all v0). Orig gives it v1, which happens when it is live in two
+ *   basic blocks. A test on n between `n = ...` and the range test does give
+ *   v1 (and the sll s5 without `size`), but its branch stays in the output;
+ *   orig must have had one whose branch went away after global-alloc.
+ * - `for (i = sum = 0; ...)` gives the orig loop (first test against r, known
+ *   0, in s4; i copied from sum). The inline helper reproduces the unfolded
+ *   (slot<<4)+D_800B5190+8 address. */
 extern short D_800B3190[];
 int func_80050434();
 
@@ -689,13 +701,13 @@ short func_8003CF88(short slot)
 {
     short r;
     short n;
+    int size;
     short i;
     short sum;
     short err;
     int len;
     int p;
     int fd;
-    char pad[8];
 
     if (D_8007F4A8) {
         do {
@@ -740,14 +752,15 @@ short func_8003CF88(short slot)
     }
     if (func_80050434(fd, 0x100, 0) != -1 && func_80050444(fd, D_800B3190, 0x80) == 0x80) {
         n = D_800B3190[1] * 2 + 2;
+        size = n;
         if (n > 0 && n <= 0x2000) {
-            if (n > 0x80) {
-                len = (n - 1) & 0xFFFF80;
+            if (size > 0x80) {
+                len = (size - 1) & 0xFFFF80;
                 if (func_80050444(fd, &D_800B3190[0x40], len) != len) {
                     goto close;
                 }
             }
-            for (i = sum = 0; i < (n >> 1) - 1; i++) {
+            for (i = sum = 0; i < size / 2 - 1; i++) {
                 sum += D_800B3190[i];
             }
             err = (D_800B3190[i] != sum) ? 4 : 0;

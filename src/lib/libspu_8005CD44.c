@@ -31,8 +31,9 @@ u_short func_8005CD44(short cen_hi, short cen_lo, short note_hi, short note_lo)
     return pitch;
 }
 
-#ifdef NON_MATCHING
-/* _spu_pitch2note */
+/* _spu_pitch2note: `/ 128` and `% 128` share one zero
+   extension of f; `(u_short)f & 0x7E` is narrowed by the front end and masks f
+   itself. `fine + 1 + f` gives fine + (f + 1), `f++` keeps f in one register */
 long func_8005CE14(short note, long fine, u_short pitch)
 {
     long i;
@@ -63,14 +64,11 @@ long func_8005CE14(short note, long fine, u_short pitch)
             break;
         }
     }
-    f++;
-    f += fine;
-    n = n + (note + (bit - 12) * 12) + ((u_short)f >> 7);
-    return (n << 8) | ((u_short)f & 0x7E);
+    f = fine + 1 + f;
+    n = n + (note + (bit - 12) * 12) + (u_short)f / 128;
+    f = (u_short)f % 128;
+    return (n << 8) | (f & ~1);
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libspu_8005CD44", func_8005CE14);
-#endif
 
 /* SsSeqCalledTbyT */
 extern long D_800BB864;  /* _snd_ev_flag */

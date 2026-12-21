@@ -362,10 +362,18 @@ void func_80018620(Player *o) {
 }
 
 #ifdef NON_MATCHING
-/* func_800186E0: 1269/1269 insns, 8 differ: init-block sh order (0xAE vs 0x86); unk9E inc tail
- * (target = `n = d & 0xF;` before the <8 test but without cross-jumping the two unk9E++); tail divisor
- * sign-extend (target splits the end-loop `bi` into its own short var -> plain copy, but then it lands
- * in a2 instead of t0). */
+/* func_800186E0: 1269/1269 insns, 6 aligned differ, two causes:
+ * 1. Init block, `sh 0xAE` vs `sh 0x86` around the jal. The unk86 store is preceded by exactly 32
+ *    pending memory refs in its block. sched.c (sched_analyze_1) flushes the pending lists when
+ *    pending_lists_length > 32; the target needs the flush at 32 (both sched passes), i.e. one more
+ *    memory ref before the store than the asm shows, or `>= 32` in the original cc1. A cc1 with
+ *    `>= 32` fixes this diff and changes none of the matched game functions; `>= 31` breaks
+ *    func_8003AD78. The statement order here is right.
+ * 2. Tail divisor `sll/sra` vs `addu v1,t0,zero`. combine drops the extension only if every set of
+ *    the pseudo has known bits; `bi = n` in the nearest-object loop spoils it, so the loop length is
+ *    a separate short. Alone it gets a2 (pri 6000, conflicts v0 v1 a0 a1 a3), the target has t0: a2
+ *    must be in conflict or preferred by a lower-priority allocno. Splitting d (`d = bi + n` and the
+ *    p[1] direction) gives t0 but puts the new variable in a2 instead of a1 (19 differ). */
 extern char D_80010158[];
 extern u16 D_8007F630[];
 extern u16 D_8007F830[];
@@ -811,55 +819,47 @@ void func_800186E0(Player *o) {
 INCLUDE_ASM("asm/nonmatchings/code_80018224", func_800186E0);
 #endif
 
-#ifdef NON_MATCHING
-/* 47 insns off (b must be short: it is loaded at entry). The table pointer t must share s0 with the (a+1)>>1 index; here it gets v1, so the index is computed before the table loads. */
-static inline void inl_SetSprt(Sprt *p, u16 u, u16 w, u16 h, short x, short y) {
-    p->u0 = u;
-    p->x0 = x;
-    p->y0 = y;
-    p->w = w;
-    p->h = h;
-}
+/* PsyQ libgpu.h style primitive setters */
+#define setXY0(p, _x0, _y0) ((p)->x0 = (_x0), (p)->y0 = (_y0))
+#define setWH(p, _w, _h) ((p)->w = (_w), (p)->h = (_h))
+#define setUV0(p, _u0, _v0) ((p)->u0 = (_u0), (p)->v0 = (_v0))
 
 void func_80019AB4(Player *o, short x, short y, short a, short b, short ot) {
     SprTab *t;
-    u16 tx, ty, tu, tv, tw, th;
+    short u, v, w, h, sx, sy;
     short i;
 
     if (x < -0x1F || x >= (short)D_8007F30A + 0x20 || y < -0x1F || y >= D_8007F30C + 0x20) {
         return;
     }
     t = &D_80067BEC[b & 7];
-    tu = t->u - 0x80;
-    tv = t->v;
-    tw = t->w;
-    th = t->h;
-    tx = t->x;
-    ty = t->y;
+    u = t->u;
+    v = t->v;
+    w = t->w;
+    h = t->h;
+    sx = x + t->x;
+    sy = y + t->y;
     i = ((a + 1) >> 1) & 0x1F;
-    inl_SetSprt(&o->spr1[D_8007F364], tu, tw, th, x + tx, y + ty);
-    o->spr1[D_8007F364].v0 = tv + 0x30;
+    setXY0(&o->spr1[D_8007F364], sx, sy);
+    setWH(&o->spr1[D_8007F364], w, h);
+    setUV0(&o->spr1[D_8007F364], u - 0x80, v + 0x30);
     func_80055BD4(&D_8007FC30[D_8007F364].ot[ot], &o->spr1[D_8007F364]);
     t = &D_800679EC[i];
-    tu = t->u - 0x80;
-    tv = t->v;
-    tw = t->w;
-    th = t->h;
-    tx = t->x;
-    ty = t->y;
-    inl_SetSprt(&o->spr0[D_8007F364], tu, tw, th, x + tx, y + ty);
-    o->spr0[D_8007F364].v0 = tv + 0x30;
+    u = t->u;
+    v = t->v;
+    w = t->w;
+    h = t->h;
+    sx = x + t->x;
+    sy = y + t->y;
+    setXY0(&o->spr0[D_8007F364], sx, sy);
+    setWH(&o->spr0[D_8007F364], w, h);
+    setUV0(&o->spr0[D_8007F364], u - 0x80, v + 0x30);
     func_80055BD4(&D_8007FC30[D_8007F364].ot[ot], &o->spr0[D_8007F364]);
     func_80055BD4(&D_8007FC30[D_8007F364].ot[ot], &o->dm[D_8007F364]);
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_80019AB4);
-#endif
 
-#ifdef NON_MATCHING
-/* func_80019CF0: structure matches (91 insns off aligned). Remaining: the target keeps
-   the line pointer in two registers (t2 and an s0 copy, both stepped by 0x10) and
-   i in t9; here p is spilled. */
+/* func_80019CF0: draws the rope as a chain of line segments. The line pointer is
+   stepped by `p++` in the AddPrim call, so loop.c walks a second copy of it. */
 extern short D_800A4030[];
 extern short D_800A40B8[];
 extern SVec2 D_80067964[];
@@ -871,7 +871,6 @@ void func_80019AB4();
 void func_80019CF0(Player *o) {
     LineF2 *p;
     RopeNode *n;
-    SVec2 *v;
     short cnt, acc;
     short *pn;
     short i, d98, d9A;
@@ -906,9 +905,8 @@ void func_80019CF0(Player *o) {
         }
         i = 1;
         n = (RopeNode *)&o->unkA6;
-        v = &D_800819E8[((n->flags + 4) >> 3) & 0x1F];
-        x = o->unkA6 + v->x;
-        y = o->unkA8 + v->y;
+        x = o->unkA6 + D_800819E8[((n->flags + 4) >> 3) & 0x1F].x;
+        y = o->unkA8 + D_800819E8[((n->flags + 4) >> 3) & 0x1F].y;
         for (; i <= o->unkA4; i++) {
             n = (RopeNode *)pn;
             if ((n->flags & 0x80C0) != 0x80C0) {
@@ -933,35 +931,32 @@ void func_80019CF0(Player *o) {
                 ny = y;
                 pos = s;
                 while (1) {
-                    LineF2 *q;
                     short ax, ay;
 
-                    q = p++;
                     next = (pos | 0xF) + 1;
                     if (next > e) {
                         next = e;
                     }
                     ax = x + ex * (next - s) / len;
                     ay = y + ey * (next - s) / len;
-                    q->x0 = PRJX(nx);
-                    q->y0 = PRJY(ny);
-                    q->x1 = PRJX(ax);
-                    q->y1 = PRJY(ay);
+                    p->x0 = PRJX(nx);
+                    p->y0 = PRJY(ny);
+                    p->x1 = PRJX(ax);
+                    p->y1 = PRJY(ay);
                     if (pos & 0x10) {
-                        q->r0 = 0xFF;
-                        q->g0 = 0xE6;
-                        q->b0 = 0xF0;
+                        p->r0 = 0xFF;
+                        p->g0 = 0xE6;
+                        p->b0 = 0xF0;
                     } else {
-                        q->r0 = 0xF0;
-                        q->g0 = 0x64;
-                        q->b0 = 0x64;
+                        p->r0 = 0xF0;
+                        p->g0 = 0x64;
+                        p->b0 = 0x64;
                     }
-                    nx = ax;
-                    func_80055BD4(&D_8007FC30[D_8007F364].ot[0x21], q);
-                    cnt--;
-                    if (cnt <= 0 || next == e) {
+                    func_80055BD4(&D_8007FC30[D_8007F364].ot[0x21], p++);
+                    if (--cnt <= 0 || next == e) {
                         break;
                     }
+                    nx = ax;
                     ny = ay;
                     pos = next;
                 }
@@ -982,9 +977,6 @@ void func_80019CF0(Player *o) {
         }
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_80019CF0);
-#endif
 
 int func_8001A484(Player *o) {
     if (o->unk6C & 0x200) {
@@ -1789,12 +1781,10 @@ short func_8001C620(int x, int y, u8 *out, short *pos) {
     return func_8001C290(idx, bx, 0xC, D_8007F250[by], D_8007F258[h & 7], h >> 3, out);
 }
 
-#ifdef NON_MATCHING
-/* func_8001C7BC: 12 insns off (aligned), 590 vs 591 insns. `short sx` fixed the sx/yy s0/s1
-   swap; inlining y2 as (ny2 >> 8) fixed the hit/y2 s7/fp swap. Left: the
-   (u16)x2 < D_8007F30A load is CSEd early (lhu a3) instead of reloaded in the block.
-   cc1 -fno-cse-skip-blocks gives the target reload: target cse did not skip the
-   `if (o->vx >= 0) x2 = x0 + 5;` block (tried ?:, if/else, reorders, short decl). */
+/* func_8001C7BC: the short `sx` (not an int) for the probed column makes the +5 arm two insns
+   before combine, so jump.c keeps the if/else and cse2 cannot skip it: that gives the
+   D_8007F30A reload. One `hit = 0` per direction (not one per exit) lowers hit's refs below
+   the priority of (ny2 >> 8), which fixes the s7/fp order. */
 u8 D_8007F260[8];
 u8 D_8007F268[8];
 u8 D_8007F270[8];
@@ -1811,7 +1801,6 @@ int func_8001C7BC(Player *o) {
     int av;
     short hit, flags, tx;
     short sx;
-    int x2, cx, cy;
     short i, j, yy, x3, by, py, k;
     int m;
     int prev;
@@ -1937,8 +1926,7 @@ int func_8001C7BC(Player *o) {
             int x0;
 
             x0 = nx >> 8;
-            x2 = x0 - 6;
-            if (x2 < 0) {
+            if (x0 - 6 < 0) {
                 nx = 0x600;
                 flags = (flags & 0xFF) | 0x2000;
                 continue;
@@ -1951,23 +1939,25 @@ int func_8001C7BC(Player *o) {
             yy = 0;
             c = 0;
             if (ty >= 0 && tx < 0) {
-                if (o->vx >= 0) {
-                    x2 = x0 + 5;
+                if (o->vx < 0) {
+                    sx = (nx >> 8) - 6;
+                } else {
+                    sx = (nx >> 8) + 5;
                 }
                 yy = ty + (ny >> 8) - 7;
-                if ((u16)x2 < D_8007F30A && (u16)yy < (u16)D_8007F30C) {
-                    c = (func_8001D814(x2, yy) >> 8) & 0x7F;
+                if ((u16)sx < D_8007F30A && (u16)yy < (u16)D_8007F30C) {
+                    c = (func_8001D814(sx, yy) >> 8) & 0x7F;
                 }
             }
             if (ty < 0 && tx >= 0) {
                 if (o->vx < 0) {
-                    x2 = (nx >> 8) - 6;
+                    sx = (nx >> 8) - 6;
                 } else {
-                    x2 = (nx >> 8) + 5;
+                    sx = (nx >> 8) + 5;
                 }
                 yy = tx + (ny >> 8) - 5;
-                if ((u16)x2 < D_8007F30A && (u16)yy < (u16)D_8007F30C) {
-                    c = (func_8001D814(x2, yy) >> 8) & 0x7F;
+                if ((u16)sx < D_8007F30A && (u16)yy < (u16)D_8007F30C) {
+                    c = (func_8001D814(sx, yy) >> 8) & 0x7F;
                 }
             }
             if (o->vx < 0) {
@@ -1995,15 +1985,14 @@ int func_8001C7BC(Player *o) {
                         break;
                     }
                     flags = (flags & 0xFF) | 0x2800;
-                    hit = 0;
                 } else {
                     nx = ((nx - 0x600) & 0xFFF800) + 0xE00;
                     if ((ox & 0xFFFF00) + 0x100 < nx) {
                         break;
                     }
                     flags = (flags & 0xFF) | 0x2000;
-                    hit = 0;
                 }
+                hit = 0;
             } else {
                 if ((c & 0xFA) == 0x18) {
                     c = D_80067DF4[c][yy & 7];
@@ -2029,21 +2018,17 @@ int func_8001C7BC(Player *o) {
                         break;
                     }
                     flags = (flags & 0xFF) | 0x1200;
-                    hit = 0;
                 } else {
                     nx = ((nx + 0x500) & 0xFFF800) - 0x501;
                     if (nx < (ox & 0xFFFF00) - 0x100) {
                         break;
                     }
                     flags = (flags & 0xFF) | 0x1000;
-                    hit = 0;
                 }
+                hit = 0;
             }
         }
     } while (--loop != -1);
     flags |= 1;
     return flags;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001C7BC);
-#endif

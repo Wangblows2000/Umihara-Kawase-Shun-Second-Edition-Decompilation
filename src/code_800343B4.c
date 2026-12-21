@@ -342,13 +342,10 @@ typedef struct {
 
 extern short D_8007F350;
 extern short D_800A40F8;
+extern short D_800A40B8[]; /* camera y per zoom level */
 void func_80032880(short, short, short, short, short, short);
 void func_80032EF8(short, short, int, short, int);
 
-#ifdef NON_MATCHING
-/* 5 insns: only the y sign-extension is scheduled before the D_8007F3D6 load.
- * Writing `y + h + 0xF > D_8007F3D6` fixes the schedule but y then loses s0
- * to c (global priority 36/28 vs 12/9; target needs y live <= 27 insns). */
 void func_80034E38(ObjE38 *p, short s)
 {
     short i;
@@ -373,10 +370,10 @@ void func_80034E38(ObjE38 *p, short s)
                 if (p->unk6 < p->unk8 - h) {
                     continue;
                 }
-                if (D_8007F3D6 < y + h + 0xF && y - 0xF <= D_8007F3D6 + 0xE0) {
+                if (y + h + 0xF > D_8007F3D6 && y - 0xF <= D_8007F3D6 + 0xE0) {
                     c = (u16)D_8007F350 * 4;
                     func_80032880(x, y, ty + h - y, 0, c, s);
-                    if (D_800A40F8 < y) {
+                    if (D_800A40B8[0x20] < y) {
                         func_80032EF8(x, y, c, p->unk10, 0x9D);
                     }
                 }
@@ -384,9 +381,6 @@ void func_80034E38(ObjE38 *p, short s)
         }
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_800343B4", func_80034E38);
-#endif
 
 void func_80034FF0(ObjE38 *p, short s)
 {
@@ -784,16 +778,16 @@ void func_80035998(short x, short y, short h, short a, short idx, short flip)
     }
 }
 
-#ifdef NON_MATCHING
-/* 89 insns: p in t1 vs t0 (w[i] in t0 vs a3). fold reassociates the compare's
- * ys-(lvl-16) to (ys+16)-lvl (orig: addiu lvl,-16 then subu, no sext); the
- * (short) cast fixes yy only. Both loops differ only in flip/offset/colour,
- * so the original may be one inline helper (args stop fold). Stack slots fixed by declaring kstep after thr. */
+/* `ys + 16 - lvl` must be written in that order: fold turns (a + c) - b into
+ * a - (b - c), the target's shape, but turns a - (b - c) into (a + c) - b.
+ * The compares keep the camera on the right, so the coordinate is computed
+ * first. Camera y is D_800A40B8[0x20] (array: the lui is split off).
+ * The caller passes an unused second argument. */
 extern short D_800696B8[];
 void func_80035560(short x, short y, short a, short idx, u16 col);
 void func_80035998(short x, short y, short h, short a, short idx, short flip);
 
-void func_80035E94(Obj1C0 *p)
+void func_80035E94(Obj1C0 *p, short id)
 {
     short i;
     short j;
@@ -816,18 +810,18 @@ void func_80035E94(Obj1C0 *p)
         pos = p->pos[i];
         xs = (u16)p->x[i] * 8;
         ys = (u16)p->y[i] * 8;
-        kstep = (((u16)p->x[i] + (u16)p->y[i]) & 3) + 1;
+        kstep = ((p->x[i] + p->y[i]) & 3) + 1;
         thr = p->thr[i];
         mod = p->mod[i];
         step = p->step[i];
-        if (D_8007F3D4 < (short)((u16)p->x[i] * 8) + p->w[i] * 8 + 0x15 && (short)((u16)p->x[i] * 8) - 0x15 <= D_8007F3D4 + 0x140 &&
-            D_8007F3D6 < ys + 0x1F && ys - 0xF <= D_8007F3D6 + 0xE0) {
+        if (xs + p->w[i] * 8 + 0x15 > D_8007F3D4 && xs - 0x15 <= D_8007F3D4 + 0x140 &&
+            ys + 0x1F > D_8007F3D6 && ys - 0xF <= D_8007F3D6 + 0xE0) {
             if (!(p->flags[i] & 1)) {
                 for (j = 0; j < p->w[i]; j += 2) {
                     lvl = func_800351C0_lvl(pos, thr);
                     if (lvl != 0) {
                         func_80035998(xs, ys, lvl, D_800696B8[k & 7], p->unk2 + 1, 0);
-                        if (ys + lvl - 2 < D_800A40F8) {
+                        if (ys + lvl - 2 < D_800A40B8[0x20]) {
                             func_80035560(xs, ys + lvl - 2, D_800696B8[k & 7], p->unk2, 0x40);
                         }
                     }
@@ -846,9 +840,9 @@ void func_80035E94(Obj1C0 *p)
                 for (j = 0; j < p->w[i]; j += 2) {
                     lvl = func_800351C0_lvl(pos, thr);
                     if (lvl != 0) {
-                        yy = ys - (short)(lvl - 16);
+                        yy = ys + 16 - lvl;
                         func_80035998(xs, yy, lvl, D_800696B8[k & 7], p->unk2 + 1, 1);
-                        if (D_800A40F8 < ys - (lvl - 16)) {
+                        if (ys + 16 - lvl > D_800A40B8[0x20]) {
                             func_80035560(xs, yy, D_800696B8[k & 7], p->unk2, 0x9D);
                         }
                     }
@@ -867,9 +861,6 @@ void func_80035E94(Obj1C0 *p)
         }
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_800343B4", func_80035E94);
-#endif
 
 typedef struct {
     u32 tag;

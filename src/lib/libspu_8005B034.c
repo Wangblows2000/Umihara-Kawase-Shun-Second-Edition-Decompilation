@@ -1,7 +1,6 @@
 #include "snd_int.h"
 
-/* SpuMalloc; 35 diffs: register choice and reloads of _spu_memList[block] in the split paths */
-#ifdef NON_MATCHING
+/* SpuMalloc: take the first free block that fits; the rest of it becomes a new free block */
 extern long D_8007E810; /* _spu_rev_reserve_wa */
 extern long D_8007E814; /* _spu_rev_offsetaddr */
 extern long D_8007E7C0; /* _spu_mem_mode_plus */
@@ -12,9 +11,9 @@ long func_8005B034(long size)
 {
     long i;
     long block;
-    long n;
     u_long rev_size;
     u_long tmp_addr, tmp_size;
+    u_long new_addr, new_size;
 
     i = 0;
     block = -1;
@@ -50,10 +49,9 @@ long func_8005B034(long size)
         if (D_8007E880[block].size - rev_size < (u_long)size) {
             return -1;
         }
-        n = block + 1;
-        D_8007E880[n].addr = ((D_8007E880[block].addr & 0x0FFFFFFF) + size) | 0x40000000;
-        D_8007E880[n].size = D_8007E880[block].size - size;
-        D_8007E87C = n;
+        D_8007E87C = block + 1;
+        D_8007E880[D_8007E87C].addr = ((D_8007E880[block].addr & 0x0FFFFFFF) + size) | 0x40000000;
+        D_8007E880[D_8007E87C].size = D_8007E880[block].size - size;
         D_8007E880[block].size = size;
         D_8007E880[block].addr &= 0x0FFFFFFF;
         func_8005BFD4();
@@ -61,14 +59,15 @@ long func_8005B034(long size)
     }
     if ((u_long)size < D_8007E880[block].size) {
         if (D_8007E87C < D_8007E878) {
-            i = D_8007E87C;
-            tmp_addr = D_8007E880[i].addr;
-            tmp_size = D_8007E880[i].size;
-            D_8007E880[i].addr = (D_8007E880[block].addr + size) | 0x80000000;
-            D_8007E880[i].size = D_8007E880[block].size - size;
-            D_8007E87C = i + 1;
-            D_8007E880[i + 1].addr = tmp_addr;
-            D_8007E880[i + 1].size = tmp_size;
+            new_addr = D_8007E880[block].addr + size;
+            new_size = D_8007E880[block].size - size;
+            tmp_addr = D_8007E880[D_8007E87C].addr;
+            tmp_size = D_8007E880[D_8007E87C].size;
+            D_8007E880[D_8007E87C].addr = new_addr | 0x80000000;
+            D_8007E880[D_8007E87C].size = new_size;
+            D_8007E880[D_8007E87C + 1].addr = tmp_addr;
+            D_8007E880[D_8007E87C + 1].size = tmp_size;
+            D_8007E87C++;
         }
     }
     D_8007E880[block].size = size;
@@ -76,6 +75,3 @@ long func_8005B034(long size)
     func_8005BFD4();
     return D_8007E880[block].addr;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libspu_8005B034", func_8005B034);
-#endif

@@ -465,6 +465,9 @@ Three more GCC 2.8 backports are applied (tools/patches/gcc-2.7.2.3-*.patch):
 - loop-givbenefit: 2.8.1 combine_givs benefit rule (a DEST_REG giv set once and used by the giv it is combined with counts once), narrowed to givs that are also `replaceable`. CdSync-style `for (i...) result[i] = *reg;` loops then stay indexed (`addu v1,a0,s0` each pass) instead of becoming a pointer. Plain 2.8.1 broke func_8005E454: its DEST_REG giv is used again later in the loop, so it is not replaceable, and the target still reduces it. No regressions; func_80056594 24 -> 15, func_80057040 36 -> 15, func_80051CE4 111 -> 49.
 - global-prune: 2.8.1 prune_preferences tests conflicts in both directions (`CONFLICTP (a, b) || CONFLICTP (b, a)`; 2.7.2's conflict matrix is one-sided). Matches func_80061C74 (sep copy in a2, offset in t0), no regressions.
 - lreg-equivmove: 2.8.1 local-alloc.c update_equiv_regs (with contains_replace_regs, the static reg_equiv_replacement and the memref_referenced_p REG case). A set-once pseudo with a REG_EQUIV note that is used once outside a loop has its init insn moved down to the use, so a stack argument is loaded where it is used (func_80059ECC: `lw $v0,0x40($sp)` at the end, no $s5). No regressions; func_80056594 15 -> 8 aligned (one `andi 0xFF` short), func_80059ECC 84 -> 73.
+- fixup-singleset: 2.8.1 function.c fixup_var_refs_1 tests `single_set (insn)`; 2.7.2.3 passes the pattern, so the test always fails. Needed by func_80050974 (printf), no regressions.
+- combine-splitdest: 2.8.1 combine.c find_split_point also tries to split SET_DEST. Needed by func_80064774, no regressions.
+- mips-blockmove: 2.8.1 mips.c expand_block_move / block_move_loop build the BLK MEMs with change_address, which keeps MEM_IN_STRUCT_P. func_80059584 15 -> 3 aligned, no regressions.
 Found by compiling every remaining lib draft with stock 2.8.1 (`LIB_CC1=tools/gcc-2.8.1/cc1`) and listing the target insns that only 2.8.1 matches (round 8). After these two, the 2.8.1-only matches left are register ties (func_800662E4 t1/t2) or come from drafts whose source shape is still wrong (func_80050974). func_800635C4 matched later with stock patches once its RQ symbol was fixed (see DECOMP_GUIDE).
 All 307 matched lib functions need the first four patches. Leaving out any one patch
 breaks 13-21 of them, so SN's cc1psx for this SDK evidently carried these changes.
@@ -476,3 +479,59 @@ Experiment with another cc1 through the LIB_CC1 env variable (read by tools/buil
 - The first instruction after a `.set noreorder` block is never moved into the delay slot of the following reorder-mode branch (4 of 4 sites).
 
 Per-object flag experiments: `LIBXFLAGS="libcd:-fno-strength-reduce,libcd_80056594.c:..."` (tools/buildcfg.py). With -fno-strength-reduce on libcd bios.c, every match still holds and getintr drops from 24 to 15 diffs, but nothing new matches, so the flag stays off.
+
+### Hand-written assembly: libapi/libc/libcard/other
+- func_800503A4 (libapi_800503A4): InitHeap — A0:0x39 stub
+- func_800503B4 (libapi_800503B4): _bu_init — A0:0x70 stub
+- func_800503C4 (libapi_800503C4): _96_init — A0:0x71 stub followed by two data words (0x7350, 0x450000)
+- func_800503DC (libapi_800503C4): _96_remove — A0:0x72 stub
+- func_800503F4 (libapi_800503F4): OpenEvent — B0:0x08 stub
+- func_80050404 (libapi_80050404): TestEvent — B0:0x0B stub
+- func_80050414 (libapi_80050414): EnableEvent — B0:0x0C stub
+- func_80050424 (libapi_80050424): open — B0:0x32 stub
+- func_80050434 (libapi_80050434): lseek — B0:0x33 stub
+- func_80050444 (libapi_80050444): read — B0:0x34 stub
+- func_80050454 (libapi_80050454): write — B0:0x35 stub
+- func_80050464 (libapi_80050464): close — B0:0x36 stub
+- func_80050474 (libapi_80050474): nextfile — B0:0x43 stub
+- func_80050484 (libapi_80050484): rename — B0:0x44 stub
+- func_80050494 (libapi_80050494): erase — B0:0x45 stub
+- func_80050744 (libapi_80050744): _firstfile — B0:0x42 stub
+- func_80051564 (libapi_80051464): EnterCriticalSection — li a0,1; syscall wrapper
+- func_80051574 (libapi_80051464): ExitCriticalSection — li a0,2; syscall wrapper
+- func_80051584 (libapi_80051464): ChangeClearPad — B0:0x5B stub, plus a second entry at 0x80051594 that stores a0 to D_8006BDE8
+- func_80051894 (libapi_80051894): InitPAD2 — B0:0x12 stub
+- func_800518A4 (libapi_800518A4): StartPAD2 — B0:0x13 stub
+- func_800518B4 (libapi_800518B4): StopPAD2 — B0:0x14 stub
+- func_800518C4 (libapi_800518C4): PAD_init2 — B0:0x15 stub
+- func_800518D4 (libapi_800518D4): SysEnqIntRP — C0:0x02 stub
+- func_800518E4 (libapi_800518E4): SysDeqIntRP — C0:0x03 stub
+- func_80051994 (libapi_80051994): FlushCache — A0:0x44 stub
+- func_800519A4 (libapi_800519A4): _remove_ChgclrPAD — BIOS patcher: saves ra in a global, B0:0x57 (GetB0Table) through jalr t2, addi, clears 9 kernel words
+- func_80055F74 (libapi_80055F74): DeliverEvent — B0:0x07 stub
+- func_8005ABA4 (libapi_8005ABA4): ResetEntryInt — B0:0x18 stub
+- func_8005ABB4 (libapi_8005ABB4): HookEntryInt — B0:0x19 stub
+- func_8005ABC4 (libapi_8005ABC4): setjmp — register-save block (ra, gp, sp, fp, s0-s7)
+- func_8005AC00 (libapi_8005ABC4): longjmp — register-restore block
+- func_800513B4 (libc_800513B4): malloc — A0:0x33 stub
+- func_800513C0 (libc_800513B4): free, calloc, realloc — three stubs in one symbol: A0:0x34, A0:0x37 (0x800513CC), A0:0x38 (0x800513D8)
+- func_800513E4 (libc_800513B4): _card_info — A0:0xAB stub
+- func_800520D4 (libc_800520A4): _card_read — B0:0x4F stub
+- func_800513F4 (libcard_800513F4): _card_load — A0:0xAC stub
+- func_80051444 (libcard_80051444): _card_write — B0:0x4E stub
+- func_80051454 (libcard_80051454): _new_card — B0:0x50 stub
+- func_80051A14 (libcard_80051A14): InitCARD2 — B0:0x4A stub
+- func_80051A24 (libcard_80051A24): StartCARD2 — B0:0x4B stub
+- func_80051A34 (libcard_80051A34): StopCARD2 — B0:0x4C stub
+- func_80051C64 (libcard_80051C64): _ExitCard — BIOS patcher: saves ra in a global, B0:0x56 (GetC0Table) through jalr t2, copies code words from its own text into the kernel
+- func_800520E4 (libcard_800520E4): _card_status — B0:0x5C stub
+- func_8005A2A4 (libetc_8005A2A4): PAD_dr — B0:0x16 stub
+- func_8005A4C4 (libetc_8005A2B4): ChangeClearRCnt — C0:0x0A stub
+- func_8005AB94 (libetc_8005A4D4): ReturnFromException — B0:0x17 stub
+- func_80052774 (libgpu_80052774): DecDCTvlcSize — uses at as a temp and trapping addi, no compiler conventions
+- func_800527A4 (libgpu_80052774): DecDCTvlc — hand-optimised decoder: at as a temp, trapping add/addi/sub, shared state block, jumps into the loop middle (not GCC output as section 3 says)
+- func_80055A24 (libgpu_80055A24): GPU_cw — A0:0x49 stub
+- func_8005E3C4 (libspu_8005E3C4): WaitEvent — B0:0x0A stub
+- func_800518F4 (unk_800518F4): pad hook trampoline — jumps through a saved kernel pointer (jtbl_800B76B0) in t1
+- func_80051908 (unk_800518F4): pad hook trampoline — jumps through a saved kernel pointer (jtbl_800B76B4) in t1
+- func_8005191C (unk_800518F4): _patch_pad — BIOS patcher: saves ra in a global, B0:0x57 (GetB0Table) through jalr t2, addi, clears 11 kernel words

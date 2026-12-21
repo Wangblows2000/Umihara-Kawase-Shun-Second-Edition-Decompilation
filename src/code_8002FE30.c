@@ -401,10 +401,20 @@ extern Obj62 D_800A76C0[];
 extern Obj62 D_800A66E0[];
 
 #ifdef NON_MATCHING
-/* 1 insn short: the original has a dead copy of n (= 0) before the loop
- * (addu $t6, $t0, $zero), which shifts yy to $t7 and the mflo temp to $t8.
- * decomp-permuter got to 3 reg diffs only with a shared zero temp for the
- * q/q2/o->unk2/unk4 clears (not natural). */
+/* 1 insn short: the target has a dead `addu $t6, $t0, $zero` before the loop.
+ * It is not a copy of n but a second variable set to 0, which
+ * reload_cse_regs turned into a copy of the register already holding 0.
+ * Its uses were folded by combine (nonzero_bits = 0) after flow had run, so
+ * the set stayed and took $t6 (yy moves to $t7, the mflo temp to $t8).
+ * This MATCHES with `short a; a = 0;` before `b = q[2];` and
+ * `if (a != 0) { o->a[0] = a; }` before the `b != 0` test. It fits the data
+ * (q[1] is cleared but never read; func_800305DC has `a = q[1]`), but the
+ * branch can never run, so it is left out until someone accepts it.
+ * Second exact form: `a = q[1];` right after `q[1] = 0;` (cse forwards the
+ * stored 0), with the same `if (a != 0)`. $t6 is written once and never read,
+ * so every source form needs a variable that is always 0 at its uses. An
+ * inline helper called with a constant 0 for `a` does not do it (integrate
+ * folds the constant away, 8 aligned again). */
 void func_80030828(short x, int y, short idx)
 {
     unsigned char *q;
@@ -959,11 +969,9 @@ void func_800316F4(short x, short y, short w, short h, int flags)
 
 extern OTBUF D_8007FCA8[];
 
-#ifdef NON_MATCHING
-/* 29 aligned diffs, temp registers only. nl/nr before nt/nb fixed the s0/s1
- * swap (x vs c greg priority) and setUV4 order (u0,v0,u1,v1,...) fixed the
- * w-1 schedule. Left: camera-y temp a3/t0/t1/t2 in the projection math, and
- * in the 2nd uv block orig has the v constants in v1 and y&0xF in a3. */
+/* Shaded side walls of a water block: up to four quads between the front face
+ * and its 56/64 projection. ox/oy hold the camera origin; oy is reused as the
+ * texture offset of the vertical walls (one pseudo, a3 in both places). */
 void func_80031D7C(short x, short y, short w, short h, int flags)
 {
     POLY_FT4 p;
@@ -977,6 +985,8 @@ void func_80031D7C(short x, short y, short w, short h, int flags)
     short fr;
     short ft;
     short fb;
+    short ox;
+    short oy;
 
     c = 0xE;
     if (flags & 1) {
@@ -987,14 +997,16 @@ void func_80031D7C(short x, short y, short w, short h, int flags)
     SetSemiTrans(&p, 0);
     p.clut = GetClut(c << 4, 0x1E2);
     p.tpage = func_80055B74(0, 0, 0x200, 0);
-    nl = x - (short)(D_800A4070[0] - 0xA0);
-    nr = x + w - (short)(D_800A4070[0] - 0xA0);
-    nt = y - (short)(D_800A40F8[0] - 0x70);
-    nb = y + h - (short)(D_800A40F8[0] - 0x70);
-    fl = (x - D_800A4070[0]) * 56 / 64 + 0xA0;
-    fr = (x + w - D_800A4070[0]) * 56 / 64 + 0xA0;
-    ft = (y - D_800A40F8[0]) * 56 / 64 + 0x70;
-    fb = (y + h - D_800A40F8[0]) * 56 / 64 + 0x70;
+    ox = D_800A4070[0];
+    oy = D_800A40F8[0];
+    nl = x - (short)(ox - 0xA0);
+    nr = x + w - (short)(ox - 0xA0);
+    nt = y - (short)(oy - 0x70);
+    nb = y + h - (short)(oy - 0x70);
+    fl = (x - ox) * 56 / 64 + 0xA0;
+    fr = (x + w - ox) * 56 / 64 + 0xA0;
+    ft = (y - oy) * 56 / 64 + 0x70;
+    fb = (y + h - oy) * 56 / 64 + 0x70;
     p.u0 = 0;
     p.v0 = 0x40;
     p.u1 = w - 1;
@@ -1037,14 +1049,15 @@ void func_80031D7C(short x, short y, short w, short h, int flags)
         AddPrim(&D_8007FCA8[D_8007F364], q);
         D_8007F40C += 10;
     }
+    oy = y & 0xF;
+    p.u0 = oy;
     p.v0 = 0x40;
+    p.u1 = oy + h - 1;
     p.v1 = 0x40;
+    p.u2 = oy;
     p.v2 = 0x4F;
+    p.u3 = oy + h - 1;
     p.v3 = 0x4F;
-    p.u0 = y & 0xF;
-    p.u1 = (y & 0xF) + h - 1;
-    p.u2 = y & 0xF;
-    p.u3 = (y & 0xF) + h - 1;
     if (nl >= 0xA0 && (unsigned)(D_8007F40C + 10) < 0x601) {
         p.r0 = 0x6E;
         p.g0 = 0x6E;
@@ -1080,9 +1093,6 @@ void func_80031D7C(short x, short y, short w, short h, int flags)
         D_8007F40C += 10;
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80031D7C);
-#endif
 
 
 /* Water-surface strip: three 16px quads, alternating near/far edges. */

@@ -202,10 +202,9 @@ void func_8005B800(u_long addr, long trans_addr, long size)
     *D_8007E7A4 = 0x1000200;
 }
 
-/* _spu_t; 11 diffs: the original schedules ori of chcr 0x1000201 into the final bne delay slot */
-#ifdef NON_MATCHING
+/* _spu_t */
 extern u_short D_8007E7B0; /* _spu_tsa */
-extern volatile u_long D_8007E7EC;  /* _spu_transfer_addr */
+extern u_long D_8007E7EC;  /* _spu_transfer_addr */
 extern u_long D_8007E7F0;  /* _spu_transfer_size (blocks) */
 void func_8005BD8C(void);  /* _spu_FsetDelayW */
 
@@ -213,15 +212,15 @@ long func_8005B8A8(long mode, ...)
 {
     va_list ap;
     u_long i;
-    u_long size;
+    u_long arg;
     u_short bits;
     u_long chcr;
 
     va_start(ap, mode);
     switch (mode) {
     case 2:
-        size = va_arg(ap, u_long);
-        D_8007E7B0 = size >> D_8007E7C0;
+        arg = va_arg(ap, u_long);
+        D_8007E7B0 = arg >> D_8007E7C0;
         D_8007E798->trans_addr = D_8007E7B0;
         break;
     case 1:
@@ -261,9 +260,10 @@ long func_8005B8A8(long mode, ...)
         } else {
             func_8005BD8C();
         }
-        D_8007E7EC = va_arg(ap, u_long);
-        size = va_arg(ap, u_long);
-        D_8007E7F0 = (size >> 6) + ((size & 0x3F) != 0);
+        arg = va_arg(ap, u_long);
+        D_8007E7EC = arg;
+        arg = va_arg(ap, u_long);
+        D_8007E7F0 = (arg >> 6) + ((arg & 0x3F) != 0);
         *D_8007E79C = D_8007E7EC;
         *D_8007E7A0 = (D_8007E7F0 << 16) | 0x10;
         chcr = 0x1000201;
@@ -275,13 +275,9 @@ long func_8005B8A8(long mode, ...)
     }
     return 0;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libspu_8005B304", func_8005B8A8);
-#endif
 
 extern long D_8007E7B4; /* _spu_transMode */
 extern u_short D_8007E7B0; /* _spu_tsa */
-long func_8005B8A8(); /* _spu_t */
 void func_8005B584(u_char *addr, u_long size); /* _spu_writeByIO */
 
 /* _spu_write */
@@ -298,7 +294,6 @@ u_long func_8005BB28(u_char *addr, u_long size)
 }
 
 extern u_short D_8007E7B0; /* _spu_tsa */
-long func_8005B8A8(); /* _spu_t */
 
 /* _spu_write */
 long func_8005BBAC(u_char *addr, long size)

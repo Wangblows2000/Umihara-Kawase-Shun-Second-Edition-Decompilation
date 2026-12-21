@@ -8,7 +8,6 @@ long func_8005BC54(long mode, u_long addr); /* _spu_FsetRXXa */
 
 #define RAW ((volatile u_short *)D_8007E798)
 
-#ifdef NON_MATCHING
 void func_8005C744(SpuVoiceAttr *arg)
 {
     volatile long i;
@@ -19,8 +18,9 @@ void func_8005C744(SpuVoiceAttr *arg)
     int all;
     u_short vmode;
     u_short vol;
-    u_short rate;
-    u_short mode;
+    u_long rate;
+    u_long mode;
+    u_short adsr;
 
     mask = arg->mask;
     all = (mask == 0);
@@ -29,7 +29,7 @@ void func_8005C744(SpuVoiceAttr *arg)
             continue;
         vNum = ch << 3;
         if (all || (mask & 0x10))
-            (&D_8007E798->voice[ch])->pitch = arg->pitch;
+            RAW[vNum + 2] = arg->pitch;
         if (all || (mask & 0x40))
             D_8007E834[ch] = arg->sample_note;
         if (all || (mask & 0x20))
@@ -124,13 +124,15 @@ void func_8005C744(SpuVoiceAttr *arg)
                 if (arg->a_mode == 5)
                     mode = 0x80;
             }
-            RAW[vNum + 4] = (RAW[vNum + 4] & 0xFF) | (rate << 8) | (mode << 8);
+            adsr = RAW[vNum + 4];
+            RAW[vNum + 4] = (adsr & 0xFF) | ((rate | mode) << 8);
         }
         if (all || (mask & 0x1000)) {
             rate = arg->dr;
             if (rate >= 0x10)
                 rate = 0xF;
-            RAW[vNum + 4] = (RAW[vNum + 4] & 0xFF0F) | (rate << 4);
+            adsr = RAW[vNum + 4];
+            RAW[vNum + 4] = (adsr & 0xFF0F) | (rate << 4);
         }
         if (all || (mask & 0x2000)) {
             rate = arg->sr;
@@ -150,7 +152,8 @@ void func_8005C744(SpuVoiceAttr *arg)
                     break;
                 }
             }
-            RAW[vNum + 5] = (RAW[vNum + 5] & 0x3F) | (rate << 6) | (mode << 6);
+            adsr = RAW[vNum + 5];
+            RAW[vNum + 5] = (adsr & 0x3F) | ((rate | mode) << 6);
         }
         if (all || (mask & 0x4000)) {
             rate = arg->rr;
@@ -167,23 +170,18 @@ void func_8005C744(SpuVoiceAttr *arg)
                     break;
                 }
             }
-            RAW[vNum + 5] = (RAW[vNum + 5] & 0xFFC0) | (rate | mode);
+            adsr = RAW[vNum + 5];
+            RAW[vNum + 5] = (adsr & 0xFFC0) | (rate | mode);
         }
         if (all || (mask & 0x8000)) {
             rate = arg->sl;
             if (rate >= 0x10)
                 rate = 0xF;
-            RAW[vNum + 4] = rate | (RAW[vNum + 4] & 0xFFF0);
+            adsr = RAW[vNum + 4];
+            RAW[vNum + 4] = (adsr & 0xFFF0) | rate;
         }
     }
     j = 1;
     for (i = 0; i < 2; i += 1)
         j *= 13;
 }
-#else
-INCLUDE_RODATA("asm/nonmatchings/lib/libspu_8005C744", jtbl_8001153C);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libspu_8005C744", jtbl_8001155C);
-
-INCLUDE_ASM("asm/nonmatchings/lib/libspu_8005C744", func_8005C744);
-#endif

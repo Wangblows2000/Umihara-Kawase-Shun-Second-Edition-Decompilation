@@ -67,8 +67,12 @@ u_char func_80064504(void)
     return found;
 }
 
-/* _SsVmDoAllocate; 32 diffs: cse picks &_svm_cur.vag / &_svm_cur.prog as address anchors in the original */
-#ifdef NON_MATCHING
+/* _SsVmDoAllocate; 4 aligned diffs, all in the last sreg_buf store: the target has `addu v0,a1,a2; sh v1,2(v0)`,
+ * the draft `addiu v0,a1,2; addu v0,a2,v0; sh v1,0(v0)`. combine builds (mem (plus (plus base idx) 2)) from the
+ * three insns, but 2.7.2's find_split_point never splits a SET_DEST; 2.8.1's does. With that hunk backported in
+ * a private cc1 this draft matches exactly.
+ * Indexing D_800BC930 (no VagAtr pointer) with a u_short adsr2 masked before the clamp took it from 21 to 5,
+ * `rr |= adsr2` before the store from 5 to 4. */
 /* ProgAtr as the voice manager uses it: the SPU addresses of the VAGs are kept in its reserved words */
 typedef struct {
     char pad0[0xC];
@@ -85,9 +89,9 @@ void func_80064774(void)
 {
     long i;
     short vi;
-    long adsr2;
+    u_short adsr2;
     short rr;
-    VagAtr *tn;
+    long tone;
 
     vi = D_800BC940.voice << 3;
     D_800BC110[D_800BC940.voice].unk6 = 0x7FFF;
@@ -101,16 +105,15 @@ void func_80064774(void)
         D_800BC670[vi + 3] = D_800BC924[(D_800BC940.vag - 1) / 2].vag_addr[1];
         D_800BC650[D_800BC940.voice] |= 8;
     }
-    tn = &D_800BC930[D_800BC940.prog * 16 + (char)D_800BC940.tone];
-    D_800BC670[vi + 4] = tn->adsr1;
-    adsr2 = tn->adsr2;
+    tone = D_800BC940.prog * 16 + (char)D_800BC940.tone;
+    D_800BC670[vi + 4] = D_800BC930[tone].adsr1;
+    adsr2 = D_800BC930[tone].adsr2;
     rr = D_800BC8D8 + (adsr2 & 0x1F);
+    adsr2 &= 0xFFE0;
     if (rr >= 0x20) {
         rr = 0x1F;
     }
-    D_800BC670[vi + 5] = rr | (adsr2 & 0xFFE0);
+    rr |= adsr2;
+    D_800BC670[vi + 5] = rr;
     D_800BC650[D_800BC940.voice] |= 0x30;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/unk_80064504", func_80064774);
-#endif

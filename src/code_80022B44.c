@@ -92,7 +92,7 @@ extern unsigned short D_800814B0[];
 
 void func_80024E18(Actor *o, short a, short b);
 void *func_80023B98(void *ot, short x, short y, short z, SprDef *p);
-void *func_80024864(void *ot, short x, short y, short z, void *p, short a, short b);
+void *func_80024864(void *ot, short x, short y, short flags, SprDef *d, short a, short sc);
 
 SprDef *D_8007F384;
 extern short D_8007F350;
@@ -192,9 +192,7 @@ short func_8002302C(short a, short *m)
     return D_8006A0D8[((a * m[0] >> 8) + v) & 0x3FF] * m[4] / 1024;
 }
 
-#ifdef NON_MATCHING
-/* 31 insns differ: regalloc (p/flags and count/out swapped) and operand
- * order of the ring-buffer address adds. */
+/* Same allocator as func_80023468, inlined */
 static inline void *func_80023164_alloc(int size)
 {
     HeapBlk *b, *next, *nb;
@@ -202,7 +200,7 @@ static inline void *func_80023164_alloc(int size)
 
     size = (size + 11) & ~3;
     b = D_8007F3E4;
-    do {
+    for (;;) {
         next = b->next;
         nb = (HeapBlk *)((char *)b + b->size);
         end = (char *)next;
@@ -218,8 +216,10 @@ static inline void *func_80023164_alloc(int size)
             return nb + 1;
         }
         b = next;
-    } while (next != NULL);
-    return NULL;
+        if (next == NULL) {
+            return NULL;
+        }
+    }
 }
 
 /* LZ-style decompressor: 256-byte ring buffer */
@@ -227,15 +227,15 @@ void *func_80023164(void *file, void *dest)
 {
     unsigned char ring[256];
     unsigned char *src;
-    unsigned char *out;
+    unsigned char *p;
     int size;
     int count;
-    int flags;
+    unsigned char flags;
     short bit;
-    int pos;
+    short pos;
     int off;
     int len;
-    void *p;
+    int n;
 
     size = *(int *)file;
     if (dest != NULL) {
@@ -251,7 +251,6 @@ void *func_80023164(void *file, void *dest)
     flags = pos = 0;
     bit = 8;
     count = 0;
-    out = p;
     while (count < size) {
         if (++bit >= 8) {
             flags = *src++;
@@ -260,31 +259,33 @@ void *func_80023164(void *file, void *dest)
             flags <<= 1;
         }
         if (!(flags & 0x80)) {
-            count++;
-            ring[pos] = *out++ = *src++;
-            pos = (pos + 1) & 0xFF;
+            unsigned char c = *src++;
+
+            p[count++] = c;
+            ring[pos++] = c;
+            pos &= 0xFF;
         } else {
             off = *src++ - 0x100;
-            len = *src++;
+            len = *src++;           /* run length - 1 */
             if (len == 0) {
                 len = *src++;
                 len |= *src++ << 8;
             }
-            if (size < count + (len + 1)) {
+            n = len + 1;
+            if (size < count + n) {
                 func_80013AF8();
             }
             for (; len >= 0; len--) {
-                count++;
-                ring[pos] = *out++ = ring[(pos + off) & 0xFF];
-                pos = (pos + 1) & 0xFF;
+                unsigned char c = ring[(pos + off) & 0xFF];
+
+                p[count++] = c;
+                ring[pos++] = c;
+                pos &= 0xFF;
             }
         }
     }
     return p;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80023164);
-#endif
 
 void func_8002339C(void)
 {
@@ -833,19 +834,19 @@ void *func_80024468(void *ot, short x, short y, short flags, SprDef *d, short an
     return p;
 }
 
-#ifdef NON_MATCHING
 /* Trapezoid-distorted, scaled sprite: top edge scaled by (a+8)/16, bottom by 2a/16,
- * both by sc/4096. */
-void *func_80024864(void *ot, short x, short y, short flags, void *dv, short a, short sc)
+ * both by sc/4096. d is the stack parameter itself (its memory equivalence doubles
+ * its live length, which places it after x0 in global alloc), and the x offsets and
+ * the vertex x share one variable. u1 is adjusted in both arms; the copies are
+ * cross-jumped into the join block. */
+void *func_80024864(void *ot, short x, short y, short flags, SprDef *d, short a, short sc)
 {
-    SprDef *d = dv;
     POLY_FT4 *p;
     short sx, sy, w, h;
     short ta, ba;
     short x0, x1, x2, x3;
+    short v2, u0, v0, u1;
     short y0, y1, y2, y3;
-    short xl, xr, xl2, xr2;
-    short u0, v0, u1, v2;
     short idx;
 
     w = d->w;
@@ -873,28 +874,29 @@ void *func_80024864(void *ot, short x, short y, short flags, void *dv, short a, 
     if (ba > 16) {
         ba = 16;
     }
-    xl = d->x * ta / 16 * sc / 4096;
-    xr = (d->x + d->w) * ta / 16 * sc / 4096;
+    x0 = d->x * ta / 16 * sc / 4096;
+    x1 = (d->x + d->w) * ta / 16 * sc / 4096;
     y0 = y1 = y + d->y * ta / 16 * sc / 4096;
-    xl2 = d->x * ba / 16 * sc / 4096;
-    xr2 = (d->x + d->w) * ba / 16 * sc / 4096;
+    x2 = d->x * ba / 16 * sc / 4096;
+    x3 = (d->x + d->w) * ba / 16 * sc / 4096;
     y2 = y3 = y + (d->y + d->h) * ta / 16 * sc / 4096;
-    v0 = ((unsigned short *)d)[5];
+    v0 = *(unsigned short *)&d->v;
     v2 = v0 + h;
-    u0 = ((unsigned short *)d)[4];
+    u0 = *(unsigned short *)&d->u;
     u1 = u0 + w;
     if (flags & 1) {
-        x0 = x + xl;
-        x1 = x + xr;
-        x2 = x + xl2;
-        x3 = x + xr2;
+        x0 = x + x0;
+        x1 = x + x1;
+        x2 = x + x2;
+        x3 = x + x3;
+        u1 -= 1;
     } else {
-        x0 = x - xl;
-        x1 = x - xr;
-        x2 = x - xl2;
-        x3 = x - xr2;
+        x0 = x - x0;
+        x1 = x - x1;
+        x2 = x - x2;
+        x3 = x - x3;
+        u1 -= 1;
     }
-    u1 -= 1;
     idx = D_8007F3F0;
     if ((unsigned)(idx + 0x14) > 0x200) {
         return 0;
@@ -925,9 +927,6 @@ void *func_80024864(void *ot, short x, short y, short flags, void *dv, short a, 
     func_80055BD4(ot, p);
     return p;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80024864);
-#endif
 
 SPRT *func_80024C44(void *ot, short x, short y, short shade, SprDef *d)
 {
@@ -1095,16 +1094,48 @@ void func_800279A8(Actor *o, int y);
 void func_80026A54(Actor *o);
 void func_8003AD78(int);
 
-#ifdef NON_MATCHING
-/* Actor update loop. 27 insns differ: i/hi(D_80081430) swap s3<->s2, the
- * unk20 and unk24 temps swap t1<->t0, one delay slot (a0=o vs i+1). Also
- * needs maspsx to put the load-delay nop after a label that is followed by
- * `.set noreorder` (jalr with a filled slot), as ASPSX does. */
+/* Remove an actor that died or fell below the screen; lets go of the
+ * player's hook when it is attached to this actor. */
+static inline void Actor_Remove(Actor *o)
+{
+    Player *p = &D_80081430;
+
+    if ((p->unk7C & 0xF000) == 0x1000 && o == &D_800A4940[p->unk7C]) {
+        p->unk6C &= 0x9FFF;
+    }
+    if (o->unk24 != 0) {
+        func_8003AD78(0xD);
+    }
+    o->flags = 0;
+    func_80026A54(o);
+}
+
+/* Actor o touches the player: run its touch callback, or, when it is stunned
+ * (t = o->unk24 < 0), knock it out. */
+#define ACTOR_TOUCH(o, pl, t)                     \
+    do {                                          \
+        if ((t) == 0 || ((o)->flags & 0x4000)) {  \
+            if (!((o)->flags & 0x2000)) {         \
+                (o)->unk28->unk20(o, pl);         \
+            }                                     \
+        } else {                                  \
+            (pl)->unk80 = 0x200;                  \
+            (o)->unk24 = -0x20;                   \
+            (o)->flags |= 0x1000;                 \
+            (pl)->unk6C &= 0x7FFF;                \
+            func_8003AD78(0x10);                  \
+        }                                         \
+    } while (0)
+
+/* Actor update loop. Actor_Remove is inlined twice and the copies are
+ * cross-jumped; the extra D_80081430 reference orders i/&D_80081430 in s3/s2.
+ * The loop notes of ACTOR_TOUCH's do/while weight t above the unk20 temp
+ * (t0/t1) and make reorg predict its skip branch as not taken. */
 void func_800254D0(void)
 {
     short i;
     Actor *o;
-    Player *pl, *p2;
+    Player *pl;
     int y;
     short t;
     short w, h;
@@ -1155,21 +1186,13 @@ void func_800254D0(void)
         func_800279A8(o, y);
     moved:
         if (!(o->flags & 0x8000)) {
-            goto kill;
+            Actor_Remove(o);
+            return;
         }
         o->unk1E = (o->x >> 8) - (o->flags & 1);
         o->unk20 = o->y >> 8;
         if (o->unk20 >= D_8007F30C + 0xE0) {
-        kill:
-            p2 = &D_80081430;
-            if ((p2->unk7C & 0xF000) == 0x1000 && o == &D_800A4940[p2->unk7C]) {
-                p2->unk6C &= 0x9FFF;
-            }
-            if (o->unk24 != 0) {
-                func_8003AD78(0xD);
-            }
-            o->flags = 0;
-            func_80026A54(o);
+            Actor_Remove(o);
             return;
         }
         t = o->unk24;
@@ -1188,19 +1211,6 @@ void func_800254D0(void)
         if ((unsigned short)(h + (o->unk20 + o->unk18 - (pl->unk3A + pl->unk18))) > h * 2) {
             continue;
         }
-        if (t == 0 || (o->flags & 0x4000)) {
-            if (!(o->flags & 0x2000)) {
-                o->unk28->unk20(o, pl);
-            }
-        } else {
-            pl->unk80 = 0x200;
-            o->unk24 = -0x20;
-            o->flags |= 0x1000;
-            pl->unk6C &= 0x7FFF;
-            func_8003AD78(0x10);
-        }
+        ACTOR_TOUCH(o, pl, t);
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_800254D0);
-#endif

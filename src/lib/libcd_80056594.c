@@ -70,7 +70,8 @@ extern int func_8005A628(void);            /* CheckCallback */
 int func_80056594(void);
 void func_800574D4(void);
 
-#define COPY8(d, s) { u_char *_d = (u_char *)(d), *_s = (u_char *)(s); int _n = 8; if (_d) while (_n--) *_d++ = *_s++; }
+#define COPY8(d, s) { u_char *_d = (u_char *)(d), *_s = (u_char *)(s); int _n; if (_d) for (_n = 7; _n != -1; _n--) *_d++ = *_s++; }
+
 
 
 static inline void set_alarm(char *name)
@@ -236,7 +237,7 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_800111B4);
 #ifdef NON_MATCHING
 int func_80056AF8(int mode, u_char *result)
 {
-    u_char st;
+    int st;
 
     set_alarm(D_80011130);
     while (1) {
@@ -258,10 +259,9 @@ INCLUDE_ASM("asm/nonmatchings/lib/libcd_80056594", func_80056AF8);
 #endif
 
 /* CD_ready */
-#ifdef NON_MATCHING
 int func_80056D78(int mode, u_char *result)
 {
-    u_char st;
+    int st;
 
     set_alarm(D_80011138);
     while (1) {
@@ -283,9 +283,6 @@ int func_80056D78(int mode, u_char *result)
             return 0;
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libcd_80056594", func_80056D78);
-#endif
 
 /* CD_cw */
 #ifdef NON_MATCHING

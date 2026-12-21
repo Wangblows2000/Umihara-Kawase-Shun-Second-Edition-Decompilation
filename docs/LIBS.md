@@ -457,3 +457,5 @@ Experiment with another cc1 through the LIB_CC1 env variable (read by tools/buil
 - There is no label nop. The load-delay nop stays before the label.
 - There is no nop after an expanded div's mflo/mfhi, even when the next instruction reads the result (8 of 8 sites).
 - The first instruction after a `.set noreorder` block is never moved into the delay slot of the following reorder-mode branch (4 of 4 sites).
+
+Per-object flag experiments: `LIBXFLAGS="libcd:-fno-strength-reduce,libcd_80056594.c:..."` (tools/buildcfg.py). With -fno-strength-reduce on libcd bios.c, every match still holds and getintr drops from 24 to 15 diffs, but nothing new matches, so the flag stays off.

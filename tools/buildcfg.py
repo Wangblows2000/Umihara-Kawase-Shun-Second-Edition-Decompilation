@@ -29,7 +29,15 @@ MASPSX_FILL = os.environ.get("LIBPROFILE") == "fill"
 def profile(src):
     """(cc1, cc1 flags, as flags) for a source file."""
     if os.sep + "lib" + os.sep in os.path.abspath(src).replace(ROOT, ""):
-        return LIB_CC1, LIB_CC1_FLAGS, LIB_AS_FLAGS
+        # LIBXFLAGS="libcd:-fno-strength-reduce,libspu:..." (experiments)
+        extra = ""
+        base = os.path.basename(src)
+        for item in os.environ.get("LIBXFLAGS", "").split(","):
+            if ":" in item:
+                lib, fl = item.split(":", 1)
+                if base.startswith(lib + "_") or base == lib:
+                    extra += " " + fl
+        return LIB_CC1, LIB_CC1_FLAGS + extra, LIB_AS_FLAGS
     return CC1, CC1_FLAGS, AS_FLAGS
 
 

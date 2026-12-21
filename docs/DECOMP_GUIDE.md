@@ -277,3 +277,12 @@ merges sext+and+shift into `srl v,(x<<16),24` sharing the `sll`; the target (and
 ### Round 7 tricks (func_8003631C)
 - expand_end_loop (stmt.c) rotates a loop whose body starts with an exit test (`if (!room) break;`). The test moves to the bottom and jump.c copies it in front of the loop. `do { if (room) { body } else break; } while (c);` keeps the test at the top without rotation, because the first conditional jump targets the else-label, not the loop exit. Unlike the block-declaration trick, this does not change register pressure.
 - Two things together put a value in a spilled SImode word that the target stores with `sw` and reloads with `lhu`. First, write the short-narrowed expression at each use (`p->y0 = ybot + dh`) in a real loop. Second, use the plain variable instead of a `u8 uw = w` copy, so loop.c hoists the add before the w/h copies.
+
+### Round 7 tricks (func_800186E0 / func_80014864 / func_8001AD60)
+- loop.c hoists an invariant only if threshold*savings*life >= insn_count (see the -dL dump: "moved to" or "not desirable"). Writing `*(T + i)` instead of `T[i]` changes the RTL order of the address and index, so the `lui/addiu` life changes. That decides whether the table base is hoisted out of the loop.
+- If the target has no `sll/sra` after a `jal` to a function that returns short, the TU prototype returned `int`. A `short` return type makes the caller re-extend the value.
+- Brute-force short independent statement runs (5-7 statements, with ordering constraints). One permutation matched a whole 50-insn tail where hand edits did not.
+- Callee-saved registers go to pseudos in priority order, lowest free register first. If one region of a variable is in a different register from the rest, rename only that region to another existing variable (a scripted sweep over regions x variables). The original often reused a variable there.
+- A loop counter and a later temp in the same register (for example a1) usually mean one variable in the original. Merging `at`/`step`/`i` took 186E0 from 121 to 80 differing insns.
+- `if (c < 4) { n++; } else { if (c < 8) n++; x = d & 0xF; }` (assignment after the inner if) stops jump2 from cross-jumping the two `n++` tails.
+- Leaf functions have no outgoing-argument area, so locals start at sp+0 and spill slots follow them. Read local array sizes from the gap between the last array access and the first spill slot.

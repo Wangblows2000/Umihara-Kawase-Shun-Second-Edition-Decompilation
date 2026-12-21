@@ -1018,7 +1018,10 @@ extern short D_8006BD30[];
 short D_8007F618[2];
 
 #ifdef NON_MATCHING
-/* ~360 insns: structure right, but loop giv/address forms for sp[i][j] and register allocation differ */
+/* ~124 aligned diffs. Remaining: init loops' sp/sp2 field addresses (orig
+ * uses vsv+i*N+j*0x14+const, not a hoisted array base), the spd/pad test
+ * (orig andi 0x4000; ori 0x1000; and), fade in s0 (orig; would need fade to
+ * share j's pseudo), &D_8007FC30[].ot[79] base rematerialised in orig. */
 int func_8004FC30(int idx)
 {
     DrMode12 dm[2][4];
@@ -1033,6 +1036,7 @@ int func_8004FC30(int idx)
     int scroll;
     int wait;
     unsigned int pad;
+    unsigned int prev;
     int c;
     SPRT *p;
 
@@ -1050,10 +1054,9 @@ int func_8004FC30(int idx)
     for (i = 0; i < 2; i++) {
         for (j = 0; j < 4; j++) {
             func_80055D54(&dm[i][j], 0, 0, D_8006BD08[0][j], 0);
-            p = &sp[i][j];
-            p->tag = 0x04000000;
-            p->code = 0x65;
-            p->clut = 0x7C80;
+            sp[i][j].tag = 0x04000000;
+            sp[i][j].code = 0x65;
+            sp[i][j].clut = 0x7C80;
             sp[i][j].x0 = D_8006BD08[1][j];
             sp[i][j].y0 = 0;
             sp[i][j].u0 = 0;
@@ -1071,8 +1074,8 @@ int func_8004FC30(int idx)
     }
     for (i = 0; i < 2; i++) {
         for (j = 0; j < 2; j++) {
-            D_8007F618[1] = D_8007F61C >> 1;
             func_80055D54(&dm2[i][j], 0, 0, D_8006BD28[j], 0);
+            D_8007F618[1] = D_8007F61C >> 1;
             p = &sp2[i][j];
             p->tag = 0x04000000;
             p->code = 0x67;
@@ -1098,15 +1101,14 @@ int func_8004FC30(int idx)
     } else {
         scroll = D_8007F620 - 0xE0;
     }
-    pad = 0xFFFF;
+    prev = 0xFFFF;
     for (;;) {
         func_80052E70(0);
         func_80013B04();
         D_8007F364 = (D_8007F364 + 1) & 1;
         func_80053294(&D_8007FC30[D_8007F364], 0x50);
-        c = ~pad;
         pad = D_8007F35C;
-        if (pad & c & 0x8C0) {
+        if (pad & ~prev & 0x8C0) {
             break;
         }
         if (spd != 0 && (pad & (0x1000 | 0x4000))) {
@@ -1159,12 +1161,13 @@ int func_8004FC30(int idx)
             func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &dm2[D_8007F364][1]);
         }
         for (j = 0; j < 4; j++) {
-            sp[D_8007F364][j].y0 = D_8006BD30[j] - scroll;
+            sp[D_8007F364][j].y0 = -scroll + D_8006BD30[j];
             if (sp[D_8007F364][j].y0 < 0xE0 && sp[D_8007F364][j].y0 + sp[D_8007F364][j].h >= 0) {
                 func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &sp[D_8007F364][j]);
                 func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &dm[D_8007F364][j]);
             }
         }
+        prev = pad;
     }
     func_80052E70(0);
     func_80052DD8(0);

@@ -422,7 +422,7 @@ void func_80014864(Player *o) {
     short t0;
     short t1;
     short a3;
-    short a2;
+    
     int a1;
     int v;
     int r;
@@ -543,20 +543,20 @@ void func_80014864(Player *o) {
         fl = D_8007F3A8;
         o->unk10 = 0;
         o->unkC = 0;
-        s4 = fl & 1;
+        y6 = fl & 1;
         if (fl & 4) {
-            s4 = -1;
+            y6 = -1;
         }
         if (fl & 8) {
-            s4 = (o->unk0 & 1) ? 1 : -1;
+            y6 = (o->unk0 & 1) ? 1 : -1;
         }
         if (D_8007F3A8 & 2) {
-            s4 = (o->unk0 & 1) ? -1 : 1;
+            y6 = (o->unk0 & 1) ? -1 : 1;
         }
         p30 = o->unk30;
-        o->unk30 += s4;
+        o->unk30 += y6;
         if ((o->unk30 & 7) >= 5) {
-            if (s4 >= 0) {
+            if (y6 >= 0) {
                 o->unk30 = (o->unk30 & ~7) + 8;
             } else {
                 o->unk30 = (o->unk30 & ~7) + 4;
@@ -566,14 +566,14 @@ void func_80014864(Player *o) {
             if ((u16)o->unk30 >= 0x30) {
                 goto L14D80;
             }
-            s4 = (u16)s4 >> 15;
+            y6 = (u16)y6 >> 15;
             s5 = o->unk30 >> 3;
             if (o->unk0 & 1) {
-                o->unkC = -D_80067844[s4][s5][0];
+                o->unkC = -D_80067844[y6][s5][0];
             } else {
-                o->unkC = D_80067844[s4][s5][0];
+                o->unkC = D_80067844[y6][s5][0];
             }
-            o->unk10 = D_80067844[s4][s5][1];
+            o->unk10 = D_80067844[y6][s5][1];
         }
         s0 = o->unk4;
         s3 = o->unk8;
@@ -656,15 +656,15 @@ void func_80014864(Player *o) {
                 if (t2 == 1) {
                     o->unk0 = (o->unk0 & 0xC001) | 0x2000;
                     o->unk8 |= 0xFF;
-                    s4 = 0;
+                    y6 = 0;
                     while (D_8007F310[t0] != 0 || D_8007F318[t0] == 2) {
                         t0 -= D_8007F388;
                         if (t0 < 0) {
                             break;
                         }
-                        s4++;
+                        y6++;
                     }
-                    if (s4 & 1) {
+                    if (y6 & 1) {
                         o->unk0 |= 0x20;
                     }
                 } else {
@@ -677,16 +677,16 @@ void func_80014864(Player *o) {
                     o->unk1A = 0;
                     o->unk5C = 1;
                     o->unk4 += 0x400;
-                    for (s4 = 3; s4 > 0; s4--) {
-                        if (D_8007F398[s4] == t0) {
+                    for (y6 = 3; y6 > 0; y6--) {
+                        if (D_8007F398[y6] == t0) {
                             break;
                         }
                     }
                     px = a3 - 0x18;
                     py = t1 - 0x20;
-                    D_8007F3B8 = py;
                     D_8007F3B6 = px;
-                    o->unk5E = s4;
+                    D_8007F3B8 = py;
+                    o->unk5E = y6;
                     D_8007F394 = 0;
                     D_8007F342 |= 0x400;
                     o->unk38 = (o->unk4 >> 8) - (o->unk0 & 1);
@@ -810,7 +810,7 @@ L1527C:
         } else if (o->unk2A) {
             o->unk2A--;
         }
-        a2 = 0x46;
+        a1 = 0x46;
         a1 = D_80080190[o->unk1A];
         s0 = 0x24;
         if (D_8007F830[o->unk1A] & 1) {
@@ -821,10 +821,10 @@ L1527C:
                 }
             }
             s0 = 4;
-            a2 = 0x10;
+            a1 = 0x10;
         } else if (o->unk0 & 0xA00) {
             s0 = 0xC;
-            a2 = 0x10;
+            a1 = 0x10;
         }
         if (o->unk2A) {
             s0 <<= 1;
@@ -850,7 +850,7 @@ L1527C:
         v = D_8007F3A8;
         if (v & 5) {
             if (o->unk2E) {
-                a2 = 0;
+                a1 = 0;
             }
         } else if (!(v & 0xA)) {
             o->unk2E = 8;
@@ -858,18 +858,18 @@ L1527C:
             o->unk2E--;
         }
         if (!(k & 0x8000)) {
-            if ((D_8007F3A8 & 8) && a2) {
+            if ((D_8007F3A8 & 8) && a1) {
                 a3 = 0x40;
                 if (o->unkC >= -0x1DF) {
                     v = o->unk0 & 0xA00;
                     if (v) {
                         if (v == 0x200) {
-                            o->unk10 -= a2;
+                            o->unk10 -= a1;
                         }
                         if (v == 0x800) {
-                            o->unk10 += a2;
+                            o->unk10 += a1;
                         }
-                        o->unkC -= a2;
+                        o->unkC -= a1;
                         if (o->unkC < -0x1E0) {
                             o->unkC = -0x1E0;
                         }
@@ -877,7 +877,7 @@ L1527C:
                             o->unk66 = 0x80;
                         }
                     } else {
-                        o->unkC -= a2;
+                        o->unkC -= a1;
                         if (o->unkC < -0x1E0) {
                             o->unkC = -0x1E0;
                         }
@@ -890,18 +890,18 @@ L1527C:
                     o->unk0 |= 1;
                 }
             }
-            if ((D_8007F3A8 & 2) && a2) {
+            if ((D_8007F3A8 & 2) && a1) {
                 a3 = 0x40;
                 if (o->unkC < 0x1E0) {
                     v = o->unk0 & 0xA00;
                     if (v) {
                         if (v == 0x200) {
-                            o->unk10 += a2;
+                            o->unk10 += a1;
                         }
                         if (v == 0x800) {
-                            o->unk10 -= a2;
+                            o->unk10 -= a1;
                         }
-                        o->unkC += a2;
+                        o->unkC += a1;
                         if (o->unkC > 0x1E0) {
                             o->unkC = 0x1E0;
                         }
@@ -909,7 +909,7 @@ L1527C:
                             o->unk66 = 0x80;
                         }
                     } else {
-                        o->unkC += a2;
+                        o->unkC += a1;
                         if (o->unkC > 0x1E0) {
                             o->unkC = 0x1E0;
                         }
@@ -949,7 +949,7 @@ L1527C:
         if (o->unk34 > 0x1E0) {
             o->unk34 = 0x1E0;
         }
-        if (s3 == 0 && (a2 == 0 || !(D_8007F3A8 & 0xA))) {
+        if (s3 == 0 && (a1 == 0 || !(D_8007F3A8 & 0xA))) {
             fl = o->unk0;
             o->unk0 = fl & ~4;
             if (o->unk76 & 0x1F) {

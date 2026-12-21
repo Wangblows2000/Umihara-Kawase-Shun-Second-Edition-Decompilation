@@ -913,9 +913,10 @@ extern short D_800A4030[];
 extern OTBUF D_8007FCE4[];
 short func_8002302C(short a, short *m);
 void func_80055D34();
-/* 25 aligned diffs left. In both cases the first wrap test reads sx (orig s4),
- * i.e. CSE keeps sx as the canonical copy of x. sx/cur are also allocated
- * s4/s5 the other way round. Case 1's `if (room) {...} else break;` keeps the
+/* 3 aligned diffs left. Case 1's first wrap test reads xx where orig reads sx
+ * (CSE canonical copy; case 0 gets it right because x's last reference there
+ * precedes sx's). Both final `sb ..0x25` use s1 where orig uses the a1 arg
+ * copy (sched1 order before local-alloc's optimize_reg_copy_1). Case 1's `if (room) {...} else break;` keeps the
  * do-while from being rotated, and `ybot + dh` is hoisted by loop.c into the
  * spilled word. ty in case 1 must not share case 0's register (else the TILE
  * tails cross-jump). Camera x is D_800A4030[0x20]. */
@@ -960,9 +961,8 @@ void func_8003631C(void)
         cur = func_8002302C(sx + D_8007F40E * 2, D_800696C8);
         x = -x - 8;
         if (x < 0x148) {
-            prev = cur;
-
             do {
+                prev = cur;
                 cur = func_8002302C(w + (sx + D_8007F40E * 2), D_800696C8);
                 if ((unsigned)(D_8007F40C + 0x14) >= 0x601) {
                     break;
@@ -991,10 +991,9 @@ void func_8003631C(void)
                 p->v2 = D_8007F414->v + h;
                 p->u3 = D_8007F414->u + w;
                 p->v3 = D_8007F414->v + h;
-                sx += w;
                 x = nx;
+                sx += w;
                 func_80055BD4(&D_8007FCE4[D_8007F364], p);
-                prev = cur;
             } while (nx < 0x148);
         }
         ty = sy + hh;
@@ -1019,6 +1018,7 @@ void func_8003631C(void)
         int d;
         short ybot;
         short dh;
+        short xx;
 
         h = D_8007F414->h;
         w = D_8007F414->w;
@@ -1028,12 +1028,12 @@ void func_8003631C(void)
             return;
         }
         sx = (D_8007F40E + D_800A4030[0x20]) * 72 / 64;
-        x = sx;
-        while ((u16)x >= (u16)w) {
-            if (x >= 0) {
-                x = x % w;
+        xx = sx;
+        while ((u16)xx >= (u16)w) {
+            if (xx >= 0) {
+                xx = xx % w;
             } else {
-                x = w - (short)(-x % w + 1);
+                xx = w - (short)(-xx % w + 1);
             }
         }
         prev = D_8006A0D8[(D_8007F40E * 8 + 0x200) & 0x3FF] / 128;
@@ -1042,8 +1042,8 @@ void func_8003631C(void)
         ybot = sy + (h + d) / 2;
         dh = sy - d - ybot;
         D_8007F41C = D_8007F41C + (h - dh) / 4 - 2;
-        x = -x - 8;
-        if (x < 0x148) {
+        xx = -xx - 8;
+        if (xx < 0x148) {
             do {
                 if ((unsigned)(D_8007F40C + 0x14) < 0x601) {
                 p = (WPoly *)(D_8007F408 + D_8007F40C);
@@ -1053,12 +1053,12 @@ void func_8003631C(void)
                 func_80055C54(p, 1);
                 p->tpage = D_8007F414->tpage;
                 p->clut = D_8007F414->clut;
-                nx = x + w;
-                p->x0 = x + prev;
+                nx = xx + w;
+                p->x0 = xx + prev;
                 p->y0 = ybot + dh;
                 p->x1 = prev + nx;
                 p->y1 = ybot + dh;
-                p->x2 = x + cur;
+                p->x2 = xx + cur;
                 p->y2 = ybot;
                 p->x3 = cur + nx;
                 p->y3 = ybot;
@@ -1070,7 +1070,7 @@ void func_8003631C(void)
                 p->v2 = D_8007F414->v + h;
                 p->u3 = D_8007F414->u + w - 1;
                 p->v3 = D_8007F414->v + h;
-                x = nx;
+                xx = nx;
                 func_80055BD4(&D_8007FCE4[D_8007F364], p);
                 } else {
                     break;

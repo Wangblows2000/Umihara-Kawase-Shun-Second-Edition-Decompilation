@@ -828,8 +828,10 @@ extern OTBUF D_8007FCB8[];
 unsigned short func_80055B74(int, int, int, int);
 
 #ifdef NON_MATCHING
-/* 417/418 insns, ~179 aligned diffs: regalloc (orig tx=s6, ty=s5, clut on stack),
- * n = ... uses the unextended tx/96 quotient in orig. */
+/* Header (short-cast n, %) now matches orig modulo scheduling. Remaining:
+ * orig hoists &D_8007FCBC only out of the inner column loop (ours: out of
+ * both loops, then rematerialised), c spilled, sext(h) copy in a2 with a
+ * caller-save slot, tx=s6/ty=s5. */
 void func_800316F4(short x, short y, short w, short h, int flags)
 {
     SPRT s;
@@ -865,9 +867,9 @@ void func_800316F4(short x, short y, short w, short h, int flags)
     while (ty < 0) {
         ty += 0x50;
     }
-    n = ((tx + w) / 96 - tx / 96 + 1) * ((ty + h) / 80 - ty / 80 + 1);
-    ux = tx - tx / 96 * 96;
-    vy = ty - ty / 80 * 80;
+    n = (short)((tx + w) / 96 - tx / 96 + 1) * (short)((ty + h) / 80 - ty / 80 + 1);
+    ux = tx % 96;
+    vy = ty % 80;
     tx = tx / 96;
     ty = ty / 80;
     if ((unsigned)(D_8007F40C + n * 5 + 3) < 0x601) {

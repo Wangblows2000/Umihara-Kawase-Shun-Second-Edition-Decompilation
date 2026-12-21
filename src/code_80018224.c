@@ -362,7 +362,7 @@ void func_80018620(Player *o) {
 }
 
 #ifdef NON_MATCHING
-/* func_800186E0: full draft (1240 vs 1269 insns); regalloc and cross-jump tails differ. */
+/* func_800186E0: 1269/1269 insns, 37 differ (init-block sched, unk9E inc tail layout, tail divisor copy, a1/t0 regs). */
 extern char D_80010158[];
 extern u16 D_8007F630[];
 extern u16 D_8007F830[];
@@ -411,7 +411,7 @@ static inline void inl_A584(Player *o) {
 void func_800186E0(Player *o) {
     RopeNode *p;
     Obj *e;
-    short a, d, i, old, n;
+    short d, i, old, n;
     short x, y, bi;
     u16 best;
     short vx, vy;
@@ -1293,7 +1293,7 @@ static inline short scan_max(u8 *p, short sx, short base, short max) {
 int func_8001AD60(Player *o) {
     short buf[16];
     short buf2[8];
-    int ox, nx, ny, sny;
+    int nx, ny, sny, ox;
     short px0, py0;
     short dir;
     u16 flags;
@@ -1302,14 +1302,12 @@ int func_8001AD60(Player *o) {
     short i, sx, n, l, x2;
     int r;
     short dx, d, m;
-    short *c0, *c1, *c2, *c3;
+    short *c0, *c1, *c2;
     short *q;
     u8 *p;
-    short base;
     u16 m48, m50, mask;
     short lift;
     short idx, sy;
-    int w;
     u8 hit;
     int hi;
 

@@ -192,7 +192,6 @@ int func_80058A4C(int retry)
 INCLUDE_ASM("asm/nonmatchings/lib/libcd_800586D4", func_80058A4C);
 #endif
 
-#ifdef NON_MATCHING
 static inline int cd_read_wait(void)
 {
     int t;
@@ -228,9 +227,6 @@ void func_80058C34(void)
         cd_read_wait();
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libcd_800586D4", func_80058C34);
-#endif
 
 #ifdef NON_MATCHING
 /* CdRead; only delay-slot filling differs (13 diffs): the original leaves the volatile done store out of the j slot */

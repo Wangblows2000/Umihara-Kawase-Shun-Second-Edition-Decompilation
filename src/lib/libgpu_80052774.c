@@ -539,14 +539,16 @@ u_long func_80054124(int dfe, int dtd, int tpage)
 }
 
 #ifdef NON_MATCHING
-/* get_cs: the frame goes away with the GCC 2.8 combine backport (scratch
-   gcc-2.7.2.3-gcc28-backports.patch); the original still loads the width
-   twice (lh for the test, lhu for the clamped value) where this reuses lh */
+/* get_cs: with the cx/cy locals the y half matches (lh test, lhu value).
+   For x, cse folds the first sext onto the incoming a0 copy, so x's raw
+   value lands in a2 and its sext in a0 (target: raw a0, sext a2) */
 u_long func_80054144(short x, short y)
 {
-    x = (x < 0) ? 0 : ((x > D_8007CFCC - 1) ? D_8007CFCC - 1 : x);
-    y = (y < 0) ? 0 : ((y > D_8007CFCE - 1) ? D_8007CFCE - 1 : y);
-    return 0xE3000000 | ((y & 0x3FF) << 10) | (x & 0x3FF);
+    short cx, cy;
+
+    cx = (x < 0) ? 0 : ((x > D_8007CFCC - 1) ? D_8007CFCC - 1 : x);
+    cy = (y < 0) ? 0 : ((y > D_8007CFCE - 1) ? D_8007CFCE - 1 : y);
+    return 0xE3000000 | ((cy & 0x3FF) << 10) | (cx & 0x3FF);
 }
 #else
 INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80054144);
@@ -556,9 +558,11 @@ INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80054144);
 /* get_ce: same problems as get_cs */
 u_long func_800541DC(short x, short y)
 {
-    x = (x < 0) ? 0 : ((x > D_8007CFCC - 1) ? D_8007CFCC - 1 : x);
-    y = (y < 0) ? 0 : ((y > D_8007CFCE - 1) ? D_8007CFCE - 1 : y);
-    return 0xE4000000 | ((y & 0x3FF) << 10) | (x & 0x3FF);
+    short cx, cy;
+
+    cx = (x < 0) ? 0 : ((x > D_8007CFCC - 1) ? D_8007CFCC - 1 : x);
+    cy = (y < 0) ? 0 : ((y > D_8007CFCE - 1) ? D_8007CFCE - 1 : y);
+    return 0xE4000000 | ((cy & 0x3FF) << 10) | (cx & 0x3FF);
 }
 #else
 INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_800541DC);
@@ -803,7 +807,6 @@ int func_80054C08(int (*func)(), u_long *param, int len, int arg)
     return (D_8007D0F0 - D_8007D0F4) & 0x3F;
 }
 
-#ifdef NON_MATCHING
 /* _exeque */
 extern int D_8007D0FC;
 int func_80054EB8(void)
@@ -827,15 +830,13 @@ int func_80054EB8(void)
     func_8005A650(D_8007D0FC);
     if (D_8007D0F0 == D_8007D0F4 && !(*D_8007D0DC & 0x01000000)) {
         if (D_8007CFC8.flag && (cb = D_8007CFC8.cb)) {
-            D_8007CFC8.flag = 0;
+            p = (u_char *)&D_8007CFC8;
+            *(volatile int *)(p + 8) = 0;
             cb();
         }
     }
     return (D_8007D0F0 - D_8007D0F4) & 0x3F;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80054EB8);
-#endif
 
 /* Matches with the GCC 2.8 reorg.c find_dead_or_set_registers backport;
    stock 2.7.2 cc1 fills one beqz delay slot differently (li v0,3). */

@@ -70,12 +70,13 @@ typedef struct {
     char prog;          /* 0x07 */
     char pad8[0xC - 0x8];
     u_char tone;        /* 0x0C */
-    char padD[0x10 - 0xD];
+    char padD[0xF - 0xD];
+    char prior;         /* 0x0F */
     u_char unk10;       /* 0x10 */
     u_char unk11;       /* 0x11 */
     char pad12[0x14 - 0x12];
     short seq_sep_no;   /* 0x14 */
-    char pad16[0x18 - 0x16];
+    short vag;          /* 0x16 */
     short voice;        /* 0x18 */
 } SVM_CUR;
 extern SVM_CUR D_800BC940; /* _svm_cur */
@@ -96,9 +97,13 @@ typedef struct {
     short pg;           /* 0x14 index into _svm_pg */
     short tone;         /* 0x16 */
     short vab_id;       /* 0x18 */
-    char pad1A[0x1D - 0x1A];
-    u_char unk1D;       /* 0x1D */
-    char pad1E[0x38 - 0x1E];
+    short prior;        /* 0x1A */
+    char pad1C[1];
+    char unk1D;         /* 0x1D */
+    short unk1E;        /* 0x1E */
+    char pad20[0x2A - 0x20];
+    short unk2A;        /* 0x2A */
+    char pad2C[0x38 - 0x2C];
 } SVM_VOICE;
 extern SVM_VOICE D_800BC110[]; /* _svm_voice */
 

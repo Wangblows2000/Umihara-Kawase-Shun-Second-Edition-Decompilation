@@ -155,3 +155,6 @@
 - `(i + 6) << 8` keeps the sll/sra/addiu order, where `(i << 8) + 0x600` gets reassociated.
 - `s = bx = px & 7` gives a copy register. `for (i = hit = 0; ...)` copies i from hit.
 - Libraries: maspsx emits no label-nop for lib code. Library ASPSX leaves the load-delay nop before the label.
+- gp-relative access needs tentative definitions (`u8 D_x[8];`). Declaring the symbol `extern` gives absolute addressing.
+- To avoid a base-pointer register the target does not use, write the fields directly off the main struct.
+- `if (c ? A : B)` gives a beqz/j layout.

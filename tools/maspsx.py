@@ -246,11 +246,85 @@ def fill_delay_slots(lines):
     return out
 
 
+def pin_after_noreorder(lines):
+    """Library ASPSX never moves the first instruction after a `.set
+    noreorder` block (GCC's own filled branch) into the delay slot of the
+    reorder-mode branch that follows it; GNU as -O2 does. Emit that branch
+    with an explicit nop. Checked on CdRead/CdReadBreak (libcd):
+    `jal; addiu` block, `sw $0,36($16)`, `j` keeps `sw; j; nop`, while
+    `li; sw; j` gets `li; j; sw`. All 4 lib sites of `br; slot; X; br2;
+    nop` with X movable follow this rule (also 800550DC after a beqz
+    block); no other movable insn is left out of a slot in lib C code.
+    maspsx's own div blocks do not count (ASPSX expanded those itself)."""
+    out = []
+    reorder = True
+    block_div = False
+    pinned = None  # the first insn after a GCC block, if it was the last insn
+    seen_insn = True
+    for line in lines:
+        s = line.strip()
+        if s in (".set\tnoreorder", ".set noreorder"):
+            reorder = False
+            block_div = False
+            pinned = None
+            out.append(line)
+            continue
+        if s in (".set\treorder", ".set reorder"):
+            if not reorder:
+                reorder = True
+                seen_insn = block_div
+            out.append(line)
+            continue
+        if not reorder:
+            if s.endswith("#DIVMF"):
+                block_div = True
+            out.append(line)
+            continue
+        if not s or s.startswith("#") or s.startswith("."):
+            out.append(line)
+            continue
+        if s.endswith(":"):
+            pinned = None
+            seen_insn = True
+            out.append(line)
+            continue
+        op, args = parse_insn(s)
+        if op is None:
+            pinned = None
+            seen_insn = True
+            out.append(line)
+            continue
+        if op in BRANCH_OPS and pinned is not None:
+            pop, pargs = parse_insn(pinned)
+            if not (writes_of(pop, pargs) & reads_of(op, args) or
+                    reads_of(pop, pargs) & writes_of(op, args) or
+                    writes_of(pop, pargs) & writes_of(op, args)):
+                out += ["\t.set\tnoreorder", line, "\tnop", "\t.set\treorder"]
+                pinned = None
+                seen_insn = True
+                continue
+        # GNU as never moves a load into a slot, nor the first half of a
+        # macro (sym($reg) is lui/addu/op); those cases need nothing.
+        if not seen_insn and single_insn(op, args) and op not in LOAD_OPS and \
+                not (op in MEM_OPS and not re.match(r"^-?\d*\(\$\w+\)$", args[-1])):
+            pinned = s
+        else:
+            pinned = None
+        seen_insn = True
+        out.append(line)
+    return out
+
+
 def process(lines, gval=8, fill=False):
     out = process_main(lines, gval)
     if fill:
         out = fill_delay_slots(out)
-    if gval == 0 and os.environ.get("MASPSX_NODIVNOP"):
+    elif gval == 0:
+        out = pin_after_noreorder(out)
+    if gval == 0 and not os.environ.get("MASPSX_LIBDIVNOP"):
+        # Library ASPSX adds no nop after the div expansion's mflo/mfhi:
+        # all 8 lib sites whose next insn reads the result have none
+        # (e.g. _spu_FsetRXXa 8005BC84 `mfhi $v0; beqz $v0`).
         out = [l[:-len("#DIVMF")].rstrip() if l.endswith("#DIVMF") else l for l in out]
     else:
         out = div_mf_nops(out)

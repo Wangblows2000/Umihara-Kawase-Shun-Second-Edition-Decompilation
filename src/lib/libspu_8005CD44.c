@@ -1,4 +1,4 @@
-#include "lib.h"
+#include "snd_int.h"
 
 extern u_short D_8007E888[]; /* _spu_ntable */
 extern u_short D_8007E8A0[]; /* _spu_ftable */
@@ -71,6 +71,100 @@ long func_8005CE14(short note, short fine, u_short pitch)
 INCLUDE_ASM("asm/nonmatchings/lib/libspu_8005CD44", func_8005CE14);
 #endif
 
-INCLUDE_ASM("asm/nonmatchings/lib/libspu_8005CD44", func_8005CF44);
+/* SsSeqCalledTbyT */
+extern long D_800BB864;  /* _snd_ev_flag */
+extern long D_800BB868;  /* _snd_openflag */
+extern short D_800BC0F0; /* _snd_seq_s_max */
+extern short D_800BC0F2; /* _snd_seq_t_max */
+void func_800630C4(void);                    /* _SsVmFlush */
+void func_8005D464(short sep_no, short seq_no); /* _SsSndPlay */
+void func_8005D1B4(short sep_no, short seq_no); /* _SsSndCrescendo */
+void func_80061C74(short sep_no, short seq_no); /* _SsSndTempo */
+void func_8005D3C4(short sep_no, short seq_no); /* _SsSndPause */
+void func_8005DD34(short sep_no, short seq_no); /* _SsSndReplay */
+void func_80061454(short sep_no, short seq_no); /* _SsSndStop */
 
-INCLUDE_ASM("asm/nonmatchings/lib/libspu_8005CD44", func_8005D1B4);
+void func_8005CF44(void)
+{
+    int i, j;
+
+    if (D_800BB864 == 1) {
+        return;
+    }
+    D_800BB864 = 1;
+    func_800630C4();
+    for (i = 0; i < D_800BC0F0; i++) {
+        if (D_800BB868 & (1 << i)) {
+            for (j = 0; j < D_800BC0F2; j++) {
+                if (D_800BB870[i][j].flags & 1) {
+                    func_8005D464(i, j);
+                    if (D_800BB870[i][j].flags & 0x10) {
+                        func_8005D1B4(i, j);
+                    }
+                    if (D_800BB870[i][j].flags & 0x20) {
+                        func_8005D1B4(i, j);
+                    }
+                    if (D_800BB870[i][j].flags & 0x40) {
+                        func_80061C74(i, j);
+                    }
+                    if (D_800BB870[i][j].flags & 0x80) {
+                        func_80061C74(i, j);
+                    }
+                }
+                if (D_800BB870[i][j].flags & 2) {
+                    func_8005D3C4(i, j);
+                }
+                if (D_800BB870[i][j].flags & 8) {
+                    func_8005DD34(i, j);
+                }
+                if (D_800BB870[i][j].flags & 4) {
+                    func_80061454(i, j);
+                    D_800BB870[i][j].flags = 0;
+                }
+            }
+        }
+    }
+    D_800BB864 = 0;
+}
+
+/* volume fade step (flags 0x10/0x20) */
+void func_80065B04(short seq_sep_no, u_short voll, u_short volr, short flag); /* _SsVmSetSeqVol */
+void func_80066070(short seq_sep_no, short *voll, short *volr); /* _SsVmGetSeqVol */
+
+void func_8005D1B4(short sep_no, short seq_no)
+{
+    SEQ_STRUCT *score = &D_800BB870[sep_no][seq_no];
+    short voll, volr;
+    long d, l, r;
+
+    score->unkA0++;
+    if (score->unk9C < score->unkA0) {
+        D_800BB870[sep_no][seq_no].flags &= ~0x10;
+    } else {
+        d = score->unk48 * score->unkA0 / score->unk9C;
+        d -= score->unk4A;
+        if (d != 0) {
+            score->unk4A += d;
+            func_80066070(sep_no | (seq_no << 8), &voll, &volr);
+            l = (u_short)voll + d;
+            if (l >= 0x80) {
+                l = 0x7F;
+            }
+            if (l < 0) {
+                l = 0;
+            }
+            r = (u_short)volr + d;
+            if (r >= 0x80) {
+                r = 0x7F;
+            }
+            if (r < 0) {
+                r = 0;
+            }
+            func_80065B04(sep_no | (seq_no << 8), l, r, 1);
+            if ((l == 0x7F && r == l) || (l == 0 && r == 0)) {
+                D_800BB870[sep_no][seq_no].flags &= ~0x10;
+            }
+        }
+    }
+    func_80066070(sep_no | (seq_no << 8), &score->unk5C, &score->unk5E);
+}

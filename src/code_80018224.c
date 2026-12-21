@@ -361,8 +361,8 @@ void func_80018620(Player *o) {
     o->unk90 = (o->unk92 < 0) ? 0x30 : -0x30;
 }
 
-/* BEGIN func_800186E0 */
 #ifdef NON_MATCHING
+/* func_800186E0: full draft (1240 vs 1269 insns); regalloc and cross-jump tails differ. */
 extern char D_80010158[];
 extern u16 D_8007F630[];
 extern u16 D_8007F830[];
@@ -371,6 +371,7 @@ extern u16 D_80067CAC[];
 extern u16 D_80067CBC[];
 extern u16 D_80067CCC[];
 extern u16 D_80067CDC[];
+#define RN ((RopeNode *)&o->unkA6)
 short func_8001D814(short x, short y);
 int func_8001A484(Player *o);
 
@@ -408,7 +409,6 @@ static inline void inl_A584(Player *o) {
 }
 
 void func_800186E0(Player *o) {
-    RopeNode *rn;
     RopeNode *p;
     Obj *e;
     short a, d, i, old, held, step;
@@ -425,13 +425,13 @@ void func_800186E0(Player *o) {
         if (o->unk94 >= 0x60) {
             o->unk94 = 0x60;
         }
-        o->unk8C += o->unk94;
         o->unk88 += o->unk92;
+        o->unk8C += o->unk94;
         if (o->unk90) {
-            if (o->unk90 < 0) {
-                o->unk90++;
-            } else {
+            if (o->unk90 >= 0) {
                 o->unk90--;
+            } else {
+                o->unk90++;
             }
             o->unk86 = ((o->unk86 + o->unk90) & 0xFF) | 0x8000;
         }
@@ -446,7 +446,6 @@ void func_800186E0(Player *o) {
     if (!(o->unk1C & 0xF20)) {
         o->unk6C &= 0xEFFF;
     }
-    rn = (RopeNode *)&o->unkA6;
     if (!(o->unk6C & 0x8000)) {
         if (o->unk76) {
             if (o->unk76 >= 0x1D) {
@@ -470,10 +469,10 @@ void func_800186E0(Player *o) {
             }
             o->unk6C = a | 0xA000;
             o->unk6E = 0;
-            rn[0].x = rn[0].unkC = rn[0].unk4 = rn[1].x = rn[1].unkC = rn[1].unk4 = o->unk38;
-            rn[0].y = rn[0].unkE = rn[0].unk6 = rn[1].y = rn[1].unkE = rn[1].unk6 = o->unk3A;
+            o->unkA6 = o->unkB2 = o->unkAA = o->unkB6 = o->unkC2 = o->unkBA = o->unk38;
+            o->unkA8 = o->unkB4 = o->unkAC = o->unkB8 = o->unkC4 = o->unkBC = o->unk3A;
             o->unk74 = o->unk72 = 0x80;
-            rn[0].unkB = 0;
+            RN[0].unkB = 0;
             o->unkA4 = o->unk76 = 1;
             o->unk98 = 0;
             o->unk9A = 0;
@@ -484,7 +483,7 @@ void func_800186E0(Player *o) {
             o->unk78 = 0;
             o->unk7A = 0;
             o->unk96 = 0;
-            rn[0].flags = D_80067CAC[a];
+            RN[0].flags = D_80067CAC[a];
             o->unk86 = 0;
             func_8003AD78(4);
             if (func_8001EBD8(o, 0)) {
@@ -570,7 +569,7 @@ void func_800186E0(Player *o) {
         } else {
             o->unk96 = 0;
         }
-        if (D_8007F830[rn[0].unkB] & 2) {
+        if (D_8007F830[RN[0].unkB] & 2) {
             inl_A4DC(o);
         }
         return;
@@ -633,8 +632,8 @@ void func_800186E0(Player *o) {
                 }
                 d = D_80067CDC[d];
                 o->unk6C = (o->unk6C & 0xFFF8) | d;
-                rn[0].unkC = o->unkA6 + D_80067CBC[d];
-                rn[0].unkE = o->unkA8 + D_80067CCC[d];
+                RN[0].unkC = o->unkA6 + D_80067CBC[d];
+                RN[0].unkE = o->unkA8 + D_80067CCC[d];
                 if (func_8001EBD8(o, 0)) {
                     func_80013A34(D_80010158);
                 }
@@ -643,7 +642,7 @@ void func_800186E0(Player *o) {
                     inl_A4DC(o);
                     return;
                 }
-                rn[0].unkB = func_8001D814(rn[0].unkC, rn[0].unkE);
+                RN[0].unkB = func_8001D814(RN[0].unkC, RN[0].unkE);
                 func_8003AD78(5);
                 return;
             }
@@ -706,7 +705,7 @@ void func_800186E0(Player *o) {
                     }
                     o->unk84 = v;
                 }
-                rn[0].unkB = 0;
+                RN[0].unkB = 0;
                 o->unk6C = (o->unk6C & 0x9FFF) | 0x4000;
                 if (func_8001EBD8(o, 0)) {
                     func_80013A34(D_80010158);
@@ -736,13 +735,13 @@ void func_800186E0(Player *o) {
     step = -8;
     removed = 0;
 loop:
-    len = rn[1].len;
+    len = RN[1].len;
     if (len + step < 0) {
         if (--o->unkA4 == 0) {
             goto gone;
         }
         step += len;
-        p = &rn[1];
+        p = &RN[1];
         for (i = 0; i <= o->unkA4; i++) {
             p[i] = p[i + 1];
         }
@@ -750,28 +749,28 @@ loop:
         goto loop;
     }
     step = len + step;
-    rn[1].len = step;
-    if ((o->unk1C & 0xF20) && !(o->unk6C & 0x1900) && !(o->flags & 0x2000) && !(D_8007F830[rn[1].unkB] & 2)) {
+    RN[1].len = step;
+    if ((o->unk1C & 0xF20) && !(o->unk6C & 0x1900) && !(o->flags & 0x2000) && !(D_8007F830[RN[1].unkB] & 2)) {
         if ((u8)step < 2) {
             step = ~(u8)step;
             goto loop;
         }
         if (removed) {
             o->unk7C = 0;
-            rn[0].x = rn[1].x;
-            rn[0].y = rn[1].y;
-            a = func_80022D34(rn[2].x - rn[1].x, rn[2].y - rn[1].y);
-            rn[0].flags = (rn[0].flags & 0x7800) | (((a - 0xF8) >> 2) & 0xFC);
-            rn[0].unkB = rn[1].unkB;
-            if (rn[1].unkC == rn[1].x) {
-                d = (rn[1].unkE < rn[1].y) ? 6 : 2;
+            RN[0].x = RN[1].x;
+            RN[0].y = RN[1].y;
+            a = func_80022D34(RN[2].x - RN[1].x, RN[2].y - RN[1].y);
+            RN[0].flags = (RN[0].flags & 0x7800) | (((a - 0xF8) >> 2) & 0xFC);
+            RN[0].unkB = RN[1].unkB;
+            if (RN[1].unkC == RN[1].x) {
+                d = (RN[1].unkE < RN[1].y) ? 6 : 2;
             } else {
-                d = (rn[1].unkC < rn[1].x) << 2;
+                d = (RN[1].unkC < RN[1].x) << 2;
             }
             o->unk6C = (o->unk6C & 0xFFF8) | d;
-            rn[0].unkC = o->unkA6 + D_80067CBC[d];
-            rn[1].flags &= 0x7FFF;
-            rn[0].unkE = o->unkA8 + D_80067CCC[d];
+            RN[0].unkC = o->unkA6 + D_80067CBC[d];
+            RN[1].flags &= 0x7FFF;
+            RN[0].unkE = o->unkA8 + D_80067CCC[d];
             if (func_8001EBD8(o, 0xFFFF)) {
                 func_80013A34(D_80010158);
             }
@@ -785,19 +784,20 @@ loop:
             return;
         }
     }
-    x = rn[1].x - rn[2].x;
-    y = rn[1].y - rn[2].y;
-    t = x * rn[1].len / len;
-    at = y * rn[1].len / len;
-    rn[1].flags = (rn[1].flags & 0x7FFF) | 0x4000;
-    rn[1].x = rn[2].x + t;
-    rn[1].y = rn[2].y + at;
+    x = RN[1].x - RN[2].x;
+    y = RN[1].y - RN[2].y;
+    t = x * RN[1].len / len;
+    at = y * RN[1].len / len;
+    RN[1].flags = (RN[1].flags & 0x7FFF) | 0x4000;
+    RN[1].x = RN[2].x + t;
+    RN[1].y = RN[2].y + at;
     a = func_80022D34(x, y);
     if (func_8001EBD8(o, (a + 0x100) & 0x3FF)) {
         func_80013A34(D_80010158);
     }
-    o->unk6C = (o->unk6C & 0xFFF8) | (((rn[0].flags + 0x90) & 0xE0) >> 5);
+    o->unk6C = (o->unk6C & 0xFFF8) | (((RN[0].flags + 0x90) & 0xE0) >> 5);
 }
+#undef RN
 #else
 INCLUDE_ASM("asm/nonmatchings/code_80018224", func_800186E0);
 #endif
@@ -1173,8 +1173,8 @@ INCLUDE_RODATA("asm/nonmatchings/code_80018224", D_80010468);
 
 INCLUDE_RODATA("asm/nonmatchings/code_80018224", D_800104A8);
 
-/* BEGIN func_8001AD60 */
 #ifdef NON_MATCHING
+/* func_8001AD60: structure close (1047 vs 1055 insns); register allocation differs. */
 extern short D_800680F4[][8];
 extern short D_80067EF4[][8];
 extern short D_80010168[][16];

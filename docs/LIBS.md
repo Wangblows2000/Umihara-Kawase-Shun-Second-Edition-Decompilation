@@ -452,3 +452,8 @@ Three more GCC 2.8 backports are applied (tools/patches/gcc-2.7.2.3-*.patch):
 All 307 matched lib functions need the first four patches. Leaving out any one patch
 breaks 13-21 of them, so SN's cc1psx for this SDK evidently carried these changes.
 Experiment with another cc1 through the LIB_CC1 env variable (read by tools/buildcfg.py).
+
+## Library ASPSX rules (tools/maspsx.py, -G0 only)
+- There is no label nop. The load-delay nop stays before the label.
+- There is no nop after an expanded div's mflo/mfhi, even when the next instruction reads the result (8 of 8 sites).
+- The first instruction after a `.set noreorder` block is never moved into the delay slot of the following reorder-mode branch (4 of 4 sites).

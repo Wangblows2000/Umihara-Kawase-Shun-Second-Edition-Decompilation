@@ -250,8 +250,13 @@ def process(lines, gval=8, fill=False):
     out = process_main(lines, gval)
     if fill:
         out = fill_delay_slots(out)
-    out = div_mf_nops(out)
-    if gval == 0 and os.environ.get("MASPSX_NOLABEL"):
+    if gval == 0 and os.environ.get("MASPSX_NODIVNOP"):
+        out = [l[:-len("#DIVMF")].rstrip() if l.endswith("#DIVMF") else l for l in out]
+    else:
+        out = div_mf_nops(out)
+    if gval == 0:
+        # Library ASPSX (older) leaves the load-delay nop before the label,
+        # where GNU as already puts it (8 sites in the libs, 0 against).
         return out
     return label_load_nops(out)
 

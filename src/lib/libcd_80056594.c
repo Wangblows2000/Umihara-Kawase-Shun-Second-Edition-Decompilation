@@ -312,7 +312,6 @@ int func_800578C4(int mode)
 }
 
 /* CD_getsector */
-#ifdef NON_MATCHING
 int func_80057A2C(void *madr, int size)
 {
     *D_8007D484 = 0;
@@ -331,9 +330,6 @@ int func_80057A2C(void *madr, int size)
     *D_8007D494 = 0x1325;
     return 0;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libcd_80056594", func_80057A2C);
-#endif
 
 /* CD_getsector2 */
 int func_80057B2C(void *madr, int size)

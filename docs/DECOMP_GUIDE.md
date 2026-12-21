@@ -150,3 +150,8 @@
 - Call arguments not narrowed to short mean the callee was K&R-defined or unprototyped at the call.
 - Reorg's backward delay-slot search stops at code labels.
 - A `lui v0; lh v1,%lo(D_800A4070)(v0)` load with a mismatched base register is a table element (`D_800A4030[0x20]`). Camera positions are element 0x20 of the projection tables.
+- A two-case `beq/beq/j default` chain is a switch.
+- Ending each branch with its own `v = 0;` (merged by cross-jumping) raises v's global-alloc priority.
+- `(i + 6) << 8` keeps the sll/sra/addiu order, where `(i << 8) + 0x600` gets reassociated.
+- `s = bx = px & 7` gives a copy register. `for (i = hit = 0; ...)` copies i from hit.
+- Libraries: maspsx emits no label-nop for lib code. Library ASPSX leaves the load-delay nop before the label.

@@ -60,7 +60,13 @@ def compile_c(src, obj, cc1=None, flags=None, workdir=None, as_flags=None):
                        capture_output=True, text=True)
     if m.returncode:
         return "maspsx failed:\n" + m.stderr
-    open(s2, "w").write(m.stdout)
+    out = m.stdout
+    if p_cc1 == LIB_CC1:
+        # ASPSX pads a library object's .rodata to 16 bytes from its start,
+        # like .text (the zero words after the last jump table of prnt,
+        # SpuSetVoiceAttr and SsSetTickMode; docs/LIBS.md)
+        out += "\n\t.section\t.rodata\n\t.balign\t16\n"
+    open(s2, "w").write(out)
     a = subprocess.run(["mips-linux-gnu-as", *as_flags, gval(flags), "-o", obj, s2],
                        capture_output=True, text=True, cwd=ROOT)
     if a.returncode:

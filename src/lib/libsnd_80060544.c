@@ -98,3 +98,7 @@ short func_80060544(short seq_no, short vab_id, u_char *addr)
     score->unk56 = score->unk54;
     return 0;
 }
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libsnd_80060544", D_800115AC);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libsnd_80060544", D_800115C4);

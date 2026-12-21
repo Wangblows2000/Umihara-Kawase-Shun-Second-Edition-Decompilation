@@ -190,5 +190,9 @@ void func_80060AF4(SpuCommonAttr *attr)
     }
 }
 #else
+INCLUDE_RODATA("asm/nonmatchings/lib/libsnd_80060A34", jtbl_800115EC);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libsnd_80060A34", jtbl_8001160C);
+
 INCLUDE_ASM("asm/nonmatchings/lib/libsnd_80060A34", func_80060AF4);
 #endif

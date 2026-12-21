@@ -141,6 +141,12 @@ void func_8005897C(void)
     }
 }
 
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_800586D4", D_800113CC);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_800586D4", D_800113E4);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_800586D4", D_800113FC);
+
 #ifdef NON_MATCHING
 /* cd_read_retry; error-block register choice lets jump.c cross-jump the paths (19 diffs) */
 int func_80058A4C(int retry)

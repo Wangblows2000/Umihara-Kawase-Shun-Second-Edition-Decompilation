@@ -15,3 +15,5 @@ void func_80057D04(char *s)
         func_80051114(c);
     func_80051210();
 }
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libc_80057D04", D_800111CC);

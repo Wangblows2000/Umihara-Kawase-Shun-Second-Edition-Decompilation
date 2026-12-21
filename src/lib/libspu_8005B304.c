@@ -115,6 +115,14 @@ extern char D_8001150C[]; /* "wait (wrdy H -> L)" */
 extern char D_80011520[]; /* "wait (dmaf clear/W)" */
 int func_80050974(char *fmt, ...); /* printf */
 
+INCLUDE_RODATA("asm/nonmatchings/lib/libspu_8005B304", D_800114EC);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libspu_8005B304", D_800114FC);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libspu_8005B304", D_8001150C);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libspu_8005B304", D_80011520);
+
 #ifdef NON_MATCHING
 /* _spu_writeByIO */
 void func_8005B584(u_short *addr, u_long size)

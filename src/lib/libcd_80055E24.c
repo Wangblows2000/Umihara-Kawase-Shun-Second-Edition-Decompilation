@@ -63,3 +63,5 @@ void func_80055F40(void)
 {
     func_80055F74(0xF0000003, 0x40);
 }
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80055E24", D_80010F3C);

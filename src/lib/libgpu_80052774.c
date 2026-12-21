@@ -90,6 +90,54 @@ extern char D_80010D88[], D_80010DB4[], D_80010DC8[], D_80010DE4[];
 extern void *func_8005A534(int dma, void (*func)());
 void func_800559FC(u_char *p, int c, int n);
 
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010D1C);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010D54);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010D74);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010D88);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010DB4);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010DC8);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010DE4);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010DF8);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010E0C);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010E18);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010E2C);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010E30);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010E3C);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010E48);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010E54);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010E60);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010E6C);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010E84);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010E9C);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010EB0);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010EC8);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010EE4);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010EFC);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010F30);
+
 INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80052774);
 
 INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_800527A4);

@@ -165,7 +165,7 @@ InitCARD/StartCARD, _card_format), all of libpress (DecDCTvlc too: no frame,
 uses `$at`, ordinary GCC code), libgpu, libcd, libetc, libspu, libsnd and the
 four `Ds*` callback setters at the end. Big `jr $reg` functions (getintr,
 SpuSetVoiceAttr, SpuSetCommonAttr, SsSetTickMode, prnt) are switch jump
-tables. Their tables are in `asm/lib/rodata.s` and must move with the object.
+tables. Their tables now live per object in `asm/nonmatchings/lib/<obj>/jtbl_*.s` (`libsplit.py rodata`); each lib object links its own .rodata in link order.
 
 ## 4. Object list
 

@@ -20,7 +20,8 @@ LIB_S      := $(wildcard asm/lib/obj/*.s)
 else
 LIB_S      := asm/lib/text.s
 endif
-S_FILES    := asm/header.s $(LIB_S) asm/lib/rodata.s asm/data/57864.data.s
+# asm/lib/rodata.s exists only before `tools/libsplit.py rodata`
+S_FILES    := asm/header.s $(LIB_S) $(wildcard asm/lib/rodata.s) asm/data/57864.data.s
 C_FILES    := $(shell find src -name '*.c')
 O_FILES    := $(patsubst %.s,$(BUILD)/%.o,$(S_FILES)) $(patsubst %.c,$(BUILD)/%.o,$(C_FILES))
 

@@ -46,6 +46,10 @@ void func_8005ADB0(void)
     }
 }
 
+INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005AD64", D_800114BC);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005AD64", D_800114D8);
+
 /* setIntrDMA */
 #ifdef NON_MATCHING
 /* setIntrDMA: only delay slots differ: the original fills the first beq and

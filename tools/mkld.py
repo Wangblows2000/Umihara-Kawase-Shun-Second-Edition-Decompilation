@@ -11,11 +11,17 @@ objs_c = [f"build/src/{t}.o" for t in tus]
 # the libraries are one asm file.
 LIBS = os.path.join(ROOT, "libs.txt")
 if os.path.exists(LIBS):
-    lib_text = "\n".join(
-        f"        build/src/lib/{n}.o(.text);" if k == "c" else f"        build/asm/lib/obj/{n}.o(.text);"
-        for n, k in (l.split() for l in open(LIBS) if l.strip()))
+    lib_objs = [f"build/src/lib/{n}.o" if k == "c" else f"build/asm/lib/obj/{n}.o"
+                for n, k in (l.split() for l in open(LIBS) if l.strip())]
 else:
-    lib_text = "        build/asm/lib/text.o(.text);"
+    lib_objs = ["build/asm/lib/text.o"]
+lib_text = "\n".join(f"        {o}(.text);" for o in lib_objs)
+# Library rodata: one asm file until tools/libsplit.py rodata gives every
+# object its own .rodata (in link order, like the game TUs).
+if os.path.exists(os.path.join(ROOT, "asm", "lib", "rodata.s")) or not os.path.exists(LIBS):
+    lib_rodata = "        build/asm/lib/rodata.o(.rodata);"
+else:
+    lib_rodata = "\n".join(f"        {o}(.rodata);" for o in lib_objs)
 
 
 def sec(name, objs):
@@ -36,7 +42,7 @@ SECTIONS
     {{
         main_RODATA_START = .;
 {sec(".rodata", objs_c)}
-        build/asm/lib/rodata.o(.rodata);
+{lib_rodata}
         main_TEXT_START = .;
 {sec(".text", objs_c)}
 {lib_text}

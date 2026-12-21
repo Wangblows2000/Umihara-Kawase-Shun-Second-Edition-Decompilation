@@ -229,3 +229,11 @@ int func_800526F4(char *s)
     *D_8006BF3C = 0x60000000;
     return 0;
 }
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libpress_800520F4", D_80010CCC);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libpress_800520F4", D_80010CE8);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libpress_800520F4", D_80010CF8);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libpress_800520F4", D_80010D08);

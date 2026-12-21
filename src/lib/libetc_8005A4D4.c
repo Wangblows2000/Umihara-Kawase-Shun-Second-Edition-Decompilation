@@ -105,6 +105,12 @@ int func_8005A650(int mask)
     return old;
 }
 
+INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005A4D4", D_8001144C);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005A4D4", D_80011480);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005A4D4", D_8001149C);
+
 /* startIntr */
 #ifdef NON_MATCHING
 /* startIntr: with the call named setjmp (returns_twice: cse does not carry

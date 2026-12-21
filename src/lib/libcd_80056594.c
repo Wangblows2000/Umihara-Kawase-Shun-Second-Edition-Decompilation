@@ -112,8 +112,40 @@ static inline void func_80057C24(void)
     *D_8007D484 = old;
 }
 
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_80010F6C);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_800110A8);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_800110B8);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_800110D4);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_800110E0);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_800110FC);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_80011110);
+
 /* getintr */
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", jtbl_8001111C);
+
 INCLUDE_ASM("asm/nonmatchings/lib/libcd_80056594", func_80056594);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_80011130);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_80011138);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_80011144);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_8001114C);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_8001115C);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_8001119C);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_800111A8);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_800111B4);
 
 /* CD_sync */
 #ifdef NON_MATCHING

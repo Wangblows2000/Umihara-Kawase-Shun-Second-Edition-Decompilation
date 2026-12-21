@@ -72,6 +72,46 @@ int func_80058320(int dir, char *name);
 int func_800583C4(int dir);
 int func_80058660(int sectors, int lba, u_long *buf);
 
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_800111DC);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_800111F8);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011210);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_8001122C);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_8001124C);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011258);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011268);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011294);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_8001129C);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_800112CC);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_800112F0);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011310);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011324);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011348);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011368);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011384);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011388);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_8001138A);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_8001138C);
+
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_800113A8);
+
 /* CdSearchFile */
 #ifdef NON_MATCHING
 CdlFILE *func_80057D64(CdlFILE *fp, char *name)

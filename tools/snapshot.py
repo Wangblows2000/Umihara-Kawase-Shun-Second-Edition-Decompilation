@@ -145,6 +145,10 @@ def main():
         p = os.path.join(SNAP, "asm", "lib", "text.s")
         if os.path.exists(p):
             os.remove(p)  # libraries are split into objects (tools/libsplit.py)
+    if os.path.exists("libs.txt") and not os.path.exists("asm/lib/rodata.s"):
+        p = os.path.join(SNAP, "asm", "lib", "rodata.s")
+        if os.path.exists(p):
+            os.remove(p)  # library rodata is split per object (libsplit.py rodata)
     kept, reverted = [], []
     tus = tus_of(ROOT)
     if os.path.exists("libs.txt"):

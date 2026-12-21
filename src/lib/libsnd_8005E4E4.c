@@ -2,6 +2,8 @@
 
 extern long D_800BB868; /* _snd_openflag */
 
+INCLUDE_RODATA("asm/nonmatchings/lib/libsnd_8005E4E4", D_8001157C);
+
 /* SsSeqOpen; 2 diffs: the first two insns (seq_no = 0 and the copy of addr to a2) are scheduled the other way round */
 #ifdef NON_MATCHING
 typedef struct {

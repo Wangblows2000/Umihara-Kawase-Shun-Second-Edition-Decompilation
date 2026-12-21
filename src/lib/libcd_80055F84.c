@@ -53,6 +53,8 @@ u_char *func_80055FB4(void)
     return D_8007D1D8;
 }
 
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80055F84", D_80010F5C);
+
 /* CdReset2 */
 /* original copies CD_initintr()'s result to $v1 before the test */
 #ifdef NON_MATCHING

@@ -22,6 +22,8 @@ extern int func_80050974(char *fmt, ...); /* printf */
 #define DMA_MADR(ch) ((volatile u_long *)(0x1F801080 + (ch) * 16))
 #define DMA_CHCR(ch) (*(volatile u_long *)(0x1F801088 + (ch) * 16))
 
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80059584", D_8001141C);
+
 /* StCdInterrupt2 */
 INCLUDE_ASM("asm/nonmatchings/lib/libcd_80059584", func_80059584);
 

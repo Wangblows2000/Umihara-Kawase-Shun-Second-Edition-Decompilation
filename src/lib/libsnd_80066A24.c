@@ -88,8 +88,11 @@ short func_80066A94(u_char *addr, short vabid, long (*alloc)(), long sb)
             D_800BC9B8++;
             vab_id = vabid;
         }
+    } else {
+        goto fail;
     }
     if (vab_id >= 16) {
+    fail:
         func_80063D14(0);
         return -1;
     }

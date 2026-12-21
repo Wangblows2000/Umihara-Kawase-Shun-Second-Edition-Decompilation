@@ -909,9 +909,11 @@ extern short D_800A4030[];
 extern OTBUF D_8007FCE4[];
 short func_8002302C(short a, short *m);
 void func_80055D34();
-/* same size, ~75 aligned diffs: first wrap test uses sx (orig s4), case-1
- * ybot/dh/ytop types (orig: no sext, ytop spilled as word), regalloc. Camera x
- * is D_800A4030[0x20] (array access, own lui reg). */
+/* ~68 aligned diffs: first wrap test uses sx (orig s4); case-1 ytop is a
+ * loop-hoisted int (orig spills it as a word) but a real do-while loop gets
+ * rotated unless its body opens a block with a declaration; ty in case 1 must
+ * not share case 0's register (else the TILE tails cross-jump). Camera x is
+ * D_800A4030[0x20] (array access, own lui reg). */
 void func_80055CD4();
 
 void func_8003631C(void)

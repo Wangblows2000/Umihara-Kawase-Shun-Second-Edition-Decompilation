@@ -253,3 +253,9 @@ merges sext+and+shift into `srl v,(x<<16),24` sharing the `sll`; the target (and
 - A target `addu sN,vX` copy right after a few conditional ORs into vX (then more ORs into sN) means the source built the first part in a separate variable and assigned it (func_80014864 pad bits).
 - Unextended short temps: if target computes `k + 1` without sll/sra before passing to a short param, the result var is short (e.g. `short ny = k + 1`), not int.
 - Sweeping "merge var u into v" over same-type shorts can cut regalloc diffs a lot (func_800186E0: held->x, aligned 1115->609), but keep only merges that read naturally.
+
+### Round 6 tricks (func_80032320)
+- Target `lh rF; lhu rN` of the same global with no `sll/sra` and the sext hoisted out of a loop: declare the far local `short`, assign the loads AFTER all byte stores into the prim (`p.u0..`, `p.v0..`). combine merges `lhu`+hoisted sext into `lh` only when no memory store sits between them (combine's mem_last_set). sched1 then moves the loads back above the `sb`s.
+- `setUV4`-style interleaved byte stores (`u0,v0,u1,v1,...`) changed the sched2 order of the `sb`s vs a constant `li`.
+- `for (xx = x, i = 0; ...)` instead of `for (i = 0, xx = x; ...)`: the counter then reuses the dying parameter's s-register.
+- A temp computed before an `if` (rather than as the first statement inside it) lets reorg put it in the `if` branch's delay slot.

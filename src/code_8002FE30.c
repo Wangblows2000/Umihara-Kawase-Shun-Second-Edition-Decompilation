@@ -1084,11 +1084,7 @@ INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80031D7C);
 #endif
 
 
-#ifdef NON_MATCHING
-/* Logic right. Orig double-loads the camera (lhu for the near formula, lh
- * for the far one: two locals), keeps y0/y1 raw (y0 spilled to 0x38) and only
- * hoists (short)y0 - fy out of the loop; we also hoist the *7 and do not
- * spill. */
+/* Water-surface strip: three 16px quads, alternating near/far edges. */
 void func_80032320(short x, short y, short w, short k)
 {
     POLY_FT4 p;
@@ -1130,8 +1126,8 @@ void func_80032320(short x, short y, short w, short k)
     sy = D_800A40F8[0];
     fy = D_800A40F8[0];
     for (xx = x, i = 0; i < 3; i++, xx += 16) {
+        xr = xx + 16;
         if ((unsigned)(D_8007F40C + 10) < 0x601) {
-            xr = xx + 16;
             if (i & 1) {
                 ax0 = ax2 = (xx - fx) * 56 / 64 + 0xA0;
                 ay0 = (y0 - fy) * 56 / 64 + 0x70;
@@ -1162,9 +1158,6 @@ void func_80032320(short x, short y, short w, short k)
         }
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80032320);
-#endif
 
 void func_80032678(short x, short y, short top, short hgt, short idx, short arg)
 {

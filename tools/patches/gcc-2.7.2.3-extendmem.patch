@@ -1,0 +1,26 @@
+--- a/optabs.c	2026-12-21 12:58:37.858126543 +0000
++++ b/optabs.c	2026-12-21 12:58:37.858379323 +0000
+@@ -2374,7 +2374,10 @@
+ 
+   op0 = protect_from_queue (op0, 0);
+ 
+-  if (flag_force_mem)
++  /* Sign and zero extension from memory is often done specially on
++     RISC machines, so forcing into a register here can pessimize
++     code.  */
++  if (flag_force_mem && code != SIGN_EXTEND && code != ZERO_EXTEND)
+     op0 = force_not_mem (op0);
+ 
+   /* Now, if insn does not accept our operands, put them into pseudos.  */
+--- a/expr.c	2026-12-21 12:58:37.858836654 +0000
++++ b/expr.c	2026-12-21 12:58:37.859200727 +0000
+@@ -5143,9 +5143,6 @@
+       if (modifier == EXPAND_INITIALIZER)
+ 	return gen_rtx (unsignedp ? ZERO_EXTEND : SIGN_EXTEND, mode, op0);
+ 
+-      if (flag_force_mem && GET_CODE (op0) == MEM)
+-	op0 = copy_to_reg (op0);
+-
+       if (target == 0)
+ 	return
+ 	  convert_to_mode (mode, op0,

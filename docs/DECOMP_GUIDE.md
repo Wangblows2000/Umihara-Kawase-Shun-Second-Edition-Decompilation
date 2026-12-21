@@ -203,3 +203,13 @@ merges sext+and+shift into `srl v,(x<<16),24` sharing the `sll`; the target (and
 (find_split_point, make_field_assignment). Found by stepping both cc1s in gdb with
 `break recog_for_combine if insn->fld[0].rtint == UID` + `call (void)debug_rtx(*pnewpat)`
 (rebuild combine.o with -O0 -g in a scratch GCC_WORK tree first).
+
+### Lib round (libcd/libspu/libetc/libgpu drafts)
+- Volatile hardware-register pointers (`extern volatile u_char *D_X;`): reorg will not put a volatile store in a `jal` delay slot. The assembler fills the slot instead and keeps the load-delay `nop` (StUnSetRing func_800591B4).
+- Two `volatile int` globals keep their stores in source order through sched. Make only the stores the target keeps ordered volatile (func_80059234).
+- `(base->arr + i)->f` vs `base->arr[i].f`: the first form computes `i*16` before the base load. That changes the addu operand order and the branch layout after an `if (i == -1)` (SpuGetKeyStatus func_8005C514, found with the permuter).
+- `*I_STAT & *I_MASK` on u_short registers: combine swaps the `and` operands when it merges the two zero_extends. Read one into a `u_short` local first (`stat = *I_STAT; if (*I_MASK & stat)`) (trapIntr func_8005A740).
+- Undefining HAVE_conditional_move in jump.c (BRANCH_COST 1 then skips the scc block) breaks 10 lib matches, so it is not the cause of the leftover `move v1,v0; bnez v1; li v0,0` tails.
+- That tail is the 2.8 jump.c transform `if (c) { x = a; goto l; } x = b;` -> `x = a; if (c) goto l; x = b;`. Backported to 2.7 it matches func_80055FC0 and func_8005DB84 but breaks func_80055268 and func_8005C514, so it is not applied. Script: q9/mkpatch.py in the round's scratchpad.
+- An extra `lbu` reload of a byte just stored (`*p = level; if (*p) printf(.., *p, ..)`, where the target reloads `*p` for the argument but tests `andi level,0xff`) is a compiler difference. 2.7.2 forces a MEM operand into a QImode reg before zero/sign_extend (`-fforce-mem` in optabs.c emit_unop_insn and in expr.c NOP_EXPR). cse then sees that reg equals the stored subreg and drops the reload. 2.8 extends straight from memory. Backporting both spots matched func_80052C68 with 0 regressions over src/lib.
+- A permuter score of 0 on a branchy `return 0/1` function is often junk (`p++; p--;`, dead `if (p || X)` wrappers that only stop the scc fold). Reject these.

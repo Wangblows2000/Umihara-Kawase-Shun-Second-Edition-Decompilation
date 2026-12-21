@@ -28263,44 +28263,6 @@ glabel func_800527A4
 endlabel func_800527A4
 
 
-=== asm/nonmatchings/lib/libgpu_80052774/func_80052C68.s
-.include "macro.inc"
-
-.set noat
-.set noreorder
-
-.section .text, "ax"
-
-nonmatching func_80052C68, 0x5C
-
-glabel func_80052C68
-@@t80052C68
-@@t80052C6C
-@@t80052C70
-@@t80052C74
-@@t80052C78
-@@t80052C7C
-@@t80052C80
-@@t80052C84
-@@t80052C88
-@@t80052C8C
-@@t80052C90
-@@t80052C94
-@@t80052C98
-@@t80052C9C
-@@t80052CA0
-@@t80052CA4
-@@t80052CA8
-@@t80052CAC
-@@t80052CB0
-  .L80052CB4:
-@@t80052CB4
-@@t80052CB8
-@@t80052CBC
-@@t80052CC0
-endlabel func_80052C68
-
-
 === asm/nonmatchings/lib/libgpu_80052774/func_80052ED8.s
 .include "macro.inc"
 

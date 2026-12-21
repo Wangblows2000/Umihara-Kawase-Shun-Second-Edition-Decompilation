@@ -172,9 +172,10 @@ int func_80052AF4(int mode)
     return D_8007CFC0->reset(1);
 }
 
-#ifdef NON_MATCHING
 /* SetGraphDebug: the original reloads the level byte for the printf
-   instead of reusing (u_char)level */
+   instead of reusing (u_char)level. Compiler, not source: matches as is with
+   the GCC 2.8 "no -fforce-mem for zero/sign_extend of a MEM" backport
+   (optabs.c emit_unop_insn + expr.c NOP_EXPR), see DECOMP_GUIDE.md */
 int func_80052C68(int level)
 {
     u_char *p = &D_8007CFCA;
@@ -185,9 +186,6 @@ int func_80052C68(int level)
         D_8007CFC4(D_80010D88, p[0], p[-2], p[1]);
     return old;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80052C68);
-#endif
 
 /* SetGraphQueue */
 int func_80052CC4(int mode)

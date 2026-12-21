@@ -56,7 +56,11 @@ u_char *func_80055FB4(void)
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80055F84", D_80010F5C);
 
 /* CdReset2 */
-/* original copies CD_initintr()'s result to $v1 before the test */
+/* original copies CD_initintr()'s result to $v1 before the test: that is the
+   GCC 2.8 jump.c transform `if (c) { x = a; goto l; } x = b;` ->
+   `x = a; if (c) goto l; x = b;` (gcc-2.8.1 cc1 matches this draft as is).
+   Backporting it to the lib cc1 also matches func_8005DB84 but breaks
+   func_80055268 and func_8005C514, so it is not applied. */
 #ifdef NON_MATCHING
 int func_80055FC0(int mode)
 {

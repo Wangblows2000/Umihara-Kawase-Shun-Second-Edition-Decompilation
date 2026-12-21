@@ -449,6 +449,11 @@ Three more GCC 2.8 backports are applied (tools/patches/gcc-2.7.2.3-*.patch):
 - combine-refcount: try_combine clears REG_N_REFS of a dead intermediate register. This removes the spurious 8-16 byte frames.
 - reorg-deadregs: 2.8.1 find_dead_or_set_registers, so delay slots can be filled from branch targets.
 - combine-nonzero: set_nonzero_bits_and_sign_copies without the reg_n_sets>1 / reg_basic_block<0 checks (as in 2.8.1), so separate lh/lhu loads survive. Neutral on every existing match, and 5 libgpu functions need it.
+- reorg-ujump: unconditional jumps may fill their delay slot from the jump target (2.8.1 reorg).
+- cse-notregcost: 2.8.1 cse cost for a truncating subreg of a register.
+- combine-extraction: 2.8.1 make_extraction (plus null checks in callers); keeps `(short_x & 0xFF00) >> 8` as andi+sra.
+- extendmem: 2.8.1 lets a zero/sign-extend read straight from memory (optabs.c emit_unop_insn, expr.c NOP_EXPR without copy_to_reg). Needed by func_80052C68, no regressions.
+- Rejected: the 2.8 jump.c rewrite of `if (c) { x = a; goto l; } x = b;` matches func_80055FC0 and func_8005DB84 but breaks func_80055268 and func_8005C514.
 All 307 matched lib functions need the first four patches. Leaving out any one patch
 breaks 13-21 of them, so SN's cc1psx for this SDK evidently carried these changes.
 Experiment with another cc1 through the LIB_CC1 env variable (read by tools/buildcfg.py).

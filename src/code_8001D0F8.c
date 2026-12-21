@@ -1418,7 +1418,10 @@ int func_8001F398(Seg *s, int x, int y)
 #ifdef NON_MATCHING
 /* Code/layout match; only callee-saved register assignment differs
  * (target: x=s0 out=s1 qy=s2 y=s3 qx=s4). The local dx/dy initialisers
- * emit D_80010548/D_80010554; the strings after them stay in D_80010560. */
+ * emit D_80010548/D_80010554; the strings after them stay in D_80010560.
+ * `x + *qx` (not `*qx + x`) gives the target's addu operand order. Current
+ * order: qy s0, qx s1, out s2, x s3, y s4 (greg priorities qy > qx > out > x
+ * > y; the target needs x > out > qy > y > qx). */
 short func_8001F488(u16 *p, short ang, short *out)
 {
     short tmp[4];
@@ -1448,7 +1451,7 @@ short func_8001F488(u16 *p, short ang, short *out)
     k = (a & 0x30) >> 4;
     qx = &dx[k];
     qy = &dy[k];
-    r = func_8001D814(*qx + x, *qy + y);
+    r = func_8001D814(x + *qx, y + *qy);
     if (r == 0) {
         if (!(a & 0xF)) {
             goto end;
@@ -1456,13 +1459,13 @@ short func_8001F488(u16 *p, short ang, short *out)
         k++;
         qx = &dx[k];
         qy = &dy[k];
-        r = func_8001D814(*qx + x, *qy + y);
+        r = func_8001D814(x + *qx, y + *qy);
         if (r == 0) {
             return 0;
         }
     }
-    out[0] = *qx + x;
-    out[1] = *qy + y;
+    out[0] = x + *qx;
+    out[1] = y + *qy;
     return r;
 end:
     return 0;

@@ -19,7 +19,6 @@ void func_8005EF44(short sep_no, short seq_no, u_char data)
     score->delta_value = func_8005DB84(sep_no, seq_no);
 }
 
-#ifdef NON_MATCHING
 /* _SsContNrpn2 */
 void func_8005F044(short sep_no, short seq_no, u_char data)
 {
@@ -58,6 +57,3 @@ void func_8005F044(short sep_no, short seq_no, u_char data)
         break;
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_8005EF44", func_8005F044);
-#endif

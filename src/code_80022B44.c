@@ -971,7 +971,11 @@ SPRT *func_80024C44(void *ot, short x, short y, short shade, SprDef *d)
 
 #ifdef NON_MATCHING
 /* 3 insns differ in the b clamp: target negates the raw (unextended) b and
- * duplicates the >= 0x18 test into both arms. */
+ * duplicates the >= 0x18 test into both arms.
+ * `if (b < 0) { b = -(b << 1); if (b >= 0x18) b = 0x18; } else if (b >= 0x18)
+ * b = 0x18;` gives the exact target code except one register: cse turns the
+ * neg-arm (subreg:SI b) into the incoming SI param pseudo, which then
+ * conflicts with b, so b lands in a3 (extra `addu a3,a2` at entry). */
 void func_80024E18(Actor *o, short a, short b)
 {
     short ang, j, i;

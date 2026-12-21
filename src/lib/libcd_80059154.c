@@ -20,7 +20,7 @@ typedef struct {
 extern StHEAD *D_800B9338;  /* ring */
 extern u_long D_800B933C;   /* ring size */
 extern int D_800B9324;
-extern int D_800B9320;
+extern volatile int D_800B9320;
 extern int D_800B931C;
 extern int D_800B9314;
 extern int D_800B9304;
@@ -28,10 +28,10 @@ extern short D_800B92FC;
 extern int D_800B92F8;
 extern int D_800B9370;
 extern int D_8007D1E0;
-extern u_char *D_8007D548;
-extern u_char *D_8007D554;
+extern volatile u_char *D_8007D548;
+extern volatile u_char *D_8007D554;
 extern CdlLOC D_800BB778;
-extern int D_800BB77C;
+extern volatile int D_800BB77C;
 extern void (*D_800BB788)(void);
 
 extern void func_80059464(int start, u_long n);   /* init_ring_status */
@@ -58,8 +58,8 @@ void func_80059154(void)
 }
 
 /* StUnSetRing */
-#ifdef NON_MATCHING
-/* ASPSX keeps the load-delay nop before jal when it moves the sb into the slot; GNU as drops it */
+/* volatile registers: reorg leaves the stores out of the jal slot, so the
+   assembler fills it and keeps the load-delay nop */
 void func_800591B4(void)
 {
     func_80051564();
@@ -74,13 +74,9 @@ void func_800591B4(void)
     *D_8007D554 = 0;
     func_80051574();
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libcd_80059154", func_800591B4);
-#endif
 
 /* data_ready_callback */
-#ifdef NON_MATCHING
-/* scheduler loads D_800B931C before h->unk8 */
+/* volatile D_800B9320 / D_800BB77C keep the two stores in source order */
 void func_80059234(void)
 {
     StHEAD *h = &D_800B9338[D_800B9320];
@@ -93,9 +89,6 @@ void func_80059234(void)
         D_800BB788();
     D_800B9314 = 0;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libcd_80059154", func_80059234);
-#endif
 
 /* StGetBackloc */
 int func_800592C0(CdlLOC *loc)

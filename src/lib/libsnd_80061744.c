@@ -4,10 +4,7 @@ extern short D_800BC0F0; /* _snd_seq_s_max */
 extern short D_800BC0F2; /* _snd_seq_t_max */
 extern long D_800BB868;  /* _snd_openflag */
 
-#ifdef NON_MATCHING
-/* SsSetTableSize: 4 insns, the store of s_max is scheduled after its sign
-   extension (target: before). decomp-permuter: `i = s_max; D_800BC0F0 = i;`
-   (i reused as a temp) matches exactly; no natural form found yet. */
+/* SsSetTableSize */
 void func_80061744(char *table, short s_max, short t_max)
 {
     long i, j;
@@ -41,6 +38,3 @@ void func_80061744(char *table, short s_max, short t_max)
         }
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_80061744", func_80061744);
-#endif

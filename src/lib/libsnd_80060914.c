@@ -2,7 +2,6 @@
 
 short func_80065B04(short seq_sep_no, u_short voll, u_short volr, short flag); /* _SsVmSetSeqVol */
 
-#ifdef NON_MATCHING
 /* _SsSndSetPlay? (sep, seq, play_mode, l_count) */
 void func_80060914(short sep_no, short seq_no, char play_mode, char l_count)
 {
@@ -23,6 +22,3 @@ void func_80060914(short sep_no, short seq_no, char play_mode, char l_count)
         D_800BB870[sep_no][seq_no].flags |= 2;
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_80060914", func_80060914);
-#endif

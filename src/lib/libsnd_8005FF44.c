@@ -15,8 +15,7 @@ void func_8005FF44(short sep_no, short seq_no)
     score->delta_value = func_8005DB84(sep_no, seq_no);
 }
 
-/* _SsSetControlChange; 15 diffs: reorg fills fewer slots in the compare tree (sra a0 and li 0xA stay out of the slots) */
-#ifdef NON_MATCHING
+/* _SsSetControlChange */
 void func_8005FFF4(short sep_no, short seq_no, u_char control)
 {
     SEQ_STRUCT *score = &D_800BB870[sep_no][seq_no];
@@ -65,6 +64,3 @@ void func_8005FFF4(short sep_no, short seq_no, u_char control)
     }
     score->delta_value = func_8005DB84(sep_no, seq_no);
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_8005FF44", func_8005FFF4);
-#endif

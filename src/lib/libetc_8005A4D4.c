@@ -115,7 +115,9 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005A4D4", D_8001149C);
 #ifdef NON_MATCHING
 /* startIntr: with the call named setjmp (returns_twice: cse does not carry
    equivalences past it) only the reg of the 2nd D_8007E708 load differs
-   (target a0, here v1) */
+   (target a0, here v1). It matches exactly if the pointer is also passed to
+   _96_remove (`((void (*)())func_800503DC)(D_8007E708)`): local-alloc then
+   prefers a0. Not used: _96_remove takes no arguments. */
 extern int setjmp(int *buf) __asm__("func_8005ABC4");
 void *func_8005A668(void)
 {
@@ -140,14 +142,13 @@ INCLUDE_ASM("asm/nonmatchings/lib/libetc_8005A4D4", func_8005A668);
 #endif
 
 /* trapIntr */
-#ifdef NON_MATCHING
-/* trapIntr: natural source; with the GCC 2.8 MEM post-increment backport
-   (scratch gcc-2.7.2.3-gcc28-backports.patch) only the regs of the two lhu in the
-   final test are swapped */
+/* trapIntr: the final test reads I_STAT into a u_short first; `*I_STAT & *I_MASK`
+   gets its and-operands swapped by combine (zero_extend merge) */
 void func_8005A740(void)
 {
     int i;
     u_short mask;
+    u_short stat;
 
     if (D_8007D680.initialized == 0) {
         func_80050974(D_80011480, *D_8007E70C);
@@ -163,7 +164,8 @@ void func_8005A740(void)
             }
         }
     }
-    if (*D_8007E70C & *D_8007E710) {
+    stat = *D_8007E70C;
+    if (*D_8007E710 & stat) {
         if (D_8007E718++ > 0x800) {
             func_80050974(D_8001149C, *D_8007E70C, *D_8007E710);
             D_8007E718 = 0;
@@ -175,9 +177,6 @@ void func_8005A740(void)
     D_8007D682 = 0;
     func_8005AB94();
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libetc_8005A4D4", func_8005A740);
-#endif
 
 /* setIntr */
 void *func_8005A910(int irq, void (*func)())

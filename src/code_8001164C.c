@@ -174,15 +174,16 @@ void func_8001164C(void)
 }
 
 #ifdef NON_MATCHING
-/* main loop. Close (13 insns): (char)(ret >> 8) < 0 avoids CSE of (short)ret.
- * Left: target copies D_8007FC30 into ot (s3) only before the loop while the
- * OT calls use the s0 temp (a separate ot copy gives ot a preference for s0
- * and breaks regalloc), the first test reads v0 not s0, and the ret = v0
- * copies are scheduled after a0 = 0 in cases 1/2. */
+/* main loop. 2 insns left: the first test reads v0 (here s0) and
+ * `(short)ret == 0` gives andi 0xFFFF (target sll 16; `(ret << 16) == 0`
+ * matches it). (char)(ret >> 8) < 0 avoids CSE of (short)ret.
+ * Found: `unsigned short ret` fixes the ret = v0 copy order in cases 1/2
+ * (an int ret is copied before a0 = 0); `ot = D_8007FC30` just before the
+ * loop with the first OT calls on D_8007FC30 gives the s0 base + s3 copy. */
 void func_8001172C(void) {
     RECT r;
     short i;
-    int ret;
+    unsigned short ret;
     OTBUF *ot;
 
     func_800502E0();
@@ -201,9 +202,8 @@ void func_8001172C(void) {
     func_80055A74(&D_8007FEB0[1], 0, 0xF8, 0x140, 0xE0);
     D_8007F31C = 0;
     D_8007F364 = 0;
-    ot = D_8007FC30;
-    func_80053294(&ot[0], 0x50);
-    func_80053294(&ot[1], 0x50);
+    func_80053294(&D_8007FC30[0], 0x50);
+    func_80053294(&D_8007FC30[1], 0x50);
     D_8007F2D0 = 0;
     D_8007F33A = 0;
     func_8005A564(func_8001164C);
@@ -221,6 +221,7 @@ void func_8001172C(void) {
     func_8003A8D4();
     func_8003ABC8(-1);
     func_8003B2D0();
+    ot = D_8007FC30;
     for (;;) {
         func_80052DD8(0);
         func_80023790();

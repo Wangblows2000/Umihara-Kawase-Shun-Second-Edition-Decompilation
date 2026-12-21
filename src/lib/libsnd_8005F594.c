@@ -27,8 +27,7 @@ void func_8005F644(u_short adsr1, u_short adsr2, ADSR *adsr)
     adsr->rr = adsr2 & 0x1F;
 }
 
-/* _SsUtBuildADSR; 18 diffs: the original keeps adsr1 in t1 and the sr_mode bit in a1, register allocation and scheduling differ */
-#ifdef NON_MATCHING
+/* _SsUtBuildADSR */
 void func_8005F6A0(ADSR *adsr, u_short *adsr1, u_short *adsr2)
 {
     u_short a1, a2;
@@ -47,9 +46,6 @@ void func_8005F6A0(ADSR *adsr, u_short *adsr1, u_short *adsr2)
     *adsr1 = a1;
     *adsr2 = a2;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_8005F594", func_8005F6A0);
-#endif
 
 /* _SsSetNrpnVabAttr5 */
 void func_8005F744(short vab_id, short prog, short tone, VagAtr vagatr, short fn, u_char data)

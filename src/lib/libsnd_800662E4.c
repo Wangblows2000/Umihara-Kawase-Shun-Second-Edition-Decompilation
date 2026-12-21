@@ -132,7 +132,6 @@ short func_80066884(short vab_id, short prog)
 extern char D_800BC934; /* reserved voices */
 
 /* SsSetReservedVoice */
-#ifdef NON_MATCHING
 char func_80066944(char voices)
 {
     if (voices < 1 || voices > 24)
@@ -140,9 +139,6 @@ char func_80066944(char voices)
     D_800BC934 = voices;
     return voices;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_800662E4", func_80066944);
-#endif
 
 /* SsVabClose */
 void func_80066974(short vab_id)

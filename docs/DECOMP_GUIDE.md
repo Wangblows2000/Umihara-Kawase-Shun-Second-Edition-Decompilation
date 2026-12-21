@@ -175,3 +175,22 @@ Every variant either changed nothing or broke existing matches. The remaining dr
 - decomp-permuter ignores branch targets by default and can report score 0 for wrong code. Run with `--no-ignore-branch-targets` and always confirm with nmdiff.
 - Reject matches that need junk (reusing a loop counter as a temp, shared zero temps). Keep the finding in the draft comment.
 - Matches found: statement reorder before a store (func_80013BF0), hoisting a `short` temp ahead of a test (func_80030C8C), `int` parameter narrowed only at its use (func_80032EF8).
+
+### Round 5 tricks
+- `lh` + `srl 15` + `andi 1` next to a separate `lhu` of the same halfword (flag in bit 15, value in bits 0-14): write `(s->f & 0x8000) != 0` and `s->f & 0x7FFF` on a plain `short` field. Bitfields give `lw`/`lhu`/`lbu`, and `>> 15` forms get CSE'd into one load (func_80030158).
+- cse's fold_rtx swaps a commutative `(plus base idx)` to `(plus idx base)` when `base` has a constant value it knows, such as a symbol address. A target `addu rd, base, idx` with base first means cse did not know the base was constant at that point.
+- A short parameter has two pseudos: the incoming SI copy and the HI variable. cse rewrites a paradoxical `(subreg:SI b)` back to the SI copy, which keeps that copy alive. It then conflicts with `b`, and `b` moves off its argument register (an extra `addu a3,a2` at entry). Seen in func_80024E18, and not solved there.
+- GCC 2.8 counts each REG_N_REFS reference as loop_depth, so a reference inside a loop counts 2. When you compare global-alloc priorities from the .lreg dump, the "used N times" figure already includes this weight.
+
+### Round 5 tricks
+- An `unsigned short` local assigned from an int-returning call is a plain `move` (no andi), and that copy is scheduled after the next call's argument setup (`a0 = 0; jal; move s0,v0` in the delay slot). An `int` local's copy stays right after the call. `(short)ret` casts still give sll/sra. With a u16 local, `(short)ret == 0` folds to andi 0xFFFF and `(short)ret != 1` keeps sll/sra (func_8001172C).
+- If the target calls with a temporary base (`lui s0; addiu s0`) and later copies it (`addu s3,s0`) into a loop pointer, use the global directly in the early calls and write `p = D_X;` just before the loop. CSE turns that assignment into a copy of the live base. An `ot = D_X` that is also used by the early calls gets its own register instead.
+- reorg fills an empty `jal` delay slot by scanning forward, also past other calls, so a constant load or copy can show up many calls before its source position. Watch for this when an `li sN` appears very early.
+- sched/alias (gcc 2.8 `true_dependence`): a QImode store always conflicts with a scalar load. A non-QI store to a struct at a varying address does not. A `sb` before a global reload therefore orders the reload, and `sh` stores do not.
+- global.c `find_reg` pass 0 skips hard regs that a conflicting lower-priority allocno prefers (`regs_someone_prefers`) unless this allocno prefers them too. A copy from a local-allocated pseudo (`ot = tmp` with tmp in s0) is enough to push another global off s0.
+- decomp-permuter crashes (KeyError in perm_temp_for_expr) on calls to implicitly declared functions. Add `int f();` declarations to base.c, which keeps the same codegen.
+
+### Library cc1: two more GCC 2.8 backports (tools/patches)
+- cse-notregcost: 2.8 notreg_cost, so a lowpart truncating SUBREG of a pseudo costs like a register in cse. Without it, short/char parameters get a second register (the HImode/QImode param pseudo is kept apart from the incoming SImode pseudo: `addu t1,a2` copies on entry, `move v1,a0` before an sb). 13 lib drafts matched with it, 0 regressions.
+- reorg-ujump: 2.8 fill_simple_delay_slots also fills an unconditional jump from its target. Signs that you need it: a conditional branch slot stolen from a following `j` (steal_delay_list_from_fallthrough), a `j` whose slot holds the 2nd insn of the target block, a `j join` filled before the earlier branch to the else block.
+- When a lib near-miss is about which register or which delay-slot insn, compile it with tools/gcc-2.8.1/cc1 and the lib flags. If 2.8.1 gets it right, diff the pass in /home/user/gcc and backport. Rebuild with `GCC_WORK=<scratch> sh tools/build_gcc.sh 2.7.2`, then run `LIB_CC1=<new cc1> tools/checkc.py --nm src/lib/*.c` to check every match.

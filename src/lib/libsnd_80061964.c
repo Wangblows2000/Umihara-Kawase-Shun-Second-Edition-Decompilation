@@ -11,11 +11,7 @@ extern SndSeqTickEnv D_8007EE08; /* _snd_seq_tick_env */
 extern long D_800BB86C;          /* VSync rate */
 extern int func_8005B018(void);  /* GetVideoMode */
 
-/* SsSetTickMode: 3 insns differ in case 5 (SS_TICKVSYNC). The original fills
-   the `vmode == 1` branch's delay slot from the fall-through path (v0 = 60);
-   GCC here takes it from the target (v0 = 50). The jump table GCC emits
-   already lands on jtbl_8001162C. */
-#ifdef NON_MATCHING
+/* SsSetTickMode */
 void func_80061964(long tick_mode)
 {
     long vmode = func_8005B018();
@@ -73,8 +69,3 @@ void func_80061964(long tick_mode)
         D_800BB86C = D_8007EE08.tick_mode;
     }
 }
-#else
-INCLUDE_RODATA("asm/nonmatchings/lib/libsnd_80061964", jtbl_8001162C);
-
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_80061964", func_80061964);
-#endif

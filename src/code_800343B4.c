@@ -343,7 +343,7 @@ typedef struct {
 extern short D_8007F350;
 extern short D_800A40F8;
 void func_80032880(short, short, short, short, short, short);
-void func_80032EF8(short, short, short, short, int);
+void func_80032EF8(short, short, int, short, int);
 
 #ifdef NON_MATCHING
 /* 5 insns: only the y sign-extension is scheduled before the D_8007F3D6 load.

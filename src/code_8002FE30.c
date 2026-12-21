@@ -248,8 +248,7 @@ extern short D_8007F368;
 typedef struct {
     short unk0;
     short unk2;
-    unsigned short water : 15; /* 0x04 */
-    unsigned int wflag : 1;
+    short water; /* 0x04: level (bits 0-14), flag (bit 15) */
     char pad6[0x22];
 } StageDef; /* 0x28 */
 extern StageDef D_800696D8[];
@@ -265,9 +264,6 @@ static inline short func_80030158_get(short *tbl, short k)
     return tbl[k];
 }
 
-#ifdef NON_MATCHING
-/* 1 insn: original loads the flag with lh (srl 15; andi 1) - an unsigned
- * int:1 bitfield gives lw, unsigned short:1 gives lhu without the andi. */
 void func_80030158(void)
 {
     short tbl[256];
@@ -310,17 +306,12 @@ void func_80030158(void)
         }
     }
     D_8007F40E = 0;
-    D_8007F410 = D_800696D8[D_8007F368].wflag;
-    h = D_800696D8[D_8007F368].water;
+    D_8007F410 = (D_800696D8[D_8007F368].water & 0x8000) != 0;
+    h = D_800696D8[D_8007F368].water & 0x7FFF;
     D_8007F41C = D_8007F41E = D_8007F412 = D_8007F30C - h;
     D_8007F414 = &D_80080390[func_80038DDC((char *)D_8007F418 + D_8007F418[D_8007F410 + 2])];
     func_80037EEC(D_8007F418);
 }
-#else
-INCLUDE_RODATA("asm/nonmatchings/code_8002FE30", D_800106DC);
-
-INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80030158);
-#endif
 
 /* clears a vertical run of map cells equal to idx; returns the run length */
 static inline short func_800305DC_clr(short off, short y, short idx)
@@ -763,7 +754,12 @@ void func_8003124C(void)
 }
 
 #ifdef NON_MATCHING
-/* 1 insn: last addu operand order (orig `addu a0,s1,a0` for 2nd AddPrim). */
+/* 1 insn: last addu operand order (orig `addu a0,s1,a0` for 2nd AddPrim).
+ * Both AddPrim addresses are (plus base idx) at expand time; cse swaps a
+ * commutative plus whose first operand has a known constant value
+ * (fold_rtx), so the original's 2nd base reg was not const-known to cse.
+ * `D_8007F364 + D_8007FCBC`, char* arithmetic: no change; permuter 10 min:
+ * nothing. */
 void func_80031520(short x, short y, short idx, short dy, short clut, int flags)
 {
     SPRT s;

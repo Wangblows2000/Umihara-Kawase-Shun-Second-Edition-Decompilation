@@ -1,7 +1,6 @@
 #include "snd_int.h"
 
-/* _SsVmInit; 2 diffs: reorg fills the voice-count branch slot from the join (lui of attr.mask) in the original */
-#ifdef NON_MATCHING
+/* _SsVmInit */
 extern short D_800BC8D8;      /* _svm_rr_add */
 extern char D_800BCA08[];     /* SPU malloc table */
 extern short D_800BC670[];    /* _svm_sreg_buf */
@@ -105,9 +104,6 @@ void func_80063964(char voice_count)
     D_800BC922 = 0x80;
     func_800630C4();
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_80063964", func_80063964);
-#endif
 
 /* SpuInitMalloc */
 long func_80063CB4(long num, char *top)

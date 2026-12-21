@@ -11,7 +11,6 @@ u_long func_8005C634(u_long addr);
 u_long func_80067044(u_char *addr, u_long size);
 void func_80063D14(long mode);
 
-#ifdef NON_MATCHING
 /* SsVabTransBodyPartly */
 short func_80066E84(u_char *addr, u_long bufsize, short vabid)
 {
@@ -53,6 +52,3 @@ short func_80066E84(u_char *addr, u_long bufsize, short vabid)
     D_800BC960[tid] = 1;
     return tid;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_80066E84", func_80066E84);
-#endif

@@ -16,7 +16,6 @@ short func_80061F04(short vab_id, short prog, ProgAtr *atr); /* SsUtGetProgAtr *
 extern void (*D_800BB814[])(short vab_id, short prog, short tone, VagAtr vagatr, u_short fn, int data); /* _SsNrpnVabAttrTbl */
 
 /* _SsContDataEntry */
-#ifdef NON_MATCHING
 void func_8005E7F4(short sep_no, short seq_no, u_char control)
 {
     SEQ_STRUCT *score = &D_800BB870[sep_no][seq_no];
@@ -96,6 +95,3 @@ void func_8005E7F4(short sep_no, short seq_no, u_char control)
     }
     score->delta_value = func_8005DB84(sep_no, seq_no);
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_8005E7F4", func_8005E7F4);
-#endif

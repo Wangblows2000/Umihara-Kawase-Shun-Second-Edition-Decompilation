@@ -141,7 +141,7 @@ extern short D_800A4030[]; /* camera x per zoom level */
 extern short D_800A40B8[]; /* camera y per zoom level */
 extern unsigned short D_8007F830[];
 
-void func_80031520(short x, short y, short idx, short dy, short clut, int flags);
+void func_80031520(short x, short y, short idx, short dy, short h, int flags);
 void func_800316F4(short, short, short, short, int);
 void func_80031D7C(short, short, short, short, int);
 void func_80032320(short, short, short, short);
@@ -758,58 +758,55 @@ void func_8003124C(void)
     }
 }
 
-#ifdef NON_MATCHING
-/* 1 insn: last addu operand order (orig `addu a0,s1,a0` for 2nd AddPrim).
- * Both AddPrim addresses are (plus base idx) at expand time; cse swaps a
- * commutative plus whose first operand has a known constant value
- * (fold_rtx), so the original's 2nd base reg was not const-known to cse.
- * That needs a join label before the 2nd address in cse1 AND cse2, with the
- * base set above it, and s0/s1 (local-alloc) need that label gone before
- * flow: a test that only cse2 can fold (then jump_optimize deletes the label).
- * This MATCHES with a variable that is 0 on both paths of the first if:
- *     c = 1; v = 0;
- *     if (flags & 1) { c = 5; v = 0; }
- * plus `ot = D_8007FCBC;` right after the 1st AddPrim (2nd one uses
- * &ot[D_8007F364]) and a test of v in or around SetDrawMode, e.g. tpage
- * argument `v ? X : D_80080390[idx].tpage`, or if (v) / else with two
- * SetDrawMode calls. cse1 loses v at the join (two sets), cse2 does not.
- * SetSemiTrans(&s, v) also gives the same code, so v may be a semi flag.
- * The v != 0 arm can never run and X is unknown, so this is left out, as for
- * the dead variable in func_80030828. */
-void func_80031520(short x, short y, short idx, short dy, short clut, int flags)
+/* `semi` is always 0, so the first arm of its test never runs.
+ * Evidence in the target: the 2nd AddPrim address is `addu a0,s1,a0` (base
+ * first). For a constant array base loaded in the same block, cse swaps that
+ * to index-first (as in the 1st AddPrim) unless a join label stands between
+ * the base (`ot`) and the address, yet no branch is left there. Most likely the
+ * original tested a variable that only cse2 could prove constant, i.e. one set
+ * to the same value on both paths of the first if. That it is a semi-
+ * transparency flag, and the body of the dead arm (ABR 1 in the tpage), are
+ * inferred; any other value there gives the same bytes. */
+void func_80031520(short x, short y, short idx, short dy, short h, int flags)
 {
     SPRT s;
     short c;
+    short semi;
     SPRT *d;
+    OTBUF *ot;
 
+    c = 1;
+    semi = 0;
     if (flags & 1) {
         c = 5;
-    } else {
-        c = 1;
+        semi = 0;
     }
     if ((unsigned)(D_8007F40C + 8) < 0x601) {
         SetSprt(&s);
         SetShadeTex(&s, 1);
-        SetSemiTrans(&s, 0);
+        SetSemiTrans(&s, semi);
         s.clut = GetClut(c << 4, 0x1E2);
         s.x0 = x + D_80080390[idx].x;
         s.y0 = dy + (y + D_80080390[idx].y);
         s.u0 = D_80080390[idx].u;
         s.v0 = dy + D_80080390[idx].v;
         s.w = D_80080390[idx].w;
-        s.h = clut;
+        s.h = h;
         d = (SPRT *)(D_8007F408 + D_8007F40C);
         *d = s;
         AddPrim(&D_8007FCBC[D_8007F364], d);
-        d = (SPRT *)(D_8007F408 + (D_8007F40C += 5));
-        SetDrawMode(d, 0, 0, D_80080390[idx].tpage, 0);
-        AddPrim(&D_8007FCBC[D_8007F364], d);
+        D_8007F40C += 5;
+        ot = D_8007FCBC;
+        d = (SPRT *)(D_8007F408 + D_8007F40C);
+        if (semi) {
+            SetDrawMode(d, 0, 0, D_80080390[idx].tpage | 0x20, 0);
+        } else {
+            SetDrawMode(d, 0, 0, D_80080390[idx].tpage, 0);
+        }
+        AddPrim(&ot[D_8007F364], d);
         D_8007F40C += 3;
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80031520);
-#endif
 
 typedef struct {
     unsigned int tag;

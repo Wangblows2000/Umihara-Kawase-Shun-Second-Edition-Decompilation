@@ -46,20 +46,27 @@ extern u_short D_800BC670[];       /* _svm_sreg_buf, 8 per voice */
 extern u_char D_800BC650[];        /* _svm_sreg_dirty */
 short func_80066884(short vab_id, short prog);
 
-/* _SsVmSetVol */
-#ifdef NON_MATCHING
-long func_800662E4(int seq_sep_no, int vab_id, int prog, u_short vol, u_short pan)
+/* _SsVmSetVol
+ * Two results below are computed and then overwritten; the target keeps traces
+ * of both, but no code, so their exact wording is inferred:
+ * - the gain in the `vol` block: the /127 and /(127*127) constants are hoisted
+ *   out of the loop although only one use is left;
+ * - the note pan clamp before the last `balance`: the register order of v, pan
+ *   and count is explained by one more in-loop read of both v and pan plus a
+ *   branch that jump2 removed. The target has no load of the voice pan, so that
+ *   operand is a guess. */
+long func_800662E4(short seq_sep_no, short vab_id, short prog, u_short vol, u_short pan)
 {
     long count = 0;
     short v;
-    SEQ_STRUCT *score = &D_800BB870[seq_sep_no & 0xFF][((short)seq_sep_no & 0xFF00) >> 8];
+    SEQ_STRUCT *score = &D_800BB870[seq_sep_no & 0xFF][(seq_sep_no & 0xFF00) >> 8];
     u_long lvol, rvol;
     long master_gain, initial_gain;
     u_long left, right;
     u_char balance;
     long tone_index;
 
-    func_80066884((short)vab_id, (short)prog);
+    func_80066884(vab_id, prog);
     D_800BC954 = seq_sep_no;
     if (pan == 0) {
         pan = 1;
@@ -71,8 +78,8 @@ long func_800662E4(int seq_sep_no, int vab_id, int prog, u_short vol, u_short pa
         if (D_8007E9D8 & (1 << v)) {
             continue;
         }
-        if (D_800BC110[v].seq_sep_no != (short)seq_sep_no || D_800BC110[v].pg != (short)prog
-            || D_800BC110[v].vab_id != (short)vab_id) {
+        if (D_800BC110[v].seq_sep_no != seq_sep_no || D_800BC110[v].pg != prog
+            || D_800BC110[v].vab_id != vab_id) {
             continue;
         }
         if ((short)score->vol[score->channel] != vol) {
@@ -87,7 +94,7 @@ long func_800662E4(int seq_sep_no, int vab_id, int prog, u_short vol, u_short pa
         master_gain = D_800BC92C->mvol * 0x3FFF;
         lvol = initial_gain * master_gain / (127 * 127);
         tone_index = D_800BC110[v].prog * 16 + D_800BC110[v].tone;
-        rvol = (lvol * D_800BC924[(short)prog].mvol * D_800BC930[tone_index].vol) / (127 * 127);
+        rvol = (lvol * D_800BC924[prog].mvol * D_800BC930[tone_index].vol) / (127 * 127);
         lvol = (rvol * (u_short)score->voll) / 127;
         rvol = (rvol * (u_short)score->volr) / 127;
         balance = D_800BC930[tone_index].pan;
@@ -104,7 +111,11 @@ long func_800662E4(int seq_sep_no, int vab_id, int prog, u_short vol, u_short pa
         } else {
             left = (left * (127 - balance)) / 63;
         }
-        balance = (u_char)pan;
+        balance = D_800BC110[v].pan;
+        if (balance < pan) {
+            balance = pan;
+        }
+        balance = pan;
         if (balance < 64) {
             right = (right * balance) / 63;
         } else {
@@ -126,9 +137,6 @@ long func_800662E4(int seq_sep_no, int vab_id, int prog, u_short vol, u_short pa
     }
     return count;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libsnd_800662E4", func_800662E4);
-#endif
 
 /* _SsVmVSetUp */
 short func_80066884(short vab_id, short prog)

@@ -33,7 +33,7 @@ extern void func_80051564(void);           /* EnterCriticalSection */
 extern void func_80051574(void);           /* ExitCriticalSection */
 extern int func_80051584(int val);         /* ChangeClearPad */
 extern int func_8005A4C4(int rcnt, int f); /* ChangeClearRCnt */
-extern void func_800503DC(void);           /* _96_remove */
+extern void func_800503DC();               /* _96_remove */
 extern int func_8005ABC4(int *buf);        /* setjmp */
 extern void func_8005ABB4(int *buf);       /* HookEntryInt */
 extern void func_8005ABA4(void);           /* ResetEntryInt */
@@ -112,12 +112,11 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005A4D4", D_80011480);
 INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005A4D4", D_8001149C);
 
 /* startIntr */
-#ifdef NON_MATCHING
-/* startIntr: with the call named setjmp (returns_twice: cse does not carry
-   equivalences past it) only the reg of the 2nd D_8007E708 load differs
-   (target a0, here v1). It matches exactly if the pointer is also passed to
-   _96_remove (`((void (*)())func_800503DC)(D_8007E708)`): local-alloc then
-   prefers a0. Not used: _96_remove takes no arguments. */
+/* startIntr. The setjmp name matters: cc1 treats that call as returning twice
+   and carries no equivalences past it.
+   _96_remove gets the callback table as an argument it does not take: in the
+   target $a0 holds D_8007E708 at that call (without the argument the pointer
+   is in $v1). That the original passed it is inferred from this. */
 extern int setjmp(int *buf) __asm__("func_8005ABC4");
 void *func_8005A668(void)
 {
@@ -133,13 +132,10 @@ void *func_8005A668(void)
     D_8007D680.initialized = 1;
     D_8007E708->f[5] = func_8005AC44();
     D_8007E708->f[1] = func_8005AD64();
-    func_800503DC();
+    func_800503DC(D_8007E708);
     func_80051574();
     return &D_8007D680;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libetc_8005A4D4", func_8005A668);
-#endif
 
 /* trapIntr */
 /* trapIntr: the final test reads I_STAT into a u_short first; `*I_STAT & *I_MASK`

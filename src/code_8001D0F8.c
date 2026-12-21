@@ -399,20 +399,13 @@ int func_8001F6B4(Rope *, short);
 short func_8001D900(Rope *, RSeg *, short *, short *);
 short func_80023580(int, int);
 
-#ifdef NON_MATCHING
-/* 1208 vs 1206 insns, 353 aligned differ: register allocation and the delay slots that follow
- * from it. This C is right except for loop notes: with a LOOP_BEG/LOOP_END pair around each
- * case body (top0..top3) and one around the outer part (from `stride =` to `return -1`) the
- * function compiles to the target except for 4 insns. flow.c weights refs by loop depth, so C, x
- * and y (pri 23837/21117/19619 instead of ~8000) get t1/t3/t4, sp gets t0 and out gets s6.
- * They cannot be loops that iterate: loop.c then hoists D_80068394 / D_80068374 and the constants
- * 2 and 3, which the target reloads inside (aligned 359-431 with do/while, for(;;)+continue,
- * while). Only one-trip blocks match, i.e. do { .. break .. } while (0) with break for `found`
- * and `done`, probably macros in the original. We have no plausible macro, so they are not used.
- * The 4 insns: `T[ox + (p[+-stride] << 3)]` adds base + index, the target index + base. Only an
- * (int)T cast gives that.
- * Fixed: row product inlined (stays in LO -> s7), step code written out per arm (jump2 merges
- * it, x gets its refs), int octants, 0x10 - A angle folding, separate f and side/quad. */
+/* Follows the rope from s[1] through the tile map to the next corner (budget D_8007F3C0).
+ * Every loop here is an ordinary one: loop.c itself moves the map width D_8007F388 and the address
+ * of D_80067CF4 out of all of them (that gives $t7 and $a3). Each value it moves doubles the
+ * insn count for the next loop level, so D_80068394 / D_80068374 stay inside, as in the target.
+ * With locals for the width and the table those two were moved as well.
+ * D_80067CF4 is u8 [][8] (column masks per tile), declared so in the other TUs; this TU declares
+ * it flat, hence the TILE_COLS view for the constant columns. */
 extern short D_80068334[];
 extern u8 D_80068374[];
 extern u8 D_80068394[];
@@ -420,20 +413,22 @@ extern u16 D_800683B4[];
 extern u16 D_800683C4[];
 extern u16 D_800683D4[];
 
+typedef struct {
+    u8 col[8];
+} TileCols;
+#define TILE_COLS ((TileCols *)D_80067CF4)
+
 short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
 {
     short x, y;
     short fl;
     short dir;
     short mode;
-    int stride;
-    u8 *T;
     u8 *p, *sp, *q;
     u8 b, c;
     short dx, dy;
     int d, d3;
     int d0;
-    int quad, side;
     short d1, d2;
     short nx, ny;
     short px, py, yy, idx;
@@ -490,18 +485,13 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
     if (A * 2 < B) {
         dir |= 3;
     }
-    stride = (short)D_8007F388;
-    T = D_80067CF4;
-loop:
-    {
-        p = &D_8007F310[(x >> 3) + (y >> 3) * stride];
+    for (;;) {
+        p = &D_8007F310[(x >> 3) + (y >> 3) * (short)D_8007F388];
         mode = D_80068334[(short)(dir | (short)(fl & 0x2000) >> 9)];
         C = 0;
         switch (mode) {
         case 0:
-            quad = dir & 3;
-        top0:
-            {
+            do {
                 b = *p;
                 ox = 7;
                 if (!(c = b & 0x1F)) {
@@ -509,7 +499,7 @@ loop:
                 }
                 if ((b & 0x16) == 0x16) {
                     if (b & 8) {
-                        if (quad == 3) {
+                        if ((dir & 3) == 3) {
                             for (;;) {
                                 C = x;
                                 sp = p;
@@ -519,7 +509,7 @@ loop:
                                     p++;
                                     x += 8;
                                 }
-                                p -= stride;
+                                p -= (short)D_8007F388;
                                 if (c != *p) {
                                     break;
                                 }
@@ -527,20 +517,17 @@ loop:
                             }
                             p = sp;
                             x = C;
-                            ox = 7;
-                            if (f) {
-                                ox = 3;
-                            }
+                            ox = f ? 3 : 7;
                             C = 1;
                             if (ox != 7) {
                                 goto found;
                             }
-                            if (!(T[p[1] * 8] & 2)) {
+                            if (!(TILE_COLS[p[1]].col[0] & 2)) {
                                 goto found;
                             }
                             p++;
                             x += 8;
-                            goto next0;
+                            continue;
                         } else {
                             for (;;) {
                                 C = x;
@@ -551,7 +538,7 @@ loop:
                                     p--;
                                     x -= 8;
                                 }
-                                p += stride;
+                                p += (short)D_8007F388;
                                 if (c != *p) {
                                     break;
                                 }
@@ -559,23 +546,23 @@ loop:
                             }
                             p = sp;
                             x = C;
-                            ox = (f == 0) << 2;
+                            ox = f ? 0 : 4;
                             C = 7;
-                            if (!(T[ox + (p[stride] << 3)] & 1)) {
+                            if (!(D_80067CF4[ox + p[(short)D_8007F388] * 8] & 1)) {
                                 goto found;
                             }
-                            p += stride;
+                            p += (short)D_8007F388;
                             y += 8;
-                            goto next0;
+                            continue;
                         }
                     } else {
-                        if (quad == 2) {
+                        if ((dir & 3) == 2) {
                             for (;;) {
                                 C = y;
                                 sp = p;
                                 c ^= 1;
                                 if (c & 1) {
-                                    p += stride;
+                                    p += (short)D_8007F388;
                                     y += 8;
                                 }
                                 p--;
@@ -591,13 +578,13 @@ loop:
                             if (c != 7) {
                                 goto found;
                             }
-                            q = p + stride;
-                            if (!(T[*q * 8 + 1] & 1)) {
+                            q = p + (short)D_8007F388;
+                            if (!(TILE_COLS[*q].col[1] & 1)) {
                                 goto found;
                             }
                             p = q;
                             y += 8;
-                            goto next0;
+                            continue;
                         } else {
                             for (;;) {
                                 C = y;
@@ -605,7 +592,7 @@ loop:
                                 c ^= 1;
                                 f = c & 1;
                                 if (!f) {
-                                    p -= stride;
+                                    p -= (short)D_8007F388;
                                     y -= 8;
                                 }
                                 p++;
@@ -618,12 +605,12 @@ loop:
                             p = sp;
                             y = C;
                             C = f ? 4 : 0;
-                            if (!((T[p[1] * 8] >> C) & 1)) {
+                            if (!((TILE_COLS[p[1]].col[0] >> C) & 1)) {
                                 goto found;
                             }
                             p++;
                             x += 8;
-                            goto next0;
+                            continue;
                         }
                     }
                 } else {
@@ -632,43 +619,35 @@ loop:
                         if (!(c = p[1] & 0x1F)) {
                             goto found;
                         }
-                        if (!((T[c * 8] >> C) & 1)) {
+                        if (!((TILE_COLS[c].col[0] >> C) & 1)) {
                             goto found;
                         }
                         p++;
                         x += 8;
-                        goto next0;
+                        continue;
                     } else {
-                        q = p + stride;
+                        q = p + (short)D_8007F388;
                         C = 7;
-                        if ((*q & 0x1F) && (T[(*q & 0x1F) * 8 + 7] & 1)) {
-                            goto d2_0;
+                        if (!(*q & 0x1F) || !(TILE_COLS[*q & 0x1F].col[7] & 1)) {
+                            if (!(c = p[1] & 0x1F)) {
+                                goto found;
+                            }
+                            if (!(TILE_COLS[c].col[0] >> 7)) {
+                                goto found;
+                            }
+                            p++;
+                            x += 8;
+                            continue;
                         }
-                        if (!(c = p[1] & 0x1F)) {
-                            goto found;
-                        }
-                        if (!(T[c * 8] >> 7)) {
-                            goto found;
-                        }
-                        p++;
-                        x += 8;
-                        goto next0;
                     }
                 }
-            d2_0:
                 p = q;
                 y += 8;
                 C = 0;
-            }
-        next0:
-            if ((D_8007F3C0 -= 3) > 0) {
-                goto top0;
-            }
+            } while ((D_8007F3C0 -= 3) > 0);
             return -1;
         case 1:
-            side = dir & 3;
-        top1:
-            {
+            do {
                 b = *p;
                 ox = 7;
                 if (!(c = b & 0x1F)) {
@@ -676,7 +655,7 @@ loop:
                 }
                 if ((b & 0x16) == 0x12) {
                     if (b & 8) {
-                        if (side == 3) {
+                        if ((dir & 3) == 3) {
                             for (;;) {
                                 C = x;
                                 sp = p;
@@ -686,7 +665,7 @@ loop:
                                     p++;
                                     x += 8;
                                 }
-                                p += stride;
+                                p += (short)D_8007F388;
                                 if (c != *p) {
                                     break;
                                 }
@@ -694,20 +673,17 @@ loop:
                             }
                             p = sp;
                             x = C;
-                            ox = 7;
-                            if (f) {
-                                ox = 3;
-                            }
+                            ox = f ? 3 : 7;
                             C = 6;
                             if (ox != 7) {
                                 goto found;
                             }
-                            if (!(T[p[1] * 8] & 0x40)) {
+                            if (!(TILE_COLS[p[1]].col[0] & 0x40)) {
                                 goto found;
                             }
                             p++;
                             x += 8;
-                            goto next1;
+                            continue;
                         } else {
                             for (;;) {
                                 C = x;
@@ -718,7 +694,7 @@ loop:
                                     p--;
                                     x -= 8;
                                 }
-                                p -= stride;
+                                p -= (short)D_8007F388;
                                 if (c != *p) {
                                     break;
                                 }
@@ -726,23 +702,23 @@ loop:
                             }
                             p = sp;
                             x = C;
-                            ox = (f == 0) << 2;
+                            ox = f ? 0 : 4;
                             C = 0;
-                            if (!(T[ox + (p[-stride] << 3)] & 0x80)) {
+                            if (!(D_80067CF4[ox + p[-(short)D_8007F388] * 8] & 0x80)) {
                                 goto found;
                             }
-                            p -= stride;
+                            p -= (short)D_8007F388;
                             y -= 8;
-                            goto next1;
+                            continue;
                         }
                     } else {
-                        if (side == 2) {
+                        if ((dir & 3) == 2) {
                             for (;;) {
                                 C = y;
                                 sp = p;
                                 c ^= 1;
                                 if (c & 1) {
-                                    p -= stride;
+                                    p -= (short)D_8007F388;
                                     y -= 8;
                                 }
                                 p--;
@@ -758,13 +734,13 @@ loop:
                             if (C != 0) {
                                 goto found;
                             }
-                            q = p - stride;
-                            if (!(T[*q * 8 + 1] & 0x80)) {
+                            q = p - (short)D_8007F388;
+                            if (!(TILE_COLS[*q].col[1] & 0x80)) {
                                 goto found;
                             }
                             p = q;
                             y -= 8;
-                            goto next1;
+                            continue;
                         } else {
                             for (;;) {
                                 C = y;
@@ -772,7 +748,7 @@ loop:
                                 c ^= 1;
                                 f = c & 1;
                                 if (!f) {
-                                    p += stride;
+                                    p += (short)D_8007F388;
                                     y += 8;
                                 }
                                 p++;
@@ -784,16 +760,13 @@ loop:
                             ox = 7;
                             p = sp;
                             y = C;
-                            C = 7;
-                            if (f) {
-                                C = 3;
-                            }
-                            if (!((T[p[1] * 8] >> C) & 1)) {
+                            C = f ? 3 : 7;
+                            if (!((TILE_COLS[p[1]].col[0] >> C) & 1)) {
                                 goto found;
                             }
                             p++;
                             x += 8;
-                            goto next1;
+                            continue;
                         }
                     }
                 } else {
@@ -802,43 +775,35 @@ loop:
                         if (!(c = p[1] & 0x1F)) {
                             goto found;
                         }
-                        if (!((T[c * 8] >> C) & 1)) {
+                        if (!((TILE_COLS[c].col[0] >> C) & 1)) {
                             goto found;
                         }
                         p++;
                         x += 8;
-                        goto next1;
+                        continue;
                     } else {
-                        q = p - stride;
+                        q = p - (short)D_8007F388;
                         C = 0;
-                        if ((*q & 0x1F) && (T[(*q & 0x1F) * 8 + 7] & 0x80)) {
-                            goto d2_1;
+                        if (!(*q & 0x1F) || !(TILE_COLS[*q & 0x1F].col[7] & 0x80)) {
+                            if (!(c = p[1] & 0x1F)) {
+                                goto found;
+                            }
+                            if (!(TILE_COLS[c].col[0] & 1)) {
+                                goto found;
+                            }
+                            p++;
+                            x += 8;
+                            continue;
                         }
-                        if (!(c = p[1] & 0x1F)) {
-                            goto found;
-                        }
-                        if (!(T[c * 8] & 1)) {
-                            goto found;
-                        }
-                        p++;
-                        x += 8;
-                        goto next1;
                     }
                 }
-            d2_1:
                 p = q;
                 y -= 8;
                 C = 7;
-            }
-        next1:
-            if ((D_8007F3C0 -= 3) > 0) {
-                goto top1;
-            }
+            } while ((D_8007F3C0 -= 3) > 0);
             return -1;
         case 2:
-            side = dir & 3;
-        top2:
-            {
+            do {
                 b = *p;
                 ox = 0;
                 if (!(c = b & 0x1F)) {
@@ -846,7 +811,7 @@ loop:
                 }
                 if ((b & 0x16) == 0x14) {
                     if (b & 8) {
-                        if (side == 3) {
+                        if ((dir & 3) == 3) {
                             for (;;) {
                                 C = x;
                                 sp = p;
@@ -856,7 +821,7 @@ loop:
                                     p--;
                                     x -= 8;
                                 }
-                                p -= stride;
+                                p -= (short)D_8007F388;
                                 if (c != *p) {
                                     break;
                                 }
@@ -864,17 +829,17 @@ loop:
                             }
                             p = sp;
                             x = C;
-                            ox = (f == 0) << 2;
+                            ox = f ? 0 : 4;
                             C = 1;
                             if (ox != 0) {
                                 goto found;
                             }
-                            if (!(T[p[-1] * 8 + 7] & 2)) {
+                            if (!(TILE_COLS[p[-1]].col[7] & 2)) {
                                 goto found;
                             }
                             p--;
                             x -= 8;
-                            goto next2;
+                            continue;
                         } else {
                             for (;;) {
                                 C = x;
@@ -885,7 +850,7 @@ loop:
                                     p++;
                                     x += 8;
                                 }
-                                p += stride;
+                                p += (short)D_8007F388;
                                 if (c != *p) {
                                     break;
                                 }
@@ -893,26 +858,23 @@ loop:
                             }
                             p = sp;
                             x = C;
-                            ox = 7;
-                            if (f) {
-                                ox = 3;
-                            }
+                            ox = f ? 3 : 7;
                             C = 7;
-                            if (!(T[ox + (p[stride] << 3)] & 1)) {
+                            if (!(D_80067CF4[ox + p[(short)D_8007F388] * 8] & 1)) {
                                 goto found;
                             }
-                            p += stride;
+                            p += (short)D_8007F388;
                             y += 8;
-                            goto next2;
+                            continue;
                         }
                     } else {
-                        if (side == 2) {
+                        if ((dir & 3) == 2) {
                             for (;;) {
                                 C = y;
                                 sp = p;
                                 c ^= 1;
                                 if (!(c & 1)) {
-                                    p += stride;
+                                    p += (short)D_8007F388;
                                     y += 8;
                                 }
                                 p++;
@@ -928,13 +890,13 @@ loop:
                             if (C != 7) {
                                 goto found;
                             }
-                            q = p + stride;
-                            if (!(T[*q * 8 + 6] & 1)) {
+                            q = p + (short)D_8007F388;
+                            if (!(TILE_COLS[*q].col[6] & 1)) {
                                 goto found;
                             }
                             p = q;
                             y += 8;
-                            goto next2;
+                            continue;
                         } else {
                             for (;;) {
                                 C = y;
@@ -942,7 +904,7 @@ loop:
                                 c ^= 1;
                                 f = c & 1;
                                 if (f) {
-                                    p -= stride;
+                                    p -= (short)D_8007F388;
                                     y -= 8;
                                 }
                                 p--;
@@ -954,13 +916,13 @@ loop:
                             ox = 0;
                             p = sp;
                             y = C;
-                            C = (f == 0) << 2;
-                            if (!((T[p[-1] * 8 + 7] >> C) & 1)) {
+                            C = f ? 0 : 4;
+                            if (!((TILE_COLS[p[-1]].col[7] >> C) & 1)) {
                                 goto found;
                             }
                             p--;
                             x -= 8;
-                            goto next2;
+                            continue;
                         }
                     }
                 } else {
@@ -969,43 +931,35 @@ loop:
                         if (!(c = p[-1] & 0x1F)) {
                             goto found;
                         }
-                        if (!((T[c * 8 + 7] >> C) & 1)) {
+                        if (!((TILE_COLS[c].col[7] >> C) & 1)) {
                             goto found;
                         }
                         p--;
                         x -= 8;
-                        goto next2;
+                        continue;
                     } else {
-                        q = p + stride;
+                        q = p + (short)D_8007F388;
                         C = 7;
-                        if ((*q & 0x1F) && (T[(*q & 0x1F) * 8] & 1)) {
-                            goto d2_2;
+                        if (!(*q & 0x1F) || !(TILE_COLS[*q & 0x1F].col[0] & 1)) {
+                            if (!(c = p[-1] & 0x1F)) {
+                                goto found;
+                            }
+                            if (!(TILE_COLS[c].col[7] >> 7)) {
+                                goto found;
+                            }
+                            p--;
+                            x -= 8;
+                            continue;
                         }
-                        if (!(c = p[-1] & 0x1F)) {
-                            goto found;
-                        }
-                        if (!(T[c * 8 + 7] >> 7)) {
-                            goto found;
-                        }
-                        p--;
-                        x -= 8;
-                        goto next2;
                     }
                 }
-            d2_2:
                 p = q;
                 y += 8;
                 C = 0;
-            }
-        next2:
-            if ((D_8007F3C0 -= 3) > 0) {
-                goto top2;
-            }
+            } while ((D_8007F3C0 -= 3) > 0);
             return -1;
         case 3:
-            side = dir & 3;
-        top3:
-            {
+            do {
                 b = *p;
                 ox = 0;
                 if (!(c = b & 0x1F)) {
@@ -1013,7 +967,7 @@ loop:
                 }
                 if ((b & 0x16) == 0x10) {
                     if (b & 8) {
-                        if (side == 3) {
+                        if ((dir & 3) == 3) {
                             for (;;) {
                                 C = x;
                                 sp = p;
@@ -1023,7 +977,7 @@ loop:
                                     p--;
                                     x -= 8;
                                 }
-                                p += stride;
+                                p += (short)D_8007F388;
                                 if (c != *p) {
                                     break;
                                 }
@@ -1031,17 +985,17 @@ loop:
                             }
                             p = sp;
                             x = C;
-                            ox = (f == 0) << 2;
+                            ox = f ? 0 : 4;
                             C = 6;
                             if (ox != 0) {
                                 goto found;
                             }
-                            if (!(T[p[-1] * 8 + 7] & 0x40)) {
+                            if (!(TILE_COLS[p[-1]].col[7] & 0x40)) {
                                 goto found;
                             }
                             p--;
                             x -= 8;
-                            goto next3;
+                            continue;
                         } else {
                             for (;;) {
                                 C = x;
@@ -1052,7 +1006,7 @@ loop:
                                     p++;
                                     x += 8;
                                 }
-                                p -= stride;
+                                p -= (short)D_8007F388;
                                 if (c != *p) {
                                     break;
                                 }
@@ -1060,26 +1014,23 @@ loop:
                             }
                             p = sp;
                             x = C;
-                            ox = 7;
-                            if (f) {
-                                ox = 3;
-                            }
+                            ox = f ? 3 : 7;
                             C = 0;
-                            if (!(T[ox + (p[-stride] << 3)] & 0x80)) {
+                            if (!(D_80067CF4[ox + p[-(short)D_8007F388] * 8] & 0x80)) {
                                 goto found;
                             }
-                            p -= stride;
+                            p -= (short)D_8007F388;
                             y -= 8;
-                            goto next3;
+                            continue;
                         }
                     } else {
-                        if (side == 2) {
+                        if ((dir & 3) == 2) {
                             for (;;) {
                                 C = y;
                                 sp = p;
                                 c ^= 1;
                                 if (!(c & 1)) {
-                                    p -= stride;
+                                    p -= (short)D_8007F388;
                                     y -= 8;
                                 }
                                 p++;
@@ -1095,13 +1046,13 @@ loop:
                             if (C != 0) {
                                 goto found;
                             }
-                            q = p - stride;
-                            if (!(T[*q * 8 + 6] & 0x80)) {
+                            q = p - (short)D_8007F388;
+                            if (!(TILE_COLS[*q].col[6] & 0x80)) {
                                 goto found;
                             }
                             p = q;
                             y -= 8;
-                            goto next3;
+                            continue;
                         } else {
                             for (;;) {
                                 C = y;
@@ -1109,7 +1060,7 @@ loop:
                                 c ^= 1;
                                 f = c & 1;
                                 if (f) {
-                                    p += stride;
+                                    p += (short)D_8007F388;
                                     y += 8;
                                 }
                                 p--;
@@ -1121,16 +1072,13 @@ loop:
                             ox = 0;
                             p = sp;
                             y = C;
-                            C = 3;
-                            if (f) {
-                                C = 7;
-                            }
-                            if (!((T[p[-1] * 8 + 7] >> C) & 1)) {
+                            C = f ? 7 : 3;
+                            if (!((TILE_COLS[p[-1]].col[7] >> C) & 1)) {
                                 goto found;
                             }
                             p--;
                             x -= 8;
-                            goto next3;
+                            continue;
                         }
                     }
                 } else {
@@ -1139,38 +1087,32 @@ loop:
                         if (!(c = p[-1] & 0x1F)) {
                             goto found;
                         }
-                        if (!((T[c * 8 + 7] >> C) & 1)) {
+                        if (!((TILE_COLS[c].col[7] >> C) & 1)) {
                             goto found;
                         }
                         p--;
                         x -= 8;
-                        goto next3;
+                        continue;
                     } else {
-                        q = p - stride;
+                        q = p - (short)D_8007F388;
                         C = 0;
-                        if ((*q & 0x1F) && (T[(*q & 0x1F) * 8] & 0x80)) {
-                            goto d2_3;
+                        if (!(*q & 0x1F) || !(TILE_COLS[*q & 0x1F].col[0] & 0x80)) {
+                            if (!(c = p[-1] & 0x1F)) {
+                                goto found;
+                            }
+                            if (!(TILE_COLS[c].col[7] & 1)) {
+                                goto found;
+                            }
+                            p--;
+                            x -= 8;
+                            continue;
                         }
-                        if (!(c = p[-1] & 0x1F)) {
-                            goto found;
-                        }
-                        if (!(T[c * 8 + 7] & 1)) {
-                            goto found;
-                        }
-                        p--;
-                        x -= 8;
-                        goto next3;
                     }
                 }
-            d2_3:
                 p = q;
                 y -= 8;
                 C = 7;
-            }
-        next3:
-            if ((D_8007F3C0 -= 3) > 0) {
-                goto top3;
-            }
+            } while ((D_8007F3C0 -= 3) > 0);
             return -1;
         default:
             goto skip;
@@ -1219,7 +1161,7 @@ loop:
             d2 |= 3;
         }
         if (!(short)(A | B) || dir == d1 || dir == d2) {
-            goto done;
+            break;
         }
         if (d1 != d2) {
             C = D_800683D4[dir];
@@ -1238,12 +1180,10 @@ loop:
             }
         }
         dir = d1;
-        if ((D_8007F3C0 -= 0x10) > 0) {
-            goto loop;
+        if ((D_8007F3C0 -= 0x10) <= 0) {
+            return -1;
         }
-        return -1;
     }
-done:
     switch (mode) {
     case 0:
         C = (s->y - ny) - (nx - s->x);
@@ -1277,9 +1217,6 @@ done:
     out[4] = fl;
     return 0;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8001D0F8", func_8001D900);
-#endif
 
 
 int func_8001EBD8(Rope *o, int a)

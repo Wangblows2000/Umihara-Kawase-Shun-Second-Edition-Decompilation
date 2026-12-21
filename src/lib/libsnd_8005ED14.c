@@ -1,6 +1,6 @@
 #include "snd_int.h"
 
-void func_800662E4(short seq_sep_no, short vab_id, short prog, u_short voll, short volr);
+long func_800662E4(short seq_sep_no, short vab_id, short prog, u_short vol, u_short pan);
 void func_80065984(short vab_id, short prog, u_char data);
 
 /* _SsContExpression */

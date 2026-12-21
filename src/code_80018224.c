@@ -1174,8 +1174,16 @@ INCLUDE_RODATA("asm/nonmatchings/code_80018224", D_80010468);
 
 INCLUDE_RODATA("asm/nonmatchings/code_80018224", D_800104A8);
 
-#ifdef NON_MATCHING
-/* func_8001AD60: structure close (1047 vs 1055 insns); register allocation differs. */
+/* func_8001AD60: player vs. map collision. What fixed the allocation:
+   - The scans sit in do{}while(0) macros: their pseudos need one more loop-depth unit of refs
+     (c0..c3/s/q before i, b, a). The macro borders also explain the sched barriers (m50/res).
+   - The "2 or 3 by direction" exit is written out at all five places (BUMP); jump2 merges the copies
+     after allocation, but flow counted their refs of dir and res.
+   - a, b and top hold first the column/base of a scan and then its extremum: with separate variables
+     the sll/sra retests of the target disappear (24 insns).
+   - r is computed first and d set inside the if; otherwise thread_jumps joins the two d tests.
+   - flags is signed: ~0xC0 is then no andi constant until combine sees the 3-insn group, which gives
+     the operand order (flags, m50). buf has 24 entries because the frame reserves 0x30 bytes. */
 extern short D_800680F4[][8];
 extern short D_80067EF4[][8];
 extern short D_80010168[][16];
@@ -1190,141 +1198,220 @@ u8 D_8007F240[8];
 
 #define TILE(x, y) D_8007F310[((y) >> 3) * D_8007F388 + ((x) >> 3)]
 
-static inline void scan_up(short *q, u8 *p, short sx, short base) {
-    short *c0, *c1, *c2;
-    short n;
+#define BUMP \
+    if (dir >= 0) { \
+        res = 2; \
+    } else { \
+        res = 3; \
+    } \
+    goto sw;
 
-    c2 = &D_800680F4[p[D_8007F388 * 2]][sx];
-    c1 = &D_800680F4[p[D_8007F388]][sx];
-    c0 = &D_800680F4[p[0]][sx];
-    p++;
-    for (n = 16; n != 0; n--) {
-        *q = *c0 + base;
-        if (*c1) {
-            *q = *c1 + base + 8;
-            if (*c2) {
-                *q = *c2 + base + 0x10;
-            }
-        }
-        q++;
-        c0++;
-        c1++;
-        c2++;
-        if ((++sx & 7) == 0) {
-            c0 = D_800680F4[p[0]];
-            c2 = D_800680F4[p[D_8007F388 * 2]];
-            c1 = D_800680F4[p[D_8007F388]];
-            p++;
-        }
-    }
-}
+#define CLEAR_HIT() \
+    do { \
+        m50 = res = 0; \
+    } while (0)
 
-static inline void scan_down(short *q, u8 *p, short sx, short base) {
-    short *c0, *c1, *c2, *c3;
-    short n;
+#define SCAN_FLOOR() \
+    do { \
+        p = D_8007F310 + (top >> 3) * D_8007F388 + (bx >> 3); \
+        q = buf; \
+        a = bx & 7; \
+        b = top & 0xFFF8; \
+        c2 = &D_800680F4[p[D_8007F388 * 2]][a]; \
+        c1 = &D_800680F4[p[D_8007F388]][a]; \
+        c0 = &D_800680F4[p[0]][a]; \
+        s = p + 1; \
+        for (i = 16; i != 0; i--) { \
+            *q = *c0 + b; \
+            if (*c1) { \
+                *q = *c1 + b + 8; \
+                if (*c2) { \
+                    *q = *c2 + b + 0x10; \
+                } \
+            } \
+            q++; \
+            c0++; \
+            c1++; \
+            c2++; \
+            if ((++a & 7) == 0) { \
+                c0 = D_800680F4[s[0]]; \
+                c2 = D_800680F4[s[D_8007F388 * 2]]; \
+                c1 = D_800680F4[s[D_8007F388]]; \
+                s++; \
+            } \
+        } \
+        a = top; \
+        q = buf; \
+        for (i = 16; i != 0; i--) { \
+            if (a < *q) { \
+                a = *q; \
+            } \
+            q++; \
+        } \
+    } while (0)
 
-    c3 = &D_80067EF4[*(p - D_8007F388 * 3)][sx];
-    c2 = &D_80067EF4[*(p - D_8007F388 * 2)][sx];
-    c1 = &D_80067EF4[*(p - D_8007F388)][sx];
-    c0 = &D_80067EF4[p[0]][sx];
-    p++;
-    for (n = 16; n != 0; n--) {
-        *q = *c0 + base;
-        if (*c1 < 8) {
-            *q = *c1 + base - 8;
-            if (*c2 < 8) {
-                *q = *c2 + base - 0x10;
-                if (*c3 < 8) {
-                    *q = *c3 + base - 0x18;
-                }
-            }
-        }
-        q++;
-        c0++;
-        c1++;
-        c2++;
-        c3++;
-        if ((++sx & 7) == 0) {
-            c0 = D_80067EF4[p[0]];
-            c3 = D_80067EF4[*(p - D_8007F388 * 3)];
-            c2 = D_80067EF4[*(p - D_8007F388 * 2)];
-            c1 = D_80067EF4[*(p - D_8007F388)];
-            p++;
-        }
-    }
-}
+#define ABS_DIFF(d, x, y) \
+    do { \
+        (d) = (x) - (y); \
+        if ((d) < 0) { \
+            (d) = -(d); \
+        } \
+    } while (0)
 
-static inline short scan_max(u8 *p, short sx, short base, short max) {
-    short *c0, *c1, *c2;
-    short n, v;
+#define LAND_ON_FLOOR() \
+    do { \
+        flags |= 0x4000; \
+        ny = (a << 8) + 0x1000; \
+        m50 = D_80010468[TILE(bx, buf[0])] | D_800104A8[TILE(bx + 15, buf[15])]; \
+    } while (0)
 
-    c2 = &D_800680F4[p[D_8007F388 * 2]][sx];
-    c1 = &D_800680F4[p[D_8007F388]][sx];
-    c0 = &D_800680F4[p[0]][sx];
-    p++;
-    for (n = 16; n != 0; n--) {
-        v = *c0 + base;
-        if (*c1) {
-            v = *c1 + base + 8;
-            if (*c2) {
-                v = *c2 + base + 0x10;
-            }
-        }
-        c0++;
-        c1++;
-        c2++;
-        if ((++sx & 7) == 0) {
-            c0 = D_800680F4[p[0]];
-            c2 = D_800680F4[p[D_8007F388 * 2]];
-            c1 = D_800680F4[p[D_8007F388]];
-            p++;
-        }
-        if (max < v) {
-            max = v;
-        }
-    }
-    return max;
-}
+#define SCAN_CEILING() \
+    do { \
+        y0 = py0; \
+        if (top < 0) { \
+            y0 = top = 0; \
+        } \
+        if (top >= D_8007F30C + 0x1F) { \
+            y0 = top = D_8007F30C + 0x1F; \
+        } \
+        p = D_8007F310 + (top >> 3) * D_8007F388 + (bx >> 3); \
+        q = buf; \
+        a = bx & 7; \
+        b = top & 0xFFF8; \
+        c3 = &D_80067EF4[*(p - D_8007F388 * 3)][a]; \
+        c2 = &D_80067EF4[*(p - D_8007F388 * 2)][a]; \
+        c1 = &D_80067EF4[*(p - D_8007F388)][a]; \
+        c0 = &D_80067EF4[p[0]][a]; \
+        s = p + 1; \
+        for (i = 16; i != 0; i--) { \
+            *q = *c0 + b; \
+            if (*c1 < 8) { \
+                *q = *c1 + b - 8; \
+                if (*c2 < 8) { \
+                    *q = *c2 + b - 0x10; \
+                    if (*c3 < 8) { \
+                        *q = *c3 + b - 0x18; \
+                    } \
+                } \
+            } \
+            q++; \
+            c0++; \
+            c1++; \
+            c2++; \
+            c3++; \
+            if ((++a & 7) == 0) { \
+                c0 = D_80067EF4[s[0]]; \
+                c3 = D_80067EF4[*(s - D_8007F388 * 3)]; \
+                c2 = D_80067EF4[*(s - D_8007F388 * 2)]; \
+                c1 = D_80067EF4[*(s - D_8007F388)]; \
+                s++; \
+            } \
+        } \
+        m48 = D_80010368[TILE(bx, buf[0])] | D_800103A8[TILE(bx + 15, buf[15])]; \
+        mask = m48 | D_80010368[TILE(bx + 7, buf[7])] | D_800103A8[TILE(bx + 8, buf[8])]; \
+        a = top + 1; \
+        q = buf; \
+        b = top; \
+        c0 = D_80010168[mask]; \
+        for (i = 16; i != 0; i--) { \
+            if (*q + *c0 < a) { \
+                a = *q + *c0; \
+            } \
+            if (*q < b) { \
+                b = *q; \
+            } \
+            q++; \
+            c0++; \
+        } \
+        lift = b - a; \
+    } while (0)
+
+#define SCAN_HEADROOM() \
+    do { \
+        y0 = a - 0x20; \
+        p = D_8007F310 + (y0 >> 3) * D_8007F388 + (bx >> 3); \
+        top = bx & 7; \
+        k = y0 & 0xFFF8; \
+        b = y0; \
+        c2 = &D_800680F4[p[D_8007F388 * 2]][top]; \
+        c1 = &D_800680F4[p[D_8007F388]][top]; \
+        c0 = &D_800680F4[p[0]][top]; \
+        s = p + 1; \
+        for (n = 16; n != 0; n--) { \
+            v = *c0 + k; \
+            if (*c1) { \
+                v = *c1 + k + 8; \
+                if (*c2) { \
+                    v = *c2 + k + 0x10; \
+                } \
+            } \
+            c0++; \
+            c1++; \
+            c2++; \
+            if ((++top & 7) == 0) { \
+                c2 = D_800680F4[s[D_8007F388 * 2]]; \
+                c1 = D_800680F4[s[D_8007F388]]; \
+                c0 = D_800680F4[s[0]]; \
+                s++; \
+            } \
+            if (v > b) { \
+                b = v; \
+            } \
+        } \
+        if (b > y0) { \
+            BUMP \
+        } \
+    } while (0)
+
+#define CLAMP_TOP() \
+    do { \
+        if (top < -0x18) { \
+            top = -0x18; \
+        } \
+        if (top >= D_8007F30C + 8) { \
+            top = D_8007F30C + 8; \
+        } \
+    } while (0)
 
 int func_8001AD60(Player *o) {
-    short buf[16];
+    short buf[24];
     int nx, ny, sny, ox;
     short px0, py0;
     short dir;
-    u16 flags;
+    short flags;
     short res, count;
-    short bx, top, y0, max, mn, v;
-    short i, sx, n, l, x2;
-    int r;
-    short dx, d, m;
-    short *c0, *c1, *c2;
+    short bx, top, y0;
+    short a, b, v, k;
+    short i, n;
+    short d, r;
+    short x2, sx, sy;
+    short *c0, *c1, *c2, *c3;
     short *q;
-    u8 *p;
-    u16 m48, m50, mask;
+    u8 *p, *s;
+    short m48, m50, mask;
     short lift;
-    short idx, sy;
     u8 hit;
     int hi;
 
     ox = o->x;
-    m48 = 0;
+    m48 = flags = 0;
     px0 = (ox >> 8) - 8;
     py0 = (o->y >> 8) + 0x10;
     nx = ox + o->vx;
     ny = o->y + o->vy;
     dir = o->vx;
-    flags = 0;
     if ((nx >> 8) - 8 < 0) {
         nx = 0x800;
         flags = 0x2000;
     }
-    if ((short)D_8007F30A < (nx >> 8) + 8) {
+    if ((nx >> 8) + 8 > (short)D_8007F30A) {
         nx = ((short)D_8007F30A - 8) << 8;
         flags = (flags & ~0x2000) | 0x1000;
     }
     count = 3;
     do {
-        m50 = lift = res = 0;
+        CLEAR_HIT();
+        lift = 0;
         sny = ny;
         bx = (nx >> 8) - 8;
         top = (ny >> 8) - 0x10;
@@ -1335,106 +1422,56 @@ int func_8001AD60(Player *o) {
         if (top >= D_8007F30C) {
             y0 = top = D_8007F30C;
         }
-        p = D_8007F310 + (top >> 3) * D_8007F388 + (bx >> 3);
-        scan_up(buf, p, bx & 7, top & 0xFFF8);
-        max = top;
-        q = buf;
-        for (n = 16; n != 0; n--) {
-            if (max < *q) {
-                max = *q;
-            }
-            q++;
-        }
-        if (top < max) {
-            dx = bx - px0;
-            if (dx < 0) {
-                dx = -dx;
-            }
-            if (dx + 2 < (max - (y0 - 0x20)) * 2) {
-                l = buf[0] >= max;
-                r = buf[15] >= max;
-                if (l && buf[15] >= max) {
-                bump:
-                    if (dir >= 0) {
-                        res = 2;
-                    } else {
-                        res = 3;
-                    }
-                    goto sw;
+        SCAN_FLOOR();
+        if (a > top) {
+            ABS_DIFF(b, bx, px0);
+            if ((a - (y0 - 0x20)) * 2 > b + 2) {
+                r = buf[15] >= a;
+                if ((d = buf[0] >= a) && r) {
+                    BUMP
                 }
-                if (l && !r && dir < 0) {
+                if (d && !r && dir < 0) {
                     for (i = 14; i >= 0; i--) {
-                        if (buf[i] >= max) {
+                        if (buf[i] >= a) {
                             break;
                         }
                     }
-                    if (i < 0) {
-                        goto r3;
-                    }
-                    if (D_800103E8[TILE(bx + i, max - 1)]) {
+                    if (i >= 0 && D_800103E8[TILE(bx + i, a - 1)]) {
                         nx = (bx + i + 9) << 8;
                         flags = (flags & ~0x1000) | 0x2000;
                         res = 1;
                         goto sw;
                     }
-                    goto r3;
-                } else if (!l && r && dir > 0) {
+                    res = 3;
+                    goto sw;
+                } else if (!d && r && dir > 0) {
                     for (i = 1; i < 16; i++) {
-                        if (buf[i] >= max) {
+                        if (buf[i] >= a) {
                             break;
                         }
                     }
-                    if (i >= 16) {
-                        goto r2;
-                    }
-                    if (D_80010428[TILE(bx + i, max - 1)]) {
+                    if (i < 16 && D_80010428[TILE(bx + i, a - 1)]) {
                         nx = ((bx + i) << 8) - 0x701;
                         flags = (flags & ~0x2000) | 0x1000;
                         res = 1;
                         goto sw;
                     }
-                    goto r2;
+                    res = 2;
+                    goto sw;
                 }
             }
-            flags |= 0x4000;
-            ny = (max << 8) + 0x1000;
-            m50 = D_80010468[TILE(bx, buf[0])] | D_800104A8[TILE(bx + 15, buf[15])];
+            LAND_ON_FLOOR();
         }
 
         bx = (nx >> 8) - 8;
         top = (ny >> 8) + 0xF;
-        y0 = py0;
-        if (top < 0) {
-            y0 = top = 0;
-        }
-        if (top >= D_8007F30C + 0x1F) {
-            y0 = top = D_8007F30C + 0x1F;
-        }
-        p = D_8007F310 + (top >> 3) * D_8007F388 + (bx >> 3);
-        scan_down(buf, p, bx & 7, top & 0xFFF8);
-        m48 = D_80010368[TILE(bx, buf[0])] | D_800103A8[TILE(bx + 15, buf[15])];
-        mask = m48 | D_80010368[TILE(bx + 7, buf[7])] | D_800103A8[TILE(bx + 8, buf[8])];
-        mn = top + 1;
-        max = top;
-        q = buf;
-        c0 = D_80010168[(short)mask];
-        for (n = 16; n != 0; n--) {
-            if (*q + *c0 < mn) {
-                mn = *q + *c0;
-            }
-            if (*q < max) {
-                max = *q;
-            }
-            q++;
-            c0++;
-        }
-        lift = max - mn;
-        if (mn <= top) {
-            m = 8;
-            dx = bx - px0;
-            if (dx < 0) {
-                dx = -dx;
-                m = 2;
+        SCAN_CEILING();
+        if (a <= top) {
+            k = 8;
+            b = bx - px0;
+            if (b < 0) {
+                b = -b;
+                k = 2;
             }
             d = lift - o->unk2;
             if (d < 0) {
@@ -1445,38 +1482,31 @@ int func_8001AD60(Player *o) {
             }
             if (flags & 0x4000) {
                 flags &= 0x3FFF;
-                goto bump;
+                BUMP
             }
-            if ((mask & m) ? (y0 - mn <= dx * 2 + (d + 3)) : ((y0 - mn) * 2 <= dx + (d * 2 + 6))) {
-                top = mn - 0x20;
-                p = D_8007F310 + (top >> 3) * D_8007F388 + (bx >> 3);
-                max = scan_max(p, bx & 7, top & 0xFFF8, top);
-                if (top < max) {
-                    goto bump;
+            if (mask & k) {
+                if (y0 - a > b * 2 + 3 + d) {
+                    BUMP
                 }
-                flags |= 0x8000;
-                ny = (mn << 8) - 0xF01;
             } else {
-                goto bump;
+                if ((y0 - a) * 2 > b + 6 + d * 2) {
+                    BUMP
+                }
             }
+            SCAN_HEADROOM();
+            flags |= 0x8000;
+            ny = (a << 8) - 0xF01;
         }
 
         bx = (nx >> 8) - 8;
         top = (ny >> 8) - 8;
-        if (top < -0x18) {
-            top = -0x18;
-        }
-        if (top >= D_8007F30C + 8) {
-            top = D_8007F30C + 8;
-        }
+        CLAMP_TOP();
         p = D_8007F310 + (top >> 3) * D_8007F388;
         if (D_80067CF4[p[bx >> 3]][bx & 7] || D_80067CF4[p[(bx >> 3) + D_8007F388]][bx & 7]) {
-        r3:
             res = 3;
         } else {
             x2 = (nx >> 8) + 7;
-                if (D_80067CF4[p[x2 >> 3]][x2 & 7] || D_80067CF4[p[(x2 >> 3) + D_8007F388]][x2 & 7]) {
-            r2:
+            if (D_80067CF4[p[x2 >> 3]][x2 & 7] || D_80067CF4[p[(x2 >> 3) + D_8007F388]][x2 & 7]) {
                 res = 2;
             }
         }
@@ -1515,48 +1545,44 @@ int func_8001AD60(Player *o) {
             sy = top & 7;
             bx = (nx >> 8) - 8;
             sx = bx & 7;
-            idx = (top >> 3) * D_8007F388 + (bx >> 3);
-            flags = (flags & 0xF0FF) | ((m48 & 0xF) << 8);
+            k = (top >> 3) * D_8007F388 + (bx >> 3);
+            flags = (flags & ~0xF00) | ((m48 & 0xF) << 8);
             hit = 0;
-            p = D_8007F310 + idx;
-            if (D_80067DF4[p[0]][sy] & D_8007F238[sx]) {
-                hit = D_8007F318[idx];
+            if (D_80067DF4[D_8007F310[k]][sy] & D_8007F238[sx]) {
+                hit = D_8007F318[k];
             }
-            if (D_80067DF4[p[1]][sy] && hit < D_8007F318[idx + 1]) {
-                hit = D_8007F318[idx + 1];
+            if (D_80067DF4[D_8007F310[k + 1]][sy] && hit < D_8007F318[k + 1]) {
+                hit = D_8007F318[k + 1];
             }
-            if ((D_80067DF4[D_8007F310[idx + 2]][sy] & D_8007F240[sx]) && hit < D_8007F318[idx + 2]) {
-                hit = D_8007F318[idx + 2];
+            if ((D_80067DF4[D_8007F310[k + 2]][sy] & D_8007F240[sx]) && hit < D_8007F318[k + 2]) {
+                hit = D_8007F318[k + 2];
             }
             sy -= 6;
             if (sy < 0) {
                 sy &= 7;
-                idx -= D_8007F388;
+                k -= D_8007F388;
             }
-            if ((D_80067DF4[D_8007F310[idx]][sy] & D_8007F238[sx]) && hit < D_8007F318[idx]) {
-                hit = D_8007F318[idx];
+            if ((D_80067DF4[D_8007F310[k]][sy] & D_8007F238[sx]) && hit < D_8007F318[k]) {
+                hit = D_8007F318[k];
             }
-            if (D_80067DF4[D_8007F310[idx + 1]][sy] && hit < D_8007F318[idx + 1]) {
-                hit = D_8007F318[idx + 1];
+            if (D_80067DF4[D_8007F310[k + 1]][sy] && hit < D_8007F318[k + 1]) {
+                hit = D_8007F318[k + 1];
             }
-            if ((D_80067DF4[D_8007F310[idx + 2]][sy] & D_8007F240[sx]) && hit < D_8007F318[idx + 2]) {
-                hit = D_8007F318[idx + 2];
+            if ((D_80067DF4[D_8007F310[k + 2]][sy] & D_8007F240[sx]) && hit < D_8007F318[k + 2]) {
+                hit = D_8007F318[k + 2];
             }
             hi = hit;
         } else {
-            flags &= 0xF0FF;
+            flags &= ~0xF00;
         }
         if (flags & 0x4000) {
-            flags = (flags & 0xFF3F) | m50;
+            flags = (flags & ~0xC0) | m50;
         } else {
-            flags &= 0xFF3F;
+            flags &= ~0xC0;
         }
     }
-    return (hi << 16) | flags;
+    return (hi << 16) | (u16)flags;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001AD60);
-#endif
 
 int func_8001BDDC(short x, short y) {
     short i;

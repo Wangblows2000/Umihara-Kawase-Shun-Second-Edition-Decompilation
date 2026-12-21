@@ -654,14 +654,10 @@ void func_80035560(short x, short y, short a, short idx, u16 col)
     }
 }
 
-#ifdef NON_MATCHING
-/* 2 aligned: the x0 `x + dx0` add must come before sc0's +0x3C0. With
- * `dx0 = x + (...)` (old draft, 4) the add is emitted at dx0's statement and
- * sched1 (all LAUNCH-priority ties, so RTL order) keeps it before the next
- * table address; adding x inside x0 (int dx0) fixes that, but z's sign
- * extension of sc0 (combined into the +0x3C0) is emitted earlier. Moving z
- * after x0/x1 fixes that and breaks the subu/sll order. Camera is element 0x20
- * of the projection tables. */
+/* sched1 orders the LAUNCH-priority insns here by RTL position, so the
+ * `x0 = x + dx0` statement sits between dx1 and sc1 (target order), and it
+ * assigns x0, not dx0 (expand_binop swaps `dx0 = x + dx0` to dx0 + x).
+ * Camera is element 0x20 of the projection tables. */
 typedef struct {
     u32 tag;
     u8 r0, g0, b0, code;
@@ -711,8 +707,8 @@ void func_80035998(short x, short y, short h, short a, short idx, short flip)
     short sy;
     short sc0;
     short sc1;
-    int dx0;
-    int dx1;
+    short dx0;
+    short dx1;
     short y0;
     short y1;
     short y2;
@@ -753,10 +749,12 @@ void func_80035998(short x, short y, short h, short a, short idx, short flip)
         dx0 = D_8006A0D8[(ang - 0x100) & 0x3FF] * 5 >> 9;
         sc0 = (D_8006A0D8[ang & 0x3FF] >> 5) + 0x3C0;
         dx1 = D_8006A0D8[(ang + 0x55) & 0x3FF] * 5 >> 9;
+        x0 = x + dx0;
         sc1 = (D_8006A0D8[(ang + 0x155) & 0x3FF] >> 5) + 0x3C0;
+        x1 = x + dx1;
         z = ((sc0 + sc1) >> 6) + 3;
-        x0 = (((short)(x + dx0) - sx) * sc0 >> 10) + 0xA0;
-        x1 = (((short)(x + dx1) - sx) * sc1 >> 10) + 0xA0;
+        x0 = ((x0 - sx) * sc0 >> 10) + 0xA0;
+        x1 = ((x1 - sx) * sc1 >> 10) + 0xA0;
         if (x0 < x1) {
             lit = func_80035998_lit(D_8006A0D8[(ang - 0x56) & 0x3FF], -D_8006A0D8[(ang + 0xAA) & 0x3FF]);
             col = lit / 8 + 0x40;
@@ -785,9 +783,6 @@ void func_80035998(short x, short y, short h, short a, short idx, short flip)
         }
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_800343B4", func_80035998);
-#endif
 
 #ifdef NON_MATCHING
 /* 89 insns: p in t1 vs t0 (w[i] in t0 vs a3). fold reassociates the compare's

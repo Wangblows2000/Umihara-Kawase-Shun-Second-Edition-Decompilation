@@ -342,6 +342,12 @@ instead of sweeping variants blind.
 - Build once: `sh tools/build_gcc.sh dbg` builds GCC 2.8.1 in a separate tree
   (`build/gcc/dbg/`) with `tools/gccdbg_patch.py` applied and puts the cc1 in
   `build/gcc/bdbg/cc1`. The game cc1 in `tools/gcc-2.8.1/` is not touched.
+  Library: `sh tools/build_gcc.sh dbg272` builds GCC 2.7.2.3 with tools/patches
+  and the same instrumentation into `build/gcc/bdbg272/cc1`
+  (`tools/gcc-2.7.2/cc1` is not touched). gccdbg.py uses it, with the library
+  flags, for any src/lib/ file. It writes the same .s as the stock lib cc1 on
+  all src/lib/*.c, with and without NON_MATCHING. Printed priorities follow
+  2.7.2's allocno_compare (`.../live*10000*size`).
   The patch only adds `fprintf(stderr)` calls that run when `$GCCDBG` is set,
   so the debug cc1 writes the same .s as the stock cc1 (checked on every
   code_8003*.c TU).
@@ -406,3 +412,8 @@ instead of sweeping variants blind.
   LAUNCH-priority insns. `int dx0`, with `(short)(x + dx0)` inside the x0
   expression, gives the add the right LUID. Where z's sign extension of sc0
   is emitted decides the rest.
+- func_8005CD44 with gccdbg g: q (ns/12, r92, 5 refs / 11 live, pri 9090) is allocated before the idx copy (r81, 3/6, pri 5000) and takes v1. The target has them the other way round. Giving idx two more refs matches exactly: `idx = D_8007E888[idx]; pitch = ((u_short)idx * D_8007E8A0[fine]) >> 16;`. The coordinator accepted this table lookup in place, so 5CD44 is MATCHED and promoted. The permuter's do{}while(0) works for the same reason (loop-depth-weighted refs).
+- func_80061C74 with gccdbg g: the sep_no copy (r72, 2 refs / 59 live, pri 338) is allocated last. The target gives it a2 ahead of offset r90 (pri 5000) and base r82 (pri 3478). Priority alone cannot get there (it would need about 12 refs), so the target must have a2 conflicting with r90, or a preference.
+- func_800651E4 (_SsVmKeyOnNow-style vol/pan): Ghidra showed each pan byte loaded once and reused in both branches. One `u_char pan` local, reloaded for vag_pan/mpan/pan in turn, replaces the three `(u_char)D_800BC940.x` casts and takes it from 71 to 40. The permuter gets 15 with a junk `new_var = vi + 2` (rejected). It shows the target keeps each D_800BC670[vi+k] address folded instead of cse relating &D+0/&D+2 to a register holding &D+4.
+- func_80060AF4 with gccdbg g: the target needs vol_l above r92 (pri 4285) and vol_r above mask (2608). That takes 8 refs each instead of 7. Moving the init, removing the init, a separate `&= 0x7FFF` and dropping `all` give no ref without also changing the code. Testing vol_l itself in the clamp gets the priorities but changes the code (60).
+- func_80065B04: the target hoists &D_800BC670 into fp and keeps `1` (for 1<<i and `== 1`) inside the loop. Ours hoists the 1 into fp and adds 8 bytes of frame. The vol expression order and the max-of-l/r forms do not change this.

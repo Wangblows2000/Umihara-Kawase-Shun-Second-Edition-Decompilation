@@ -485,7 +485,6 @@ int func_80028738(Actor *o, int d)
     return 0;
 }
 
-#ifdef NON_MATCHING
 int func_8001C7BC(Actor *o);
 short func_8001D814(short x, short y);
 short func_8001D7DC(short x, short y);
@@ -501,12 +500,10 @@ static const unsigned short D_80010600[16] = {
     0xF, 0xF, 1, 1, 9, 9, 7, 7, 0xD, 0xD, 3, 3, 0xB, 0xB, 5, 5,
 };
 
-/* Wall crawler. 19 insns differ: the D_800693AC index copy (a) lands in s1
- * (shared with the last-block index) instead of s0, and three lui/index
- * schedule swaps. A separate last-block index var gets s0 but moves r to a1. */
+/* Wall crawler. Every table is indexed by the short d directly: the int
+ * (short) extension is emitted after the table base, as in the target. */
 void func_80028864(Actor *o)
 {
-    int a;
     short d;
     int r;
     short k, j;
@@ -514,11 +511,9 @@ void func_80028864(Actor *o)
     int x, y;
     int dx, dy;
     int nx, ny;
-    int e;
     short u;
 
-    r = o->unk2C & 7;
-    d = r;
+    d = o->unk2C & 7;
     if (!(o->unk2C & 8)) {
         o->unk1C = 0;
         o->vy += 0x48;
@@ -551,9 +546,8 @@ void func_80028864(Actor *o)
         }
         goto anim;
     }
-    a = r;
-    o->vx = D_800693AC[a].x;
-    o->vy = D_800693AC[a].y;
+    o->vx = D_800693AC[d].x;
+    o->vy = D_800693AC[d].y;
     r = func_8001C7BC(o);
     if (r & 1) {
         goto kill;
@@ -572,13 +566,12 @@ void func_80028864(Actor *o)
     if (r & 0x400) {
         r |= 0x8000;
     }
-    if (r & D_8006942C[a]) {
+    if (r & D_8006942C[d]) {
         if (((r & 0x2000) && (o->x >> 8) < 7) || ((r & 0x1000) && (o->x >> 8) >= D_8007F30A - 6)) {
             o->flags ^= 1;
             o->unk2C ^= 4;
         } else {
-            e = d;
-            d = (d & 4) ? e + 1 : e - 1;
+            d += (d & 4) ? 1 : -1;
             if ((short)func_80028738(o, d)) {
                 goto kill;
             }
@@ -587,10 +580,10 @@ void func_80028864(Actor *o)
     if (o->unk2E != 0) {
         goto anim;
     }
-    dx = D_800693EC[d].x;
-    dy = D_800693EC[d].y;
     x = o->x + D_800693CC[d].x;
     y = o->y + D_800693CC[d].y;
+    dx = D_800693EC[d].x;
+    dy = D_800693EC[d].y;
     for (k = 0; k < 4; k++) {
         c = func_8001D814(x >> 8, y >> 8);
         if (c != 0) {
@@ -622,13 +615,12 @@ void func_80028864(Actor *o)
     }
     if (o->unk2C & 0x10) {
         o->unk2C &= 0xFFEF;
-        a = d;
-        nx = o->x + D_8006940C[a].x;
-        ny = o->y + D_8006940C[a].y;
+        nx = o->x + D_8006940C[d].x;
+        ny = o->y + D_8006940C[d].y;
         if (func_8001D7DC(nx >> 8, ny >> 8) == 0) {
             o->x = nx;
             o->y = ny;
-            t = (d & 4) ? a - 1 : a + 1;
+            t = d + ((d & 4) ? -1 : 1);
             if ((short)func_80028738(o, t)) {
                 goto kill;
             }
@@ -650,11 +642,6 @@ anim:
     }
     o->unk1C = k | ((o->unk1C + 0x30) & 0x3FF);
 }
-#else
-INCLUDE_RODATA("asm/nonmatchings/code_80027A6C", D_80010600);
-
-INCLUDE_ASM("asm/nonmatchings/code_80027A6C", func_80028864);
-#endif
 
 extern unsigned short D_800814B0;
 void func_80024E18(Actor *o, short a, short b);

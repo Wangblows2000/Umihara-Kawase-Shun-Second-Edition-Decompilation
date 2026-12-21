@@ -6,6 +6,9 @@
 #   sh tools/build_gcc.sh dbg               diagnostic 2.8.1 cc1 with the
 #       tools/gccdbg_patch.py fprintfs -> build/gcc/bdbg/cc1 (for
 #       tools/gccdbg.py; tools/gcc-2.8.1/cc1 is not touched)
+#   sh tools/build_gcc.sh dbg272            the same for the library cc1
+#       (2.7.2.3 + tools/patches) -> build/gcc/bdbg272/cc1
+#       (tools/gcc-2.7.2/cc1 is not touched)
 #
 # Requirements: gcc with 32-bit support (gcc-multilib), make, curl, python3.
 set -e
@@ -38,9 +41,9 @@ build() {
     make cc1 CC="gcc -m32" \
         CFLAGS="-std=gnu89 -O1 -w -fcommon -Dbool=char -fno-strict-aliasing" > make.log 2>&1
     if [ -n "$DBG" ]; then
-        mkdir -p "$WORK/bdbg"
-        cp cc1 "$WORK/bdbg/cc1"
-        echo "built $WORK/bdbg/cc1"
+        mkdir -p "$WORK/$DBG"
+        cp cc1 "$WORK/$DBG/cc1"
+        echo "built $WORK/$DBG/cc1"
         return
     fi
     rm -rf "$ROOT/tools/gcc-$VER"
@@ -52,7 +55,8 @@ build() {
 case "${1:-all}" in
     2.8.1) build 2.8.1 2.8.1 311829e9c36080fb54b0145285746a9e ;;
     2.7.2) build 2.7.2 2.7.2.3 9f75fc7a5f13b691aabe8c1b775a4604 ;;
-    dbg)   DBG=1 build 2.8.1 2.8.1 311829e9c36080fb54b0145285746a9e ;;
+    dbg)   DBG=bdbg build 2.8.1 2.8.1 311829e9c36080fb54b0145285746a9e ;;
+    dbg272) DBG=bdbg272 build 2.7.2 2.7.2.3 9f75fc7a5f13b691aabe8c1b775a4604 ;;
     all)  build 2.8.1 2.8.1 311829e9c36080fb54b0145285746a9e
            build 2.7.2 2.7.2.3 9f75fc7a5f13b691aabe8c1b775a4604 ;;
     *)     echo "usage: $0 [2.8.1|2.7.2]"; exit 1 ;;

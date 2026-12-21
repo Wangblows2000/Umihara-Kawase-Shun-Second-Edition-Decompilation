@@ -56,6 +56,7 @@ void func_800651E4(u_char vag_count, u_short pitch)
     SEQ_STRUCT *score;
     u_short lo;
     u_short hi;
+    u_char pan;
 
     vi = D_800BC940.voice * 8;
     t = D_800BC92C->mvol * 0x3FFF;
@@ -68,22 +69,25 @@ void func_800651E4(u_char vag_count, u_short pitch)
         voll = vol * (u_short)score->voll / 127;
         volr = vol * (u_short)score->volr / 127;
     }
-    if ((u_char)D_800BC940.vag_pan < 64) {
+    pan = D_800BC940.vag_pan;
+    if (pan < 64) {
         l = voll;
-        r = volr * (u_char)D_800BC940.vag_pan / 63;
+        r = volr * pan / 63;
     } else {
-        l = voll * (127 - (u_char)D_800BC940.vag_pan) / 63;
+        l = voll * (127 - pan) / 63;
         r = volr;
     }
-    if ((u_char)D_800BC940.mpan < 64) {
-        r = r * (u_char)D_800BC940.mpan / 63;
+    pan = D_800BC940.mpan;
+    if (pan < 64) {
+        r = r * pan / 63;
     } else {
-        l = l * (127 - (u_char)D_800BC940.mpan) / 63;
+        l = l * (127 - pan) / 63;
     }
-    if ((u_char)D_800BC940.pan < 64) {
-        r = r * (u_char)D_800BC940.pan / 63;
+    pan = D_800BC940.pan;
+    if (pan < 64) {
+        r = r * pan / 63;
     } else {
-        l = l * (127 - (u_char)D_800BC940.pan) / 63;
+        l = l * (127 - pan) / 63;
     }
     if (D_800BC920 == 1) {
         if (l < r) {

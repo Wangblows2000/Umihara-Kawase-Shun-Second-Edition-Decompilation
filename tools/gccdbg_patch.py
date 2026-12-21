@@ -1,4 +1,5 @@
-"""Apply the GCCDBG fprintf instrumentation to a pristine gcc-2.8.1 tree (argv[1])."""
+"""Apply the GCCDBG fprintf instrumentation to a pristine gcc-2.8.1 or
+gcc-2.7.2.3 tree (argv[1])."""
 import os, sys
 os.chdir(sys.argv[1])
 
@@ -72,7 +73,9 @@ PRI = r'''#define QTY_CMP_PRI(q)		\
   ((int) (((double) (floor_log2 (qty_n_refs[q]) * qty_n_refs[q] * qty_size[q]) \
 	  / (qty_death[q] - qty_birth[q])) * 10000))
 '''
-sub('local-alloc.c', PRI + '\nstatic int\nqty_compare (', '\nstatic int\nqty_compare (')
+if PRI in open('local-alloc.c').read():
+    sub('local-alloc.c', PRI + '\nstatic int\nqty_compare (', '\nstatic int\nqty_compare (')
+# (2.7.2 has no QTY_CMP_PRI; qty_compare computes the same value inline)
 sub('local-alloc.c', 'static void\nblock_alloc (b)', PRI + '\nstatic void\nblock_alloc (b)')
 
 sub('sched.c', '''      n_ready = new_ready;
@@ -103,4 +106,8 @@ sub('sched.c', '''      n_ready = new_ready;
 	}
       last_scheduled_insn = insn = ready[0];
 ''')
+# GCC 2.7.2 has the reg_live_length array instead of the REG_LIVE_LENGTH macro
+# (the other anchors and names are the same in 2.7.2.3 and 2.8.1)
+if 'define REG_LIVE_LENGTH' not in open('regs.h').read():
+    sub('global.c', 'REG_LIVE_LENGTH (r) < 0', 'reg_live_length[r] < 0')
 print("patched")

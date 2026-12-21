@@ -3,8 +3,8 @@
 extern u_short D_8007E888[]; /* _spu_ntable */
 extern u_short D_8007E8A0[]; /* _spu_ftable */
 
-/* _spu_note2pitch; 30 diffs: the original keeps the quotient bend / 12 as an int in a1 (no short truncation) and reuses the argument registers */
-#ifdef NON_MATCHING
+/* _spu_note2pitch: the table lookup in place (`idx = D_8007E888[idx]`) gives
+   idx the refs that put it ahead of q = ns / 12 in global-alloc (gccdbg g) */
 u_short func_8005CD44(short cen_hi, short cen_lo, short note_hi, short note_lo)
 {
     short ns, idx, octave;
@@ -20,7 +20,8 @@ u_short func_8005CD44(short cen_hi, short cen_lo, short note_hi, short note_lo)
         idx += 12;
         octave = ns / 12 - 3;
     }
-    pitch = (D_8007E888[idx] * D_8007E8A0[fine]) >> 16;
+    idx = D_8007E888[idx];
+    pitch = ((u_short)idx * D_8007E8A0[fine]) >> 16;
     if (octave >= 0) {
         pitch = 0x3FFF;
     } else {
@@ -29,9 +30,6 @@ u_short func_8005CD44(short cen_hi, short cen_lo, short note_hi, short note_lo)
     }
     return pitch;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libspu_8005CD44", func_8005CD44);
-#endif
 
 #ifdef NON_MATCHING
 /* _spu_pitch2note */

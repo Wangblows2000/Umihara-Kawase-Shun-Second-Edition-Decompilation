@@ -39,7 +39,9 @@ long func_8005CE14(short note, short fine, u_short pitch)
 {
     long i;
     long bit = 0;
-    u_short n, f, q;
+    u_short n;
+    long f;
+    u_short q;
 
     if (pitch >= 0x4000) {
         pitch = 0x3FFF;
@@ -63,7 +65,8 @@ long func_8005CE14(short note, short fine, u_short pitch)
             break;
         }
     }
-    f = fine + (f + 1);
+    f++;
+    f += fine;
     n = n + (note + (bit - 12) * 12) + (f >> 7);
     return (n << 8) | (f & 0x7E);
 }

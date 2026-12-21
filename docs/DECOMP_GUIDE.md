@@ -259,3 +259,21 @@ merges sext+and+shift into `srl v,(x<<16),24` sharing the `sll`; the target (and
 - `setUV4`-style interleaved byte stores (`u0,v0,u1,v1,...`) changed the sched2 order of the `sb`s vs a constant `li`.
 - `for (xx = x, i = 0; ...)` instead of `for (i = 0, xx = x; ...)`: the counter then reuses the dying parameter's s-register.
 - A temp computed before an `if` (rather than as the first statement inside it) lets reorg put it in the `if` branch's delay slot.
+
+### Round 7 tricks (func_80035560)
+- A signed `/1024` whose dividend stays live afterwards gets the "copy in delay slot" form (`bgez t0; addu t1,t0`). If the dividend dies, the form is "in place" (`bgez t0; nop; addiu t0,t0,0x3FF`). If the target shows the copy form and the quotient is reused, write the expression `c * 10 / 1024` again at each use instead of keeping a temp. CSE shares the product, so the product stays live.
+- Six vertex stores grouped after all the projection maths (and an unexplained reload of a callee-saved register) mean the original computed the values into short locals and stored them at the end.
+- `e = &table[idx]; ... e->clut` instead of repeating `table[idx].clut` puts the idx*16 shift ahead of the `lui/addiu` table base.
+
+### Round 7 tricks (func_80032880)
+- Constants assigned in both arms of an if (`ub = 0x60; vb = 0;` / `ub = 0; vb = 0;`) keep vb as a pseudo with a stack slot. One `vb = 0;` after the if gets constant-folded instead. Cross-jumping merges the two `vb = 0` stores into the join block.
+- Spill-slot offsets follow pseudo creation order, which is declaration order. If the target's slots are out of order, move that local's declaration first.
+- Read branch polarity from the target. `bltz → else-arm at the end` means the source is `if (v >= 0) {...} else {...}`. The flipped polarity also changed loop.c's hoisting of the sign math.
+- `a = b = X` stores b first. Use separate statements when the target stores in reading order.
+- A setUVWH-style block that writes `ub + u` and `ub + u + 0xB` at each use, instead of `u = ub + u` first, gives the `addu v1,ub,u` operand order and the u0/u2-then-u1/u3 schedule.
+- Keep a computed shade in its own local (`col = s / 8 + 0x40`) instead of overwriting `s`. That gives the separate-quotient division form.
+- Load two table values into named locals (`nx = T[a-0xE0]; ny = -T[a+0x20];`) to get the address-computation order.
+
+### Round 7 tricks (func_8003631C)
+- expand_end_loop (stmt.c) rotates a loop whose body starts with an exit test (`if (!room) break;`). The test moves to the bottom and jump.c copies it in front of the loop. `do { if (room) { body } else break; } while (c);` keeps the test at the top without rotation, because the first conditional jump targets the else-label, not the loop exit. Unlike the block-declaration trick, this does not change register pressure.
+- Two things together put a value in a spilled SImode word that the target stores with `sw` and reloads with `lhu`. First, write the short-narrowed expression at each use (`p->y0 = ybot + dh`) in a real loop. Second, use the plain variable instead of a `u8 uw = w` copy, so loop.c hoists the add before the w/h copies.

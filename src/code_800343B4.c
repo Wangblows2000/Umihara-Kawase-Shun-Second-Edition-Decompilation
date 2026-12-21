@@ -585,8 +585,7 @@ void func_80055C84();
 void func_80055C54();
 void func_80055BD4();
 
-#ifdef NON_MATCHING
-/* frame 0x58 vs 0x60: x is spilled to 0x30 in orig (reload); regalloc cascade */
+/* Three-point sparkle: a POLY_FT3 rotated by a around the sprite centre. */
 void func_80035560(short x, short y, short a, short idx, u16 col)
 {
     POLY_FT3 p;
@@ -600,10 +599,14 @@ void func_80035560(short x, short y, short a, short idx, u16 col)
     short s1;
     short c2;
     short s2;
-    int d0x;
-    int d1x;
-    int d2x;
     POLY_FT3 *d;
+    SprDef3 *e;
+    short px0;
+    short py0;
+    short px1;
+    short py1;
+    short px2;
+    short py2;
 
     if ((unsigned)(D_8007F40C + 8) < 0x601) {
         sx = D_800A4030[0x20];
@@ -612,43 +615,44 @@ void func_80035560(short x, short y, short a, short idx, u16 col)
         func_80055CB4(&p);
         func_80055C84(&p, 0);
         func_80055C54(&p, 0);
+        e = &D_80080390[idx];
         p.r0 = col;
         p.g0 = col;
         p.b0 = col;
-        p.clut = D_80080390[idx].clut;
-        p.tpage = D_80080390[idx].tpage;
-        cx = D_80080390[idx].u + D_80080390[idx].w / 2;
-        cy = D_80080390[idx].v + D_80080390[idx].h / 2;
+        p.clut = e->clut;
+        p.tpage = e->tpage;
+        cx = e->u + e->w / 2;
+        cy = e->v + e->h / 2;
         c0 = D_8006A0D8[(a - 0x100) & 0x3FF];
         s0 = D_8006A0D8[a & 0x3FF];
-        s1 = D_8006A0D8[(a + 0x155) & 0x3FF];
         c1 = D_8006A0D8[(a + 0x55) & 0x3FF];
+        s1 = D_8006A0D8[(a + 0x155) & 0x3FF];
         c2 = D_8006A0D8[(a + 0x1AB) & 0x3FF];
         s2 = D_8006A0D8[(a + 0x2AB) & 0x3FF];
-        d0x = c0 * 10 / 1024;
-        p.u0 = cx + d0x;
+        p.u0 = cx + c0 * 10 / 1024;
         p.v0 = cy + s0 * 10 / 1024;
-        d1x = c1 * 10 / 1024;
-        p.u1 = cx + d1x;
+        p.u1 = cx + c1 * 10 / 1024;
         p.v1 = cy + s1 * 10 / 1024;
-        d2x = c2 * 10 / 1024;
-        p.u2 = cx + d2x;
+        p.u2 = cx + c2 * 10 / 1024;
         p.v2 = cy + s2 * 10 / 1024;
-        p.x0 = (x + d0x - sx) * ((s0 >> 5) + 0x3C0) / 1024 + 0xA0;
-        p.y0 = (y - sy) * ((s0 >> 5) + 0x3C0) / 1024 + 0x70;
-        p.x1 = (x + d1x - sx) * ((s1 >> 5) + 0x3C0) / 1024 + 0xA0;
-        p.y1 = (y - sy) * ((s1 >> 5) + 0x3C0) / 1024 + 0x70;
-        p.x2 = (x + d2x - sx) * ((s2 >> 5) + 0x3C0) / 1024 + 0xA0;
-        p.y2 = (y - sy) * ((s2 >> 5) + 0x3C0) / 1024 + 0x70;
+        px0 = (x + c0 * 10 / 1024 - sx) * ((s0 >> 5) + 0x3C0) / 1024 + 0xA0;
+        py0 = (y - sy) * ((s0 >> 5) + 0x3C0) / 1024 + 0x70;
+        px1 = (x + c1 * 10 / 1024 - sx) * ((s1 >> 5) + 0x3C0) / 1024 + 0xA0;
+        py1 = (y - sy) * ((s1 >> 5) + 0x3C0) / 1024 + 0x70;
+        px2 = (x + c2 * 10 / 1024 - sx) * ((s2 >> 5) + 0x3C0) / 1024 + 0xA0;
+        py2 = (y - sy) * ((s2 >> 5) + 0x3C0) / 1024 + 0x70;
+        p.x0 = px0;
+        p.y0 = py0;
+        p.x1 = px1;
+        p.y1 = py1;
+        p.x2 = px2;
+        p.y2 = py2;
         d = (POLY_FT3 *)(D_8007F408 + D_8007F40C);
         *d = p;
         func_80055BD4(&D_8007FCB0[D_8007F364], d);
         D_8007F40C += 8;
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_800343B4", func_80035560);
-#endif
 
 #ifdef NON_MATCHING
 /* 4 aligned: only the sched1 placement of the x + (tbl * 5 >> 9) adds
@@ -909,11 +913,12 @@ extern short D_800A4030[];
 extern OTBUF D_8007FCE4[];
 short func_8002302C(short a, short *m);
 void func_80055D34();
-/* ~68 aligned diffs: first wrap test uses sx (orig s4); case-1 ytop is a
- * loop-hoisted int (orig spills it as a word) but a real do-while loop gets
- * rotated unless its body opens a block with a declaration; ty in case 1 must
- * not share case 0's register (else the TILE tails cross-jump). Camera x is
- * D_800A4030[0x20] (array access, own lui reg). */
+/* 25 aligned diffs left. In both cases the first wrap test reads sx (orig s4),
+ * i.e. CSE keeps sx as the canonical copy of x. sx/cur are also allocated
+ * s4/s5 the other way round. Case 1's `if (room) {...} else break;` keeps the
+ * do-while from being rotated, and `ybot + dh` is hoisted by loop.c into the
+ * spilled word. ty in case 1 must not share case 0's register (else the TILE
+ * tails cross-jump). Camera x is D_800A4030[0x20]. */
 void func_80055CD4();
 
 void func_8003631C(void)
@@ -955,9 +960,6 @@ void func_8003631C(void)
         cur = func_8002302C(sx + D_8007F40E * 2, D_800696C8);
         x = -x - 8;
         if (x < 0x148) {
-            u8 uw = w;
-            u8 uh = h;
-
             prev = cur;
 
             do {
@@ -983,12 +985,12 @@ void func_8003631C(void)
                 p->y3 = sy + hh;
                 p->u0 = D_8007F414->u;
                 p->v0 = D_8007F414->v;
-                p->u1 = D_8007F414->u + uw;
+                p->u1 = D_8007F414->u + w;
                 p->v1 = D_8007F414->v;
                 p->u2 = D_8007F414->u;
-                p->v2 = D_8007F414->v + uh;
-                p->u3 = D_8007F414->u + uw;
-                p->v3 = D_8007F414->v + uh;
+                p->v2 = D_8007F414->v + h;
+                p->u3 = D_8007F414->u + w;
+                p->v3 = D_8007F414->v + h;
                 sx += w;
                 x = nx;
                 func_80055BD4(&D_8007FCE4[D_8007F364], p);
@@ -1017,7 +1019,6 @@ void func_8003631C(void)
         int d;
         short ybot;
         short dh;
-        short ytop;
 
         h = D_8007F414->h;
         w = D_8007F414->w;
@@ -1042,43 +1043,39 @@ void func_8003631C(void)
         dh = sy - d - ybot;
         D_8007F41C = D_8007F41C + (h - dh) / 4 - 2;
         x = -x - 8;
-        ytop = ybot + dh;
         if (x < 0x148) {
-            u8 uw = w;
-            u8 uh = h;
-
-        loop:
-            if ((unsigned)(D_8007F40C + 0x14) < 0x601) {
+            do {
+                if ((unsigned)(D_8007F40C + 0x14) < 0x601) {
                 p = (WPoly *)(D_8007F408 + D_8007F40C);
                 D_8007F40C += 0x14;
                 func_80055CD4(p);
                 func_80055C84(p, 1);
                 func_80055C54(p, 1);
                 p->tpage = D_8007F414->tpage;
+                p->clut = D_8007F414->clut;
                 nx = x + w;
                 p->x0 = x + prev;
+                p->y0 = ybot + dh;
                 p->x1 = prev + nx;
+                p->y1 = ybot + dh;
                 p->x2 = x + cur;
-                p->y0 = ytop;
                 p->y2 = ybot;
                 p->x3 = cur + nx;
                 p->y3 = ybot;
-                p->clut = D_8007F414->clut;
-                p->y1 = ytop;
                 p->u0 = D_8007F414->u;
                 p->v0 = D_8007F414->v;
-                p->u1 = D_8007F414->u + uw - 1;
+                p->u1 = D_8007F414->u + w - 1;
                 p->v1 = D_8007F414->v;
                 p->u2 = D_8007F414->u;
-                p->v2 = D_8007F414->v + uh;
-                p->u3 = D_8007F414->u + uw - 1;
-                p->v3 = D_8007F414->v + uh;
+                p->v2 = D_8007F414->v + h;
+                p->u3 = D_8007F414->u + w - 1;
+                p->v3 = D_8007F414->v + h;
                 x = nx;
                 func_80055BD4(&D_8007FCE4[D_8007F364], p);
-                if (nx < 0x148) {
-                    goto loop;
+                } else {
+                    break;
                 }
-            }
+            } while (nx < 0x148);
         }
         sy = ybot;
         if (sy < 0xE0 && (unsigned)(D_8007F40C + 8) < 0x601) {

@@ -124,7 +124,7 @@ void func_8005C744(SpuVoiceAttr *arg)
                 if (arg->a_mode == 5)
                     mode = 0x80;
             }
-            RAW[vNum + 4] = (RAW[vNum + 4] & 0xFF) | ((rate | mode) << 8);
+            RAW[vNum + 4] = (RAW[vNum + 4] & 0xFF) | (rate << 8) | (mode << 8);
         }
         if (all || (mask & 0x1000)) {
             rate = arg->dr;
@@ -150,7 +150,7 @@ void func_8005C744(SpuVoiceAttr *arg)
                     break;
                 }
             }
-            RAW[vNum + 5] = (RAW[vNum + 5] & 0x3F) | ((rate | mode) << 6);
+            RAW[vNum + 5] = (RAW[vNum + 5] & 0x3F) | (rate << 6) | (mode << 6);
         }
         if (all || (mask & 0x4000)) {
             rate = arg->rr;
@@ -177,7 +177,7 @@ void func_8005C744(SpuVoiceAttr *arg)
         }
     }
     j = 1;
-    for (i = 0; i < 2; i++)
+    for (i = 0; i < 2; i += 1)
         j *= 13;
 }
 #else

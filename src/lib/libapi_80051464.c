@@ -30,10 +30,10 @@ extern volatile short *D_8006BDEC;
 extern volatile int *D_8006BDF0;
 
 typedef struct {
-    void *next;
+    volatile void *next;            /* volatile: keeps the 51738 stores in order */
     int (*func1)();
     int (*func2)();
-    int mask;
+    volatile int mask;
 } INTRQ;
 
 extern INTRQ D_800B7698;         /* pad interrupt queue entry */
@@ -142,7 +142,8 @@ void func_80051700(void)
 #ifdef NON_MATCHING
 /* _patch_pad_intr: the original stores func1/func2 through a base register
    (&q.func1) and passes base - 4, but stores next/mask absolutely; here CSE
-   also turns the next store into -4(base) */
+   turns them into -4(base) / 0xC(base-4). Volatile next/mask fixed the store
+   order (8 -> 6 aligned) */
 int func_80051738(void)
 {
     int (**p)() = &D_800B7698.func1;

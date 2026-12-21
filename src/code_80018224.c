@@ -224,7 +224,7 @@ extern u8 D_80067CF4[][8];
 int func_8001AD60(Player *o);
 void func_8003AD78(int a);
 void func_80014864(Player *o);
-short func_80022D34(int dx, int dy);
+int func_80022D34();
 void func_80026C78(Obj *o);
 int func_8001EBD8(Player *o, int a);
 void func_80013A34(char *s);
@@ -411,14 +411,15 @@ static inline void inl_A584(Player *o) {
 void func_800186E0(Player *o) {
     RopeNode *p;
     Obj *e;
-    short a, d, i, old, step;
-    short x, y, best, bi;
+    short a, d, i, old, n;
+    short x, y, bi;
+    u16 best;
     short vx, vy;
     u16 ddx, ddy;
     u16 v;
-    u8 len;
     short removed;
-    short t, at;
+    short t;
+    int ang;
 
     if (o->unk86 & 0x8000) {
         o->unk94 += 5;
@@ -459,19 +460,19 @@ void func_800186E0(Player *o) {
         }
         if ((o->unk6C & 0x1000) && (o->flags & 0xB000) == 0x8000 && o->unk80 == 0 && o->unk5C == 0 &&
             o->unk50 == 0 && o->unk62 < 0x50 && o->unk64 == 0) {
-            a = ((u16)o->unk70 >> 8) & 0xF;
-            if (a == 0) {
-                a = o->unk70 & 0xF;
+            bi = ((u16)o->unk70 >> 8) & 0xF;
+            if (bi == 0) {
+                bi = o->unk70 & 0xF;
             }
-            a = D_80067C6C[a];
-            if (a == -1) {
-                a = (o->flags & 1) << 2;
+            bi = D_80067C6C[bi];
+            if (bi == -1) {
+                bi = (o->flags & 1) << 2;
             }
-            o->unk6C = a | 0xA000;
+            o->unk6C = bi | 0xA000;
             o->unk6E = 0;
             o->unkA6 = o->unkB2 = o->unkAA = o->unkB6 = o->unkC2 = o->unkBA = o->unk38;
             o->unkA8 = o->unkB4 = o->unkAC = o->unkB8 = o->unkC4 = o->unkBC = o->unk3A;
-            RN[0].flags = D_80067CAC[a];
+            RN[0].flags = D_80067CAC[bi];
             o->unk74 = o->unk72 = 0x80;
             RN[0].unkB = 0;
             o->unkA4 = o->unk76 = 1;
@@ -509,35 +510,34 @@ void func_800186E0(Player *o) {
         }
         d = (o->unk1C & 0xF) | ((o->flags & 2) << 3);
         old = o->unk9A;
-        x = 0;
+        n = 0;
         if (d == o->unk9C) {
             if (o->unk9E < 4) {
                 o->unk9E++;
             } else {
-                x = d & 0xF;
                 if (o->unk9E < 8) {
                     o->unk9E++;
                 }
+                n = d & 0xF;
             }
         } else {
             o->unk9C = d;
             o->unk9E = 0;
         }
-        if (x == 1) {
+        if (n == 1) {
             o->unk9A += (o->unk9E < 6) ? 1 : 2;
             if (o->unk9A >= 0x70) {
                 o->unk9A = 0x70;
             }
         }
-        if (x == 4) {
+        if (n == 4) {
             i = o->unk9A;
             o->unk9A -= (o->unk9E < 6) ? 1 : 2;
             if (o->unk9A < 0 && (o->unk7C & 0xF000) != 0x1000) {
                 o->unk9A = 0;
             }
-            t = o->unk9A - o->unk98;
-            if (t < -8) {
-                if (t < -0x18) {
+            if (o->unk9A - o->unk98 < -8) {
+                if (o->unk9A - o->unk98 < -0x18) {
                     o->unk9A = i;
                 } else if (o->flags & 2) {
                     o->unk9A++;
@@ -576,11 +576,11 @@ void func_800186E0(Player *o) {
     }
     if (o->unk6C & 0x2000) {
         for (i = 8; i != 0; i--) {
-            t = func_8001D814(o->unkA6, o->unkA8);
-            if (t == 0) {
+            n = func_8001D814(o->unkA6, o->unkA8);
+            if (n == 0) {
                 break;
             }
-            o->unkA8 += D_8007F630[t & 0xFF];
+            o->unkA8 += D_8007F630[n & 0xFF];
             if (i == 1) {
                 func_80013A34(D_80010158);
             }
@@ -592,9 +592,9 @@ void func_800186E0(Player *o) {
         } else {
             vx = vy = 0x100;
         }
-        ddx = D_80067CBC[d];
         x = o->unkA6;
         y = o->unkA8;
+        ddx = D_80067CBC[d];
         ddy = D_80067CCC[d];
         for (i = 4; i != 0; i--) {
             o->unk72 -= vx;
@@ -611,24 +611,24 @@ void func_800186E0(Player *o) {
                 inl_A584(o);
                 return;
             }
-            t = func_8001D814(x, y);
-            if (t) {
-                if (y < -0xC || y >= D_8007F30C + 0xC || (D_8007F830[t & 0xFF] & 2)) {
+            n = func_8001D814(x, y);
+            if (n) {
+                if (y < -0xC || y >= D_8007F30C + 0xC || (D_8007F830[n & 0xFF] & 2)) {
                     func_8003AD78(5);
                     inl_A584(o);
                     return;
                 }
                 o->unk7C = 0;
                 o->unk6C = (o->unk6C & 0x9FFF) | 0x4000;
-                if (x == o->unkA6) {
-                    d = 1;
-                } else {
+                if (x != o->unkA6) {
                     d = (x - o->unkA6 >= 0) ? 2 : 0;
+                } else {
+                    d = 1;
                 }
-                if (y == o->unkA8) {
+                if (y != o->unkA8) {
+                    d |= (y - o->unkA8 >= 0) ? 8 : 0;
+                } else {
                     d |= 4;
-                } else if (y - o->unkA8 >= 0) {
-                    d |= 8;
                 }
                 d = D_80067CDC[d];
                 o->unk6C = (o->unk6C & 0xFFF8) | d;
@@ -650,9 +650,9 @@ void func_800186E0(Player *o) {
             o->unkA8 = y;
         }
         best = 0xFFFF;
-        for (i = bi = 0; i < 16; i++) {
-            e = &D_800A4940[i];
-            if ((e->flags & 0x9000) == 0x8000) {
+        for (n = bi = 0; n < 16; n++) {
+            if ((D_800A4940[n].flags & 0x9000) == 0x8000) {
+                e = &D_800A4940[n];
                 x = e->unk1E - o->unkA6;
                 if (x < 0) {
                     x = -x;
@@ -663,9 +663,9 @@ void func_800186E0(Player *o) {
                 }
                 if (x + y < 0x100) {
                     v = e->unk24 + ((x + y) << 4);
-                    if (v < (u16)best) {
+                    if (best > v) {
                         best = v;
-                        bi = i;
+                        bi = n;
                     }
                 }
             }
@@ -681,11 +681,11 @@ void func_800186E0(Player *o) {
                 o->unk80 = 0;
                 t = o->unkA6 - e->unk1E;
                 o->unk82 = t;
-                at = t;
+                n = t;
                 if (t < 0) {
-                    at = -t;
+                    n = -t;
                 }
-                if (e->info->hx < at) {
+                if (e->info->hx < n) {
                     v = e->info->hx;
                     if (t < 0) {
                         v = -v;
@@ -694,11 +694,11 @@ void func_800186E0(Player *o) {
                 }
                 t = o->unkA8 - e->unk20;
                 o->unk84 = t;
-                at = t;
+                n = t;
                 if (t < 0) {
-                    at = -t;
+                    n = -t;
                 }
-                if (e->info->hy < at) {
+                if (e->info->hy < n) {
                     v = e->info->hy;
                     if (t < 0) {
                         v = -v;
@@ -732,67 +732,72 @@ void func_800186E0(Player *o) {
         o->unk6C &= 0x1000;
         return;
     }
-    step = -8;
+    n = -8;
     removed = 0;
-loop:
-    len = RN[1].len;
-    if (len + step < 0) {
-        if (--o->unkA4 == 0) {
-            goto gone;
-        }
-        step += len;
-        p = &RN[1];
-        for (i = 0; i <= o->unkA4; i++) {
-            p[i] = p[i + 1];
-        }
-        removed = 1;
-        goto loop;
-    }
-    step = len + step;
-    RN[1].len = step;
-    if ((o->unk1C & 0xF20) && !(o->unk6C & 0x1900) && !(o->flags & 0x2000) && !(D_8007F830[RN[1].unkB] & 2)) {
-        if ((u8)step < 2) {
-            step = ~(u8)step;
-            goto loop;
-        }
-        if (removed) {
-            o->unk7C = 0;
-            RN[0].x = RN[1].x;
-            RN[0].y = RN[1].y;
-            a = func_80022D34(RN[2].x - RN[1].x, RN[2].y - RN[1].y);
-            RN[0].flags = (RN[0].flags & 0x7800) | (((a - 0xF8) >> 2) & 0xFC);
-            RN[0].unkB = RN[1].unkB;
-            if (RN[1].unkC == RN[1].x) {
-                d = (RN[1].unkE < RN[1].y) ? 6 : 2;
-            } else {
-                d = (RN[1].unkC < RN[1].x) << 2;
+    for (;;) {
+        bi = RN[1].len;
+        if (bi + n < 0) {
+            if (--o->unkA4 == 0) {
+                goto gone;
             }
-            o->unk6C = (o->unk6C & 0xFFF8) | d;
-            RN[0].unkC = o->unkA6 + D_80067CBC[d];
-            RN[1].flags &= 0x7FFF;
-            RN[0].unkE = o->unkA8 + D_80067CCC[d];
-            if (func_8001EBD8(o, 0xFFFF)) {
-                func_80013A34(D_80010158);
+            n += bi;
+            p = &RN[1];
+            for (i = 0; i <= o->unkA4; i++) {
+                p[i] = p[i + 1];
             }
-            if (inl_A484(o)) {
-                inl_A4DC(o);
+            removed = 1;
+            continue;
+        }
+        n = bi + n;
+        RN[1].len = n;
+        if ((o->unk1C & 0xF20) && !(o->unk6C & 0x1900) && !(o->flags & 0x2000) && !(*(D_8007F830 + RN[1].unkB) & 2)) {
+            if ((u8)n < 2) {
+                n = ~(u8)n;
+                continue;
+            }
+            if (removed) {
+                o->unk7C = 0;
+                p = RN;
+                p[0].x = p[1].x;
+                p[0].y = p[1].y;
+                ang = func_80022D34(p[2].x - p[1].x, p[2].y - p[1].y);
+                p[0].flags = (p[0].flags & 0x7800) | (((ang - 0xF8) >> 2) & 0xFC);
+                p[0].unkB = p[1].unkB;
+                if (p[1].unkC != p[1].x) {
+                    d = (p[1].unkC < p[1].x) << 2;
+                } else {
+                    d = 6;
+                    if (p[1].unkE >= p[1].y) {
+                        d = 2;
+                    }
+                }
+                o->unk6C = (o->unk6C & 0xFFF8) | d;
+                p[0].unkC = o->unkA6 + D_80067CBC[d];
+                p[0].unkE = o->unkA8 + D_80067CCC[d];
+                p[1].flags &= 0x7FFF;
+                if (func_8001EBD8(o, 0xFFFF)) {
+                    func_80013A34(D_80010158);
+                }
+                if (inl_A484(o)) {
+                    inl_A4DC(o);
+                    return;
+                }
+                o->unk6C = (o->unk6C & 0x9FFF) | 0x4000;
+                o->unk9A = o->unk98;
+                func_8003AD78(5);
                 return;
             }
-            o->unk6C = (o->unk6C & 0x9FFF) | 0x4000;
-            o->unk9A = o->unk98;
-            func_8003AD78(5);
-            return;
         }
+        break;
     }
-    x = RN[1].x - RN[2].x;
-    y = RN[1].y - RN[2].y;
-    t = x * RN[1].len / len;
-    at = y * RN[1].len / len;
-    RN[1].flags = (RN[1].flags & 0x7FFF) | 0x4000;
-    RN[1].x = RN[2].x + t;
-    RN[1].y = RN[2].y + at;
-    a = func_80022D34(x, y);
-    if (func_8001EBD8(o, (a + 0x100) & 0x3FF)) {
+    p = RN;
+    x = p[1].x - p[2].x;
+    p[1].x = p[2].x + x * p[1].len / bi;
+    y = p[1].y - p[2].y;
+    p[1].y = p[2].y + y * p[1].len / bi;
+    p[1].flags = (p[1].flags & 0x7FFF) | 0x4000;
+    ang = func_80022D34(x, y);
+    if (func_8001EBD8(o, (ang + 0x100) & 0x3FF)) {
         func_80013A34(D_80010158);
     }
     o->unk6C = (o->unk6C & 0xFFF8) | (((RN[0].flags + 0x90) & 0xE0) >> 5);

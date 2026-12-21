@@ -639,24 +639,22 @@ void func_80014864(Player *o) {
                 if (fl & 2) {
                     if (o->unk38 < a3) {
                         o->unk0 = fl & ~1;
-                        v = 0x100;
+                        o->unkC = 0x100;
                     } else {
                         o->unk0 = fl | 1;
-                        v = -0x100;
+                        o->unkC = -0x100;
                     }
-                    o->unkC = v;
                 }
-                v = a3 << 8;
-                s3 = v - (o->unk4 + o->unkC);
+                s3 = (a3 << 8) - (o->unk4 + o->unkC);
                 if ((s3 < -0x100 || s3 > 0x100) && (s0 ^ s3) >= 0) {
                     goto L1527C;
                 }
                 o->unk0 = fl;
-                o->unk4 = v;
+                o->unk4 = a3 << 8;
                 o->unk10 = 0;
                 o->unkC = 0;
                 if (t2 == 1) {
-                    o->unk0 = (fl & 0xC001) | 0x2000;
+                    o->unk0 = (o->unk0 & 0xC001) | 0x2000;
                     o->unk8 |= 0xFF;
                     s4 = 0;
                     while (D_8007F310[t0] != 0 || D_8007F318[t0] == 2) {
@@ -798,12 +796,11 @@ L1527C:
             if (s4 == 0x800 && o->unkC >= -0x13F) {
                 o->unkC -= s5;
             }
-            v = o->unk10 + 9;
+            o->unk10 += 9;
         } else {
-            v = o->unk10 + 0x48;
+            o->unk10 += 0x48;
         }
-        o->unk10 = v;
-        if (v > 0x600) {
+        if (o->unk10 > 0x600) {
             o->unk10 = 0x600;
         }
         if ((D_8007F3A8 & 0xF) == 4) {
@@ -970,9 +967,9 @@ L1527C:
                 t20 = 8;
             }
         } else {
-            o->unk0 |= 4;
             o->unk28 = (o->unk28 + a3) & 0x7FF;
             t20 = o->unk28 >> 8;
+            o->unk0 |= 4;
         }
         o->unk20 = t20;
         if (o->unk2A) {

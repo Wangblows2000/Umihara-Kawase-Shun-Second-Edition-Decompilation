@@ -1194,19 +1194,18 @@ void func_80032678(short x, short y, short top, short hgt, short idx, short arg)
     }
 }
 
-#ifdef NON_MATCHING
-/* 422/414 insns, ~179 aligned diffs: orig keeps h in fp, v in s6, i in s7, a
- * stack copy of v at 0x50 for row, and does not hoist the row sign math. */
+/* Rotating 16-slat cylinder: each visible slat is drawn as h-tall strips of
+ * the 96x80 water texture, shaded by its normal. */
 void func_80032880(short x, short y, short h, short v, short ang, short flags)
 {
     POLY_FT4 p;
     POLY_FT4 *q;
+    short vo;
     short ub;
     short vb;
     short c;
     short cx;
     short cy;
-    short vo;
     short i;
     short a;
     short xa;
@@ -1219,7 +1218,9 @@ void func_80032880(short x, short y, short h, short v, short ang, short flags)
     short x2;
     short depth;
     short s;
+    short nx;
     short ny;
+    short col;
     short ucol;
     short vt;
     short row;
@@ -1234,12 +1235,13 @@ void func_80032880(short x, short y, short h, short v, short ang, short flags)
 
     if (flags & 1) {
         ub = 0x60;
+        vb = 0;
         c = 0xD;
     } else {
-        c = 0xE;
         ub = 0;
+        vb = 0;
+        c = 0xE;
     }
-    vb = 0;
     func_80055CD4(&p);
     SetShadeTex(&p, 0);
     SetSemiTrans(&p, 0);
@@ -1259,19 +1261,23 @@ void func_80032880(short x, short y, short h, short v, short ang, short flags)
     for (i = 0; i < 16; i++) {
         a = ang + i * 64;
         xa = x + D_8006A0D8[(a - 0x100) & 0x3FF] * 24 / 1024;
-        xb = x + D_8006A0D8[(a - 0xC0) & 0x3FF] * 24 / 1024;
         z1 = (D_8006A0D8[a & 0x3FF] >> 4) + 0x3C0;
+        xb = x + D_8006A0D8[(a - 0xC0) & 0x3FF] * 24 / 1024;
         z2 = (D_8006A0D8[(a + 0x40) & 0x3FF] >> 4) + 0x3C0;
         x0 = x2 = ((xa - cx) * z1 >> 10) + 0xA0;
         x1 = x3 = ((xb - cx) * z2 >> 10) + 0xA0;
         depth = ((z1 + z2) >> 6) + 3;
         if (x0 < x1) {
+            nx = D_8006A0D8[(a - 0xE0) & 0x3FF];
             ny = -D_8006A0D8[(a + 0x20) & 0x3FF];
-            s = -(D_8006A0D8[(a - 0xE0) & 0x3FF] * 373 + ny * 592) / 1024;
+            s = -(nx * 373 + ny * 592) / 1024;
             if (s < 0) {
                 s = 0;
             }
-            p.r0 = p.g0 = p.b0 = s / 8 + 0x40;
+            col = s / 8 + 0x40;
+            p.r0 = col;
+            p.g0 = col;
+            p.b0 = col;
             ucol = (i & 7) * 12;
             vt = v;
             if (D_8007F438 == 2 && (i & 8)) {
@@ -1280,14 +1286,14 @@ void func_80032880(short x, short y, short h, short v, short ang, short flags)
                     vt -= 0x50;
                 }
             }
-            if (vo < 0) {
-                row = (vo - 0x4F) / 80;
-            } else {
+            if (vo >= 0) {
                 row = vo / 80;
+            } else {
+                row = (vo - 0x4F) / 80;
             }
             for (j = 0; j < h; j += rh, vt = 0) {
                 rh = 0x50 - vt;
-                if (h < j + rh) {
+                if (j + rh > h) {
                     rh = h - j;
                 }
                 yy = y + j;
@@ -1314,11 +1320,14 @@ void func_80032880(short x, short y, short h, short v, short ang, short flags)
                 } else {
                     u = ucol;
                 }
-                u += ub;
-                p.v0 = p.v1 = vb + vt;
-                p.v2 = p.v3 = rh + (vb + vt) - 1;
-                p.u0 = p.u2 = u;
-                p.u1 = p.u3 = u + 0xB;
+                p.u0 = ub + u;
+                p.v0 = vb + vt;
+                p.u1 = ub + u + 0xB;
+                p.v1 = vb + vt;
+                p.u2 = ub + u;
+                p.v2 = vb + vt + rh - 1;
+                p.u3 = ub + u + 0xB;
+                p.v3 = vb + vt + rh - 1;
                 q = (POLY_FT4 *)(D_8007F408 + D_8007F40C);
                 *q = p;
                 row++;
@@ -1328,9 +1337,6 @@ void func_80032880(short x, short y, short h, short v, short ang, short flags)
         }
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8002FE30", func_80032880);
-#endif
 
 /* ang is an int; only the cos index narrows it to short. With a short ang the
  * s-registers of x/ang/sx rotate (found with decomp-permuter). */

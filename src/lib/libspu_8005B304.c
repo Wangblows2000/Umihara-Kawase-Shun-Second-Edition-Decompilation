@@ -128,6 +128,7 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libspu_8005B304", D_80011520);
 void func_8005B584(u_short *addr, u_long size)
 {
     u_short stat;
+    u_short cnt;
     long n, j;
     u_long i;
 
@@ -142,7 +143,8 @@ void func_8005B584(u_short *addr, u_long size)
         for (j = 0; j < n; j += 2) {
             D_8007E798->trans_data = *addr++;
         }
-        D_8007E798->spucnt = (D_8007E798->spucnt & ~0x30) | 0x10;
+        cnt = D_8007E798->spucnt;
+        D_8007E798->spucnt = (cnt & ~0x30) | 0x10;
         func_8005BDDC();
         i = 0;
         while (D_8007E798->spustat & 0x400) {
@@ -155,7 +157,8 @@ void func_8005B584(u_short *addr, u_long size)
         func_8005BDDC();
         size -= n;
     }
-    D_8007E798->spucnt &= ~0x30;
+    cnt = D_8007E798->spucnt;
+    D_8007E798->spucnt = cnt & ~0x30;
     i = 0;
     while ((D_8007E798->spustat & 0x7FF) != stat) {
         if (++i > 0xF00) {

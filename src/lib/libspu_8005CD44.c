@@ -7,15 +7,15 @@ extern u_short D_8007E8A0[]; /* _spu_ftable */
 #ifdef NON_MATCHING
 u_short func_8005CD44(short cen_hi, short cen_lo, short note_hi, short note_lo)
 {
-    short ns, octave, idx;
+    short ns, idx, octave;
     u_short fine;
     u_long pitch;
 
     fine = note_lo + cen_lo;
     ns = note_hi + (fine >> 7) - cen_hi;
     octave = ns / 12 - 2;
+    fine %= 128;
     idx = ns % 12;
-    fine &= 0x7F;
     if (idx < 0) {
         idx += 12;
         octave = ns / 12 - 3;

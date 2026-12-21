@@ -147,7 +147,6 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libcd_800586D4", D_800113E4);
 
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd_800586D4", D_800113FC);
 
-#ifdef NON_MATCHING
 int func_80058A4C(int retry)
 {
     u_char param[4];
@@ -171,8 +170,7 @@ int func_80058A4C(int retry)
         func_80057D04(D_800113FC);
         func_80056130(9, 0, 0);
         if (func_80056130(2, (u_char *)func_80055FB4(), 0) == 0) {
-            D_8007D4F8.rcnt = -1;
-            return D_8007D4F8.rcnt;
+            return D_8007D4F8.rcnt = -1;
         }
     }
     func_8005602C();
@@ -180,8 +178,7 @@ int func_80058A4C(int retry)
     param[0] = mode;
     if (mode != func_80055F94() || retry) {
         if (func_80056130(0xE, param, 0) == 0) {
-            D_8007D4F8.rcnt = -1;
-            return D_8007D4F8.rcnt;
+            return D_8007D4F8.rcnt = -1;
         }
     }
     D_8007D4F8.pos = func_8005A178(func_80055FB4());
@@ -195,9 +192,6 @@ int func_80058A4C(int retry)
     D_8007D4F8.ctime = func_8005A2B4(-1);
     return D_8007D4F8.rcnt;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libcd_800586D4", func_80058A4C);
-#endif
 
 static inline int cd_read_wait(void)
 {

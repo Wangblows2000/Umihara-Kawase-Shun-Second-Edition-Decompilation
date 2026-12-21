@@ -146,8 +146,10 @@ Hand-written (keep as `.s`, no point in C):
   PAD_dr, ChangeClearRCnt C(0A), ReturnFromException B(17), the _card_* stubs
   and malloc/free. `_96_init` (0x800503C4) is a stub followed by two data
   words (0x00007350, 0x00450000). splat emitted it as `dlabel`.
-  The stub at 0x8005E3C4 (B(0x0A), WaitEvent?) is mis-split: splat merged
-  it with the following C function `_SpuIsInAllocateArea` (real start 0x8005E3D4).
+  The stub at 0x8005E3C4 (B(0x0A), WaitEvent?) was mis-split: splat merged
+  it with the following C function `_SpuIsInAllocateArea`. Since round 7 the
+  .s holds only the 16-byte stub, and func_8005E3D4 is C in
+  src/lib/libspu_8005E3C4.c. funcs.txt and asm_templates.txt are updated too.
 - **syscall**: EnterCriticalSection / ExitCriticalSection (`li a0,1/2; syscall`).
 - **SN startup**: `__SN_ENTRY_POINT` (clears bss, sets `$sp`/`$gp`, InitHeap,
   main), and `__main` (`jr ra`; also compiles from `void __main(void){}`).

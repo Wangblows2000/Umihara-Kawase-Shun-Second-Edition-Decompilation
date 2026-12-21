@@ -34,8 +34,10 @@ extern CdlCB D_8007D1C0; /* CD_cbsync */
 extern CdlCB D_8007D1C4; /* CD_cbready */
 extern char *D_8007D1E4[]; /* CD_comstr */
 extern char *D_8007D264[]; /* CD_intstr */
-extern int D_8007D304[];  /* commands that clear the ready status */
-extern int D_8007D404[];  /* parameter count per command */
+/* per-command tables: [0] Acknowledge completes the command, [1] command
+   clears the ready status, [2] Acknowledge carries status, [3] parameter
+   count */
+extern int D_8007D284[4][32];
 
 extern u_char D_800B9340[8]; /* sync result */
 extern u_char D_800B9348[8]; /* ready result */
@@ -125,8 +127,6 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_80011110);
 /* getintr */
 #ifdef NON_MATCHING
 extern int D_8007D1D4;     /* shell open count */
-extern int D_8007D284[];   /* commands whose Acknowledge completes them */
-extern int D_8007D384[];   /* commands whose Acknowledge carries status */
 extern char D_800110D4[];  /* "DiskError: " */
 extern char D_800110E0[];  /* "com=%s,code=(%02x:%02x)\n" */
 extern char D_800110FC[];  /* "CDROM: unknown intr" */
@@ -155,7 +155,7 @@ int func_80056594(void)
     *D_8007D484 = 1;
     *D_8007D490 = 7;
     *D_8007D48C = 7;
-    if (intr != 3 || D_8007D384[D_8007D1DD]) {
+    if (intr != 3 || D_8007D284[2][D_8007D1DD]) {
         if (!(D_8007D1CC & 0x10) && (result[0] & 0x10))
             D_8007D1D4++;
         D_8007D1CC = result[0];
@@ -175,7 +175,7 @@ int func_80056594(void)
             COPY8(D_800B9340, result);
             return 2;
         }
-        if (D_8007D284[D_8007D1DD]) {
+        if (D_8007D284[0][D_8007D1DD]) {
             D_8007D49C.sync = 3;
             COPY8(D_800B9340, result);
             return 1;
@@ -281,14 +281,13 @@ int func_80056D78(int mode, u_char *result)
 }
 
 /* CD_cw */
-#ifdef NON_MATCHING
 int func_80057040(u_char com, u_char *param, u_char *result, int async)
 {
     int i;
 
     if (D_8007D1C8 > 1)
         func_80050974(D_80011144, D_8007D1E4[com]);
-    if (D_8007D404[com] && param == 0) {
+    if (D_8007D284[3][com] && param == 0) {
         if (D_8007D1C8 > 0)
             func_80050974(D_8001114C, D_8007D1E4[com]);
         return -2;
@@ -300,10 +299,10 @@ int func_80057040(u_char com, u_char *param, u_char *result, int async)
     if (com == 14)
         D_8007D1DC = param[0];
     D_8007D49C.sync = 0;
-    if (D_8007D304[com])
+    if (D_8007D284[1][com])
         D_8007D49C.ready = 0;
     *D_8007D484 = 0;
-    for (i = 0; i < D_8007D404[com]; i++)
+    for (i = 0; i < D_8007D284[3][com]; i++)
         *D_8007D48C = param[i];
     D_8007D1DD = com;
     *D_8007D488 = com;
@@ -319,9 +318,6 @@ int func_80057040(u_char com, u_char *param, u_char *result, int async)
     COPY8(result, D_800B9340);
     return D_8007D49C.sync == 5 ? -1 : 0;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libcd_80056594", func_80057040);
-#endif
 
 /* CD_vol */
 inline int func_8005744C(u_char *vol)

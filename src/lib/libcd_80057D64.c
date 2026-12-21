@@ -113,10 +113,9 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_8001138C);
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_800113A8);
 
 /* CdSearchFile */
-#ifdef NON_MATCHING
 CdlFILE *func_80057D64(CdlFILE *fp, char *name)
 {
-    char tmp[16];
+    char tmp[32];
     char *p, *q;
     int i, dir;
 
@@ -178,9 +177,6 @@ CdlFILE *func_80057D64(CdlFILE *fp, char *name)
         func_80050974(D_80011258, tmp);
     return 0;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libcd_80057D64", func_80057D64);
-#endif
 
 /* _cmp */
 int func_8005803C(char *s1, char *s2)
@@ -189,11 +185,10 @@ int func_8005803C(char *s1, char *s2)
 }
 
 /* CD_newmedia */
-#ifdef NON_MATCHING
 int func_8005805C(void)
 {
     u_char *buf = D_800BAF78;
-    u_char *cp, *end;
+    u_char *cp;
     int i, n;
     int ptbl;
 
@@ -216,14 +211,13 @@ int func_8005805C(void)
     if (D_8007D1C8 > 1)
         func_80050974(D_800112F0);
     cp = buf;
-    end = buf + 2048;
     i = 0;
-    while (cp < end) {
+    while (cp < buf + 2048) {
         if (*cp == 0)
             break;
         *(B4 *)&D_800B9978[i].pos = *(B4 *)(cp + 2);
-        D_800B9978[i].id = i + 1;
         D_800B9978[i].parent = cp[6];
+        D_800B9978[i].id = i + 1;
         func_80055A34(D_800B9978[i].name, (char *)cp + 8, cp[0]);
         D_800B9978[i].name[cp[0]] = 0;
         cp += cp[0] + 8 + (cp[0] & 1);
@@ -240,9 +234,6 @@ int func_8005805C(void)
         func_80050974(D_80011324, i);
     return 1;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libcd_80057D64", func_8005805C);
-#endif
 
 /* CD_searchdir */
 int func_80058320(int dir, char *name)
@@ -268,7 +259,7 @@ int func_800583C4(int dir)
 
     if (dir == D_8007D4E8)
         return 1;
-    if (func_80058660(1, D_800B9978[dir - 1].pos, (u_long *)D_800BAF78) != 1) {
+    if (func_80058660(1, (D_800B9978 + dir - 1)->pos, (u_long *)D_800BAF78) != 1) {
         if (D_8007D1C8 > 0)
             func_80050974(D_80011348);
         return -1;
@@ -276,7 +267,8 @@ int func_800583C4(int dir)
     if (D_8007D1C8 > 1)
         func_80050974(D_80011368);
     cp = D_800BAF78;
-    for (i = 0; cp < D_800BAF78 + 2048 && i < 64; i++) {
+    i = 0;
+    while (cp < D_800BAF78 + 2048) {
         if (*cp == 0)
             break;
         *(B4 *)&pos = *(B4 *)(cp + 2);
@@ -299,6 +291,8 @@ int func_800583C4(int dir)
             func_80050974(D_8001138C, D_800B9378[i].pos.minute, D_800B9378[i].pos.second,
                           D_800B9378[i].pos.sector, D_800B9378[i].size, D_800B9378[i].name);
         cp += cp[0];
+        if (++i >= 64)
+            break;
     }
     D_8007D4E8 = dir;
     if (i < 64)

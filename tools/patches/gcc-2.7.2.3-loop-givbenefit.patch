@@ -1,0 +1,36 @@
+--- a/loop.c	2026-12-21 14:53:14.296369136 +0000
++++ b/loop.c	2026-12-21 14:53:14.297805350 +0000
+@@ -5514,14 +5514,31 @@
+ 	    /* g2->new_reg set by `combine_givs_p'  */
+ 	    g2->same = g1;
+ 	    g1->combined_with = 1;
+-	    g1->benefit += g2->benefit;
++
++	    /* If one of these givs is a DEST_REG that was only used
++	       once, by the other giv, this is actually a single use.
++	       The DEST_REG has the correct cost, while the other giv
++	       counts the REG use too often.  */
++	    if (g2->giv_type == DEST_REG
++		&& n_times_used[REGNO (g2->dest_reg)] == 1
++		&& g2->replaceable
++		&& reg_mentioned_p (g2->dest_reg, PATTERN (g1->insn)))
++	      g1->benefit = g2->benefit;
++	    else if (g1->giv_type != DEST_REG
++		     || n_times_used[REGNO (g1->dest_reg)] != 1
++		     || ! g1->replaceable
++		     || ! reg_mentioned_p (g1->dest_reg,
++					   PATTERN (g2->insn)))
++	      {
++		g1->benefit += g2->benefit;
++		g1->times_used += g2->times_used;
++	      }
+ 	    /* ??? The new final_[bg]iv_value code does a much better job
+ 	       of finding replaceable giv's, and hence this code may no
+ 	       longer be necessary.  */
+ 	    if (! g2->replaceable && REG_USERVAR_P (g2->dest_reg))
+ 	      g1->benefit -= copy_cost;
+ 	    g1->lifetime += g2->lifetime;
+-	    g1->times_used += g2->times_used;
+ 
+ 	    if (loop_dump_stream)
+ 	      fprintf (loop_dump_stream, "giv at %d combined with giv at %d\n",

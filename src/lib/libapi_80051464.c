@@ -190,10 +190,10 @@ int func_80051850(void)
 {
     volatile int *p = D_8006BDF0;
 
-    if (!(p[1] & 1))
-        return 0;
-    if (p[0] & 1)
-        return 1;
+    if (p[1] & 1) {
+        if (p[0] & 1)
+            return 1;
+    }
     return 0;
 }
 #else

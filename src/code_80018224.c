@@ -350,8 +350,8 @@ INCLUDE_ASM("asm/nonmatchings/code_80018224", func_800186E0);
 /* 47 insns off (b must be short: it is loaded at entry). The table pointer t must share s0 with the (a+1)>>1 index; here it gets v1, so the index is computed before the table loads. */
 static inline void inl_SetSprt(Sprt *p, u16 u, u16 w, u16 h, short x, short y) {
     p->u0 = u;
-    q->x0 = x;
-    q->y0 = y;
+    p->x0 = x;
+    p->y0 = y;
     p->w = w;
     p->h = h;
 }
@@ -392,6 +392,9 @@ INCLUDE_ASM("asm/nonmatchings/code_80018224", func_80019AB4);
 #endif
 
 #ifdef NON_MATCHING
+/* func_80019CF0: structure matches (91 insns off aligned). Remaining: the target keeps
+   the line pointer in two registers (t2 and an s0 copy, both stepped by 0x10) and
+   i in t9; here p is spilled. */
 /* rope node, o + 0xA6 + 0x10 * k */
 typedef struct {
     short x, y;
@@ -412,7 +415,6 @@ void func_80019AB4();
 
 void func_80019CF0(Player *o) {
     LineF2 *p;
-    LineF2 *q;
     RopeNode *n;
     SVec2 *v;
     short cnt, acc;
@@ -475,10 +477,11 @@ void func_80019CF0(Player *o) {
                 nx = x;
                 ny = y;
                 pos = s;
-                q = p;
                 while (1) {
+                    LineF2 *q;
                     short ax, ay;
 
+                    q = p++;
                     next = (pos | 0xF) + 1;
                     if (next > e) {
                         next = e;
@@ -492,17 +495,14 @@ void func_80019CF0(Player *o) {
                     if (pos & 0x10) {
                         q->r0 = 0xFF;
                         q->g0 = 0xE6;
-                        ax = 0xF0;
+                        q->b0 = 0xF0;
                     } else {
                         q->r0 = 0xF0;
                         q->g0 = 0x64;
-                        ax = 0x64;
+                        q->b0 = 0x64;
                     }
-                    q->b0 = ax;
                     nx = ax;
                     func_80055BD4(&D_8007FC30[D_8007F364].ot[0x21], q);
-                    q++;
-                    p++;
                     cnt--;
                     if (cnt <= 0 || next == e) {
                         break;
@@ -957,4 +957,261 @@ short func_8001C620(int x, int y, u8 *out, short *pos) {
     return func_8001C290(idx, bx, 0xC, D_8007F250[by], D_8007F258[h & 7], h >> 3, out);
 }
 
+#ifdef NON_MATCHING
+/* func_8001C7BC: 43 insns off (aligned), same size minus one reorg delay-slot steal.
+   Left: hit/y2 get s7/fp swapped, sx/yy get s0/s1 swapped, and the
+   (u16)x2 < D_8007F30A load is CSEd early (lhu a3) instead of reloaded in the block. */
+u8 D_8007F260[8];
+u8 D_8007F268[8];
+u8 D_8007F270[8];
+short func_8001D814(short x, short y);
+
+int func_8001C7BC(Player *o) {
+    u8 out[8];
+    short pos[4];
+    short ty;
+    short loop;
+    short again;
+    int ox, oy;
+    int nx, ny, ny2;
+    int av;
+    short hit, flags, tx;
+    int sx, x2, cx, cy;
+    short i, j, yy, x3, by, py, k;
+    int m;
+    int prev;
+    int idx;
+    u8 c;
+
+    loop = 2;
+    ox = o->x;
+    hit = 0;
+    oy = o->y;
+    flags = hit;
+    nx = ox + o->vx;
+    ny = oy + o->vy;
+    do {
+        again = 1;
+        ty = tx = -1;
+        if (!func_8001C620(nx, ny, out, pos)) {
+            o->x = nx;
+            o->y = ny;
+            return (hit << 16) | (u16)flags;
+        }
+        if ((u16)((nx >> 8) - 6) > (short)D_8007F30A - 0xC) {
+            goto check;
+        }
+        by = pos[3];
+        if (flags & 0xC000) {
+            flags |= 1;
+            return flags;
+        }
+        prev = 0;
+        tx = -1;
+        for (i = prev; i < 12; i++) {
+            j = by + i;
+            m = out[j >> 3] & D_8007F260[j & 7];
+            if (m) {
+                if (tx < 0 && i != 0 && prev == 0) {
+                    tx = i - 1;
+                }
+            } else if (prev && tx < 6) {
+                ty = i;
+                tx = -1;
+            }
+            prev = m;
+        }
+        if (ty < 0) {
+            if (tx < 0) {
+                goto check;
+            }
+        } else if (tx >= 0) {
+            goto check;
+        }
+        av = o->vx;
+        if (av < 0) {
+            av = -av;
+        }
+        if (ty >= 0) {
+            ny2 = (ny & 0xFFFF00) + (ty << 8);
+            if (((ny2 >> 8) - (oy >> 8) - 1) * 2 > (av >> 8)) {
+                goto check;
+            }
+            sx = nx >> 8;
+            yy = ty + (ny >> 8) - 7;
+            if ((func_8001D814(sx - 6, yy) & 0x7E00) == 0x1E00) {
+                goto check;
+            }
+            if ((func_8001D814(sx + 5, yy) & 0x7E00) == 0x1C00) {
+                goto check;
+            }
+            ny = ny2;
+            flags = (flags & 0x3AFF) | 0x4100;
+            hit = 0;
+        }
+        if (tx >= 0) {
+            int y2;
+
+            ny2 = (ny | 0xFF) + ((tx - 11) << 8);
+            y2 = ny2 >> 8;
+            if ((av >> 8) < ((oy >> 8) - y2 - 1) * 2) {
+                goto check;
+            }
+            sx = nx >> 8;
+            x3 = sx - 6;
+            yy = tx + (ny >> 8) - 5;
+            if ((func_8001D814(x3, yy) & 0x7E00) == 0x1A00) {
+                goto check;
+            }
+            if ((func_8001D814(sx + 5, yy) & 0x7E00) == 0x1800) {
+                goto check;
+            }
+            ny = ny2;
+            flags = (flags & 0x3AFF) | 0x8400;
+            {
+                short px, py, bx, by, idx, s;
+                int k;
+
+                px = x3;
+                py = y2 + 0x1B;
+                s = bx = px & 7;
+                by = py & 7;
+                if (py < -0xC) {
+                    py = -0xC;
+                    by = 4;
+                }
+                if (py >= D_8007F30C) {
+                    py = D_8007F30C;
+                    by = 0;
+                }
+                idx = D_8007F388 * (py >> 3) + (px >> 3);
+                m = D_8007F268[bx];
+                for (i = hit = 0; i < 12; i += 8 - s, idx++, m = 0xFF, s = 0) {
+                    k = 12 - i;
+                    if (k < 8) {
+                        m &= D_8007F270[k];
+                    }
+                    if (m & D_80067DF4[D_8007F310[idx]][by]) {
+                        if (hit < D_8007F318[idx]) {
+                            hit = D_8007F318[idx];
+                        }
+                    }
+                }
+            }
+        }
+        again = 0;
+    check:
+        if (again) {
+            int x0;
+
+            x0 = nx >> 8;
+            x2 = x0 - 6;
+            if (x2 < 0) {
+                nx = 0x600;
+                flags = (flags & 0xFF) | 0x2000;
+                continue;
+            }
+            if ((short)D_8007F30A < x0 + 6) {
+                nx = ((short)D_8007F30A - 6) << 8;
+                flags = (flags & 0xFF) | 0x1000;
+                continue;
+            }
+            yy = 0;
+            c = 0;
+            if (ty >= 0 && tx < 0) {
+                if (o->vx >= 0) {
+                    x2 = x0 + 5;
+                }
+                yy = ty + (ny >> 8) - 7;
+                if ((u16)x2 < D_8007F30A && (u16)yy < (u16)D_8007F30C) {
+                    c = (func_8001D814(x2, yy) >> 8) & 0x7F;
+                }
+            }
+            if (ty < 0 && tx >= 0) {
+                if (o->vx < 0) {
+                    x2 = (nx >> 8) - 6;
+                } else {
+                    x2 = (nx >> 8) + 5;
+                }
+                yy = tx + (ny >> 8) - 5;
+                if ((u16)x2 < D_8007F30A && (u16)yy < (u16)D_8007F30C) {
+                    c = (func_8001D814(x2, yy) >> 8) & 0x7F;
+                }
+            }
+            if (o->vx < 0) {
+                if ((c & 0xFA) == 0x1A) {
+                    c = D_80067DF4[c][yy & 7];
+                    for (i = 0; i < 8; i++) {
+                        if (!(c & D_8007F260[i])) {
+                            break;
+                        }
+                    }
+                    j = i;
+                    if (tx >= 0) {
+                        j = i + (11 - tx) / 2;
+                    }
+                    if (ty >= 0) {
+                        j = i + ty / 2;
+                    }
+                    if ((i ^ j) & 0xFFF8) {
+                        i = (i & ~7) + 8;
+                    } else {
+                        i = j;
+                    }
+                    nx = ((nx - 0x600) & 0xFFF800) + ((i + 6) << 8);
+                    if ((ox & 0xFFFF00) + 0x300 < nx) {
+                        break;
+                    }
+                    flags = (flags & 0xFF) | 0x2800;
+                    hit = 0;
+                } else {
+                    nx = ((nx - 0x600) & 0xFFF800) + 0xE00;
+                    if ((ox & 0xFFFF00) + 0x100 < nx) {
+                        break;
+                    }
+                    flags = (flags & 0xFF) | 0x2000;
+                    hit = 0;
+                }
+            } else {
+                if ((c & 0xFA) == 0x18) {
+                    c = D_80067DF4[c][yy & 7];
+                    for (i = 7; i >= 0; i--) {
+                        if (!(c & D_8007F260[i])) {
+                            break;
+                        }
+                    }
+                    j = i;
+                    if (tx >= 0) {
+                        j = i - (11 - tx) / 2;
+                    }
+                    if (ty >= 0) {
+                        j = i - ty / 2;
+                    }
+                    if (((i + 1) ^ (j + 1)) & 0xFFF8) {
+                        i = ((i + 1) & ~7) - 1;
+                    } else {
+                        i = j;
+                    }
+                    nx = ((nx + 0x500) & 0xFFF800) + ((i - 5) << 8) + 0xFF;
+                    if (nx < (ox & 0xFFFF00) - 0x300) {
+                        break;
+                    }
+                    flags = (flags & 0xFF) | 0x1200;
+                    hit = 0;
+                } else {
+                    nx = ((nx + 0x500) & 0xFFF800) - 0x501;
+                    if (nx < (ox & 0xFFFF00) - 0x100) {
+                        break;
+                    }
+                    flags = (flags & 0xFF) | 0x1000;
+                    hit = 0;
+                }
+            }
+        }
+    } while (--loop != -1);
+    flags |= 1;
+    return flags;
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001C7BC);
+#endif

@@ -41,18 +41,22 @@ def main():
     if "-j" in a:
         j = int(a[a.index("-j") + 1])
     paths = [x for x in a if x.endswith(".c")]
+    good_nm = []
     ok = {"fdiff": 0, "nmdiff": 0}
     bad = {"fdiff": [], "nmdiff": []}
     with cf.ThreadPoolExecutor(j) as ex:
         for (kind, p, f), good in ex.map(run, list(jobs(paths, nm))):
             if good:
                 ok[kind] += 1
+                if kind == "nmdiff":
+                    good_nm.append(f)
             else:
                 bad[kind].append(f)
     print(f"C functions: {ok['fdiff']} match, {len(bad['fdiff'])} differ: {' '.join(bad['fdiff'])}")
     if nm:
         print(f"NON_MATCHING blocks: {ok['nmdiff']} now match: "
               f"{len(bad['nmdiff'])} still differ")
+        print("now matching: " + " ".join(good_nm))
 
 
 if __name__ == "__main__":

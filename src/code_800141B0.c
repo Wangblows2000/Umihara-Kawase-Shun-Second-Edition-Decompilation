@@ -90,7 +90,7 @@ typedef struct {
     s16 unk14;
     s16 unk16;
     s16 unk18;
-    u16 pad1A;
+    s16 unk1A;
     s16 unk1C;
     s16 unk1E;
     s16 unk20;
@@ -119,11 +119,11 @@ typedef struct {
     s16 unk58;
     s16 unk5A;
     s16 unk5C;
-    u16 pad5E;
+    s16 unk5E;
     s16 unk60;
     s16 unk62;
     s16 unk64;
-    u16 pad66;
+    s16 unk66;
     s16 unk68;
     s16 unk6A;
     s16 unk6C;
@@ -131,9 +131,13 @@ typedef struct {
     s16 unk76;
     s16 unk78;
     u16 unk7A;
-    u8 pad7C[0x4];
+    s16 unk7C;
+    s16 unk7E;
     s16 unk80;
-    u8 pad82[0x1E];
+    u8 pad82[0x16];
+    s16 unk98;
+    s16 unk9A;
+    u8 pad9C[0x4];
     s16 unkA0;
     s16 unkA2;
     s16 unkA4;
@@ -357,10 +361,1040 @@ void func_8001435C(Player *o) {
     }
 }
 
+#ifdef NON_MATCHING
+/* Draft: full structure and size (2396 vs 2395); remaining diffs are regalloc/scheduling
+ * (r/s4 sharing, o in s2) and a few delay-slot/block-placement spots. */
+typedef struct {
+    s16 unk0;
+    s16 unk2;
+    int unk4;
+    int unk8;
+    int unkC;
+    int unk10;
+    s16 unk14;
+    s16 unk16;
+    s16 unk18;
+    s16 unk1A;
+} PlayerHead;
+
+typedef struct {
+    u8 r, g, b, a;
+} Byte4;
+
+extern int D_8007F354;
+short D_8007F3B4;
+short D_8007F398[4];
+u8 *D_8007F310;
+u8 *D_8007F318;
+u16 D_8007F388;
+short D_8007F3B6;
+short D_8007F3B8;
+extern u16 D_8007F630[];
+extern s16 D_80067874[][2];
+extern s16 D_80067844[2][6][2];
+extern s16 D_80067804[];
+extern s16 D_800678C4[];
+extern s16 D_800678E4[2][32];
+extern u8 D_80067CF4[][8];
+extern s16 D_80080190[];
+extern u16 D_8007F830[];
+extern short D_8006A0D8[];
+extern short D_8007F3D0;
+extern Byte4 D_80084A68[];
+int func_80014048(Player *o, int a1);
+short func_8001D814(short x, short y);
+short func_80023580(int, int);
+
+void func_80014864(Player *o) {
+    PlayerHead saved;
+    int pad;
+    int fy;
+    short k;
+    int s0;
+    int s3;
+    short s4;
+    short s5;
+    short y6;
+    u16 *tbl;
+    short x;
+    short t0;
+    short t1;
+    short a3;
+    short a2;
+    int a1;
+    int v;
+    int r;
+    u16 fl;
+    u16 p30;
+    u8 t2;
+    int t20;
+
+    pad = D_8007F354;
+    s0 = (pad >> 12) & 0xF;
+    if (pad & 0x80) {
+        s0 |= 0x20;
+    }
+    if (pad & 0x40) {
+        s0 |= 0x10;
+    }
+    if (pad & 0xF) {
+        if (pad & 8) {
+            s0 |= 0x300;
+        }
+        if (pad & 2) {
+            s0 |= 0x600;
+        }
+        if (pad & 4) {
+            s0 |= 0x900;
+        }
+        if (pad & 1) {
+            s0 |= 0xC00;
+        }
+    }
+    fl = o->unk1C;
+    fy = o->unk8;
+    D_8007F3A8 = o->unk1C = s0;
+    o->unk68 = 0;
+    o->unk6A = 0;
+    D_8007F3B4 = o->unk1E = s0 & ~fl;
+    o->unk44 = o->unkC;
+    o->unk48 = o->unk10;
+    if (!(o->unk0 & 0x8000)) {
+        return;
+    }
+    k = 0;
+    if (o->unk5C) {
+        func_800141B0(o);
+        return;
+    }
+    if (o->unk50) {
+        func_8001435C(o);
+        return;
+    }
+    if (o->unk62) {
+        if (o->unk64) {
+            o->unk60 = 0x3C;
+        }
+        D_8007F3B4 = 0;
+        D_8007F3A8 = 0;
+        if (--o->unk62 == 0) {
+            if (o->unk64) {
+                o->unk64 = 0;
+                o->unk62 = 0x3C;
+            } else {
+                func_8003AD78(0xD);
+                o->unk2A = 8;
+            }
+        }
+    }
+    if (o->unk60) {
+        o->unk60--;
+    }
+    if (o->unk0 & 0x1000) {
+        if (o->unk62) {
+            o->unk0 &= ~0x1000;
+            goto L14DB0;
+        }
+        o->unk0 &= ~2;
+        s4 = o->unk30 >> 3;
+        if (o->unk0 & 1) {
+            s4 += 6;
+        }
+        s5 = 3;
+        tbl = D_8007F630;
+        x = D_80067874[s4][0] + (o->unk4 >> 8);
+        y6 = k = D_80067874[s4][1] + (o->unk8 >> 8);
+        do {
+            s4 = func_8001D814(x, k);
+            if (s4 == 0) {
+                break;
+            }
+            k += tbl[s4 & 0xFF];
+        } while (--s5);
+        if (s5 == 0) {
+            goto L14D80;
+        }
+        s5 = 3;
+        do {
+            s0 = k + 1;
+            s4 = func_8001D814(x, s0);
+            if (s4) {
+                break;
+            }
+            k = s0;
+        } while (--s5);
+        if (s5 == 0) {
+            goto L14D80;
+        }
+        o->unk1A = s4 & 0xFF;
+        s0 = o->unk4;
+        s3 = o->unk8;
+        o->unkC = 0;
+        o->unk10 = (k - y6) << 8;
+        if (func_8001AD60(o) & 1) {
+            goto dead;
+        }
+        if (s0 + o->unkC != o->unk4 || s3 + o->unk10 != o->unk8) {
+            goto L14D60;
+        }
+        fl = D_8007F3A8;
+        o->unk10 = 0;
+        o->unkC = 0;
+        s4 = fl & 1;
+        if (fl & 4) {
+            s4 = -1;
+        }
+        if (fl & 8) {
+            s4 = (o->unk0 & 1) ? 1 : -1;
+        }
+        if (D_8007F3A8 & 2) {
+            s4 = (o->unk0 & 1) ? -1 : 1;
+        }
+        p30 = o->unk30;
+        v = p30 + s4;
+        o->unk30 = v;
+        if ((v & 7) >= 5) {
+            if (s4 >= 0) {
+                o->unk30 = (v & ~7) + 8;
+            } else {
+                o->unk30 = (v & ~7) + 4;
+            }
+        }
+        if ((o->unk30 ^ p30) & 0xFFF8) {
+            if ((u16)o->unk30 >= 0x30) {
+                goto L14D80;
+            }
+            s4 = (u16)s4 >> 15;
+            s5 = o->unk30 >> 3;
+            if (o->unk0 & 1) {
+                o->unkC = -D_80067844[s4][s5][0];
+            } else {
+                o->unkC = D_80067844[s4][s5][0];
+            }
+            o->unk10 = D_80067844[s4][s5][1];
+        }
+        s0 = o->unk4;
+        s3 = o->unk8;
+        if (func_8001AD60(o) & 1) {
+            goto dead;
+        }
+        if (s0 + o->unkC != o->unk4 || s3 + o->unk10 != o->unk8) {
+        L14D60:
+        o->unk4 = s0;
+        o->unk8 = s3;
+        o->unk10 = 0;
+        o->unkC = 0;
+        if (func_8001AD60(o) & 1) {
+            goto dead;
+        }
+        L14D80:
+            o->unk0 &= ~0x1000;
+        } else {
+            o->unk10 = 0;
+            o->unkC = 0;
+            o->unk20 = (o->unk30 >> 3) + 0x15;
+        }
+    L14DB0:
+        if (!(o->unk0 & 0x1000)) {
+            o->unk0 &= 0xE8F9;
+            o->unk2E = 0;
+            if (o->unk30 >= 0) {
+                o->unk0 |= 2;
+            }
+            o->unk28 = o->unk2A = o->unk30 = 8;
+        }
+        goto tail;
+    }
+    if (o->unk30) {
+        o->unk30--;
+    }
+    if (!(o->unk0 & 0x2000)) {
+        v = D_8007F3A8;
+        if ((v & 5) && (o->unk6C & 0xE000) <= 0x9FFF && o->unk80 == 0) {
+            if (v & 1) {
+                t1 = o->unk3A;
+            } else {
+                t1 = o->unk3A + 8;
+            }
+            if (t1 >= 0 && t1 < D_8007F30C) {
+                a3 = o->unk38;
+                t0 = D_8007F388 * (t1 >> 3) + (a3 >> 3);
+                if (D_8007F310[t0] != 0 || !(D_8007F318[t0] - 1U < 2)) {
+                    t0--;
+                    a3 -= 8;
+                    if (D_8007F310[t0] != 0 || !(D_8007F318[t0] - 1U < 2)) {
+                        goto L1527C;
+                    }
+                }
+                t2 = D_8007F318[t0];
+                if (t2 == 2 && (!(D_8007F3A8 & 1) || !(o->unk0 & 2))) {
+                    goto L1527C;
+                }
+                a3 = (a3 & ~7) + 8;
+                s0 = (a3 << 8) - (o->unk4 - o->unkC);
+                fl = o->unk0;
+                k |= 0x8000;
+                if (fl & 2) {
+                    if (o->unk38 < a3) {
+                        o->unk0 = fl & ~1;
+                        v = 0x100;
+                    } else {
+                        o->unk0 = fl | 1;
+                        v = -0x100;
+                    }
+                    o->unkC = v;
+                }
+                v = a3 << 8;
+                s3 = v - (o->unk4 + o->unkC);
+                if ((s3 < -0x100 || s3 > 0x100) && (s0 ^ s3) >= 0) {
+                    goto L1527C;
+                }
+                o->unk0 = fl;
+                o->unk4 = v;
+                o->unk10 = 0;
+                o->unkC = 0;
+                if (t2 == 1) {
+                    o->unk0 = (fl & 0xC001) | 0x2000;
+                    o->unk8 |= 0xFF;
+                    s4 = 0;
+                    while (D_8007F310[t0] != 0 || D_8007F318[t0] == 2) {
+                        t0 -= D_8007F388;
+                        if (t0 < 0) {
+                            break;
+                        }
+                        s4++;
+                    }
+                    if (s4 & 1) {
+                        o->unk0 |= 0x20;
+                    }
+                } else {
+                    Byte4 *p;
+                    short px;
+                    short py;
+                    int i;
+
+                    o->unk8 = t1 << 8;
+                    o->unk1A = 0;
+                    o->unk5C = 1;
+                    o->unk4 += 0x400;
+                    for (s4 = 3; s4 > 0; s4--) {
+                        if (D_8007F398[s4] == t0) {
+                            break;
+                        }
+                    }
+                    px = a3 - 0x18;
+                    py = t1 - 0x20;
+                    D_8007F3B8 = py;
+                    D_8007F3B6 = px;
+                    o->unk5E = s4;
+                    D_8007F394 = 0;
+                    D_8007F342 |= 0x400;
+                    o->unk38 = (o->unk4 >> 8) - (o->unk0 & 1);
+                    o->unk6C |= 0x180;
+                    o->unk3A = o->unk8 >> 8;
+                    i = ((py >> 4) + 1) * D_8007F3D0 + 2;
+                    p = &D_80084A68[(px >> 4) + i];
+                    p[0].a += 0x2A;
+                    p[1].a += 0x2A;
+                    p[2].a += 0x2A;
+                    p += D_8007F3D0;
+                    p[0].a += 0x2A;
+                    p[1].a += 0x2A;
+                    p[2].a += 0x2A;
+                    p += D_8007F3D0;
+                    p[0].a += 0x2A;
+                    p[1].a += 0x2A;
+                    p[2].a += 0x2A;
+                    func_800141B0(o);
+                    return;
+                }
+            }
+        }
+    }
+L1527C:
+    if (o->unk0 & 0x2000) {
+        if (o->unk62 == 0) {
+            s4 = D_8007F3A8 & 0xF;
+            o->unkC = 0;
+            if (s4 == 8 || s4 == 2) {
+                if (!(o->unk0 & 0x10)) {
+                    goto call48;
+                }
+                s4 = 1;
+            }
+            k = (s4 << 6) & 0x100;
+            s0 = 0x800;
+            if (s4 & 1) {
+                k = -0x100;
+                s0 = -0x100;
+            }
+            if (k) {
+                if (o->unk6C & 0x8000) {
+                    if (func_8001D814((o->unk4 >> 8) - (o->unk0 & 1), (o->unk8 + k) >> 8)) {
+                        k = 0;
+                    }
+                }
+                o->unk8 += k;
+            }
+            v = (o->unk8 + s0) >> 8;
+            if ((u16)v < (u16)D_8007F30C) {
+                t0 = D_8007F388 * ((short)v >> 3) + (o->unk4 >> 11) - 1;
+                if (D_8007F310[t0] != 0 || D_8007F318[t0] == 1) {
+                    goto L153FC;
+                }
+            }
+        }
+    call48:
+        func_80014048(o, fy);
+    L153FC:
+        fl = o->unk0;
+        if (fl & 0x2000) {
+            short w;
+            int yy;
+
+            yy = o->unk8 >> 8;
+            s5 = ((o->unk8 >> 8) + 0x10) >> 3;
+            o->unk0 = fl & ~0x10;
+            w = D_8007F388;
+            s4 = (o->unk4 >> 11) + (((o->unk8 >> 8) + 0x10) >> 3) * D_8007F388 - 1;
+            o->unk20 = (yy % 20) * 8 / 20 + 0x1B;
+            for (t0 = 2; t0 > 0; t0--) {
+                if ((D_8007F310[s4] | D_8007F310[s4 + 1]) &&
+                    !(D_8007F310[s4 - w] | D_8007F310[s4 - w + 1])) {
+                    break;
+                }
+                s4 -= D_8007F388;
+            }
+            if (t0) {
+                v = (s5 + t0 - 2) * 8 - (o->unk8 >> 8);
+                if ((u16)v < 0x10) {
+                    o->unk20 = D_800678C4[(short)v];
+                    o->unk0 |= 0x10;
+                }
+            }
+        }
+        if ((o->unk8 >> 8) >= D_8007F30C + 0xE0) {
+            if ((o->unk0 & 0x8000) && !o->unk5C && !o->unk50) {
+                o->unk50 = 0x3C;
+                o->unk54 = 2;
+                o->unk20 = 0xEF;
+                o->unk62 = 0;
+                o->unk52 = 0;
+                o->unk6C |= 0x80;
+                D_8007F342 |= 0x400;
+            }
+        }
+        goto tail;
+    }
+    if (o->unk0 & 2) {
+        s4 = o->unk0 & 0xA00;
+        if (s4) {
+            s5 = (o->unk66 >> 2) + 8;
+            if (s4 == 0x200 && o->unkC < 0x140) {
+                o->unkC += s5;
+            }
+            if (s4 == 0x800 && o->unkC >= -0x13F) {
+                o->unkC -= s5;
+            }
+            v = o->unk10 + 9;
+        } else {
+            v = o->unk10 + 0x48;
+        }
+        o->unk10 = v;
+        if (v > 0x600) {
+            o->unk10 = 0x600;
+        }
+        if ((D_8007F3A8 & 0xF) == 4) {
+            if (o->unk2A < 4) {
+                o->unk2A++;
+            }
+        } else if (o->unk2A) {
+            o->unk2A--;
+        }
+        a2 = 0x46;
+        a1 = D_80080190[o->unk1A];
+        s0 = 0x24;
+        if (D_8007F830[o->unk1A] & 1) {
+            if (o->unk0 & 0xF00) {
+                s3 = o->unkC + D_80067804[(o->unk0 & 0xF00) >> 8];
+                if (s3 >= -0x400 && s3 <= 0x400) {
+                    o->unkC = s3;
+                }
+            }
+            s0 = 4;
+            a2 = 0x10;
+        } else if (o->unk0 & 0xA00) {
+            s0 = 0xC;
+            a2 = 0x10;
+        }
+        if (o->unk2A) {
+            s0 <<= 1;
+        } else if (o->unk80) {
+            s0 += s0 >> 1;
+        }
+        o->unkC -= a1;
+        if (o->unkC > 0) {
+            o->unkC -= s0;
+            if (o->unkC < 0) {
+                o->unkC = 0;
+            }
+        } else {
+            o->unkC += s0;
+            if (o->unkC > 0) {
+                o->unkC = 0;
+            }
+        }
+        a3 = o->unkC * 3 / 16;
+        if (a3 < 0) {
+            a3 = -a3;
+        }
+        v = D_8007F3A8;
+        if (v & 5) {
+            if (o->unk2E) {
+                a2 = 0;
+            }
+        } else if (!(v & 0xA)) {
+            o->unk2E = 8;
+        } else if (o->unk2E) {
+            o->unk2E--;
+        }
+        if (!(k & 0x8000)) {
+            if ((D_8007F3A8 & 8) && a2) {
+                a3 = 0x40;
+                if (o->unkC >= -0x1DF) {
+                    v = o->unk0 & 0xA00;
+                    if (v) {
+                        if (v == 0x200) {
+                            o->unk10 -= a2;
+                        }
+                        if (v == 0x800) {
+                            o->unk10 += a2;
+                        }
+                        o->unkC -= a2;
+                        if (o->unkC < -0x1E0) {
+                            o->unkC = -0x1E0;
+                        }
+                        if (++o->unk66 < 0x80) {
+                            o->unk66 = 0x80;
+                        }
+                    } else {
+                        o->unkC -= a2;
+                        if (o->unkC < -0x1E0) {
+                            o->unkC = -0x1E0;
+                        }
+                    }
+                }
+                if (!(o->unk0 & 1) && !o->unk80) {
+                    if (o->unk78 < 0x20) {
+                        o->unk78 = (0x10 - o->unk78) & 0x1F;
+                    }
+                    o->unk0 |= 1;
+                }
+            }
+            if ((D_8007F3A8 & 2) && a2) {
+                a3 = 0x40;
+                if (o->unkC < 0x1E0) {
+                    v = o->unk0 & 0xA00;
+                    if (v) {
+                        if (v == 0x200) {
+                            o->unk10 += a2;
+                        }
+                        if (v == 0x800) {
+                            o->unk10 -= a2;
+                        }
+                        o->unkC += a2;
+                        if (o->unkC > 0x1E0) {
+                            o->unkC = 0x1E0;
+                        }
+                        if (++o->unk66 < 0x80) {
+                            o->unk66 = 0x80;
+                        }
+                    } else {
+                        o->unkC += a2;
+                        if (o->unkC > 0x1E0) {
+                            o->unkC = 0x1E0;
+                        }
+                    }
+                }
+                if ((o->unk0 & 1) && !o->unk80) {
+                    if (o->unk78 < 0x20) {
+                        o->unk78 = (0x10 - o->unk78) & 0x1F;
+                    }
+                    o->unk0 &= ~1;
+                }
+            }
+        }
+        if (D_8007F3A8 & 0xA) {
+            o->unk66 -= 8;
+            if (o->unk66 < 0) {
+                o->unk66 = 0;
+            }
+        }
+        if (o->unk62 && o->unk64) {
+            if (o->unk62 & 7) {
+                o->unkC = (o->unk0 & 1) ? -0x40 : 0x40;
+            } else {
+                o->unkC = (o->unk0 & 1) ? -0x200 : 0x200;
+            }
+        }
+        s3 = o->unkC;
+        v = s3 + a1;
+        o->unkC = v;
+        o->unk34 = v;
+        if (v < 0) {
+            o->unk34 = -v;
+        }
+        if (o->unk34 < 0x80) {
+            o->unk34 = 0x80;
+        }
+        if (o->unk34 > 0x1E0) {
+            o->unk34 = 0x1E0;
+        }
+        if (s3 == 0 && (a2 == 0 || !(D_8007F3A8 & 0xA))) {
+            fl = o->unk0;
+            o->unk0 = fl & ~4;
+            if (o->unk76 & 0x1F) {
+                if (fl & 1) {
+                    s4 = 5 - o->unk6C;
+                } else {
+                    s4 = o->unk6C + 1;
+                }
+                if (s4 & 4) {
+                    t20 = (o->unk76 >> 2) + 0x33;
+                } else {
+                    t20 = (o->unk76 >> 2) + 0x2B;
+                }
+            } else {
+                t20 = 8;
+            }
+        } else {
+            o->unk0 |= 4;
+            o->unk28 = (o->unk28 + a3) & 0x7FF;
+            t20 = o->unk28 >> 8;
+        }
+        o->unk20 = t20;
+        if (o->unk2A) {
+            o->unk20 = (o->unk2A >= 4) ? 0x14 : 0x13;
+        }
+        if (D_8007F3B4 & 0x10) {
+            a1 = o->unk10;
+            o->unk4E = 0;
+            o->unk10 = -0x400;
+            v = o->unk0 & 0xA00;
+            if (v) {
+                if (v == 0x200) {
+                    s0 = (o->unkC + a1 * 2) * 2 / 5;
+                    o->unkC = s0 / 2 + 0x1CA;
+                    o->unk10 = s0 - 0x394;
+                }
+                if (v == 0x800) {
+                    s0 = (o->unkC - a1 * 2) * 2 / 5;
+                    o->unkC = s0 / 2 - 0x1CA;
+                    o->unk10 = -s0 - 0x394;
+                }
+            }
+            if (D_8007F830[o->unk1A] & 1) {
+                s4 = o->unk0 & 0x500;
+                if (s4) {
+                    if (s4 == 0x100) {
+                        if (o->unkC >= -0x200 && o->unkC <= 0x200) {
+                            o->unkC = (o->unkC * 4 + a1 * 2) / 5 + 0xC0;
+                        }
+                    }
+                    if (s4 == 0x400) {
+                        if (o->unkC >= -0x200 && o->unkC <= 0x200) {
+                            o->unkC = (o->unkC * 4 - a1 * 2) / 5 - 0xC0;
+                        }
+                    }
+                }
+            }
+            o->unk28 = 0;
+            if ((k & 0x8000) && !(D_8007F3A8 & 0xA)) {
+                o->unkC = 0;
+            }
+        }
+    } else {
+        o->unk10 += 0x48;
+        if (o->unk10 > 0x600) {
+            o->unk10 = 0x600;
+        }
+        if (o->unk28 < 0xF) {
+            if (++o->unk28 == 0xF) {
+                o->unk34 = 0x1E0;
+            }
+        }
+        if (o->unkC > 0) {
+            o->unkC--;
+        }
+        if (o->unkC < 0) {
+            o->unkC++;
+        }
+        if (D_8007F3A8 & 8) {
+            if (-o->unk34 < o->unkC) {
+                o->unkC -= 0x10;
+                if (o->unkC < -o->unk34) {
+                    o->unkC = -o->unk34;
+                }
+            }
+        }
+        if (D_8007F3A8 & 2) {
+            if (o->unkC < o->unk34) {
+                o->unkC += 0x10;
+                if (o->unk34 < o->unkC) {
+                    o->unkC = o->unk34;
+                }
+            }
+        }
+        o->unk20 = (o->unk28 >> 2) + 0xB;
+        if (o->unk28 >= 0xF && func_80023580(o->unkC, o->unk10) >= 0x240) {
+            if (o->unk0 & 1) {
+                s4 = func_80022D34(o->unkC, o->unk10);
+            } else {
+                s4 = func_80022D34(-o->unkC, o->unk10);
+            }
+            t20 = ((s4 + 0x280) & 0x300) >> 8;
+            o->unk68 = t20 + 1;
+            o->unk20 = t20 + 0xF;
+        }
+    }
+    if ((o->unk6C & 0xC000) == 0xC000) {
+        s4 = o->unk98 - o->unk9A;
+        if (s4 > 0) {
+            short dx;
+            struct { s16 x, y; u8 pad[12]; } *pa;
+
+            if ((o->unk7C & 0xF000) == 0x1000) {
+                s4 = ((s4 * ((o->unk7E + 8) >> 4) >> 7) + s4) >> 1;
+            }
+            pa = (void *)&o->unkA6[o->unkA4];
+            dx = pa[0].x - pa[1].x;
+            s5 = func_80022D34(dx, pa[0].y - pa[1].y);
+            if ((o->unk0 & 6) == 6) {
+                if ((dx > 0 && (D_8007F3A8 & 8)) || (dx < 0 && (D_8007F3A8 & 2))) {
+                    s4 = s4 / 4 + s4 / 8;
+                }
+            }
+            if (s4 >= 0x20) {
+                s4 = 0x20;
+            }
+            o->unk3C = (D_8006A0D8[s5] * (s4 * 6 / 4) + 0x40) / 128;
+            o->unkC += o->unk3C;
+            o->unk40 = (D_8006A0D8[(s5 - 0x100) & 0x3FF] * (s4 * 5 / 4) + 0x40) / 128;
+            o->unk10 += o->unk40;
+        }
+    }
+    fl = o->unk0;
+    if (fl & 2) {
+        if (fl & 0xA00) {
+            if ((u16)o->unk10 < 0x280) {
+                o->unk10 = o->unk10 * 2 + 0x180;
+                if (o->unk10 > 0x280) {
+                    o->unk10 = 0x280;
+                }
+            }
+        } else if (fl & 0x500) {
+            s0 = o->unkC;
+            if (s0 < 0) {
+                s0 = -s0;
+            }
+            v = (s0 >> 1) + 0x140;
+            if ((u32)o->unk10 < (u32)v) {
+                o->unk10 = v;
+            }
+        } else if ((u16)o->unk10 < 0x140) {
+            o->unk10 = 0x140;
+        }
+    }
+    if (o->unk0 & 0xA00) {
+        o->unkC = o->unkC * 31 / 32;
+        if (o->unkC < -0x400) {
+            o->unkC = -0x400;
+        }
+        if (o->unkC > 0x400) {
+            o->unkC = 0x400;
+        }
+    } else {
+        if (o->unkC < -0x700) {
+            o->unkC = -0x700;
+        }
+        if (o->unkC > 0x700) {
+            o->unkC = 0x700;
+        }
+    }
+    if (o->unk10 < -0x600) {
+        o->unk10 = -0x600;
+    }
+    if (o->unk10 > 0x600) {
+        o->unk10 = 0x600;
+    }
+    fl = o->unk0;
+    if (fl & 0xC0) {
+        if (fl & 0x80) {
+            if (o->unkC >= -0x100) {
+                o->unkC -= 0x40;
+                if (o->unkC < -0x100) {
+                    o->unkC = -0x100;
+                }
+            }
+        }
+        if (o->unk0 & 0x40) {
+            if (o->unkC <= 0x100) {
+                o->unkC += 0x40;
+                if (o->unkC > 0x100) {
+                    o->unkC = 0x100;
+                }
+            }
+        }
+    }
+    saved = *(PlayerHead *)o;
+    s0 = func_8001AD60(o);
+    o->unk1A = (s0 >> 16) & 0xFF;
+    r = s0;
+    if (s0 & 1) {
+    dead:
+        if ((o->unk0 & 0x8000) && !o->unk5C && !o->unk50) {
+            o->unk50 = 0x3C;
+            o->unk62 = 0;
+            o->unk6C |= 0x80;
+            D_8007F342 |= 0x400;
+            func_8003AD78(0xB);
+            o->unk52 = 1;
+            o->unk54 = 0x80;
+            o->unk58 = 0x20;
+            o->unk56 = 0;
+            o->unk20 = 0xF5;
+        }
+        return;
+    }
+    o->unk0 &= 0xF03F;
+    v = s0 & 0xF00;
+    switch (v) {
+    case 0x200:
+        if (o->unkC * 4 - o->unk10 * 2 > 0) {
+            r = s0 & 0x7FFF;
+        } else {
+            o->unk4E = 3;
+            o->unk4C = v;
+        }
+        break;
+    case 0x800:
+        if (o->unkC * 4 + o->unk10 * 2 < 0) {
+            r = s0 & 0x7FFF;
+        } else {
+            o->unk4E = 3;
+            o->unk4C = v;
+        }
+        break;
+    default:
+        if (o->unk10 >= 0) {
+            o->unk4E = 0;
+        } else {
+            r &= 0x7FFF;
+        }
+        break;
+    }
+    if (o->unk4E) {
+        o->unk4E--;
+        if (!(r & 0x8000)) {
+            r = (r & 0xF0FF) | (o->unk4C | 0x8000);
+        }
+    }
+    if (r & 0x8000) {
+        if ((saved.unk0 & 0xA02) == 2 && (r & 0xA00)) {
+            o->unkC /= 2;
+        }
+        o->unk0 |= r & 0xF00;
+        a1 = o->unk10;
+        o->unk10 = 0x48;
+        if (!(o->unk0 & 2)) {
+            v = r & 0xA00;
+            if (v) {
+                if (v == 0x200) {
+                    s0 = (o->unkC + a1 * 2) * 2 / 5;
+                    o->unkC = s0 / 2;
+                    o->unk10 = s0 + 0x100;
+                }
+                if (v == 0x800) {
+                    s0 = (o->unkC - a1 * 2) * 2 / 5;
+                    o->unkC = s0 / 2;
+                    o->unk10 = -s0 + 0x100;
+                }
+            }
+            if (D_8007F830[o->unk1A] & 1) {
+                v = o->unk0 & 0x500;
+                if (v) {
+                    if (v == 0x100) {
+                        s0 = (o->unkC * 4 + a1 * 2) / 5;
+                        o->unkC = s0;
+                        o->unk10 = s0 / 2 + 0x100;
+                    }
+                    if (v == 0x400) {
+                        s0 = (o->unkC * 4 - a1 * 2) / 5;
+                        o->unkC = s0;
+                        o->unk10 = -s0 / 2 + 0x100;
+                    }
+                }
+            }
+            if ((D_8007F3A8 & 0xF) == 4) {
+                o->unk2A = 4;
+                v = 0x13;
+            } else {
+                o->unk2A = 0;
+                v = 8;
+            }
+            o->unk20 = v;
+            o->unk2C = 0;
+            if (o->unk62 && !o->unk64) {
+                s0 = (o->unk62 << 3) + 0x100;
+                if (s0 >= 0x200) {
+                    if (s0 > 0x400) {
+                        s0 = 0x400;
+                    }
+                    o->unk10 = -s0;
+                }
+            }
+        }
+        o->unk0 |= 2;
+        if (o->unk2A) {
+            if (o->unk40 >= 0) {
+                o->unk2C = 0;
+            } else {
+                o->unk2C += o->unk40;
+                if (o->unk2C < -0x1800) {
+                    o->unk2C = -0x1800;
+                }
+            }
+            if (o->unk2C >> 7) {
+                o->unk10 = ((o->unk2C >> 7) & 0xFF) - 0x88;
+            }
+        } else {
+            o->unk2C = 0;
+        }
+    } else {
+        o->unk0 &= ~2;
+        if (saved.unk0 & 2) {
+            o->unk28 = 0;
+            o->unk20 = 0xB;
+            if (o->unk62 && o->unk64) {
+                o->unkC = (o->unk0 & 1) ? -0x80 : 0x80;
+            }
+        }
+    }
+    if ((r & 0x4000) && o->unk10 < 0) {
+        o->unk10 = 0;
+        o->unk0 |= r & 0xC0;
+    }
+    if (r & 0x3000) {
+        if (o->unk62 && o->unk64) {
+            if (r & 0x1000) {
+                o->unk0 |= 1;
+            }
+            if (r & 0x2000) {
+                o->unk0 &= ~1;
+            }
+            o->unkC = 0;
+        } else {
+            o->unkC = 0;
+            if (o->unk10 >= 0 && !(r & 0x8000) && !(D_8007F3A8 & 4) && !o->unk80 && !o->unk30) {
+                short m;
+                short xs;
+                short ys;
+
+                m = r & 0x1000;
+                if (m && !(D_8007F3A8 & 2)) {
+                    goto L16BBC;
+                }
+                if ((r & 0x2000) && !(D_8007F3A8 & 8)) {
+                    goto L16BBC;
+                }
+                s5 = m ? 7 : 0;
+                if (s5) {
+                    xs = (o->unk4 + 0xA00) >> 8;
+                } else {
+                    xs = (o->unk4 - 0xA01) >> 8;
+                }
+                s0 = o->unk8 >> 8;
+                ys = s0;
+                if (func_8001D814(xs, s0 - 8)) {
+                    goto L16BBC;
+                }
+                t0 = func_8001D814(xs, s0);
+                if (t0 == 0) {
+                    goto L16BBC;
+                }
+                s4 = s5;
+                if (D_80067CF4[(t0 >> 8) & 0x7F][s4] & 1) {
+                    ys = (s0 & ~7) - 1;
+                    t0 = func_8001D814(xs, ys);
+                }
+                if (s4) {
+                    s3 = ((xs & 0xFFF8) << 8) - 0x800;
+                } else {
+                    s3 = ((xs & 0xFFF8) << 8) + 0x1001;
+                }
+                s4 = s3 >> 8;
+                s0 = ((ys & 0xFFF8) + D_800678E4[s5 & 1][(t0 >> 8) & 0x7F]) << 8;
+                if (func_8001BF00(s4, s0 >> 8)) {
+                    goto L16BBC;
+                }
+                if (func_8001BF00(s5 ? s4 + 1 : s4 - 1, (s0 >> 8) - 0x16)) {
+                    goto L16BBC;
+                }
+                o->unk4 = s3;
+                o->unk8 = s0;
+                o->unk30 = 0;
+                o->unk0 = (o->unk0 | 0x1001) ^ (s5 & 1);
+            }
+        }
+    }
+L16BBC:
+    if (o->unk62) {
+        if (o->unk64) {
+            o->unk20 = ((o->unk62 >> 3) & 3) + 0xF9;
+        } else if ((o->unk0 & 6) == 2) {
+            o->unk20 = 0xF8;
+        } else {
+            o->unk20 = (o->unk10 < 0) ? 0xF6 : 0xF7;
+        }
+    }
+    if ((o->unk8 >> 8) >= D_8007F30C + 0xE0) {
+        if ((o->unk0 & 0x8000) && !o->unk5C && !o->unk50) {
+            o->unk50 = 0x3C;
+            o->unk54 = 2;
+            o->unk20 = 0xEF;
+            o->unk62 = 0;
+            o->unk52 = 0;
+            o->unk6C |= 0x80;
+            D_8007F342 |= 0x400;
+        }
+        return;
+    }
+    if (D_8007F830[o->unk1A] & 4) {
+        if (o->unk48 >= 0 && (o->unk0 & 0x8000) && !o->unk5C && !o->unk50) {
+            o->unk50 = 0x3C;
+            o->unk62 = 0;
+            o->unk6C |= 0x80;
+            D_8007F342 |= 0x400;
+            func_8003AD78(8);
+            o->unk54 = 0x80;
+            o->unk52 = 0;
+            o->unk56 = 0;
+            o->unk20 = 0xEF;
+        }
+    }
+tail:
+    func_80027900(o, fy, 2);
+    o->unk38 = (o->unk4 >> 8) - (o->unk0 & 1);
+    o->unk3A = o->unk8 >> 8;
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/code_800141B0", func_80014864);
+#endif
 
 #ifdef NON_MATCHING
-/* Draft: control flow/structure right; scheduling, regalloc (f/k/x/y) and prim address forms (&o->ft4b[cur] as idx*40+o) still differ. */
+/* Draft: structure/size right (686 vs 689). Remaining: f/e/x/y regalloc, a load-delay nop at entry,
+ * and u0 constants (target stores 0xA0/0x9F but adds -0x60/-0x61; char u gives -0x60 for both).
+ * RECT r2 is only a frame-size placeholder (target frame has 16 bytes of locals, r at sp+0x10). */
 void func_80016DD0(Player *o) {
     short f;
     short s;
@@ -377,8 +1411,10 @@ void func_80016DD0(Player *o) {
     short py;
     u16 w;
     u16 h;
-    u8 u;
+    char u;
     SprEnt *e;
+    RECT r;
+    RECT r2;
     s16 *ofs;
     int off;
 
@@ -473,47 +1509,45 @@ void func_80016DD0(Player *o) {
     if (o->unk0 & 0x2001) {
         o->unkA0 = o->unk38 + ofs[0];
         px = e->x + (x + ofs[0]);
-        o->ft4b[D_8007F364].x0 = px;
-        o->ft4b[D_8007F364].y0 = py;
-        o->ft4b[D_8007F364].x1 = px + w;
-        o->ft4b[D_8007F364].y1 = py;
-        o->ft4b[D_8007F364].x2 = px;
-        o->ft4b[D_8007F364].y2 = py + h;
-        o->ft4b[D_8007F364].x3 = px + w;
-        o->ft4b[D_8007F364].y3 = py + h;
+        (o->ft4b + D_8007F364)->x0 = px;
+        (o->ft4b + D_8007F364)->y0 = py;
+        (o->ft4b + D_8007F364)->x1 = px + w;
+        (o->ft4b + D_8007F364)->y1 = py;
+        (o->ft4b + D_8007F364)->x2 = px;
+        (o->ft4b + D_8007F364)->y2 = py + h;
+        (o->ft4b + D_8007F364)->x3 = px + w;
+        (o->ft4b + D_8007F364)->y3 = py + h;
         u = 0xA0;
-        o->ft4b[D_8007F364].u0 = u;
-        o->ft4b[D_8007F364].v0 = 0;
-        o->ft4b[D_8007F364].u1 = u + w;
-        o->ft4b[D_8007F364].v1 = 0;
-        o->ft4b[D_8007F364].u2 = u;
-        o->ft4b[D_8007F364].v2 = h;
-        o->ft4b[D_8007F364].u3 = u + w;
-        o->ft4b[D_8007F364].v3 = h;
+        (o->ft4b + D_8007F364)->u0 = u;
+        (o->ft4b + D_8007F364)->v0 = 0;
+        (o->ft4b + D_8007F364)->u1 = u + w;
+        (o->ft4b + D_8007F364)->v1 = 0;
+        (o->ft4b + D_8007F364)->u2 = u;
+        (o->ft4b + D_8007F364)->v2 = h;
+        (o->ft4b + D_8007F364)->u3 = u + w;
+        (o->ft4b + D_8007F364)->v3 = h;
     } else {
         o->unkA0 = o->unk38 - ofs[0];
         px = x - ofs[0] - e->x;
-        o->ft4b[D_8007F364].x0 = px;
-        o->ft4b[D_8007F364].y0 = py;
-        o->ft4b[D_8007F364].x1 = px - w;
-        o->ft4b[D_8007F364].y1 = py;
-        o->ft4b[D_8007F364].x2 = px;
-        o->ft4b[D_8007F364].y2 = py + h;
-        o->ft4b[D_8007F364].x3 = px - w;
-        o->ft4b[D_8007F364].y3 = py + h;
+        (o->ft4b + D_8007F364)->x0 = px;
+        (o->ft4b + D_8007F364)->y0 = py;
+        (o->ft4b + D_8007F364)->x1 = px - w;
+        (o->ft4b + D_8007F364)->y1 = py;
+        (o->ft4b + D_8007F364)->x2 = px;
+        (o->ft4b + D_8007F364)->y2 = py + h;
+        (o->ft4b + D_8007F364)->x3 = px - w;
+        (o->ft4b + D_8007F364)->y3 = py + h;
         u = 0x9F;
-        o->ft4b[D_8007F364].u0 = u;
-        o->ft4b[D_8007F364].v0 = 0;
-        o->ft4b[D_8007F364].u1 = u + w;
-        o->ft4b[D_8007F364].v1 = 0;
-        o->ft4b[D_8007F364].u2 = u;
-        o->ft4b[D_8007F364].v2 = h;
-        o->ft4b[D_8007F364].u3 = u + w;
-        o->ft4b[D_8007F364].v3 = h;
+        (o->ft4b + D_8007F364)->u0 = u;
+        (o->ft4b + D_8007F364)->v0 = 0;
+        (o->ft4b + D_8007F364)->u1 = u + w;
+        (o->ft4b + D_8007F364)->v1 = 0;
+        (o->ft4b + D_8007F364)->u2 = u;
+        (o->ft4b + D_8007F364)->v2 = h;
+        (o->ft4b + D_8007F364)->u3 = u + w;
+        (o->ft4b + D_8007F364)->v3 = h;
     }
     if (D_800673A0[o->unk22] >= 0 && o->unk22 != o->unk26) {
-        RECT r;
-
         o->unk26 = o->unk22;
         r.x = 0x1D0;
         r.y = 0x100;
@@ -532,42 +1566,42 @@ void func_80016DD0(Player *o) {
         u = 0x40;
         px = x + e->x;
         py = y + e->y;
-        o->ft4a[D_8007F364].x0 = px;
-        o->ft4a[D_8007F364].y0 = py;
-        o->ft4a[D_8007F364].x1 = px + w;
-        o->ft4a[D_8007F364].y1 = py;
-        o->ft4a[D_8007F364].x2 = px;
-        o->ft4a[D_8007F364].y2 = py + h;
-        o->ft4a[D_8007F364].x3 = px + w;
-        o->ft4a[D_8007F364].y3 = py + h;
-        o->ft4a[D_8007F364].u0 = u;
-        o->ft4a[D_8007F364].v0 = 0;
-        o->ft4a[D_8007F364].u1 = u + w;
-        o->ft4a[D_8007F364].v1 = 0;
-        o->ft4a[D_8007F364].u2 = u;
-        o->ft4a[D_8007F364].v2 = h;
-        o->ft4a[D_8007F364].u3 = u + w;
-        o->ft4a[D_8007F364].v3 = h;
+        (o->ft4a + D_8007F364)->x0 = px;
+        (o->ft4a + D_8007F364)->y0 = py;
+        (o->ft4a + D_8007F364)->x1 = px + w;
+        (o->ft4a + D_8007F364)->y1 = py;
+        (o->ft4a + D_8007F364)->x2 = px;
+        (o->ft4a + D_8007F364)->y2 = py + h;
+        (o->ft4a + D_8007F364)->x3 = px + w;
+        (o->ft4a + D_8007F364)->y3 = py + h;
+        (o->ft4a + D_8007F364)->u0 = u;
+        (o->ft4a + D_8007F364)->v0 = 0;
+        (o->ft4a + D_8007F364)->u1 = u + w;
+        (o->ft4a + D_8007F364)->v1 = 0;
+        (o->ft4a + D_8007F364)->u2 = u;
+        (o->ft4a + D_8007F364)->v2 = h;
+        (o->ft4a + D_8007F364)->u3 = u + w;
+        (o->ft4a + D_8007F364)->v3 = h;
     } else {
         u = 0x3F;
         px = x - e->x;
         py = y + e->y;
-        o->ft4a[D_8007F364].x0 = px;
-        o->ft4a[D_8007F364].y0 = py;
-        o->ft4a[D_8007F364].x1 = px - w;
-        o->ft4a[D_8007F364].y1 = py;
-        o->ft4a[D_8007F364].x2 = px;
-        o->ft4a[D_8007F364].y2 = py + h;
-        o->ft4a[D_8007F364].x3 = px - w;
-        o->ft4a[D_8007F364].y3 = py + h;
-        o->ft4a[D_8007F364].u0 = u;
-        o->ft4a[D_8007F364].v0 = 0;
-        o->ft4a[D_8007F364].u1 = u + w;
-        o->ft4a[D_8007F364].v1 = 0;
-        o->ft4a[D_8007F364].u2 = u;
-        o->ft4a[D_8007F364].v2 = h;
-        o->ft4a[D_8007F364].u3 = u + w;
-        o->ft4a[D_8007F364].v3 = h;
+        (o->ft4a + D_8007F364)->x0 = px;
+        (o->ft4a + D_8007F364)->y0 = py;
+        (o->ft4a + D_8007F364)->x1 = px - w;
+        (o->ft4a + D_8007F364)->y1 = py;
+        (o->ft4a + D_8007F364)->x2 = px;
+        (o->ft4a + D_8007F364)->y2 = py + h;
+        (o->ft4a + D_8007F364)->x3 = px - w;
+        (o->ft4a + D_8007F364)->y3 = py + h;
+        (o->ft4a + D_8007F364)->u0 = u;
+        (o->ft4a + D_8007F364)->v0 = 0;
+        (o->ft4a + D_8007F364)->u1 = u + w;
+        (o->ft4a + D_8007F364)->v1 = 0;
+        (o->ft4a + D_8007F364)->u2 = u;
+        (o->ft4a + D_8007F364)->v2 = h;
+        (o->ft4a + D_8007F364)->u3 = u + w;
+        (o->ft4a + D_8007F364)->v3 = h;
     }
     if (o->unk50 != 0 && o->unk52 == 1) {
         o->ft4a[D_8007F364].y0 = o->ft4a[D_8007F364].y1 = py + h - o->unk58;
@@ -579,8 +1613,6 @@ void func_80016DD0(Player *o) {
         o->ft4a[D_8007F364].x1 = o->ft4a[D_8007F364].x3 = o->ft4a[D_8007F364].x1 + d;
     }
     if (o->unk20 != o->unk24) {
-        RECT r;
-
         o->unk24 = o->unk20;
         r.x = 0x1A0;
         r.y = 0x100;

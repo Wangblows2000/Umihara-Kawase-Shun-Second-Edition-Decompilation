@@ -17,7 +17,25 @@ INCLUDE_ASM("asm/nonmatchings/lib/libspu_8005B304", func_8005B304);
 
 INCLUDE_ASM("asm/nonmatchings/lib/libspu_8005B304", func_8005B584);
 
-INCLUDE_ASM("asm/nonmatchings/lib/libspu_8005B304", func_8005B744);
+/* _spu_FiDMA; 4 diffs: reorg steals i++ into the loop branch slot and emits a compensating i-- on the exit path, the original does not */
+void func_8005B744(void)
+{
+    u_long i;
+
+    if (!D_8007E7E8)
+        func_8005BDDC();
+    D_8007E798->spucnt &= ~0x30;
+    i = 0;
+    while (D_8007E798->spucnt & 0x30) {
+        if (++i > 0xF00)
+            break;
+    }
+    if (D_8007E7D0) {
+        D_8007E7D0();
+        return;
+    }
+    func_80055F74(0xF0000009, 0x20);
+}
 
 /* _spu_FwriteByDMA? (read) */
 void func_8005B800(u_long addr, long trans_addr, long size)
@@ -75,7 +93,35 @@ void func_8005BC10(long idx, u_long val, long flag)
     }
 }
 
+/* _spu_FsetRXXa; 3 diffs: maspsx puts a nop between the remu's mfhi and the
+   beqz reading it (the original has none), and the original copies the
+   shifted value to v1 for the -1 return */
+#ifdef NON_MATCHING
+long func_8005BC54(long flag, u_long addr)
+{
+    u_long a = addr;
+    u_short v;
+
+    if (D_8007E7BC) {
+        if (a % D_8007E7C4) {
+            a += D_8007E7C4;
+            a &= ~D_8007E7C8;
+        }
+    }
+    v = a >> D_8007E7C0;
+    switch (flag) {
+    case -1:
+        return v;
+    case -2:
+        return a;
+    default:
+        ((volatile u_short *)D_8007E798)[flag] = v;
+        return a;
+    }
+}
+#else
 INCLUDE_ASM("asm/nonmatchings/lib/libspu_8005B304", func_8005BC54);
+#endif
 
 /* _spu_FgetRXXa */
 long func_8005BCF8(long idx, long flag)

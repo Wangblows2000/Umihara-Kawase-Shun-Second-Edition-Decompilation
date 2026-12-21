@@ -297,7 +297,6 @@ INCLUDE_ASM("asm/nonmatchings/lib/libcd_80056594", func_800576E4);
 #endif
 
 /* CD_datasync */
-#ifdef NON_MATCHING
 int func_800578C4(int mode)
 {
     set_alarm(D_800111B4);
@@ -311,9 +310,6 @@ int func_800578C4(int mode)
             return 0;
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libcd_80056594", func_800578C4);
-#endif
 
 /* CD_getsector */
 #ifdef NON_MATCHING

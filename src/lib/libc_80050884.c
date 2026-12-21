@@ -20,7 +20,6 @@ int func_80050884(char *s1, char *s2, int n)
     return n < 0 ? 0 : *s1 - *--s2;
 }
 
-#ifdef NON_MATCHING
 /* strncpy: matches with the GCC 2.8 combine REG_N_REFS fix (scratch
    gcc-2.7.2.3-gcc28-backports.patch); stock 2.7.2 spills a dead USE pseudo */
 char *func_80050904(char *d, char *s, int n)
@@ -40,9 +39,6 @@ char *func_80050904(char *d, char *s, int n)
     }
     return r;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/libc_80050884", func_80050904);
-#endif
 
 typedef char *va_list;
 

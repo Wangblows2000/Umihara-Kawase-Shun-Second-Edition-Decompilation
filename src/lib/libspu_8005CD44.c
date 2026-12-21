@@ -35,7 +35,7 @@ INCLUDE_ASM("asm/nonmatchings/lib/libspu_8005CD44", func_8005CD44);
 
 #ifdef NON_MATCHING
 /* _spu_pitch2note */
-long func_8005CE14(short note, short fine, u_short pitch)
+long func_8005CE14(short note, long fine, u_short pitch)
 {
     long i;
     long bit = 0;
@@ -67,8 +67,8 @@ long func_8005CE14(short note, short fine, u_short pitch)
     }
     f++;
     f += fine;
-    n = n + (note + (bit - 12) * 12) + (f >> 7);
-    return (n << 8) | (f & 0x7E);
+    n = n + (note + (bit - 12) * 12) + ((u_short)f >> 7);
+    return (n << 8) | ((u_short)f & 0x7E);
 }
 #else
 INCLUDE_ASM("asm/nonmatchings/lib/libspu_8005CD44", func_8005CE14);

@@ -44,7 +44,6 @@ extern u_short D_800BC108;   /* _svm_onos1 */
 extern u_short D_800BC10A;   /* _svm_onos2 */
 
 /* _SsVmKeyOnNow: score index ((x & 0xFF00) >> 8 combined to srl), sreg_buf address anchors and l/r registers differ */
-#ifdef NON_MATCHING
 void func_800651E4(short vag_count, u_short pitch)
 {
     long vab_vol;
@@ -127,6 +126,3 @@ void func_800651E4(short vag_count, u_short pitch)
     D_800BC838 &= ~D_800BC100;
     D_800BC83A &= ~D_800BC102;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/unk_80065124", func_800651E4);
-#endif

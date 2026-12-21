@@ -362,7 +362,10 @@ void func_80018620(Player *o) {
 }
 
 #ifdef NON_MATCHING
-/* func_800186E0: 1269/1269 insns, 37 differ (init-block sched, unk9E inc tail layout, tail divisor copy, a1/t0 regs). */
+/* func_800186E0: 1269/1269 insns, 8 differ: init-block sh order (0xAE vs 0x86); unk9E inc tail
+ * (target = `n = d & 0xF;` before the <8 test but without cross-jumping the two unk9E++); tail divisor
+ * sign-extend (target splits the end-loop `bi` into its own short var -> plain copy, but then it lands
+ * in a2 instead of t0). */
 extern char D_80010158[];
 extern u16 D_8007F630[];
 extern u16 D_8007F830[];
@@ -460,19 +463,19 @@ void func_800186E0(Player *o) {
         }
         if ((o->unk6C & 0x1000) && (o->flags & 0xB000) == 0x8000 && o->unk80 == 0 && o->unk5C == 0 &&
             o->unk50 == 0 && o->unk62 < 0x50 && o->unk64 == 0) {
-            bi = ((u16)o->unk70 >> 8) & 0xF;
-            if (bi == 0) {
-                bi = o->unk70 & 0xF;
+            n = ((u16)o->unk70 >> 8) & 0xF;
+            if (n == 0) {
+                n = o->unk70 & 0xF;
             }
-            bi = D_80067C6C[bi];
-            if (bi == -1) {
-                bi = (o->flags & 1) << 2;
+            n = D_80067C6C[n];
+            if (n == -1) {
+                n = (o->flags & 1) << 2;
             }
-            o->unk6C = bi | 0xA000;
+            o->unk6C = n | 0xA000;
             o->unk6E = 0;
             o->unkA6 = o->unkB2 = o->unkAA = o->unkB6 = o->unkC2 = o->unkBA = o->unk38;
             o->unkA8 = o->unkB4 = o->unkAC = o->unkB8 = o->unkC4 = o->unkBC = o->unk3A;
-            RN[0].flags = D_80067CAC[bi];
+            RN[0].flags = D_80067CAC[n];
             RN[0].unkB = 0;
             o->unk74 = o->unk72 = 0x80;
             o->unkA4 = o->unk76 = 1;
@@ -748,11 +751,11 @@ void func_800186E0(Player *o) {
             removed = 1;
             continue;
         }
-        n = bi + n;
-        RN[1].len = n;
+        d = bi + n;
+        RN[1].len = d;
         if ((o->unk1C & 0xF20) && !(o->unk6C & 0x1900) && !(o->flags & 0x2000) && !(*(D_8007F830 + RN[1].unkB) & 2)) {
-            if ((u8)n < 2) {
-                n = ~(u8)n;
+            if ((u8)d < 2) {
+                n = ~(u8)d;
                 continue;
             }
             if (removed) {

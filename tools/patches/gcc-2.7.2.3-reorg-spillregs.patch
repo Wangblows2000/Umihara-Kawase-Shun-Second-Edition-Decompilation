@@ -1,0 +1,74 @@
+--- a/reload1.c	2026-12-21 19:39:37.468046259 +0000
++++ b/reload1.c	2026-12-21 19:39:37.507518883 +0000
+@@ -134,6 +134,9 @@
+ /* Number of spill-regs so far; number of valid elements of spill_regs.  */
+ static int n_spills;
+ 
++/* The hard regs used as spill registers in this function (for reorg).  */
++HARD_REG_SET used_spill_regs;
++
+ /* In parallel with spill_regs, contains REG rtx's for those regs.
+    Holds the last rtx used for any given reg, or 0 if it has never
+    been used for spilling yet.  This rtx is reused, provided it has
+@@ -2023,6 +2026,10 @@
+     free (scratch_block);
+   scratch_block = 0;
+ 
++  CLEAR_HARD_REG_SET (used_spill_regs);
++  for (i = 0; i < n_spills; i++)
++    SET_HARD_REG_BIT (used_spill_regs, spill_regs[i]);
++
+   return failure;
+ }
+ 
+--- a/toplev.c	2026-12-21 19:39:37.480714662 +0000
++++ b/toplev.c	2026-12-21 19:39:37.508501816 +0000
+@@ -494,6 +494,10 @@
+    global_alloc.  */
+ 
+ int flag_schedule_insns = 0;
++
++/* The last label number used before reload, so reorg can tell
++   when it's safe to kill spill regs.  */
++int max_label_num_after_reload;
+ int flag_schedule_insns_after_reload = 0;
+ 
+ /* -finhibit-size-directive inhibits output of .size for ELF.
+@@ -3070,6 +3074,10 @@
+ 	     fprintf (global_reg_dump_file, "\n;; Function %s\n\n",
+ 		      IDENTIFIER_POINTER (DECL_NAME (decl))));
+ 
++  /* Save the last label number used so far, so reorg can tell
++     when it's safe to kill spill regs.  */
++  max_label_num_after_reload = max_label_num ();
++
+   /* Unless we did stupid register allocation,
+      allocate remaining pseudo-regs, then do the reload pass
+      fixing up any insns that are invalid.  */
+--- a/reorg.c	2026-12-21 19:39:37.479889919 +0000
++++ b/reorg.c	2026-12-21 19:39:37.509933888 +0000
+@@ -2341,6 +2341,9 @@
+ 
+ static HARD_REG_SET pending_dead_regs;
+ 
++extern HARD_REG_SET used_spill_regs;
++extern int max_label_num_after_reload;
++
+ /* Utility function called from mark_target_live_regs via note_stores.
+    It deadens any CLOBBERed registers and livens any SET registers.  */
+ 
+@@ -2464,6 +2467,14 @@
+ 	  AND_COMPL_HARD_REG_SET (res->regs, pending_dead_regs);
+ 	  CLEAR_HARD_REG_SET (pending_dead_regs);
+ 
++	  if (CODE_LABEL_NUMBER (insn) < max_label_num_after_reload)
++	    {
++	      /* All spill registers are dead at a label, so kill all of the
++		 ones that aren't needed also.  */
++	      COPY_HARD_REG_SET (scratch, used_spill_regs);
++	      AND_COMPL_HARD_REG_SET (scratch, needed.regs);
++	      AND_COMPL_HARD_REG_SET (res->regs, scratch);
++	    }
+ 	  continue;
+ 
+ 	case BARRIER:

@@ -3,7 +3,7 @@ import os
 import subprocess
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CC1 = os.path.join(ROOT, "tools", "gcc-2.8.1", "cc1")
+CC1 = os.environ.get("GAME_CC1") or os.path.join(ROOT, "tools", "gcc-2.8.1", "cc1")
 CC1_FLAGS = "-quiet -O2 -G8 -mgas -msplit-addresses -mgpopt -msoft-float -mips1 -mcpu=3000 -fno-builtin -g0 -w"
 CPP_FLAGS = ["-Iinclude", "-Isrc", "-Isrc/lib","-undef", "-nostdinc", "-D_LANGUAGE_C",
              "-DMIPSEL", "-D__GNUC__=2", "-Dmips", "-D__mips__", "-Dpsx",

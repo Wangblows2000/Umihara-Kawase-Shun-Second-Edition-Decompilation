@@ -159,3 +159,14 @@
 - To avoid a base-pointer register the target does not use, write the fields directly off the main struct.
 - `if (c ? A : B)` gives a beqz/j layout.
 - To keep a volatile store out of a jalr delay slot (and to get a base-register pseudo), store through a computed pointer: `*(volatile int *)(p + 8) = 0;`.
+- set_preference also counts `dest = op(src, ...)`. A local-alloc'd consumer's hard register becomes a preference of the global pseudo, and that pushes its neighbours around through regs_someone_prefers.
+- Computing a value (e.g. `q = p + 1;`) just before a test lets reorg fill that test's delay slot with it.
+
+## Game compiler is stock GCC 2.8.1 (measured)
+Tested against all 485 matched game functions and the 45 game drafts:
+- GCC 2.8.0
+- flags -fno-schedule-insns(2), -fno-rerun-cse-after-loop and -fno-strength-reduce
+- changes to the sched alias rules, global/local-alloc priority formulas and rank_for_schedule
+
+Every variant either changed nothing or broke existing matches. The remaining drafts are source-shape problems.
+`GAME_CC1=path` (tools/buildcfg.py) overrides the game cc1 for experiments.

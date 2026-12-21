@@ -12,6 +12,30 @@ typedef struct {
 } SpuVolume;
 
 typedef struct {
+    u_long voice;          /* 0x00 */
+    u_long mask;           /* 0x04 */
+    SpuVolume volume;      /* 0x08 */
+    SpuVolume volmode;     /* 0x0C */
+    SpuVolume volumex;     /* 0x10 */
+    u_short pitch;         /* 0x14 */
+    u_short note;          /* 0x16 */
+    u_short sample_note;   /* 0x18 */
+    short envx;            /* 0x1A */
+    u_long addr;           /* 0x1C */
+    u_long loop_addr;      /* 0x20 */
+    long a_mode;           /* 0x24 */
+    long s_mode;           /* 0x28 */
+    long r_mode;           /* 0x2C */
+    u_short ar;            /* 0x30 */
+    u_short dr;            /* 0x32 */
+    u_short sr;            /* 0x34 */
+    u_short rr;            /* 0x36 */
+    u_short sl;            /* 0x38 */
+    u_short adsr1;         /* 0x3A */
+    u_short adsr2;         /* 0x3C */
+} SpuVoiceAttr;
+
+typedef struct {
     u_long mask;
     long mode;
     SpuVolume depth;
@@ -64,17 +88,24 @@ short func_80062ED4(short vabId, short progNum, short toneNum, VagAtr *vagatr); 
 /* voice manager current-note state, _svm_cur (0x800BC940) */
 typedef struct {
     char unk0;          /* 0x00 tone count of the current program */
-    char pad1[1];
+    char vab_id;        /* 0x01 */
     char unk2;          /* 0x02 note */
-    char pad3[0x7 - 0x3];
+    char fine;          /* 0x03 */
+    char vol;           /* 0x04 */
+    char pan;           /* 0x05 */
+    char pad6[1];
     char prog;          /* 0x07 */
-    char pad8[0xC - 0x8];
+    char pad8[0xA - 0x8];
+    char mvol;          /* 0x0A */
+    char mpan;          /* 0x0B */
     u_char tone;        /* 0x0C */
-    char padD[0xF - 0xD];
+    char vag_vol;       /* 0x0D */
+    char vag_pan;       /* 0x0E */
     char prior;         /* 0x0F */
-    u_char unk10;       /* 0x10 */
-    u_char unk11;       /* 0x11 */
-    char pad12[0x14 - 0x12];
+    u_char unk10;       /* 0x10 center */
+    u_char unk11;       /* 0x11 shift */
+    char mode;          /* 0x12 */
+    char pad13[1];
     short seq_sep_no;   /* 0x14 */
     short vag;          /* 0x16 */
     short voice;        /* 0x18 */
@@ -101,9 +132,19 @@ typedef struct {
     char pad1C[1];
     char unk1D;         /* 0x1D */
     short unk1E;        /* 0x1E */
-    char pad20[0x2A - 0x20];
+    short unk20;        /* 0x20 */
+    short unk22;        /* 0x22 */
+    short unk24;        /* 0x24 */
+    short unk26;        /* 0x26 */
+    short unk28;        /* 0x28 */
     short unk2A;        /* 0x2A */
-    char pad2C[0x38 - 0x2C];
+    short unk2C;        /* 0x2C */
+    short unk2E;        /* 0x2E */
+    short unk30;        /* 0x30 */
+    short unk32;        /* 0x32 */
+    short unk34;        /* 0x34 */
+    short unk36;        /* 0x36 */
+
 } SVM_VOICE;
 extern SVM_VOICE D_800BC110[]; /* _svm_voice */
 
@@ -169,7 +210,7 @@ typedef struct {
     u_char *loop_pos;    /* 0x04 */
     u_char *unk08;       /* 0x08 */
     u_char *unk0C;       /* 0x0C */
-    char pad10[0x14 - 0x10];
+    long unk10;          /* 0x10 */
     u_char unk14;        /* 0x14 */
     u_char unk15;        /* 0x15 */
     u_char unk16;        /* 0x16 */
@@ -186,7 +227,8 @@ typedef struct {
     char unk21;          /* 0x21 loops played */
     char unk22;          /* 0x22 next sep */
     char unk23;          /* 0x23 next seq */
-    char pad24[0x26 - 0x24];
+    u_char unk24;        /* 0x24 */
+    u_char unk25;        /* 0x25 */
     char vab_id;         /* 0x26 */
     u_char panpot[16];   /* 0x27 */
     u_char programs[16]; /* 0x37 */

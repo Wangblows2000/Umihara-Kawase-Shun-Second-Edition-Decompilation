@@ -566,6 +566,8 @@ typedef struct {
     u16 pad1;
 } POLY_FT3;
 
+extern short D_800A4030[];
+extern short D_800A40B8[];
 typedef struct {
     short x, y, w, h;
     u16 u, v;
@@ -604,8 +606,8 @@ void func_80035560(short x, short y, short a, short idx, u16 col)
     POLY_FT3 *d;
 
     if ((unsigned)(D_8007F40C + 8) < 0x601) {
-        sx = D_800A4070;
-        sy = D_800A40F8;
+        sx = D_800A4030[0x20];
+        sy = D_800A40B8[0x20];
         x += 10;
         func_80055CB4(&p);
         func_80055C84(&p, 0);
@@ -649,7 +651,9 @@ INCLUDE_ASM("asm/nonmatchings/code_800343B4", func_80035560);
 #endif
 
 #ifdef NON_MATCHING
-/* 16 insns: sx/sy hi-part reg choice and scheduling of x+(c0*5>>9) */
+/* 4 aligned: only the sched1 placement of the x + (tbl * 5 >> 9) adds
+ * (target puts them after the next table address). Camera is element 0x20
+ * of the projection tables. */
 typedef struct {
     u32 tag;
     u8 r0, g0, b0, code;
@@ -734,8 +738,8 @@ void func_80035998(short x, short y, short h, short a, short idx, short flip)
         p.v3 = s->v;
     }
     x += 10;
-    sx = D_800A4070;
-    sy = D_800A40F8;
+    sx = D_800A4030[0x20];
+    sy = D_800A40B8[0x20];
     for (i = 0; i < 3; i++) {
         ang = a + i * 341;
         dx0 = x + (D_8006A0D8[(ang - 0x100) & 0x3FF] * 5 >> 9);

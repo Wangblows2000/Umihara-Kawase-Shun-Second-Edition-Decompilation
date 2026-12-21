@@ -1593,10 +1593,8 @@ int func_8001BDDC(short x, short y) {
     return 0;
 }
 
-#ifdef NON_MATCHING
-/* 2 insns off (aligned): reorg moves nm = ~m into the first bnez delay slot. The target seems to have a
-   label between the p computation and the first test (the backward scan stops there). The int t
-   (product) gets tied to (py >> 3) by local-alloc, giving the target's a1. */
+/* q = p + 1 is computed before the first test, so reorg fills that bnez slot with it (not nm = ~m).
+   The int t (product) gets tied to (py >> 3) by local-alloc, giving the target's a1. */
 u8 D_8007F248[8];
 #define TCOL(p, a, b) (D_80067CF4[*(p)][a] | D_80067CF4[*(p)][b])
 
@@ -1697,9 +1695,6 @@ short func_8001BF00(short x, short y) {
 fail:
     return -1;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_8001BF00);
-#endif
 
 short func_8001C290(short idx, short bx, short h, u8 m0, u8 m1, short n, u8 *out) {
     u8 *ptr[8];

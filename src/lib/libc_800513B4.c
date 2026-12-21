@@ -1,7 +1,7 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libc_800513B4", func_800513B4);
+BIOS_CALL(func_800513B4, BIOS_A0, 0x33); /* malloc */
 
-INCLUDE_ASM("asm/nonmatchings/lib/libc_800513B4", func_800513C0);
+HANDWRITTEN_ASM(func_800513C0);
 
-INCLUDE_ASM("asm/nonmatchings/lib/libc_800513B4", func_800513E4);
+BIOS_CALL(func_800513E4, BIOS_A0, 0xAB); /* _card_info */

@@ -45,17 +45,18 @@ Other releases (the *Kanzenban* reissue, PS one Books) are not configured yet.
 
 <!-- dashboard:start -->
 
-_Verified progress, updated 2026-12-21 22:31:37Z (`python3 tools/dashboard.py`)._
+_Verified progress, updated 2026-12-21 22:37:56Z (`python3 tools/dashboard.py`)._
 
 | Module | Matched code | Bytes | Functions | Remaining |
 | ------ | ------------ | ----- | --------- | --------- |
-| game code | `█████████████████░░░` 86.56% | 222,620 / 257,172 | 520 / 530 | 10 |
-| PsyQ libraries | `███████████████████░` 92.82% | 86,912 / 93,640 | 412 / 477 | 65 |
-| **SLPS_025.49 total** | `██████████████████░░` 88.23% | 309,532 / 350,812 | 932 / 1,007 | 75 |
+| game code | `██████████████████░░` 89.73% | 230,768 / 257,172 | 522 / 530 | 8 |
+| PsyQ libraries (C) | `███████████████████░` 95.61% | 86,912 / 90,900 | 412 / 415 | 3 |
+| **Total C** | `██████████████████░░` 91.27% | 317,680 / 348,072 | 934 / 945 | 11 |
+| Hand-written assembly | `████████████████████` 100.00% | 2,740 / 2,740 | 62 / 62 | 0 |
 
-Functions count as matched only when they are compiled from C and the linked executable is byte-identical to the original.
+Functions count as matched only when they are compiled from C and the linked executable is byte-identical to the original. Functions that were hand-written assembly in the original PsyQ libraries (kernel call stubs, kernel patches, startup code, setjmp, the VLC decoder) have commented sources in `src/lib/asm/` and are listed on their own row, never as C.
 
-- Executable SHA-1 (`build/SLPS_025.49`): **OK** — 2026-12-21 22:31:37Z
+- Executable SHA-1 (`build/SLPS_025.49`): **OK** — 2026-12-21 22:37:56Z
 
 <!-- dashboard:end -->
 

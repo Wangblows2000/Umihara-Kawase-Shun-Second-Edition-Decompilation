@@ -23,6 +23,20 @@
     )
 #endif
 
+/* Functions that were hand-written assembly in the original PsyQ libraries.
+ * Their sources live in src/lib/asm; BIOS_CALL is a plain kernel call stub. */
+#define HANDWRITTEN_ASM(NAME) \
+    __asm__(".include \"include/bios.inc\"\n"); \
+    INCLUDE_ASM("src/lib/asm", NAME)
+#define BIOS_CALL(NAME, TABLE, NUMBER) \
+    __asm__( \
+        ".include \"include/bios.inc\"\n" \
+        ".section .text\n" \
+        "    .set noreorder\n" \
+        "    bios_call " #NAME ", " #TABLE ", " #NUMBER "\n" \
+        "    .set reorder\n" \
+    )
+
 #if INCLUDE_ASM_USE_MACRO_INC
 __asm__(".include \"include/macro.inc\"\n");
 #else
@@ -37,6 +51,8 @@ __asm__(".include \"include/labels.inc\"\n");
 #ifndef INCLUDE_RODATA
 #define INCLUDE_RODATA(FOLDER, NAME)
 #endif
+#define HANDWRITTEN_ASM(NAME)
+#define BIOS_CALL(NAME, TABLE, NUMBER)
 
 #endif /* !defined(M2CTX) && !defined(PERMUTER) */
 

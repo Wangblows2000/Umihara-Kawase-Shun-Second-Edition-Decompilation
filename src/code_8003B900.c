@@ -423,7 +423,12 @@ int func_8003C6A4(void)
  * loop level around the code from the first read to the ret = 0 test solves
  * both: `do { if (read != 0x100) break; ... } while (0); close(fd);` with
  * flag set after the clamp is a full MATCH (0). Not promoted: bare
- * do/while(0). Loop/type/decl-order/min/inline-helper sweeps: no change. */
+ * do/while(0). Loop/type/decl-order/min/inline-helper sweeps: no change.
+ * Two separate do/while(0) macros also give 0 (one around `if (n > size)
+ * n = size;`, size 16 refs; one around both title loops), but the macro
+ * around the title loops breaks the matched func_8003CB48 (22 insns), so it
+ * was not shared code and the single enclosing loop is the likelier source.
+ * i's 61 live insns are all visible in the target: no hidden copy to find. */
 extern char D_800B3110[];
 extern unsigned char D_8006ADC4[][2];
 int func_80050834();
@@ -683,9 +688,14 @@ short func_8003CB48(unsigned char *name, short slot)
  * - `size = n` before the range test puts the sll s5 before the test.
  * - Left: the 2*x pseudo is block-local, so local-alloc ties it to the lh and
  *   to 2*x+1 (all v0). Orig gives it v1, which happens when it is live in two
- *   basic blocks. A test on n between `n = ...` and the range test does give
- *   v1 (and the sll s5 without `size`), but its branch stays in the output;
- *   orig must have had one whose branch went away after global-alloc.
+ *   basic blocks. Orig had a second conditional between `size = n` and the
+ *   range test whose body was a dead store: flow deletes the store, the
+ *   branch still splits the block for local-alloc, and jump2 then deletes it
+ *   without a trace. `if (size <= 0) { len = 0; }` there is a full MATCH (0);
+ *   any condition on n or size works, and any variable that is used elsewhere
+ *   but overwritten before its next read (len, p, sum). Not promoted: that is
+ *   a dead statement and the target does not show what the original said.
+ *   Forms where the store is live, and parity tests that combine folds, fail.
  * - `for (i = sum = 0; ...)` gives the orig loop (first test against r, known
  *   0, in s4; i copied from sum). The inline helper reproduces the unfolded
  *   (slot<<4)+D_800B5190+8 address. */

@@ -1,5 +1,4 @@
 libsn_800502E0 s
-libsn_800502E8 s
 libapi_800503A4 c
 libapi_800503B4 c
 libapi_800503C4 c
@@ -41,8 +40,7 @@ libapi_800519A4 c
 libcard_80051A14 c
 libcard_80051A24 c
 libcard_80051A34 c
-unk_80051A44 s
-libcard_80051B20 s
+libcard_80051A44 c
 libcard_80051C64 c
 libcard_80051CE4 c
 libc_800520A4 c

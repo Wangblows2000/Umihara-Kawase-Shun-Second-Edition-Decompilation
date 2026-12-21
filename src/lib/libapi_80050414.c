@@ -1,3 +1,3 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libapi_80050414", func_80050414);
+BIOS_CALL(func_80050414, BIOS_B0, 0x0C); /* EnableEvent */

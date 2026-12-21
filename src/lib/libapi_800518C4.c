@@ -1,3 +1,3 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libapi_800518C4", func_800518C4);
+BIOS_CALL(func_800518C4, BIOS_B0, 0x15); /* PAD_init2 */

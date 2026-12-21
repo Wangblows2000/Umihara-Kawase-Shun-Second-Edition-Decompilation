@@ -62,4 +62,4 @@ void func_8005A42C(int count, int timeout)
 
 INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005A2B4", D_8001143C);
 
-INCLUDE_ASM("asm/nonmatchings/lib/libetc_8005A2B4", func_8005A4C4);
+BIOS_CALL(func_8005A4C4, BIOS_C0, 0x0A); /* ChangeClearRCnt */

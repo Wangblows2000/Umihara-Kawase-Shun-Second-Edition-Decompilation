@@ -22,7 +22,7 @@ SNAP = os.path.join(ROOT, "build", "snapshot")
 SHARED = ["funcs.txt", "tus.txt", "ref/tu_layout.txt", "slps_025.49.ld",
           "include", "Makefile", "tools", "undefined_syms_auto.txt",
           "undefined_funcs_auto.txt", "symbol_addrs.txt", "docs",
-          "libs.txt", "src/lib", "asm/nonmatchings/lib", "asm/lib/obj"]
+          "libs.txt", "src/lib", "asm/nonmatchings/lib"]
 
 
 def sh(cmd, cwd, check=True):

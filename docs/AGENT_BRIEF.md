@@ -23,7 +23,7 @@ Rules:
 - Library objects (`src/lib/<lib>_<addr>.c`) build with the library profile
   automatically (GCC 2.7.2 -O2 -G0, as -O2, 16-byte object padding; see
   docs/LIBS.md, which has matching C for 15 functions). Hand-written asm
-  objects (BIOS stubs, syscalls, asm/lib/obj/*.s) stay asm. Library rodata
+  objects (BIOS stubs, syscalls, src/lib/asm/*.s) stay asm. Library rodata
   is still in asm/lib/rodata.s: a function whose C would emit rodata
   (strings, switch tables, const tables) can only be matched by referencing
   the existing symbol (`extern char D_xxx[]`), not by a literal.

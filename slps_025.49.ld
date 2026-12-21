@@ -36,8 +36,7 @@ SECTIONS
         build/src/code_8004AC74.o(.rodata);
         build/src/code_8004CBF4.o(.rodata);
         build/src/code_8004D6A0.o(.rodata);
-        build/asm/lib/obj/libsn_800502E0.o(.rodata);
-        build/asm/lib/obj/libsn_800502E8.o(.rodata);
+        build/src/lib/asm/libsn_800502E0.o(.rodata);
         build/src/lib/libapi_800503A4.o(.rodata);
         build/src/lib/libapi_800503B4.o(.rodata);
         build/src/lib/libapi_800503C4.o(.rodata);
@@ -79,8 +78,7 @@ SECTIONS
         build/src/lib/libcard_80051A14.o(.rodata);
         build/src/lib/libcard_80051A24.o(.rodata);
         build/src/lib/libcard_80051A34.o(.rodata);
-        build/asm/lib/obj/unk_80051A44.o(.rodata);
-        build/asm/lib/obj/libcard_80051B20.o(.rodata);
+        build/src/lib/libcard_80051A44.o(.rodata);
         build/src/lib/libcard_80051C64.o(.rodata);
         build/src/lib/libcard_80051CE4.o(.rodata);
         build/src/lib/libc_800520A4.o(.rodata);
@@ -255,8 +253,7 @@ SECTIONS
         build/src/code_8004AC74.o(.text);
         build/src/code_8004CBF4.o(.text);
         build/src/code_8004D6A0.o(.text);
-        build/asm/lib/obj/libsn_800502E0.o(.text);
-        build/asm/lib/obj/libsn_800502E8.o(.text);
+        build/src/lib/asm/libsn_800502E0.o(.text);
         build/src/lib/libapi_800503A4.o(.text);
         build/src/lib/libapi_800503B4.o(.text);
         build/src/lib/libapi_800503C4.o(.text);
@@ -298,8 +295,7 @@ SECTIONS
         build/src/lib/libcard_80051A14.o(.text);
         build/src/lib/libcard_80051A24.o(.text);
         build/src/lib/libcard_80051A34.o(.text);
-        build/asm/lib/obj/unk_80051A44.o(.text);
-        build/asm/lib/obj/libcard_80051B20.o(.text);
+        build/src/lib/libcard_80051A44.o(.text);
         build/src/lib/libcard_80051C64.o(.text);
         build/src/lib/libcard_80051CE4.o(.text);
         build/src/lib/libc_800520A4.o(.text);

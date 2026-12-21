@@ -1,5 +1,5 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libapi_800503C4", func_800503C4);
+HANDWRITTEN_ASM(func_800503C4);
 
-INCLUDE_ASM("asm/nonmatchings/lib/libapi_800503C4", func_800503DC);
+BIOS_CALL(func_800503DC, BIOS_A0, 0x72); /* _96_remove */

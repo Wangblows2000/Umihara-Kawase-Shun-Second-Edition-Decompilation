@@ -1,3 +1,3 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libapi_8005ABB4", func_8005ABB4);
+BIOS_CALL(func_8005ABB4, BIOS_B0, 0x19); /* HookEntryInt */

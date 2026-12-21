@@ -1,3 +1,3 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libapi_80050434", func_80050434);
+BIOS_CALL(func_80050434, BIOS_B0, 0x33); /* lseek */

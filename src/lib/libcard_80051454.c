@@ -1,3 +1,3 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libcard_80051454", func_80051454);
+BIOS_CALL(func_80051454, BIOS_B0, 0x50); /* _new_card */

@@ -138,9 +138,7 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010EFC);
 
 INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010F30);
 
-INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_80052774);
-
-INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80052774", func_800527A4);
+HANDWRITTEN_ASM(libpress_80052774);
 
 /* ResetGraph */
 extern char D_80010D54[], D_80010D74[];

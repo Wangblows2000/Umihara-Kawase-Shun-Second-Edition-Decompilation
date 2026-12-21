@@ -1,3 +1,3 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libetc_8005A2A4", func_8005A2A4);
+BIOS_CALL(func_8005A2A4, BIOS_B0, 0x16); /* PAD_dr */

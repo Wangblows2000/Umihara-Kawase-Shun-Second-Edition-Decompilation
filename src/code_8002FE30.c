@@ -770,8 +770,19 @@ void func_8003124C(void)
  * Both AddPrim addresses are (plus base idx) at expand time; cse swaps a
  * commutative plus whose first operand has a known constant value
  * (fold_rtx), so the original's 2nd base reg was not const-known to cse.
- * `D_8007F364 + D_8007FCBC`, char* arithmetic: no change; permuter 10 min:
- * nothing. */
+ * That needs a join label before the 2nd address in cse1 AND cse2, with the
+ * base set above it, and s0/s1 (local-alloc) need that label gone before
+ * flow: a test that only cse2 can fold (then jump_optimize deletes the label).
+ * This MATCHES with a variable that is 0 on both paths of the first if:
+ *     c = 1; v = 0;
+ *     if (flags & 1) { c = 5; v = 0; }
+ * plus `ot = D_8007FCBC;` right after the 1st AddPrim (2nd one uses
+ * &ot[D_8007F364]) and a test of v in or around SetDrawMode, e.g. tpage
+ * argument `v ? X : D_80080390[idx].tpage`, or if (v) / else with two
+ * SetDrawMode calls. cse1 loses v at the join (two sets), cse2 does not.
+ * SetSemiTrans(&s, v) also gives the same code, so v may be a semi flag.
+ * The v != 0 arm can never run and X is unknown, so this is left out, as for
+ * the dead variable in func_80030828. */
 void func_80031520(short x, short y, short idx, short dy, short clut, int flags)
 {
     SPRT s;

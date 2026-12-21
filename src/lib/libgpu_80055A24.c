@@ -1,3 +1,3 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libgpu_80055A24", func_80055A24);
+BIOS_CALL(func_80055A24, BIOS_A0, 0x49); /* GPU_cw */

@@ -1,3 +1,3 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libapi_800518A4", func_800518A4);
+BIOS_CALL(func_800518A4, BIOS_B0, 0x13); /* StartPAD2 */

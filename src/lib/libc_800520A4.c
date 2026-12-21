@@ -14,4 +14,4 @@ char *func_800520A4(char *s, int n)
     return r;
 }
 
-INCLUDE_ASM("asm/nonmatchings/lib/libc_800520A4", func_800520D4);
+BIOS_CALL(func_800520D4, BIOS_B0, 0x4F); /* _card_read */

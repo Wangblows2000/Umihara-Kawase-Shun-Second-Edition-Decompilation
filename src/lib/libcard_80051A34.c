@@ -1,3 +1,3 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libcard_80051A34", func_80051A34);
+BIOS_CALL(func_80051A34, BIOS_B0, 0x4C); /* StopCARD2 */

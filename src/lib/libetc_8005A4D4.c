@@ -253,4 +253,4 @@ void func_8005AB70(int *p, int n)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/lib/libetc_8005A4D4", func_8005AB94);
+BIOS_CALL(func_8005AB94, BIOS_B0, 0x17); /* ReturnFromException */

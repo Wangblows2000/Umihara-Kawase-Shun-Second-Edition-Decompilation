@@ -1460,87 +1460,115 @@ short func_8001F488(u16 *p, short ang, short *out)
 
 INCLUDE_RODATA("asm/nonmatchings/code_8001D0F8", D_80010560);
 
-#ifdef NON_MATCHING
-/* Draft: 1296 vs 1348 insns. Rope lift/slide resolver: seg[0] wall
- * probe (unk7C == 0), per-segment push-out loop (D_8007F3C0 budget), then
- * angle fit via func_8001F488. Open: target keeps o spilled at 0x48(sp),
- * keeps the i==0 test after the push loop, more inline helpers likely. */
-short D_8007F280[4];
-short D_8007F288[4];
-extern short D_8007F3B8[]; /* D_8007F3B8[4] = D_8007F3C0, read absolutely here */
+/* Unit step per lift direction (0, 2, 4, 6 -> index 0-3). Const: the compiler
+ * keeps the loaded value across the func_8001D814 call. */
+const short D_8007F280[4];
+const short D_8007F288[4];
+extern short D_8007F3C0_abs; /* D_8007F3C0: this function does not use $gp for it */
 extern short D_8007FA30[];
 extern short D_80080190[];
 int func_80022D34();
 
-static inline short neg_sign(short t)
-{
-    short v;
-    v = 1;
-    if (t >= 0) {
-        v = -1;
+#define ABS(x) ((x) >= 0 ? (x) : -(x))
+#define SIGN(x) ((x) >= 0 ? 1 : -1)
+
+/* step that moves a point out of the tile it hit: back to where it came
+ * from, or along the slope of the tile if it did not move */
+#define PUSH_DIR(d, p, hit)                                           \
+    d = (p)->y - D_8007F630[(hit) & 0xFF] - (p)->unk6;                \
+    if (d != 0) {                                                     \
+        d = d >= 0 ? -1 : 1;                                          \
+    } else {                                                          \
+        d = (short)D_8007F630[(hit) & 0xFF] >= 0 ? -1 : 1;            \
     }
-    return v;
+
+/* side of (x, y) relative to the segment's previous position */
+static inline short line_side(RSeg *s, short x, short y)
+{
+    short px = x;
+    short yy = y;
+    short idx;
+    int r;
+
+    if ((u16)y >= (u16)D_8007F30C) {
+        if (y < 0) {
+            yy = 0;
+        } else {
+            yy = D_8007F30C - 1;
+        }
+    }
+    idx = D_8007F388 * (yy >> 3) + (px >> 3);
+    if (D_8007F310[idx]) {
+        y -= D_8007F630[D_8007F318[idx]];
+    }
+    r = 0;
+    if ((y - s->unk6) * (s[1].unk4 - s->unk4) - (x - s->unk4) * (s[1].unk6 - s->unk6) < 0) {
+        r = -1;
+    }
+    return r;
 }
 
+/* Rope collision resolver. Lifts segment 0 off the wall it hangs on, pushes
+ * every other segment out of the tiles (or drops it when its corner is gone),
+ * then turns segment 0 towards segment 1. Returns 1 when stuck, -1 when the
+ * step budget D_8007F3C0 runs out. */
 int func_8001F6B4(Rope *o, short a)
 {
     RSeg *s;
-    RSeg *p;
-    RSeg *q;
     short buf[4];
     int f;
     short r;
-    short d;
-    short i;
-    short n;
-    short m;
+    short d; /* push direction, also the shift index */
     short k;
-    short t;
-    u16 w;
+    short n; /* tries left, last segment */
     short x0, y0, x1, y1, x2, y2;
     short dx, dy;
     short st;
     short lim;
+    short ang;
+    short step;
+    short hit;
+    u16 c;
 
     s = o->seg;
-    f = o->unk6C &= ~0x400;
+    o->unk6C &= ~0x400;
     if (o->unk7C == 0) {
-        f &= 0xE000;
-        if (f > 0xBFFF || (f == 0x8000 && (a & 0x8000))) {
+        if ((o->unk6C & 0xE000) >= 0xC000 || ((o->unk6C & 0xE000) == 0x8000 && (a & 0x8000))) {
             r = s->unkB;
             if (r != 0) {
-                d = D_8007F630[r];
+                d = D_8007F630[r & 0xFF];
                 if (func_8001D814(s->unkC, s->unkE + d)) {
                     o->unk6C |= 0x400;
                     s->y += d;
-                    s->flags |= 0x4000;
                     s->unkE += d;
+                    s->flags |= 0x4000;
                 }
             }
             r = func_8001D814(s->x, s->y);
             if (r) {
-                w = D_8007F630[r & 0xFF];
-                t = s->y - w - s->unk6;
-                if (t != 0) d = neg_sign(t); else d = neg_sign(w);
-                i = 8;
+                PUSH_DIR(d, s, r);
+                n = 8;
                 do {
                     s->y += d;
                     s->unkE += d;
                     if (!func_8001D814(s->x, s->y)) {
                         break;
                     }
-                } while (--i);
-                if (i == 0) {
+                } while (--n);
+                if (n == 0) {
                     return 1;
                 }
                 r = func_8001D814(s->unkC, s->unkE);
                 if (r == 0) {
+                    int m;
+
                     s->unkC = s->x;
                     s->unkE = s->y - d;
-                    if (d < 0) {
-                        o->unk6C = (o->unk6C & 0xFFF8) | 2;
+                    m = o->unk6C & 0xFFF8;
+                    if (d >= 0) {
+                        o->unk6C = m | 6;
                     } else {
-                        o->unk6C = (o->unk6C & 0xFFF8) | 6;
+                        o->unk6C = m | 2;
                     }
                 }
                 goto set_b;
@@ -1581,18 +1609,20 @@ int func_8001F6B4(Rope *o, short a)
                 goto probe;
             }
             r = func_8001D814(s->x, s->y + d * 2);
-            if (r == 0 || func_8001D814(s->x, s->y + d)) {
-                goto release;
+            if (r && !func_8001D814(s->x, s->y + d)) {
+                int m;
+
+                s->y += d;
+                s->unkC = s->x;
+                s->unkE = s->y + d;
+                m = o->unk6C & 0xFF00;
+                if (d >= 0) {
+                    o->unk6C = m | 2;
+                } else {
+                    o->unk6C = m | 6;
+                }
+                goto set_b;
             }
-            s->y += d;
-            s->unkC = s->x;
-            s->unkE = s->y + d;
-            if (d < 0) {
-                o->unk6C = (o->unk6C & 0xFF00) | 6;
-            } else {
-                o->unk6C = (o->unk6C & 0xFF00) | 2;
-            }
-            goto set_b;
         release:
             o->unk6C &= 0x9FFF;
             a = (u8)s->flags << 2;
@@ -1600,43 +1630,43 @@ int func_8001F6B4(Rope *o, short a)
         set_b:
             s->unkB = r;
         probe:
-            w = D_8007FA30[s->unkB];
-            if (w != 0) {
-                f = o->unk6C;
-                if (f & 1) {
-                    dx = D_8007F280[(f & 6) >> 1];
-                    dy = D_8007F288[(f & 6) >> 1];
-                    if (func_8001D814(s->x + dx, s->y + dy)) {
-                        s->unkC = s->x + dx;
-                        s->unkE = s->y + dy;
+            if (D_8007FA30[s->unkB] != 0) {
+                u16 mode = o->unk6C;
+
+                if (mode & 1) {
+                    if (func_8001D814(s->x + D_8007F280[(mode & 6) >> 1], s->y + D_8007F288[(mode & 6) >> 1])) {
+                        s->unkC = s->x + D_8007F280[(mode & 6) >> 1];
+                        s->unkE = s->y + D_8007F288[(mode & 6) >> 1];
                     } else {
-                        s->x += dx;
-                        s->y += dy;
+                        s->x += D_8007F280[(mode & 6) >> 1];
+                        s->y += D_8007F288[(mode & 6) >> 1];
                     }
                 } else {
-                    switch (f & 6) {
+                    k = D_8007FA30[s->unkB];
+                    switch (mode & 6) {
+                    case 0:
                     default:
                         dx = 1;
                         dy = 0;
                         x0 = s->unkC;
-                        y0 = s->unkE - w;
+                        y0 = s->unkE - k;
                         break;
                     case 2:
                         dx = 0;
                         dy = 1;
-                        x0 = s->unkC + w;
+                        x0 = s->unkC + k;
                         y0 = s->unkE;
                         break;
                     case 4:
                         dx = -1;
                         dy = 0;
                         x0 = s->unkC;
-                        y0 = s->unkE + w;
+                        y0 = s->unkE + k;
                         break;
                     case 6:
                         dx = 0;
                         dy = -1;
-                        x0 = s->unkC - w;
+                        x0 = s->unkC - k;
                         y0 = s->unkE;
                         break;
                     }
@@ -1648,12 +1678,12 @@ int func_8001F6B4(Rope *o, short a)
                             x1 = x0 - dx;
                             y1 = y0 - dy;
                             if (func_8001D814(x1, y1)) {
-                                y2 = y1 - dy;
                                 x2 = x1 - dx;
-                                r = func_8001D814(x2, y2);
-                                if (r) {
-                                    if (D_80080190[r & 0xFF] != 0 &&
-                                        (short)(D_80080190[r & 0xFF] ^ D_80080190[s->unkB]) >= 0) {
+                                y2 = y1 - dy;
+                                k = func_8001D814(x2, y2);
+                                if (k) {
+                                    if (D_80080190[k & 0xFF] != 0 &&
+                                        (short)(D_80080190[k & 0xFF] ^ D_80080190[s->unkB]) >= 0) {
                                         s->unkC = x1;
                                         s->unkE = y1;
                                         s->flags ^= 0x1000;
@@ -1671,13 +1701,13 @@ int func_8001F6B4(Rope *o, short a)
                                 s->unkE = y0;
                             }
                         } else {
-                            x1 = x0 + dx;
-                            y1 = y0 + dy;
-                            if (func_8001D814(x1, y1)) {
+                            x2 = x0 + dx;
+                            y2 = y0 + dy;
+                            if (func_8001D814(x2, y2)) {
                                 s->x = x0;
                                 s->y = y0;
-                                s->unkC = x1;
-                                s->unkE = y1;
+                                s->unkC = x2;
+                                s->unkE = y2;
                             } else {
                                 s->x = x0;
                                 s->y = y0;
@@ -1699,116 +1729,88 @@ int func_8001F6B4(Rope *o, short a)
         }
     }
 
-    for (n = o->unkA4; n > 0; n--) {
-        p = &s[n];
-        if (!(p->flags & 0x8000)) {
+    for (k = o->unkA4; k > 0; k--) {
+        if (!((s + k)->flags & 0x8000)) {
             continue;
         }
-        if ((p[-1].flags & 0x80C0) == 0x80C0) {
-            n--;
-            q = &s[n];
-            d = D_8007F630[q->unkB];
-            if (d != 0 && (((q->y - q->unkE) + (q[1].y - q[1].unkE)) ^ d) & 0x8000) {
-                q->y += d;
-                q[1].y += d;
-                q->unkE += d;
-                q[1].unkE = q->unkE;
-                q->flags |= 0x4000;
-                q[1].flags |= 0x4000;
+        if (((s + k - 1)->flags & 0x80C0) == 0x80C0) {
+            k--;
+            d = D_8007F630[(s + k)->unkB];
+            if (d != 0 && ((((s + k)->y - (s + k)->unkE) + ((s + k + 1)->y - (s + k + 1)->unkE)) ^ d) & 0x8000) {
+                (s + k)->y += d;
+                (s + k + 1)->y += d;
+                (s + k + 1)->unkE = (s + k)->unkE += d;
+                (s + k)->flags |= 0x4000;
+                (s + k + 1)->flags |= 0x4000;
             }
-            p = &s[n];
-            r = func_8001D814(p->x, p->y);
-            if (r || (r = func_8001D814(p[1].x, p[1].y))) {
-                w = D_8007F630[r & 0xFF];
-                t = p->y - w - p->unk6;
-                if (t != 0) d = neg_sign(t); else d = neg_sign(w);
-                p = &s[n];
-                q = p + 1;
+            r = func_8001D814((s + k)->x, (s + k)->y);
+            if (r || (r = func_8001D814((s + k + 1)->x, (s + k + 1)->y))) {
+                PUSH_DIR(d, s + k, r);
                 do {
-                    p->y += d;
-                    q->y += d;
-                    p->unkE += d;
-                    q->unkE = p->unkE;
-                    p->flags |= 0x4000;
-                    q->flags |= 0x4000;
-                    if ((D_8007F3B8[4] -= 4) <= 0) {
+                    (s + k)->y += d;
+                    (s + k + 1)->y += d;
+                    (s + k + 1)->unkE = (s + k)->unkE += d;
+                    (s + k)->flags |= 0x4000;
+                    (s + k + 1)->flags |= 0x4000;
+                    if ((D_8007F3C0_abs -= 4) <= 0) {
                         return -1;
                     }
-                } while (func_8001D814(p->x, p->y) || func_8001D814(p[1].x, q->y));
+                } while (func_8001D814((s + k)->x, (s + k)->y) || func_8001D814((s + k + 1)->x, (s + k + 1)->y));
             }
-            p = &s[n];
-            r = func_8001D814(p->unkC, p->unkE);
-            if (r) {
-                p->unkB = p[1].unkB = r;
-                continue;
-            }
-            m = o->unkA4 -= 2;
-            p->x = p[2].x;
-            p->y = p[2].y;
-            p->unk4 = p[1].unk4;
-            p->unk6 = p[1].unk6;
-            if (p->flags & 0x2000) {
-                p->flags = (p[2].flags & 0xFFCF) | 0x30;
+            r = func_8001D814((s + k)->unkC, (s + k)->unkE);
+            if (r == 0) {
+                n = o->unkA4 -= 2;
+                (s + k)->x = (s + k + 2)->x;
+                (s + k)->y = (s + k + 2)->y;
+                (s + k)->unk4 = (s + k + 1)->unk4;
+                (s + k)->unk6 = (s + k + 1)->unk6;
+                (s + k)->flags = ((s + k + 2)->flags & 0xFFCF) | (((s + k)->flags & 0x2000) ? 0x30 : 0x20);
+                (s + k)->unkB = (s + k + 2)->unkB;
+                (s + k)->unkA = (s + k + 2)->unkA;
+                (s + k)->unkC = (s + k + 2)->unkC;
+                (s + k)->unkE = (s + k + 2)->unkE;
+                for (d = k + 1; d <= n + 1; d++) {
+                    *(s + d) = *(s + d + 2);
+                }
             } else {
-                p->flags = (p[2].flags & 0xFFCF) | 0x20;
-            }
-            p = &s[n];
-            q = p + 2;
-            p->unkB = q->unkB;
-            p->unkA = q->unkA;
-            p->unkC = q->unkC;
-            p->unkE = q->unkE;
-            for (i = n + 1; i <= m + 1; i++) {
-                s[i] = s[i + 2];
+                (s + k)->unkB = (s + k + 1)->unkB = r;
             }
         } else {
-            d = D_8007F630[p->unkB];
-            if (d != 0 && (p->y == p->unkE || ((p->y - p->unkE) ^ d) & 0x8000)) {
-                p->y += d;
-                p->unkE += d;
-                p->flags |= 0x4000;
+            d = D_8007F630[(s + k)->unkB];
+            if (d != 0 && ((s + k)->y == (s + k)->unkE || (((s + k)->y - (s + k)->unkE) ^ d) & 0x8000)) {
+                (s + k)->y += d;
+                (s + k)->unkE += d;
+                (s + k)->flags |= 0x4000;
             }
-            p = &s[n];
-            r = func_8001D814(p->x, p->y);
+            r = func_8001D814((s + k)->x, (s + k)->y);
             if (r) {
-                w = D_8007F630[r & 0xFF];
-                t = p->y - w - p->unk6;
-                if (t != 0) d = neg_sign(t); else d = neg_sign(w);
-                p = &s[n];
+                PUSH_DIR(d, s + k, r);
                 do {
-                    p->unkE += d;
-                    p->y += d;
-                    p->flags |= 0x4000;
-                    if ((D_8007F3B8[4] -= 4) <= 0) {
+                    (s + k)->y += d;
+                    (s + k)->unkE += d;
+                    (s + k)->flags |= 0x4000;
+                    if ((D_8007F3C0_abs -= 4) <= 0) {
                         return -1;
                     }
-                } while (func_8001D814(p->x, p->y));
+                } while (func_8001D814((s + k)->x, (s + k)->y));
             }
-            p = &s[n];
-            r = func_8001D814(p->unkC, p->unkE);
-            if (r) {
-                p->unkB = r;
-                continue;
-            }
-            m = o->unkA4 -= 1;
-            q = p + 1;
-            p->x = q->x;
-            p->y = q->y;
-            p->unk4 = q->unk4;
-            p->unk6 = q->unk6;
-            if (p->flags & 0x2000) {
-                p->flags = (q->flags & 0xFFCF) | 0x30;
+            r = func_8001D814((s + k)->unkC, (s + k)->unkE);
+            if (r == 0) {
+                n = o->unkA4 -= 1;
+                (s + k)->x = (s + k + 1)->x;
+                (s + k)->y = (s + k + 1)->y;
+                (s + k)->unk4 = (s + k + 1)->unk4;
+                (s + k)->unk6 = (s + k + 1)->unk6;
+                (s + k)->flags = ((s + k + 1)->flags & 0xFFCF) | (((s + k)->flags & 0x2000) ? 0x30 : 0x20);
+                (s + k)->unkB = (s + k + 1)->unkB;
+                (s + k)->unkA = (s + k + 1)->unkA;
+                (s + k)->unkC = (s + k + 1)->unkC;
+                (s + k)->unkE = (s + k + 1)->unkE;
+                for (d = k + 1; d <= n + 1; d++) {
+                    *(s + d) = *(s + d + 1);
+                }
             } else {
-                p->flags = (q->flags & 0xFFCF) | 0x20;
-            }
-            p = &s[n];
-            q = p + 1;
-            p->unkB = q->unkB;
-            p->unkA = q->unkA;
-            p->unkC = q->unkC;
-            p->unkE = q->unkE;
-            for (i = n + 1; i <= m + 1; i++) {
-                s[i] = s[i + 1];
+                (s + k)->unkB = r;
             }
         }
     }
@@ -1820,21 +1822,25 @@ int func_8001F6B4(Rope *o, short a)
                 if (!func_8001F488((u16 *)s, s->flags + k, buf)) {
                     break;
                 }
-                if (k < 0) {
-                    k = -k;
-                } else {
+                if (k >= 0) {
                     k = -k - 4;
+                } else {
+                    k = -k;
                 }
             } while (k != 0x80);
             if (k != 0x80) {
-                f = (s->flags + k) & 0xFC;
+                ang = s->flags + k;
+                f = ang & 0xFC;
                 s->flags = f | (s->flags & 0x5F00);
                 s[1].x = s->x + D_800683F4[f >> 2][0];
-                s[1].flags |= 0x4000;
                 s[1].y = s->y + D_800683F4[f >> 2][1];
+                s[1].flags |= 0x4000;
                 return 0;
             }
             a = (u8)s->flags << 2;
+            if (a & 0x8000) {
+                goto stuck;
+            }
         }
         x0 = s[1].x;
         y0 = s[1].y;
@@ -1846,32 +1852,33 @@ int func_8001F6B4(Rope *o, short a)
                 dx = s[2].unk6 - s[1].unk6;
                 dy = s[1].unk4 - s[2].unk4;
             }
-            if ((dx < 0 ? -dx : dx) < (dy < 0 ? -dy : dy)) {
-                dx = 0;
-                dy = dy < 0 ? -1 : 1;
-            } else {
-                dx = dx < 0 ? -1 : 1;
+            if (ABS(dx) >= ABS(dy)) {
+                dx = dx >= 0 ? 1 : -1;
                 dy = 0;
+            } else {
+                dx = 0;
+                dy = dy >= 0 ? 1 : -1;
             }
-            for (i = 0; i < 16; i++) {
-                x0 += dx;
-                y0 += dy;
-                if (!func_8001D814(x0, y0)) {
+            for (k = 0; k < 16; k++) {
+                x1 = x0 += dx;
+                y1 = y0 += dy;
+                if (!func_8001D814(x1, y1)) {
                     break;
                 }
             }
-            if (i >= 16) {
+            if (k >= 16) {
                 return 1;
             }
-            s[1].x = x0;
-            s[1].y = y0;
+            s[1].x = x1;
+            s[1].y = y1;
         }
         k = ((a + 8) >> 2) & 0xFC;
-        f = s->flags;
-        if ((f & 0xFC) == k) {
-            t = k - f;
+        c = s->flags;
+        if ((c & 0xFC) == k) {
+            short t = k - c;
+
             if (((t + 0x20) & 0xFC) > 0x40) {
-                k = ((t & 0x80) ? f + 0x20 : f - 0x20) & 0xFC;
+                k = ((t & 0x80) ? c + 0x20 : c - 0x20) & 0xFC;
             }
         }
         s->flags = k | (s->flags & 0x5F00);
@@ -1880,10 +1887,10 @@ int func_8001F6B4(Rope *o, short a)
         return 0;
     }
 
-    t = func_80022D34(s[2].x - s->x, s[2].y - s->y);
+    f = func_80022D34(s[2].x - s->x, s[2].y - s->y);
     k = 0;
-    f = s->flags & 0xFC;
-    st = f - (((t - 0xF8) >> 2) & 0xFC);
+    ang = s->flags & 0xFC;
+    st = ang - (((f - 0xF8) >> 2) & 0xFC);
     if (st & 0x80) {
         lim = -st & 0xFC;
     } else {
@@ -1893,69 +1900,55 @@ int func_8001F6B4(Rope *o, short a)
         lim = 12;
         st = (st & 0x80) ? -12 : 12;
     }
-    r = func_8001F488((u16 *)s, f, buf);
-    if (r) {
-        u16 by = buf[1];
-        u16 bx = buf[0];
-        short yy = by;
-        short idx;
-        int c;
+    hit = func_8001F488((u16 *)s, ang, buf);
+    if (hit) {
+        short w, t;
 
-        if (by >= (u16)D_8007F30C) {
-            yy = (short)by < 0 ? 0 : D_8007F30C - 1;
-        }
-        idx = D_8007F388 * (yy >> 3) + ((short)bx >> 3);
-        if (D_8007F310[idx]) {
-            by -= D_8007F630[D_8007F318[idx]];
-        }
-        c = ((short)by - s->unk6) * (s[1].unk4 - s->unk4) - ((short)bx - s->unk4) * (s[1].unk6 - s->unk6);
-        dx = c < 0 ? -4 : 4;
-        if ((dx ^ st) & 0x8000) {
+        step = line_side(s, buf[0], buf[1]) < 0 ? -4 : 4;
+        if ((step ^ st) & 0x8000) {
             lim = 0;
         }
-        w = r == -1 ? 0 : D_8007F630[r & 0xFF];
-        for (lim -= 4;; lim -= 4) {
-            f -= dx;
-            k = func_8001F488((u16 *)s, f, buf);
+        w = (u16)hit == 0xFFFF ? 0 : D_8007F630[hit & 0xFF];
+        for (;;) {
+            lim -= 4;
+            ang -= step;
+            k = func_8001F488((u16 *)s, ang, buf);
             if (k == 0) {
-                k = dx < 0 ? -0x8000 : -0x6000;
-                goto tail;
+                break;
             }
             t = k == -1 ? 0 : D_8007F630[k & 0xFF];
             if (lim < -0x100 || t != w) {
-                break;
+                o->unk6C = (o->unk6C & 0x9FFF) | 0x200;
+                return 1;
             }
         }
-        o->unk6C = (o->unk6C & 0x9FFF) | 0x200;
-        return 1;
+        k = step >= 0 ? -0x6000 : -0x8000;
     }
-tail:
     if (lim > 0) {
-        f -= st;
-        if (func_8001F488((u16 *)s, f, NULL)) {
+        ang -= st;
+        if (func_8001F488((u16 *)s, ang, NULL)) {
             st = (st & 0x80) ? -4 : 4;
             for (k = 0; k < 0x40; k++) {
-                f += st;
-                if (!func_8001F488((u16 *)s, f, NULL)) {
+                ang += st;
+                if (!func_8001F488((u16 *)s, ang, NULL)) {
                     break;
                 }
             }
             if (k == 0x40) {
-                return 1;
+                goto stuck;
             }
-            k = st < 0 ? -0x8000 : -0x6000;
+            k = st >= 0 ? -0x6000 : -0x8000;
         }
     }
-    f &= 0xFC;
+    f = ang & 0xFC;
     s->flags = k | (f | (s->flags & 0x5F00));
     s[1].x = s->x + D_800683F4[f >> 2][0];
-    s[1].flags |= 0x4000;
     s[1].y = s->y + D_800683F4[f >> 2][1];
+    s[1].flags |= 0x4000;
     return 0;
+stuck:
+    return 1;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_8001D0F8", func_8001F6B4);
-#endif
 
 int func_80020BC4(Seg *s, int x, int y)
 {

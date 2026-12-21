@@ -2,7 +2,7 @@
 
 /* B(0x0A) BIOS stub (WaitEvent?), 16 bytes; splat had merged it with the
    next function */
-INCLUDE_ASM("asm/nonmatchings/lib/libspu_8005E3C4", func_8005E3C4);
+HANDWRITTEN_ASM(func_8005E3C4);
 
 /* _SpuIsInAllocateArea */
 long func_8005E3D4(u_long addr)

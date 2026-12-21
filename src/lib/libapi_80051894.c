@@ -1,3 +1,3 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libapi_80051894", func_80051894);
+BIOS_CALL(func_80051894, BIOS_B0, 0x12); /* InitPAD2 */

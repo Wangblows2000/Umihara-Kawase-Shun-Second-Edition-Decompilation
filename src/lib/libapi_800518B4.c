@@ -1,3 +1,3 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libapi_800518B4", func_800518B4);
+BIOS_CALL(func_800518B4, BIOS_B0, 0x14); /* StopPAD2 */

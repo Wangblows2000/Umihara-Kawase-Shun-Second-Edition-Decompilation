@@ -1,3 +1,3 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libapi_800503A4", func_800503A4);
+BIOS_CALL(func_800503A4, BIOS_A0, 0x39); /* InitHeap */

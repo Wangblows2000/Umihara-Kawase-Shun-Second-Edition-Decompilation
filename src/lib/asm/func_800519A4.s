@@ -1,0 +1,27 @@
+# _remove_ChgclrPAD: clears 9 words in the kernel's ChangeClearPad handler
+glabel func_800519A4
+    .set at
+    sw      $ra, D_800B76B8         # no stack frame: $ra goes to a global
+    .set noat
+    jal     func_80051564           # EnterCriticalSection
+     nop
+    bios_jal BIOS_B0, 0x57          # GetB0Table
+    li      $t2, 9
+    lw      $v0, 0x5B * 4($v0)      # ChangeClearPad handler
+    nop
+    addi    $v1, $v0, 0x62C
+.Lchgclr_clear:
+    sw      $zero, 0($v1)
+    addiu   $v1, $v1, 4
+    addiu   $t2, $t2, -1
+    bnez    $t2, .Lchgclr_clear
+     nop
+    jal     func_80051994           # FlushCache
+     nop
+    jal     func_80051574           # ExitCriticalSection
+     nop
+    lw      $ra, D_800B76B8
+    nop
+    jr      $ra
+     nop
+endlabel func_800519A4

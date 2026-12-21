@@ -84,11 +84,11 @@ int func_8005153C(void)
     return 0;
 }
 
-INCLUDE_ASM("asm/nonmatchings/lib/libapi_80051464", func_80051564);
+HANDWRITTEN_ASM(func_80051564);
 
-INCLUDE_ASM("asm/nonmatchings/lib/libapi_80051464", func_80051574);
+HANDWRITTEN_ASM(func_80051574);
 
-INCLUDE_ASM("asm/nonmatchings/lib/libapi_80051464", func_80051584);
+HANDWRITTEN_ASM(func_80051584);
 
 int func_800515A0(void)
 {

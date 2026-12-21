@@ -11,7 +11,7 @@ objs_c = [f"build/src/{t}.o" for t in tus]
 # the libraries are one asm file.
 LIBS = os.path.join(ROOT, "libs.txt")
 if os.path.exists(LIBS):
-    lib_objs = [f"build/src/lib/{n}.o" if k == "c" else f"build/asm/lib/obj/{n}.o"
+    lib_objs = [f"build/src/lib/{n}.o" if k == "c" else f"build/src/lib/asm/{n}.o"
                 for n, k in (l.split() for l in open(LIBS) if l.strip())]
 else:
     lib_objs = ["build/asm/lib/text.o"]

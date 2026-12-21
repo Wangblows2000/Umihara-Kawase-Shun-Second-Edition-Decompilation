@@ -1,3 +1,3 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libapi_80050444", func_80050444);
+BIOS_CALL(func_80050444, BIOS_B0, 0x34); /* read */

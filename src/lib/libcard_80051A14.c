@@ -1,3 +1,3 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libcard_80051A14", func_80051A14);
+BIOS_CALL(func_80051A14, BIOS_B0, 0x4A); /* InitCARD2 */

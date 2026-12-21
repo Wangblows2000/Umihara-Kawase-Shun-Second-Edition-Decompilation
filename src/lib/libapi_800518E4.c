@@ -1,3 +1,3 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libapi_800518E4", func_800518E4);
+BIOS_CALL(func_800518E4, BIOS_C0, 0x03); /* SysDeqIntRP */

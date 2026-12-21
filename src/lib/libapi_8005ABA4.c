@@ -1,3 +1,3 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libapi_8005ABA4", func_8005ABA4);
+BIOS_CALL(func_8005ABA4, BIOS_B0, 0x18); /* ResetEntryInt */

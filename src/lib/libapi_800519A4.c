@@ -1,3 +1,3 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libapi_800519A4", func_800519A4);
+HANDWRITTEN_ASM(func_800519A4);

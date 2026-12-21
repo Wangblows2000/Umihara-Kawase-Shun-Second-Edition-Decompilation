@@ -1,3 +1,3 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libapi_800503F4", func_800503F4);
+BIOS_CALL(func_800503F4, BIOS_B0, 0x08); /* OpenEvent */

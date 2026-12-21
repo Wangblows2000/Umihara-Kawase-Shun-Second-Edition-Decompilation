@@ -139,7 +139,9 @@ sides before comparing. A tool for library objects needs the same rule.
 
 ## 3. Hand-written asm vs compiled C
 
-Hand-written (keep as `.s`, no point in C):
+Hand-written. The sources are in `src/lib/asm/`; plain kernel call stubs are
+`BIOS_CALL(name, table, number)` lines in the object's C file (`include/bios.inc`,
+`include/include_asm.h`). `make progress` counts them apart from the C functions:
 - **BIOS call stubs** (`li $t2,0xA0/0xB0/0xC0; jr $t2; li $t1,N`), 49
   functions. Each stub is its own object (16-byte padded), e.g. InitHeap A(39),
   OpenEvent B(08), FlushCache A(44), GPU_cw A(49), DeliverEvent B(07),
@@ -165,8 +167,7 @@ Hand-written (keep as `.s`, no point in C):
 Everything else (about 400 functions) is compiled C with the toolchain from
 section 2. That includes libc (bcopy, memset, str*, printf/prnt, ctype, putchar,
 memcpy, bzero, puts), the libapi C wrappers (firstfile, InitPAD/StartPAD,
-InitCARD/StartCARD, _card_format), all of libpress (DecDCTvlc too: no frame,
-uses `$at`, ordinary GCC code), libgpu, libcd, libetc, libspu, libsnd and the
+InitCARD/StartCARD, _card_format), libgpu, libcd, libetc, libspu, libsnd and the
 four `Ds*` callback setters at the end. Big `jr $reg` functions (getintr,
 SpuSetVoiceAttr, SpuSetCommonAttr, SsSetTickMode, prnt) are switch jump
 tables. Their tables now live per object in `asm/nonmatchings/lib/<obj>/jtbl_*.s` (`libsplit.py rodata`); each lib object links its own .rodata in link order.
@@ -481,6 +482,11 @@ Experiment with another cc1 through the LIB_CC1 env variable (read by tools/buil
 Per-object flag experiments: `LIBXFLAGS="libcd:-fno-strength-reduce,libcd_80056594.c:..."` (tools/buildcfg.py). With -fno-strength-reduce on libcd bios.c, every match still holds and getintr drops from 24 to 15 diffs, but nothing new matches, so the flag stays off.
 
 ### Hand-written assembly: libapi/libc/libcard/other
+
+Also hand-written: the SN startup object (`src/lib/asm/libsn_800502E0.s`: `__main` and
+`__SN_ENTRY_POINT`) and the kernel card patches (`src/lib/asm/libcard_80051A44.s`: 7
+functions, one object from 0x80051A44 to 0x80051C64).
+
 - func_800503A4 (libapi_800503A4): InitHeap — A0:0x39 stub
 - func_800503B4 (libapi_800503B4): _bu_init — A0:0x70 stub
 - func_800503C4 (libapi_800503C4): _96_init — A0:0x71 stub followed by two data words (0x7350, 0x450000)

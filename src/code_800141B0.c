@@ -167,9 +167,9 @@ void func_80027900(Player *o, int a1, int a2);
 short func_8001BDDC(short x, short y);
 void func_80026428(int x, int y, short z);
 
-/* sprite sheet entry (after an 8-byte header) */
+/* sprite sheet entry (after an 8-byte header); rect.x/y are signed draw offsets */
 typedef struct {
-    s16 x, y, w, h;
+    RECT rect;
     int off;
 } SprEnt;
 extern s16 D_800671A0[];
@@ -1390,20 +1390,13 @@ tail:
 INCLUDE_ASM("asm/nonmatchings/code_800141B0", func_80014864);
 #endif
 
-#ifdef NON_MATCHING
-/* Draft: every instruction matches except the frame size (0x28, target 0x30), so 10 insns differ:
- * the two addiu sp and the eight saves/restores. The target has 16 bytes of locals but only touches
- * r (sp+0x10); the upper 8 bytes are never read or written. Adding one unused 8-byte local
- * (e.g. a second RECT) gives an exact match; no used local, temp slot or spill was found that does.
- * What fixed the rest (127 -> 10):
- * - angle: the whole `((f() + 0x110) >> 5) & 0x1F` is in both arms (cross-jumped), so s has two sets;
- * - u constants are literals: one local pseudo per arm (a2 / a3), which pushes e, w, h to t0-t2.
- *   w is signed, otherwise 0xA0 + w is folded with +0xA0 instead of -0x60;
- * - D_800675A0[k][0]/.y are read directly (no pointer local): the base address comes first;
- * - cy is local to each arm (one set each, LAUNCH priority in sched1);
- * - do/while(0) with breaks: the loop notes stop the load of f from filling the unk5C load delay,
- *   and make reorg fill the `unk28 < 0xF` slot from the fall-through.
- * Matching copy (with the unused RECT): scratch/sw/func_80016DD0/match/code_800141B0.c */
+/* Draws the player: picks the body/hook frames (unk20, unk22), fills both POLY_FT4 and uploads changed cels.
+ * - img, the entry that describes the upload, is a whole SprEnt (12 bytes) of which only .rect is used.
+ *   The only evidence for that type is the frame: the target has 16 bytes of locals and never touches
+ *   the upper 8. With a plain RECT everything else matches but the frame is 0x28 instead of 0x30.
+ * - The frame selection is a block left with break: without loop notes the unk5C load delay gets filled.
+ * - angle: the whole `((f() + 0x110) >> 5) & 0x1F` is in both arms (cross-jumped), so s has two sets.
+ * - u constants are literals and w is signed, otherwise 0xA0 + w is folded with +0xA0 instead of -0x60. */
 void func_80016DD0(Player *o) {
     short f;
     short s;
@@ -1419,14 +1412,14 @@ void func_80016DD0(Player *o) {
     short w;
     short h;
     SprEnt *e;
-    RECT r;
+    SprEnt img;
     int off;
 
     if (!(o->unk0 & 0x8000)) {
         return;
     }
     f = o->unk20;
-    do {
+    for (;;) {
         if (o->unk5C != 0 || o->unk50 != 0) {
             if (o->unk0 & 0x2000) {
                 o->unk78 = 0x20;
@@ -1476,7 +1469,7 @@ void func_80016DD0(Player *o) {
                         d = -d;
                     }
                     if ((d & 0xF) >= 2) {
-                        s = (((o->unk78 - s) & 0x10) ? o->unk78 + 2 : o->unk78 - 2) % 32U;
+                        s = (o->unk78 + (((o->unk78 - s) & 0x10) ? 2 : -2)) & 0x1F;
                     }
                 }
                 o->unk78 = s;
@@ -1494,7 +1487,8 @@ void func_80016DD0(Player *o) {
                 o->unk20 = s + k;
             }
         }
-    } while (0);
+        break;
+    }
     if (D_800671A0[o->unk20] < 0) {
         return;
     }
@@ -1511,15 +1505,15 @@ void func_80016DD0(Player *o) {
     }
     o->unk22 = f;
     e = &((SprEnt *)(D_8007F3B0 + 8))[D_800673A0[f]];
-    w = e->w;
-    h = e->h;
+    w = e->rect.w;
+    h = e->rect.h;
     k = D_800671A0[o->unk20];
     o->unkA2 = o->unk3A + 2 + D_800675A0[k][1];
-    py = e->y + (y + D_800675A0[k][1]);
+    py = e->rect.y + (y + D_800675A0[k][1]);
     sx = o->unk38;
     if (o->unk0 & 0x2001) {
         o->unkA0 = sx + D_800675A0[k][0];
-        px = e->x + (x + D_800675A0[k][0]);
+        px = e->rect.x + (x + D_800675A0[k][0]);
         (o->ft4b + D_8007F364)->x0 = px;
         (o->ft4b + D_8007F364)->y0 = py;
         (o->ft4b + D_8007F364)->x1 = px + w;
@@ -1538,7 +1532,7 @@ void func_80016DD0(Player *o) {
         (o->ft4b + D_8007F364)->v3 = h;
     } else {
         o->unkA0 = sx - D_800675A0[k][0];
-        px = x - D_800675A0[k][0] - e->x;
+        px = x - D_800675A0[k][0] - e->rect.x;
         (o->ft4b + D_8007F364)->x0 = px;
         (o->ft4b + D_8007F364)->y0 = py;
         (o->ft4b + D_8007F364)->x1 = px - w;
@@ -1558,22 +1552,22 @@ void func_80016DD0(Player *o) {
     }
     if (D_800673A0[o->unk22] >= 0 && o->unk22 != o->unk26) {
         o->unk26 = o->unk22;
-        r.x = 0x1D0;
-        r.y = 0x100;
-        r.w = (e->w + 1) >> 1;
-        r.h = e->h;
+        img.rect.x = 0x1D0;
+        img.rect.y = 0x100;
+        img.rect.w = (e->rect.w + 1) >> 1;
+        img.rect.h = e->rect.h;
         off = e->off;
         if (off < 0) {
             off = ((SprEnt *)(D_8007F3B0 + 8))[off & 0xFFFF].off;
         }
-        func_8005311C(&r, D_8007F3B0 + off);
+        func_8005311C(&img.rect, D_8007F3B0 + off);
     }
     e = &((SprEnt *)(D_8007F3AC + 8))[D_800671A0[o->unk20]];
-    w = e->w;
-    h = e->h;
+    w = e->rect.w;
+    h = e->rect.h;
     if ((o->unk0 & 0x2001) || (o->unk50 != 0 && o->unk52 == 0xFF)) {
-        px = x + e->x;
-        py = y + e->y;
+        px = x + e->rect.x;
+        py = y + e->rect.y;
         (o->ft4a + D_8007F364)->x0 = px;
         (o->ft4a + D_8007F364)->y0 = py;
         (o->ft4a + D_8007F364)->x1 = px + w;
@@ -1591,8 +1585,8 @@ void func_80016DD0(Player *o) {
         (o->ft4a + D_8007F364)->u3 = 0x40 + w;
         (o->ft4a + D_8007F364)->v3 = h;
     } else {
-        px = x - e->x;
-        py = y + e->y;
+        px = x - e->rect.x;
+        py = y + e->rect.y;
         (o->ft4a + D_8007F364)->x0 = px;
         (o->ft4a + D_8007F364)->y0 = py;
         (o->ft4a + D_8007F364)->x1 = px - w;
@@ -1621,15 +1615,15 @@ void func_80016DD0(Player *o) {
     }
     if (o->unk20 != o->unk24) {
         o->unk24 = o->unk20;
-        r.x = 0x1A0;
-        r.y = 0x100;
-        r.w = (e->w + 1) >> 1;
-        r.h = e->h;
+        img.rect.x = 0x1A0;
+        img.rect.y = 0x100;
+        img.rect.w = (e->rect.w + 1) >> 1;
+        img.rect.h = e->rect.h;
         off = e->off;
         if (off < 0) {
             off = ((SprEnt *)(D_8007F3AC + 8))[off & 0xFFFF].off;
         }
-        func_8005311C(&r, D_8007F3AC + off);
+        func_8005311C(&img.rect, D_8007F3AC + off);
     }
     func_80019CF0(o);
     if (o->unk6A == 0) {
@@ -1642,9 +1636,6 @@ void func_80016DD0(Player *o) {
     }
     func_80055BD4(&D_8007FC30[D_8007F364].ot[s], &o->ft4a[D_8007F364]);
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_800141B0", func_80016DD0);
-#endif
 
 void func_80017894(void) {
     RECT r;

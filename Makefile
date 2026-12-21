@@ -16,7 +16,8 @@ AS_FLAGS   := -EL -march=r3000 -mtune=r3000 -no-pad-sections -O1 -G0 -Iinclude
 LD_FLAGS   := -EL --no-check-sections -nostdlib -T $(LD_SCRIPT) -T undefined_syms_auto.txt -T undefined_funcs_auto.txt -Map $(BUILD)/$(BASENAME).map
 
 ifneq ($(wildcard libs.txt),)
-LIB_S      := $(wildcard asm/lib/obj/*.s)
+# hand-written objects that are not part of a C file (libs.txt kind s)
+LIB_S      := $(patsubst %,src/lib/asm/%.s,$(shell awk '$$2 == "s" {print $$1}' libs.txt))
 else
 LIB_S      := asm/lib/text.s
 endif

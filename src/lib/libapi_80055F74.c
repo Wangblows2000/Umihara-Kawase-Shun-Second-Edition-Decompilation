@@ -1,3 +1,3 @@
 #include "lib.h"
 
-INCLUDE_ASM("asm/nonmatchings/lib/libapi_80055F74", func_80055F74);
+BIOS_CALL(func_80055F74, BIOS_B0, 0x07); /* DeliverEvent */

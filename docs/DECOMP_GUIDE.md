@@ -329,3 +329,80 @@ merges sext+and+shift into `srl v,(x<<16),24` sharing the `sll`; the target (and
 - func_8005CE14: `long fine` (no sign extension, because the sum is truncated anyway), `f++; f += fine;` with `long f`, and `(u_short)f` at both uses gets within 6 insns. The target still keeps `f + 1` in a fresh register and shares one zero extension. `fine + (f + 1)` gets reassociated by fold.
 - func_8005E3C4 split: the .s now holds only the 16-byte B(0x0A) stub and `_SpuIsInAllocateArea` (func_8005E3D4) is C. funcs.txt and asm_templates.txt were regenerated with `tools/asm_pack.py pack`, and `make` prints OK.
 - func_8005CD44 (note2pitch): `fine %= 128;` in place of `fine &= 0x7F;` (u_short fine) took the draft from 34 to 8 aligned insns. The two forms reach cse differently, and the modulo form shares the zero extension of fine the way the target does. Try `%= 2^n` whenever a masked u_short gets a second `andi` or the wrong register.
+- func_8005CD44: the permuter matches it (0) only by wrapping the `if (idx < 0)` body in `do { ... } while (0)`. The loop notes make flow.c weight idx's refs by loop depth, which raises its global-alloc priority above q (ns/12). That is not natural C, so the draft stays at 8. If the original was a macro, that is the explanation.
+- func_800656B4 (_SsVmPBVoice): `int t` declared inside each pb branch (two block-local temps) in place of one function-scope t took it from 26 to 13. A user variable shared by both branches is global-alloc'd and gets the pb register. The rest is sched1 load order and reorg keeping the else-branch tone zero extension.
+- func_80064774: the target reaches D_800BC940.voice as 2(&vag) after the vag if/else. That means cse still had the &vag register at the voice read, so the read was inside each branch. Putting `D_800BC650[voice] |= 8;` in both branches (jump2 cross-jumps the identical tails afterwards) took it from 32 to 21. Rule: an access after an if/else that uses a base register from inside the branches points to a duplicated statement that jump2 merged.
+- func_8005B584: the stat zero extension in a1 (not a0) and the size-first parameter copy survive stat/size/addr type sweeps, statement order and declaration order. func_8005B8A8: if/else or ternary forms of chcr and an addr temp for va_arg do not move the 0x1000201 `ori` into the bne delay slot.
+
+### Allocation and scheduling diagnostic (tools/gccdbg.py)
+
+For register-allocation and scheduling ties, read the compiler's own decisions
+instead of sweeping variants blind.
+
+- Build once: `sh tools/build_gcc.sh dbg` builds GCC 2.8.1 in a separate tree
+  (`build/gcc/dbg/`) with `tools/gccdbg_patch.py` applied and puts the cc1 in
+  `build/gcc/bdbg/cc1`. The game cc1 in `tools/gcc-2.8.1/` is not touched.
+  The patch only adds `fprintf(stderr)` calls that run when `$GCCDBG` is set,
+  so the debug cc1 writes the same .s as the stock cc1 (checked on every
+  code_8003*.c TU).
+- Run `python3 tools/gccdbg.py src/code_X.c func_X [gls]`. It compiles the
+  function's NON_MATCHING candidate (like nmdiff.py) and prints for that
+  function only:
+  - `g`: the global-alloc order, one line per allocno: pseudo, refs (weighted
+    by loop depth), live length, calls crossed, priority
+    `floor_log2(refs)*refs/live*10000`, and the hard reg it got. Ties in
+    priority go to the lower pseudo number.
+  - `l`: the local-alloc order for each basic block: qty, pseudos, refs,
+    birth/death, suggested-reg counts, priority, and the hard reg.
+  - `s`: every sched1/sched2 pick: `SCHED1 fn bN T-k pick UID | ready:
+    uid(pPRIO cCLASS lLUID) ...`, with the ready list in rank order. The
+    scheduler works backwards from the block end, so an insn picked earlier
+    ends up later in the code. The order is by priority, then by class
+    against the last scheduled insn, then by higher LUID (later original
+    position). `p2130706433` is LAUNCH_PRIORITY: sched1 gives it to insns
+    that set a new pseudo, so those are placed just before their first use.
+  The cse/combine/lreg/greg/sched/sched2 RTL dumps go to
+  `build/gccdbg/func_X/x.i.*`. Their insn and pseudo numbers match the
+  printout.
+- How to use it: find the pseudo or insn that loses the tie (one grep on
+  the printout), work out what has to change (one more ref, one less live
+  insn, a later LUID, the insn not being ready at that cycle), and pick a
+  source change that does that. Each variant takes one compile to check.
+  Scratch helpers:
+  `/tmp/claude-0/s/384386846328/scratchpad/{batch,gq,vrep,sweep}.py` apply
+  replacement lists and print the gccdbg lines plus the nmdiff count.
+- func_8003631C (matched): the last `sb ..0x25` needed the a1 arg copy
+  `a1 = p` placed before it in sched1, so that optimize_reg_copy_1 rewrites
+  the store to a1. The trace showed that at the load-delay cycle the ready
+  list was `491(p2 l71) 467(p2 l58)`, with 491 = `a1 = p` and 467 =
+  `x = nx`. The two were tied and 491 won on LUID. Moving `x = nx;` (and
+  `sx += w;`) after the AddPrim call gives 467 the higher LUID, so it fills
+  that slot and the a1 copy goes before the store. The case 1 wrap test read
+  xx where the target reads sx: cse's canonical register for a copy chain is
+  the member whose REGNO_LAST_UID is latest. A `sx += w;` in case 1's loop,
+  like the one in case 0, keeps sx alive longest. loop.c then deletes it as
+  a dead biv, so it adds no code.
+- func_80024E18 (matched): `g` showed the HI var b and the incoming SI param
+  pseudo always conflicted (b in a3, extra `addu a3,a2`), whatever the
+  negate spelling. cse rewrites every read of b into the param pseudo, so
+  assigning to b keeps both alive. A separate clamped variable r (`if (b < 0)
+  { r = -(b << 1); if (r >= 0x18) r = 0x18; } else { r = b; if (r >= 0x18)
+  r = 0x18; }`) lets the param pseudo die early, and r gets a2.
+- func_80034E38: `g` gives y (r159, refs 12, live 28, pri 12857) against c
+  (r189, refs 6, live 9, pri 13333) for s0 with the target schedule
+  (`y + h + 0xF > D_8007F3D6`). To match, y needs live <= 27 (a tie that y
+  wins on pseudo number), or c needs live >= 10, or y needs a 7th ref. The
+  copies `a0 = x; a1 = y; a2 = c` before func_80032EF8 are p1 ties kept in
+  RTL order, and y's live range ends at the a1 copy. Expression forms of
+  the condition, c and the call args do not change those numbers.
+- func_8003F80C: `s` shows that in sched2 the F364 reload (insn 201) ties
+  with the h store (177) at p5, and the h store wins on LUID. The target
+  needs sched1 to emit `h value, sb u0, h store, reload`. sched1 issues the
+  reload (LAUNCH) as soon as its load latency allows, which is right after
+  the sb. All 720 orders of the six SPRT field stores were tried, and the
+  best is 6.
+- func_80035998 (2 left): the x add has to be placed after the next table
+  address and before sc0's +0x3C0. This is a tie on LUID among
+  LAUNCH-priority insns. `int dx0`, with `(short)(x + dx0)` inside the x0
+  expression, gives the add the right LUID. Where z's sign extension of sc0
+  is emitted decides the rest.

@@ -655,8 +655,12 @@ void func_80035560(short x, short y, short a, short idx, u16 col)
 }
 
 #ifdef NON_MATCHING
-/* 4 aligned: only the sched1 placement of the x + (tbl * 5 >> 9) adds
- * (target puts them after the next table address). Camera is element 0x20
+/* 2 aligned: the x0 `x + dx0` add must come before sc0's +0x3C0. With
+ * `dx0 = x + (...)` (old draft, 4) the add is emitted at dx0's statement and
+ * sched1 (all LAUNCH-priority ties, so RTL order) keeps it before the next
+ * table address; adding x inside x0 (int dx0) fixes that, but z's sign
+ * extension of sc0 (combined into the +0x3C0) is emitted earlier. Moving z
+ * after x0/x1 fixes that and breaks the subu/sll order. Camera is element 0x20
  * of the projection tables. */
 typedef struct {
     u32 tag;
@@ -707,8 +711,8 @@ void func_80035998(short x, short y, short h, short a, short idx, short flip)
     short sy;
     short sc0;
     short sc1;
-    short dx0;
-    short dx1;
+    int dx0;
+    int dx1;
     short y0;
     short y1;
     short y2;
@@ -746,13 +750,13 @@ void func_80035998(short x, short y, short h, short a, short idx, short flip)
     sy = D_800A40B8[0x20];
     for (i = 0; i < 3; i++) {
         ang = a + i * 341;
-        dx0 = x + (D_8006A0D8[(ang - 0x100) & 0x3FF] * 5 >> 9);
+        dx0 = D_8006A0D8[(ang - 0x100) & 0x3FF] * 5 >> 9;
         sc0 = (D_8006A0D8[ang & 0x3FF] >> 5) + 0x3C0;
-        dx1 = x + (D_8006A0D8[(ang + 0x55) & 0x3FF] * 5 >> 9);
+        dx1 = D_8006A0D8[(ang + 0x55) & 0x3FF] * 5 >> 9;
         sc1 = (D_8006A0D8[(ang + 0x155) & 0x3FF] >> 5) + 0x3C0;
         z = ((sc0 + sc1) >> 6) + 3;
-        x0 = ((dx0 - sx) * sc0 >> 10) + 0xA0;
-        x1 = ((dx1 - sx) * sc1 >> 10) + 0xA0;
+        x0 = (((short)(x + dx0) - sx) * sc0 >> 10) + 0xA0;
+        x1 = (((short)(x + dx1) - sx) * sc1 >> 10) + 0xA0;
         if (x0 < x1) {
             lit = func_80035998_lit(D_8006A0D8[(ang - 0x56) & 0x3FF], -D_8006A0D8[(ang + 0xAA) & 0x3FF]);
             col = lit / 8 + 0x40;
@@ -872,7 +876,6 @@ void func_80035E94(Obj1C0 *p)
 INCLUDE_ASM("asm/nonmatchings/code_800343B4", func_80035E94);
 #endif
 
-#ifdef NON_MATCHING
 typedef struct {
     u32 tag;
     u8 r0, g0, b0, code;
@@ -913,10 +916,11 @@ extern short D_800A4030[];
 extern OTBUF D_8007FCE4[];
 short func_8002302C(short a, short *m);
 void func_80055D34();
-/* 3 aligned diffs left. Case 1's first wrap test reads xx where orig reads sx
- * (CSE canonical copy; case 0 gets it right because x's last reference there
- * precedes sx's). Both final `sb ..0x25` use s1 where orig uses the a1 arg
- * copy (sched1 order before local-alloc's optimize_reg_copy_1). Case 1's `if (room) {...} else break;` keeps the
+/* `x = nx` after the AddPrim call gives that copy a later LUID than the a1
+ * arg copy, so sched1 fills the D_8007F364 load slot with it and the a1 copy
+ * lands before the last `sb ..0x25` (optimize_reg_copy_1 then rewrites the
+ * store to a1). Case 1's `sx += w` (a dead biv, deleted by loop.c) keeps sx as
+ * CSE's canonical copy for the first wrap test. Case 1's `if (room) {...} else break;` keeps the
  * do-while from being rotated, and `ybot + dh` is hoisted by loop.c into the
  * spilled word. ty in case 1 must not share case 0's register (else the TILE
  * tails cross-jump). Camera x is D_800A4030[0x20]. */
@@ -991,9 +995,9 @@ void func_8003631C(void)
                 p->v2 = D_8007F414->v + h;
                 p->u3 = D_8007F414->u + w;
                 p->v3 = D_8007F414->v + h;
+                func_80055BD4(&D_8007FCE4[D_8007F364], p);
                 x = nx;
                 sx += w;
-                func_80055BD4(&D_8007FCE4[D_8007F364], p);
             } while (nx < 0x148);
         }
         ty = sy + hh;
@@ -1070,8 +1074,9 @@ void func_8003631C(void)
                 p->v2 = D_8007F414->v + h;
                 p->u3 = D_8007F414->u + w - 1;
                 p->v3 = D_8007F414->v + h;
-                xx = nx;
                 func_80055BD4(&D_8007FCE4[D_8007F364], p);
+                xx = nx;
+                sx += w;
                 } else {
                     break;
                 }
@@ -1097,9 +1102,6 @@ void func_8003631C(void)
     }
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_800343B4", func_8003631C);
-#endif
 
 short func_80036C9C(short *tbl, short i)
 {

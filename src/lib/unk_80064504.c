@@ -85,7 +85,7 @@ void func_80064774(void)
 {
     long i;
     short vi;
-    u_short adsr2;
+    long adsr2;
     short rr;
     VagAtr *tn;
 
@@ -96,10 +96,11 @@ void func_80064774(void)
     }
     if ((D_800BC940.vag & 1) > 0) {
         D_800BC670[vi + 3] = D_800BC924[(D_800BC940.vag - 1) / 2].vag_addr[0];
+        D_800BC650[D_800BC940.voice] |= 8;
     } else {
         D_800BC670[vi + 3] = D_800BC924[(D_800BC940.vag - 1) / 2].vag_addr[1];
+        D_800BC650[D_800BC940.voice] |= 8;
     }
-    D_800BC650[D_800BC940.voice] |= 8;
     tn = &D_800BC930[D_800BC940.prog * 16 + (char)D_800BC940.tone];
     D_800BC670[vi + 4] = tn->adsr1;
     adsr2 = tn->adsr2;

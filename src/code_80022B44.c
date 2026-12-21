@@ -969,34 +969,32 @@ SPRT *func_80024C44(void *ot, short x, short y, short shade, SprDef *d)
     return s;
 }
 
-#ifdef NON_MATCHING
-/* 3 insns differ in the b clamp: target negates the raw (unextended) b and
- * duplicates the >= 0x18 test into both arms.
- * `if (b < 0) { b = -(b << 1); if (b >= 0x18) b = 0x18; } else if (b >= 0x18)
- * b = 0x18;` gives the exact target code except one register: cse turns the
- * neg-arm (subreg:SI b) into the incoming SI param pseudo, which then
- * conflicts with b, so b lands in a3 (extra `addu a3,a2` at entry). */
+/* The clamped amplitude is its own variable r: assigning b itself keeps the
+ * incoming SI param pseudo live across b's HI copy (global conflict, b in a3).
+ * Both arms clamp, as in the target. */
 void func_80024E18(Actor *o, short a, short b)
 {
     short ang, j, i;
     short dx, z, sx, sy;
+    short r;
 
     if (a < 0) {
-        {
-            int t = b;
-            if (b < 0) {
-                t = -(t * 2);
+        if (b < 0) {
+            r = -(b << 1);
+            if (r >= 0x18) {
+                r = 0x18;
             }
-            b = t;
-        }
-        if (b >= 0x18) {
-            b = 0x18;
+        } else {
+            r = b;
+            if (r >= 0x18) {
+                r = 0x18;
+            }
         }
         ang = (D_8007F350 << 3) + ((o - D_800A4940) << 5);
         j = (short)(D_8007F350 >> 1) % 6;
         for (i = 0; i < 3; i++) {
-            dx = D_8006A0D8[ang & 0x3FF] * b / 1024;
-            z = D_8006A0D8[(ang - 0x100) & 0x3FF] * b / 8192;
+            dx = D_8006A0D8[ang & 0x3FF] * r / 1024;
+            z = D_8006A0D8[(ang - 0x100) & 0x3FF] * r / 8192;
             sx = ((o->x >> 8) + dx - D_800A4070[0]) * (z + 60) / 64 + 0xA0;
             sy = ((o->y >> 8) + a - D_800A40F8[0]) * (z + 60) / 64 + 0x70;
             func_80024C44(&D_8007FC30[D_8007F364].ot[33 + z], sx, sy, (z << 4) + 0x80, &D_8007F384[j]);
@@ -1008,9 +1006,6 @@ void func_80024E18(Actor *o, short a, short b)
         }
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/code_80022B44", func_80024E18);
-#endif
 
 void func_80025090(Actor *o, short pri)
 {

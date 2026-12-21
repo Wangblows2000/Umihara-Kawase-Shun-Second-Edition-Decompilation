@@ -1,0 +1,148 @@
+--- a/config/mips/mips.h	2026-12-21 14:20:42.155375566 +0000
++++ b/config/mips/mips.h	2026-12-21 14:20:54.756157234 +0000
+@@ -2979,7 +2979,7 @@
+   {"cmp_op",			{ EQ, NE, GT, GE, GTU, GEU, LT, LE,	\
+ 				  LTU, LEU }},				\
+   {"pc_or_label_operand",	{ PC, LABEL_REF }},			\
+-  {"call_insn_operand",		{ MEM }},				\
++  {"call_insn_operand",		{ CONST_INT, CONST, SYMBOL_REF, REG}},				\
+ 
+ 
+ /* If defined, a C statement to be executed just prior to the
+--- a/config/mips/mips.c	2026-12-21 14:20:42.155275483 +0000
++++ b/config/mips/mips.c	2026-12-21 14:20:54.756559384 +0000
+@@ -647,12 +647,10 @@
+      rtx op;
+      enum machine_mode mode;
+ {
+-  if (GET_CODE (op) == MEM
+-      && (CONSTANT_ADDRESS_P (XEXP (op, 0))
+-	  || (GET_CODE (XEXP (op, 0)) == REG
+-	      && XEXP (op, 0) != arg_pointer_rtx
+-	      && !(REGNO (XEXP (op, 0)) >= FIRST_PSEUDO_REGISTER
+-		   && REGNO (XEXP (op, 0)) <= LAST_VIRTUAL_REGISTER))))
++  if (CONSTANT_ADDRESS_P (op)
++      || (GET_CODE (op) == REG && op != arg_pointer_rtx
++	  && ! (REGNO (op) >= FIRST_PSEUDO_REGISTER
++		&& REGNO (op) <= LAST_VIRTUAL_REGISTER)))
+     return 1;
+   return 0;
+ }
+--- a/config/mips/mips.md	2026-12-21 14:20:42.155482538 +0000
++++ b/config/mips/mips.md	2026-12-21 14:20:54.767272296 +0000
+@@ -6104,7 +6104,7 @@
+     {
+       addr = XEXP (operands[0], 0);
+       if ((GET_CODE (addr) != REG && (!CONSTANT_ADDRESS_P (addr) || TARGET_LONG_CALLS))
+-	  || ! call_insn_operand (operands[0], VOIDmode))
++	  || ! call_insn_operand (addr, VOIDmode))
+ 	XEXP (operands[0], 0) = copy_to_mode_reg (Pmode, addr);
+ 
+       /* In order to pass small structures by value in registers
+@@ -6124,20 +6124,27 @@
+ 	    emit_insn (RTVEC_ELT (adjust, i));
+ 	}
+ 
+-      emit_call_insn (gen_call_internal1 (operands[0], operands[1],
++      emit_call_insn (gen_call_internal0 (operands[0], operands[1],
+ 					  gen_rtx (REG, SImode, GP_REG_FIRST + 31)));
+       DONE;
+     }
+ }")
+ 
++(define_expand "call_internal0"
++  [(parallel [(call (match_operand 0 "" "")
++		    (match_operand 1 "" ""))
++	      (clobber (match_operand:SI 2 "" ""))])]
++  ""
++  "")
++
+ (define_insn "call_internal1"
+-  [(call (match_operand 0 "call_insn_operand" "m")
++  [(call (mem (match_operand 0 "call_insn_operand" "ri"))
+ 	 (match_operand 1 "" "i"))
+    (clobber (match_operand:SI 2 "register_operand" "=d"))]
+   "!TARGET_ABICALLS && !TARGET_LONG_CALLS"
+   "*
+ {
+-  register rtx target = XEXP (operands[0], 0);
++  register rtx target = operands[0];
+ 
+   if (GET_CODE (target) == SYMBOL_REF)
+     return \"%*jal\\t%0\";
+@@ -6159,13 +6166,13 @@
+    (set_attr "length"	"1")])
+ 
+ (define_insn "call_internal2"
+-  [(call (match_operand 0 "call_insn_operand" "m")
++  [(call (mem (match_operand 0 "call_insn_operand" "ri"))
+ 	 (match_operand 1 "" "i"))
+    (clobber (match_operand:SI 2 "register_operand" "=d"))]
+   "TARGET_ABICALLS && !TARGET_LONG_CALLS"
+   "*
+ {
+-  register rtx target = XEXP (operands[0], 0);
++  register rtx target = operands[0];
+ 
+   if (GET_CODE (target) == SYMBOL_REF)
+     return \"jal\\t%0\";
+@@ -6258,7 +6265,7 @@
+     {
+       addr = XEXP (operands[1], 0);
+       if ((GET_CODE (addr) != REG && (!CONSTANT_ADDRESS_P (addr) || TARGET_LONG_CALLS))
+-	  || ! call_insn_operand (operands[1], VOIDmode))
++	  || ! call_insn_operand (addr, VOIDmode))
+ 	XEXP (operands[1], 0) = copy_to_mode_reg (Pmode, addr);
+ 
+       /* In order to pass small structures by value in registers
+@@ -6278,7 +6285,7 @@
+ 	    emit_insn (RTVEC_ELT (adjust, i));
+ 	}
+ 
+-      emit_call_insn (gen_call_value_internal1 (operands[0], operands[1], operands[2],
++      emit_call_insn (gen_call_value_internal0 (operands[0], operands[1], operands[2],
+ 					        gen_rtx (REG, SImode, GP_REG_FIRST + 31)));
+ 
+       DONE;
+@@ -6286,15 +6293,23 @@
+ 
+ }")
+ 
++(define_expand "call_value_internal0"
++  [(parallel [(set (match_operand 0 "" "")
++		   (call (match_operand 1 "" "")
++			 (match_operand 2 "" "")))
++	      (clobber (match_operand:SI 3 "" ""))])]
++  ""
++  "")
++
+ (define_insn "call_value_internal1"
+   [(set (match_operand 0 "register_operand" "=df")
+-        (call (match_operand 1 "call_insn_operand" "m")
++        (call (mem (match_operand 1 "call_insn_operand" "ri"))
+               (match_operand 2 "" "i")))
+    (clobber (match_operand:SI 3 "register_operand" "=d"))]
+   "!TARGET_ABICALLS && !TARGET_LONG_CALLS"
+   "*
+ {
+-  register rtx target = XEXP (operands[1], 0);
++  register rtx target = operands[1];
+ 
+   if (GET_CODE (target) == SYMBOL_REF)
+     return \"%*jal\\t%1\";
+@@ -6317,13 +6332,13 @@
+ 
+ (define_insn "call_value_internal2"
+   [(set (match_operand 0 "register_operand" "=df")
+-        (call (match_operand 1 "call_insn_operand" "m")
++        (call (mem (match_operand 1 "call_insn_operand" "ri"))
+               (match_operand 2 "" "i")))
+    (clobber (match_operand:SI 3 "register_operand" "=d"))]
+   "TARGET_ABICALLS && !TARGET_LONG_CALLS"
+   "*
+ {
+-  register rtx target = XEXP (operands[1], 0);
++  register rtx target = operands[1];
+ 
+   if (GET_CODE (target) == SYMBOL_REF)
+     return \"jal\\t%1\";

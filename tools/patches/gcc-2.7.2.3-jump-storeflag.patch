@@ -1,0 +1,24 @@
+--- a/jump.c	2026-12-21 14:36:11.889653300 +0000
++++ b/jump.c	2026-12-21 14:36:11.892366086 +0000
+@@ -1239,8 +1239,19 @@
+ 		     can reverse the condition.  See if (3) applies possibly
+ 		     by reversing the condition.  Prefer reversing to (4) when
+ 		     branches are very expensive.  */
+-		  && ((reversep = 0, temp2 == const0_rtx)
+-		      || (temp3 == const0_rtx
++		  && (((BRANCH_COST >= 2
++			|| STORE_FLAG_VALUE == -1
++			|| (STORE_FLAG_VALUE == 1
++			 /* Check that the mask is a power of two,
++			    so that it can probably be generated
++			    with a shift.  */
++			    && exact_log2 (INTVAL (temp3)) >= 0))
++		       && (reversep = 0, temp2 == const0_rtx))
++		      || ((BRANCH_COST >= 2
++			   || STORE_FLAG_VALUE == -1
++			   || (STORE_FLAG_VALUE == 1
++			       && exact_log2 (INTVAL (temp2)) >= 0))
++			  && temp3 == const0_rtx
+ 			  && (reversep = can_reverse_comparison_p (temp4, insn)))
+ 		      || (BRANCH_COST >= 2
+ 			  && GET_CODE (temp2) == CONST_INT

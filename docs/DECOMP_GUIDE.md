@@ -450,3 +450,17 @@ instead of sweeping variants blind.
 - func_800662E4 (_SsVmSetVol): the lain decomp matches pan's refs with `do { if (pan == 0) pan = 1; } while (0);` (and a double do/while around the mpan read). The loop note raises the refs' loop depth, so pan (7 refs) gets s6 ahead of count. We have no natural form that does this (u_char copies, `pan++`, direct uses in the loop: all worse), so the draft stays at 44.
 - Split-variable tell (func_800186E0, 16 -> 8): if the target does a plain `addu rX,rY,zero` where we do `sll/sra 16` on a short used as int (e.g. a divisor), combine dropped the sign extension because *every* set of that pseudo had known-small nonzero bits (set_nonzero_bits_and_sign_copies merges all sets). So the original used a separate variable there (one set only, e.g. from a u8 load). Likewise, a block whose var gets a different register than the rest of the function often means the original reused another existing local (here the first block used `n`, not `bi`).
 - Add operand order: `n = bi + n` emits `addu n, n, bi` (expand_binop swaps when target == op1). Target `addu n, bi, n` means the sum went to a different variable (`d = bi + n; ...; n = ~(u8)d;`).
+
+### Round 10 tricks (subagent)
+- `&a[i][j]` address forms: `(&a[i][j])->f` (or `(a[i]+j)->f`) gives
+  `(base+idx)+K` (addu; field offset in the load/store displacement), while
+  `a[i][j].f` gives `(base+K)+idx` (addiu K rematerialised, then addu). Mix
+  them per field to match orig.
+- Extra spill / bigger frame in orig often means an extra copy variable:
+  e.g. `v = vy;` used in one branch and modified in another (316F4). The
+  statement position of the copy (`tx/=96; v=vy; ty/=80;`) also flips
+  pseudo order / priority ties between neighbours.
+- A temp computed after a loop that reuses the loop counter (`i *= 8;`)
+  gets the counter's register (fade in FC30) - natural if the code reads well.
+- Duplicate stores in if/else (`if (j) x = t; else x = 0;`) -> ternary
+  `x = j != 0 ? t : 0;` changes the branch shape to orig's.

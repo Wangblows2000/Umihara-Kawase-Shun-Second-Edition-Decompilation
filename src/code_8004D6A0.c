@@ -1018,10 +1018,10 @@ extern short D_8006BD30[];
 short D_8007F618[2];
 
 #ifdef NON_MATCHING
-/* ~124 aligned diffs. Remaining: init loops' sp/sp2 field addresses (orig
- * uses vsv+i*N+j*0x14+const, not a hoisted array base), the spd/pad test
- * (orig andi 0x4000; ori 0x1000; and), fade in s0 (orig; would need fade to
- * share j's pseudo), &D_8007FC30[].ot[79] base rematerialised in orig. */
+/* ~64 aligned diffs. (&sp[i][j])->f vs sp[i][j].f picks orig's two address
+ * forms; fade reuses i. Remaining: loop-end scheduling of w/h loads and of
+ * D_8007F618[1], main loop pad/prev share s6 in orig (ours: copy in j delay
+ * slot), c in a2. spd test form `pad & ((pad & 0x4000) | 0x1000)` is odd. */
 int func_8004FC30(int idx)
 {
     DrMode12 dm[2][4];
@@ -1032,13 +1032,11 @@ int func_8004FC30(int idx)
     int j;
     int spd;
     int t;
-    int fade;
     int scroll;
     int wait;
     unsigned int pad;
     unsigned int prev;
     int c;
-    SPRT *p;
 
     func_80023790();
     func_80055B34(&D_8007FF68[0], 0, 0, 0x140, 0xF0);
@@ -1057,10 +1055,10 @@ int func_8004FC30(int idx)
             sp[i][j].tag = 0x04000000;
             sp[i][j].code = 0x65;
             sp[i][j].clut = 0x7C80;
-            sp[i][j].x0 = D_8006BD08[1][j];
-            sp[i][j].y0 = 0;
-            sp[i][j].u0 = 0;
-            sp[i][j].v0 = 0;
+            (&sp[i][j])->x0 = D_8006BD08[1][j];
+            (&sp[i][j])->y0 = 0;
+            (&sp[i][j])->u0 = 0;
+            (&sp[i][j])->v0 = 0;
             D_8007F618[0] = D_8007F620 - D_8006BD08[2][j];
             if (D_8007F618[0] >= 0x100) {
                 D_8007F618[0] = 0x100;
@@ -1074,22 +1072,17 @@ int func_8004FC30(int idx)
     }
     for (i = 0; i < 2; i++) {
         for (j = 0; j < 2; j++) {
-            func_80055D54(&dm2[i][j], 0, 0, D_8006BD28[j], 0);
             D_8007F618[1] = D_8007F61C >> 1;
-            p = &sp2[i][j];
-            p->tag = 0x04000000;
-            p->code = 0x67;
-            p->clut = 0x7CC0;
-            sp2[i][j].u0 = 0;
-            sp2[i][j].x0 = 0x138 - D_8007F622 * 2;
-            sp2[i][j].y0 = 0xD8 - D_8007F618[1];
-            if (j != 0) {
-                sp2[i][j].v0 = D_8007F618[1];
-            } else {
-                sp2[i][j].v0 = 0;
-            }
-            sp2[i][j].w = D_8007F622 * 2;
-            sp2[i][j].h = D_8007F618[1];
+            func_80055D54(&dm2[i][j], 0, 0, D_8006BD28[j], 0);
+            sp2[i][j].tag = 0x04000000;
+            sp2[i][j].code = 0x67;
+            sp2[i][j].clut = 0x7CC0;
+            (&sp2[i][j])->u0 = 0;
+            (&sp2[i][j])->x0 = 0x138 - D_8007F622 * 2;
+            (&sp2[i][j])->y0 = 0xD8 - D_8007F618[1];
+            (&sp2[i][j])->v0 = j != 0 ? D_8007F618[1] : 0;
+            (&sp2[i][j])->w = D_8007F622 * 2;
+            (&sp2[i][j])->h = D_8007F618[1];
         }
     }
     func_80052DD8(1);
@@ -1111,7 +1104,7 @@ int func_8004FC30(int idx)
         if (pad & ~prev & 0x8C0) {
             break;
         }
-        if (spd != 0 && (pad & (0x1000 | 0x4000))) {
+        if (spd != 0 && (pad & ((pad & 0x4000) | 0x1000))) {
             t = 0;
             wait |= -0x100;
         }
@@ -1141,18 +1134,19 @@ int func_8004FC30(int idx)
             scroll = D_8007F620 - 0xE0;
         }
         if (wait < 0x41) {
-            fade = wait & 0x3F;
+            i = wait & 0x3F;
             if (wait & 0x20) {
-                fade = 0x40 - fade;
+                i = 0x40 - i;
             }
-            fade = fade * 8 - 0x40;
-            if (fade < 0) {
-                fade = 0;
+            i *= 8;
+            i -= 0x40;
+            if (i < 0) {
+                i = 0;
             }
-            if (fade >= 0x80) {
-                fade = 0x80;
+            if (i >= 0x80) {
+                i = 0x80;
             }
-            c = (fade << 16) | ((fade << 8) | 0x66000000) | fade;
+            c = (i << 16) | ((i << 8) | 0x66000000) | i;
             *(int *)&sp2[D_8007F364][1].r0 = c;
             *(int *)&sp2[D_8007F364][0].r0 = c;
             func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &sp2[D_8007F364][0]);
@@ -1160,11 +1154,11 @@ int func_8004FC30(int idx)
             func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &sp2[D_8007F364][1]);
             func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &dm2[D_8007F364][1]);
         }
-        for (j = 0; j < 4; j++) {
-            sp[D_8007F364][j].y0 = -scroll + D_8006BD30[j];
-            if (sp[D_8007F364][j].y0 < 0xE0 && sp[D_8007F364][j].y0 + sp[D_8007F364][j].h >= 0) {
-                func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &sp[D_8007F364][j]);
-                func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &dm[D_8007F364][j]);
+        for (i = 0; i < 4; i++) {
+            sp[D_8007F364][i].y0 = -scroll + D_8006BD30[i];
+            if (sp[D_8007F364][i].y0 < 0xE0 && sp[D_8007F364][i].y0 + sp[D_8007F364][i].h >= 0) {
+                func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &sp[D_8007F364][i]);
+                func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &dm[D_8007F364][i]);
             }
         }
         prev = pad;

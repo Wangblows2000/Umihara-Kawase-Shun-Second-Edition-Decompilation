@@ -828,10 +828,10 @@ extern OTBUF D_8007FCB8[];
 unsigned short func_80055B74(int, int, int, int);
 
 #ifdef NON_MATCHING
-/* Header (short-cast n, %) now matches orig modulo scheduling. Remaining:
- * orig hoists &D_8007FCBC only out of the inner column loop (ours: out of
- * both loops, then rematerialised), c spilled, sext(h) copy in a2 with a
- * caller-save slot, tx=s6/ty=s5. */
+/* Header matches (v = vy copy is the extra live value; `tx/=96; v=vy;
+ * ty/=80` order gives tx=s6/ty=s5, c spilled). Frame 0xA0 vs 0xA8.
+ * Remaining: orig hoists &D_8007FCBC only out of branch 1's inner column
+ * loop (ours: out of both loops), sext(h) copy in a2 + caller-save slot. */
 void func_800316F4(short x, short y, short w, short h, int flags)
 {
     SPRT s;

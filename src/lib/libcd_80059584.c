@@ -20,7 +20,10 @@ extern char D_8001141C[];           /* "DMA STATUS ERROR %x\n" */
 extern int func_80050974(char *fmt, ...); /* printf */
 
 #define DMA_MADR(ch) ((volatile u_long *)(0x1F801080 + (ch) * 16))
-#define DMA_CHCR(ch) (*(volatile u_long *)(0x1F801088 + (ch) * 16))
+/* `<< 4`, not `* 16`: a shift is expanded into a register, so every CHCR
+   read is `lw 0x1F801088(reg)` (lui/addu/lw 0x1088). `* 16` stays a MULT
+   under EXPAND_SUM and the whole sum is forced into one register. */
+#define DMA_CHCR(ch) (*(volatile u_long *)(0x1F801088 + ((ch) << 4)))
 
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80059584", D_8001141C);
 
@@ -50,14 +53,12 @@ void func_80059ECC(int ch, u_long madr, u_long bs, u_long bc, u_long chcr, u_cha
     int i;
 
     i = 0;
-    if (DMA_CHCR(ch) & 0x1000000) {
-        do {
-            if (i == 0x10000) {
-                func_80050974(D_8001141C, DMA_CHCR(ch));
-                break;
-            }
-            i++;
-        } while (DMA_CHCR(ch) & 0x1000000);
+    while (DMA_CHCR(ch) & 0x1000000) {
+        if (i == 0x10000) {
+            func_80050974(D_8001141C, DMA_CHCR(ch));
+            break;
+        }
+        i++;
     }
     if (irq == 1)
         D_8007D5D4[2] |= 1 << ch;

@@ -848,6 +848,7 @@ void func_800316F4(short x, short y, short w, short h, int flags)
     short cw;
     short rh;
     short u;
+    short v;
     SPRT *d;
 
     if (flags & 1) {
@@ -871,6 +872,7 @@ void func_800316F4(short x, short y, short w, short h, int flags)
     ux = tx % 96;
     vy = ty % 80;
     tx = tx / 96;
+    v = vy;
     ty = ty / 80;
     if ((unsigned)(D_8007F40C + n * 5 + 3) < 0x601) {
         SetSprt(&s);
@@ -879,7 +881,7 @@ void func_800316F4(short x, short y, short w, short h, int flags)
         s.clut = GetClut(0, c + 0x1E2);
         if (D_8007F438 != 2) {
             rh = 0x50 - vy;
-            s.v0 = vb + vy;
+            s.v0 = vb + v;
             for (j = 0; j < h; j += rh, rh = 0x50, ty++) {
                 s.y0 = y + j - D_8007F3D6;
                 if (j + rh < h) {
@@ -923,15 +925,15 @@ void func_800316F4(short x, short y, short w, short h, int flags)
                     s.w = w - i;
                 }
                 if (tx & 1) {
-                    u = vy + 0x28;
-                    while (u >= 0x50) {
-                        u -= 0x50;
+                    v = vy + 0x28;
+                    while (v >= 0x50) {
+                        v -= 0x50;
                     }
                 } else {
-                    u = vy;
+                    v = vy;
                 }
-                rh = 0x50 - u;
-                s.v0 = vb + u;
+                rh = 0x50 - v;
+                s.v0 = vb + v;
                 for (j = 0; j < h; j += rh, rh = 0x50) {
                     s.y0 = y + j - D_8007F3D6;
                     if (j + rh < h) {

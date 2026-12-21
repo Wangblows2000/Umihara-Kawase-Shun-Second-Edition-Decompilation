@@ -1,0 +1,12 @@
+--- a/global.c	2026-12-21 19:53:40.398652242 +0000
++++ b/global.c	2026-12-21 19:53:40.400036695 +0000
+@@ -869,7 +869,8 @@
+ 	 we want to give the lower-priority allocno the first chance for
+ 	 these registers).  */
+       for (j = i + 1; j < max_allocno; j++)
+-	if (CONFLICTP (allocno, allocno_order[j]))
++	if (CONFLICTP (allocno, allocno_order[j])
++	    || CONFLICTP (allocno_order[j], allocno))
+ 	  {
+ 	    COPY_HARD_REG_SET (temp,
+ 			       hard_reg_full_preferences[allocno_order[j]]);

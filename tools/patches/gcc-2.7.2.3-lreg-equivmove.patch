@@ -1,0 +1,351 @@
+--- a/local-alloc.c	2026-12-21 19:54:53.640341258 +0000
++++ b/local-alloc.c	2026-12-21 19:54:53.641870959 +0000
+@@ -242,6 +242,13 @@
+ static int this_insn_number;
+ static rtx this_insn;
+ 
++/* Used to communicate changes made by update_equiv_regs to
++   memref_referenced_p.  reg_equiv_replacement is set for any REG_EQUIV note
++   found or created, so that we can keep track of what memory accesses might
++   be created later, e.g. by reload.  */
++
++static rtx *reg_equiv_replacement;
++
+ static void alloc_qty		PROTO((int, enum machine_mode, int, int));
+ static void alloc_qty_for_scratch PROTO((rtx, int, rtx, int, int));
+ static void validate_equiv_mem_from_store PROTO((rtx, rtx));
+@@ -602,6 +609,52 @@
+   return 0;
+ }
+ 
++/* TRUE if X uses any registers for which reg_equiv_replace is true.  */
++
++static int
++contains_replace_regs (x, reg_equiv_replace)
++     rtx x;
++     char *reg_equiv_replace;
++{
++  int i, j;
++  char *fmt;
++  enum rtx_code code = GET_CODE (x);
++
++  switch (code)
++    {
++    case CONST_INT:
++    case CONST:
++    case LABEL_REF:
++    case SYMBOL_REF:
++    case CONST_DOUBLE:
++    case PC:
++    case CC0:
++    case HIGH:
++    case LO_SUM:
++      return 0;
++
++    case REG:
++      return reg_equiv_replace[REGNO (x)];
++    }
++
++  fmt = GET_RTX_FORMAT (code);
++  for (i = GET_RTX_LENGTH (code) - 1; i >= 0; i--)
++    switch (fmt[i])
++      {
++      case 'e':
++	if (contains_replace_regs (XEXP (x, i), reg_equiv_replace))
++	  return 1;
++	break;
++      case 'E':
++	for (j = XVECLEN (x, i) - 1; j >= 0; j--)
++	  if (contains_replace_regs (XVECEXP (x, i, j), reg_equiv_replace))
++	    return 1;
++	break;
++      }
++
++  return 0;
++}
++
+ /* TRUE if X references a memory location that would be affected by a store
+    to MEMREF.  */
+ 
+@@ -616,7 +669,6 @@
+ 
+   switch (code)
+     {
+-    case REG:
+     case CONST_INT:
+     case CONST:
+     case LABEL_REF:
+@@ -628,6 +680,11 @@
+     case LO_SUM:
+       return 0;
+ 
++    case REG:
++      return (reg_equiv_replacement[REGNO (x)]
++	      && memref_referenced_p (memref,
++				      reg_equiv_replacement[REGNO (x)]));
++
+     case MEM:
+       if (true_dependence (memref, x))
+ 	return 1;
+@@ -947,11 +1004,18 @@
+ update_equiv_regs ()
+ {
+   rtx *reg_equiv_init_insn = (rtx *) alloca (max_regno * sizeof (rtx *));
+-  rtx *reg_equiv_replacement = (rtx *) alloca (max_regno * sizeof (rtx *));
++  /* Set when an attempt should be made to replace a register with the
++     associated reg_equiv_replacement entry at the end of this function.  */
++  char *reg_equiv_replace
++    = (char *) alloca (max_regno * sizeof *reg_equiv_replace);
+   rtx insn;
++  int block, depth;
++
++  reg_equiv_replacement = (rtx *) alloca (max_regno * sizeof (rtx *));
+ 
+   bzero ((char *) reg_equiv_init_insn, max_regno * sizeof (rtx *));
+   bzero ((char *) reg_equiv_replacement, max_regno * sizeof (rtx *));
++  bzero ((char *) reg_equiv_replace, max_regno * sizeof *reg_equiv_replace);
+ 
+   init_alias_analysis ();
+ 
+@@ -964,7 +1028,7 @@
+     {
+       rtx note;
+       rtx set = single_set (insn);
+-      rtx dest;
++      rtx dest, src;
+       int regno;
+ 
+       if (GET_CODE (insn) == NOTE)
+@@ -980,17 +1044,30 @@
+ 	continue;
+ 
+       dest = SET_DEST (set);
++      src = SET_SRC (set);
+ 
+       /* If this sets a MEM to the contents of a REG that is only used
+ 	 in a single basic block, see if the register is always equivalent
+ 	 to that memory location and if moving the store from INSN to the
+ 	 insn that set REG is safe.  If so, put a REG_EQUIV note on the
+-	 initializing insn.  */
++	 initializing insn.
++
++	 Don't add a REG_EQUIV note if the insn already has one.  The existing
++	 REG_EQUIV is likely more useful than the one we are adding.
++
++	 If one of the regs in the address is marked as reg_equiv_replace,
++	 then we can't add this REG_EQUIV note.  The reg_equiv_replace
++	 optimization may move the set of this register immediately before
++	 insn, which puts it after reg_equiv_init_insn[regno], and hence
++	 the mention in the REG_EQUIV note would be to an uninitialized
++	 pseudo.  */
+ 
+       if (GET_CODE (dest) == MEM && GET_CODE (SET_SRC (set)) == REG
+ 	  && (regno = REGNO (SET_SRC (set))) >= FIRST_PSEUDO_REGISTER
+ 	  && reg_basic_block[regno] >= 0
+ 	  && reg_equiv_init_insn[regno] != 0
++	  && ! find_reg_note (insn, REG_EQUIV, NULL_RTX)
++	  && ! contains_replace_regs (XEXP (dest, 0), reg_equiv_replace)
+ 	  && validate_equiv_mem (reg_equiv_init_insn[regno], SET_SRC (set),
+ 				 dest)
+ 	  && ! memref_used_between_p (SET_DEST (set),
+@@ -1015,10 +1092,15 @@
+ 	optimize_reg_copy_2 (insn, dest, SET_SRC (set));
+ 
+       /* Otherwise, we only handle the case of a pseudo register being set
+-	 once.  */
++	 once and only if neither the source nor the destination are
++	 in a register class that's likely to be spilled.  */
+       if (GET_CODE (dest) != REG
+ 	  || (regno = REGNO (dest)) < FIRST_PSEUDO_REGISTER
+-	  || reg_n_sets[regno] != 1)
++	  || reg_n_sets[regno] != 1
++	  || CLASS_LIKELY_SPILLED_P (reg_preferred_class (REGNO (dest)))
++	  || (GET_CODE (src) == REG
++	      && REGNO (src) >= FIRST_PSEUDO_REGISTER
++	      && CLASS_LIKELY_SPILLED_P (reg_preferred_class (REGNO (src)))))
+ 	continue;
+ 
+       note = find_reg_note (insn, REG_EQUAL, NULL_RTX);
+@@ -1054,65 +1136,134 @@
+ 	REG_NOTES (insn) = note = gen_rtx (EXPR_LIST, REG_EQUIV, SET_SRC (set),
+ 					   REG_NOTES (insn));
+ 
+-      /* Don't mess with things live during setjmp.  */
+-      if (note && reg_live_length[regno] >= 0)
++      if (note)
+ 	{
+ 	  int regno = REGNO (dest);
+ 
+-	  /* Note that the statement below does not affect the priority
+-	     in local-alloc!  */
+-	  reg_live_length[regno] *= 2;
+-
+-	  /* If the register is referenced exactly twice, meaning it is set
+-	     once and used once, indicate that the reference may be replaced
+-	     by the equivalence we computed above.  If the register is only
+-	     used in one basic block, this can't succeed or combine would
+-	     have done it.
+-
+-	     It would be nice to use "loop_depth * 2" in the compare
+-	     below.  Unfortunately, LOOP_DEPTH need not be constant within
+-	     a basic block so this would be too complicated.
+-
+-	     This case normally occurs when a parameter is read from memory
+-	     and then used exactly once, not in a loop.  */
+-
+-	  if (reg_n_refs[regno] == 2
+-	      && reg_basic_block[regno] < 0
+-	      && rtx_equal_p (XEXP (note, 0), SET_SRC (set)))
+-	    reg_equiv_replacement[regno] = SET_SRC (set);
++	  reg_equiv_replacement[regno] = XEXP (note, 0);
++
++	  /* Don't mess with things live during setjmp.  */
++	  if (reg_live_length[regno] >= 0)
++	    {
++	      /* Note that the statement below does not affect the priority
++		 in local-alloc!  */
++	      reg_live_length[regno] *= 2;
++
++
++	      /* If the register is referenced exactly twice, meaning it is
++		 set once and used once, indicate that the reference may be
++		 replaced by the equivalence we computed above.  If the
++		 register is only used in one basic block, this can't succeed
++		 or combine would have done it.
++
++		 It would be nice to use "loop_depth * 2" in the compare
++		 below.  Unfortunately, LOOP_DEPTH need not be constant within
++		 a basic block so this would be too complicated.
++
++		 This case normally occurs when a parameter is read from
++		 memory and then used exactly once, not in a loop.  */
++
++		if (reg_n_refs[regno] == 2
++		    && reg_basic_block[regno] < 0
++		    && rtx_equal_p (XEXP (note, 0), SET_SRC (set)))
++		  reg_equiv_replace[regno] = 1;
++	    }
+ 	}
+     }
+ 
+-  /* Now scan all regs killed in an insn to see if any of them are registers
+-     only used that once.  If so, see if we can replace the reference with
+-     the equivalent from.  If we can, delete the initializing reference
+-     and this register will go away.  */
+-  for (insn = next_active_insn (get_insns ());
+-       insn;
+-       insn = next_active_insn (insn))
++  /* Now scan all regs killed in an insn to see if any of them are
++     registers only used that once.  If so, see if we can replace the
++     reference with the equivalent from.  If we can, delete the
++     initializing reference and this register will go away.  If we
++     can't replace the reference, and the instruction is not in a
++     loop, then move the register initialization just before the use,
++     so that they are in the same basic block.  */
++  block = -1;
++  depth = 0;
++  for (insn = get_insns (); insn; insn = NEXT_INSN (insn))
+     {
+       rtx link;
+ 
++      /* Keep track of which basic block we are in.  */
++      if (block + 1 < n_basic_blocks
++	  && basic_block_head[block + 1] == insn)
++	++block;
++
++      if (GET_RTX_CLASS (GET_CODE (insn)) != 'i')
++	{
++	  if (GET_CODE (insn) == NOTE)
++	    {
++	      if (NOTE_LINE_NUMBER (insn) == NOTE_INSN_LOOP_BEG)
++		++depth;
++	      else if (NOTE_LINE_NUMBER (insn) == NOTE_INSN_LOOP_END)
++		{
++		  --depth;
++		  if (depth < 0)
++		    abort ();
++		}
++	    }
++
++	  continue;
++	}
++
+       for (link = REG_NOTES (insn); link; link = XEXP (link, 1))
+-	if (REG_NOTE_KIND (link) == REG_DEAD
+-	    /* Make sure this insn still refers to the register.  */
+-	    && reg_mentioned_p (XEXP (link, 0), PATTERN (insn)))
+-	  {
+-	    int regno = REGNO (XEXP (link, 0));
+-
+-	    if (reg_equiv_replacement[regno]
+-		&& validate_replace_rtx (regno_reg_rtx[regno],
+-					 reg_equiv_replacement[regno], insn))
+-	      {
+-		rtx equiv_insn = reg_equiv_init_insn[regno];
++	{
++	  if (REG_NOTE_KIND (link) == REG_DEAD
++	      /* Make sure this insn still refers to the register.  */
++	      && reg_mentioned_p (XEXP (link, 0), PATTERN (insn)))
++	    {
++	      int regno = REGNO (XEXP (link, 0));
++	      rtx equiv_insn;
+ 
+-		remove_death (regno, insn);
+-		reg_n_refs[regno] = 0;
+-		PUT_CODE (equiv_insn, NOTE);
+-		NOTE_LINE_NUMBER (equiv_insn) = NOTE_INSN_DELETED;
+-		NOTE_SOURCE_FILE (equiv_insn) = 0;
+-	      }
+-	  }
++	      if (! reg_equiv_replace[regno])
++		continue;
++
++	      equiv_insn = reg_equiv_init_insn[regno];
++
++	      if (validate_replace_rtx (regno_reg_rtx[regno],
++					reg_equiv_replacement[regno], insn))
++		{
++		  remove_death (regno, insn);
++		  reg_n_refs[regno] = 0;
++		  PUT_CODE (equiv_insn, NOTE);
++		  NOTE_LINE_NUMBER (equiv_insn) = NOTE_INSN_DELETED;
++		  NOTE_SOURCE_FILE (equiv_insn) = 0;
++		}
++	      /* If we aren't in a loop, and there are no calls in
++		 INSN or in the initialization of the register, then
++		 move the initialization of the register to just
++		 before INSN.  Update the flow information.  */
++	      else if (depth == 0
++		       && GET_CODE (equiv_insn) == INSN
++		       && GET_CODE (insn) == INSN
++		       && reg_basic_block[regno] < 0)
++		{
++		  int l;
++
++		  emit_insn_before (copy_rtx (PATTERN (equiv_insn)), insn);
++		  REG_NOTES (PREV_INSN (insn)) = REG_NOTES (equiv_insn);
++
++		  PUT_CODE (equiv_insn, NOTE);
++		  NOTE_LINE_NUMBER (equiv_insn) = NOTE_INSN_DELETED;
++		  NOTE_SOURCE_FILE (equiv_insn) = 0;
++		  REG_NOTES (equiv_insn) = 0;
++
++		  if (block < 0)
++		    reg_basic_block[regno] = 0;
++		  else
++		    reg_basic_block[regno] = block;
++		  reg_n_calls_crossed[regno] = 0;
++		  reg_live_length[regno] = 2;
++
++		  if (block >= 0 && insn == basic_block_head[block])
++		    basic_block_head[block] = PREV_INSN (insn);
++
++		  for (l = 0; l < n_basic_blocks; l++)
++		    basic_block_live_at_start[l][regno / REGSET_ELT_BITS]
++		      &= ~ ((REGSET_ELT_TYPE) 1 << (regno % REGSET_ELT_BITS));
++		}
++	    }
++	}
+     }
+ }
+ 

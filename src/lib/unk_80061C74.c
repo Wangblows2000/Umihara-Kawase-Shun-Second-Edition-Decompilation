@@ -1,7 +1,7 @@
 #include "snd_int.h"
 
-/* _SsSndTempo (tempo fade); 13 diffs with MASPSX_NODIVNOP=1 (lib ASPSX adds no nop after div mflo/mfhi): t0/t1/a2 allocation of row ptr, seq offset and sep copy */
-#ifdef NON_MATCHING
+/* _SsSndTempo (tempo fade); the t0/t1/a2 allocation of row ptr, seq offset
+   and sep copy needs the global-prune cc1 patch (docs/LIBS.md) */
 extern long D_800BB86C; /* _snd_seq_tick_env tick rate */
 
 void func_80061C74(short sep_no, short seq_no)
@@ -52,6 +52,3 @@ calc:
         D_800BB870[sep_no][seq_no].flags &= ~0x80;
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/lib/unk_80061C74", func_80061C74);
-#endif

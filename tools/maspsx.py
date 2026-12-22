@@ -16,7 +16,6 @@ ASPSX behaviours reproduced (each verified against the original binary):
     delay slots after a filled branch: see the functions below
 Usage: maspsx.py [-G N] file.s > out.s
 """
-import os
 import re
 import sys
 
@@ -196,59 +195,6 @@ def single_insn(op, args):
     return not op.startswith(".")
 
 
-def fill_delay_slots(lines):
-    """ASPSX-style delay slot filling for code compiled with
-    -fno-delayed-branch (library profile): move the instruction before a
-    branch into its delay slot when that is safe; GNU as (-O1) then only
-    adds nops. Not done when it would put the branch right after a load
-    whose result it reads (`lw $31; addu $sp; j $31` keeps the addu)."""
-    out = []
-    reorder = True
-    for line in lines:
-        s = line.strip()
-        if s in (".set\tnoreorder", ".set noreorder"):
-            reorder = False
-        elif s in (".set\treorder", ".set reorder"):
-            reorder = True
-        op, args = parse_insn(s)
-        if not reorder or op not in BRANCH_OPS:
-            out.append(line)
-            continue
-        # previous instruction (no label/directive in between)
-        k = len(out) - 1
-        while k >= 0 and (not out[k].strip() or out[k].strip().startswith("#")):
-            k -= 1
-        if k < 0:
-            out.append(line)
-            continue
-        p = out[k].strip()
-        pop, pargs = parse_insn(p)
-        if pop is None or not single_insn(pop, pargs):
-            out.append(line)
-            continue
-        if writes_of(pop, pargs) & reads_of(op, args) or \
-                reads_of(pop, pargs) & writes_of(op, args) or \
-                writes_of(pop, pargs) & writes_of(op, args):
-            out.append(line)
-            continue
-        # the instruction before p: a load the branch would then follow
-        j = k - 1
-        while j >= 0 and (not out[j].strip() or out[j].strip().startswith("#")):
-            j -= 1
-        if j >= 0:
-            q = out[j].strip()
-            if re.match(r"^[$\w.]+:$", q) or q.startswith(".set"):
-                pass
-            else:
-                qop, qargs = parse_insn(q)
-                if qop in LOAD_OPS and qargs and qargs[0] in reads_of(op, args):
-                    out.append(line)
-                    continue
-        moved = out.pop(k)
-        out += ["\t.set\tnoreorder", line, moved, "\t.set\treorder"]
-    return out
-
-
 def pin_after_noreorder(lines):
     """Library ASPSX never moves the first instruction after a `.set
     noreorder` block (GCC's own filled branch) into the delay slot of the
@@ -318,13 +264,10 @@ def pin_after_noreorder(lines):
     return out
 
 
-def process(lines, gval=8, fill=False):
+def process(lines, gval=8):
     out = process_main(lines, gval)
-    if fill:
-        out = fill_delay_slots(out)
-    elif gval == 0:
+    if gval == 0:
         out = pin_after_noreorder(out)
-    if gval == 0 and not os.environ.get("MASPSX_LIBDIVNOP"):
         # Library ASPSX adds no nop after the div expansion's mflo/mfhi:
         # all 8 lib sites whose next insn reads the result have none
         # (e.g. _spu_FsetRXXa `mfhi $v0; beqz $v0`).
@@ -379,15 +322,11 @@ def process_main(lines, gval=8):
 def main():
     args = sys.argv[1:]
     gval = 8
-    fill = False
-    if args and args[0] == "--fill":
-        fill = True
-        args.pop(0)
     if args and args[0].startswith("-G"):
         g = args.pop(0)
         gval = int(g[2:]) if len(g) > 2 else int(args.pop(0))
     src = open(args[0]) if args else sys.stdin
-    sys.stdout.write("\n".join(process(src.readlines(), gval, fill)) + "\n")
+    sys.stdout.write("\n".join(process(src.readlines(), gval)) + "\n")
 
 
 if __name__ == "__main__":

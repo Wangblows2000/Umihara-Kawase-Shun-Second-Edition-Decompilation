@@ -314,3 +314,11 @@ int ReplayRenameFile(short fileIndex) {
     DialogShowRenameFailed();
     return -1;
 }
+
+void DialogShowRenameFailed(void) {
+    DialogShowMessage(MENU_DLG_RENAME_FAILED, 6);
+}
+
+void DialogShowRenameDone(void) {
+    DialogShowMessage(MENU_DLG_RENAME_DONE, 6);
+}

@@ -24,9 +24,9 @@ Other releases (the *Kanzenban* reissue, PS one Books) are not configured yet.
 - `make` rebuilds `SLPS_025.49` **byte-identical** to the original (MIPS
   R3000A, little endian, load address `0x80010100`, entry `0x800502E8`,
   `$gp` = `0x8007F228`).
-- Game code: 530 functions (257 KB) in 52 files under `src/`, grouped by
+- Game code: 530 functions (257 KB) in 51 files under `src/`, grouped by
   subsystem, with named functions, variables and structures.
-- PsyQ library code (SDK 4.2/4.3: libapi, libgpu, libcd, libspu, libsnd,
+- PsyQ library code (SDK of 1998, probably 4.5: libapi, libgpu, libcd, libspu, libsnd,
   libetc, libpress, libc, ...): 415 functions in C and 63 in assembly under
   `src/lib/`, one file per original object ([docs/LIBS.md](docs/LIBS.md)).
   Only code that was hand-written assembly in the SDK is assembly here.
@@ -43,7 +43,7 @@ Other releases (the *Kanzenban* reissue, PS one Books) are not configured yet.
 
 <!-- dashboard:start -->
 
-_Verified progress, updated 2026-12-22 04:55:55Z (`python3 tools/dashboard.py`)._
+_Verified progress, updated 2026-12-22 04:57:32Z (`python3 tools/dashboard.py`)._
 
 | Module | Matched code | Bytes | Functions | Remaining |
 | ------ | ------------ | ----- | --------- | --------- |
@@ -54,7 +54,7 @@ _Verified progress, updated 2026-12-22 04:55:55Z (`python3 tools/dashboard.py`).
 
 Functions count as matched only when they are compiled from C and the linked executable is byte-identical to the original. Functions that were hand-written assembly in the original PsyQ libraries (kernel call stubs, kernel patches, startup code, setjmp, the VLC decoder) have commented sources in `src/lib/` and are listed on their own row, never as C.
 
-- Executable SHA-1 (`build/SLPS_025.49`): **OK** — 2026-12-22 04:55:55Z
+- Executable SHA-1 (`build/SLPS_025.49`): **OK** — 2026-12-22 04:57:32Z
 
 <!-- dashboard:end -->
 

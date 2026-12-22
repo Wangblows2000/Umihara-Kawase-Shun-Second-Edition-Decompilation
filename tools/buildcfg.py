@@ -16,15 +16,7 @@ AS_FLAGS = ["-EL", "-march=r3000", "-mtune=r3000", "-no-pad-sections", "-O1", "-
 LIB_CC1 = os.environ.get("LIB_CC1") or os.path.join(ROOT, "tools", "gcc-2.7.2", "cc1")
 # No -fno-builtin: CD_cachefile and CD_newmedia have inlined strcpy calls (docs/LIBS.md)
 LIB_CC1_FLAGS = "-quiet -O2 -G0 -mgas -mips1 -mcpu=3000 -g0 -w"
-if os.environ.get("LIBCSE") == "no":
-    LIB_CC1_FLAGS += " -fno-rerun-cse-after-loop"
 LIB_AS_FLAGS = ["-EL", "-march=r3000", "-mtune=r3000", "-O2", "-Iinclude"]
-# Experimental (LIBPROFILE=fill): GCC without delayed-branch scheduling and
-# ASPSX-style delay slot filling in maspsx, GNU as -O1.
-if os.environ.get("LIBPROFILE") == "fill":
-    LIB_CC1_FLAGS += " -fno-delayed-branch"
-    LIB_AS_FLAGS = ["-EL", "-march=r3000", "-mtune=r3000", "-O1", "-Iinclude"]
-MASPSX_FILL = os.environ.get("LIBPROFILE") == "fill"
 
 
 def tu_name(src):
@@ -51,8 +43,8 @@ def profile(src):
         base = os.path.basename(src)
         for item in os.environ.get("LIBXFLAGS", "").split(","):
             if ":" in item:
-                lib, fl = item.split(":", 1)
-                if base.startswith(lib + "_") or base == lib:
+                name, fl = item.split(":", 1)
+                if base == name:
                     extra += " " + fl
         return LIB_CC1, LIB_CC1_FLAGS + extra, LIB_AS_FLAGS
     return CC1, CC1_FLAGS, AS_FLAGS
@@ -80,8 +72,7 @@ def compile_c(src, obj, cc1=None, flags=None, workdir=None, as_flags=None):
     if c.returncode:
         return "cc1 failed:\n" + c.stderr
     s2 = os.path.join(workdir, "as.s")
-    fill = ["--fill"] if (MASPSX_FILL and cc1 == LIB_CC1) else []
-    m = subprocess.run(["python3", os.path.join(ROOT, "tools", "maspsx.py"), *fill, gval(flags), s1],
+    m = subprocess.run(["python3", os.path.join(ROOT, "tools", "maspsx.py"), gval(flags), s1],
                        capture_output=True, text=True)
     if m.returncode:
         return "maspsx failed:\n" + m.stderr

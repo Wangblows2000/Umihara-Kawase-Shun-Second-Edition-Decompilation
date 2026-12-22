@@ -61,7 +61,6 @@ SECTIONS
         build/src/menu/menu_dialogs.o(.rodata);
         build/src/menu/menu_draw.o(.rodata);
         build/src/menu/menu_messages.o(.rodata);
-        build/src/menu/menu_messages_rename.o(.rodata);
         build/src/menu/ranking.o(.rodata);
         build/src/ending/exit_picture.o(.rodata);
         build/src/lib/libsn/snstart.o(.rodata);
@@ -307,7 +306,6 @@ SECTIONS
         build/src/menu/menu_dialogs.o(.text);
         build/src/menu/menu_draw.o(.text);
         build/src/menu/menu_messages.o(.text);
-        build/src/menu/menu_messages_rename.o(.text);
         build/src/menu/ranking.o(.text);
         build/src/ending/exit_picture.o(.text);
         build/src/lib/libsn/snstart.o(.text);

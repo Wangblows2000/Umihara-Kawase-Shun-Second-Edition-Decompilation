@@ -341,8 +341,8 @@ void DialogShowFormatDone(void);
 void DialogShowFormatFailed(void);
 void DialogShowDeleteDone(void);
 void DialogShowDeleteFailed(void);
-void DialogShowRenameDone(void); /* menu_messages_rename.c */
-void DialogShowRenameFailed(void); /* menu_messages_rename.c */
+void DialogShowRenameDone(void);
+void DialogShowRenameFailed(void);
 
 /* texts of the boxes: dst = map of 16x8 characters, closed = gMenuDialogClosed */
 void DialogBuildSaveConfirm(short closed, u_short *dst);

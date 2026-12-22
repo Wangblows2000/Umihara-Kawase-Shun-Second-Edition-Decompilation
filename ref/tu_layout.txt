@@ -47,7 +47,6 @@ menu/menu_windows 80044794 80010954
 menu/menu_dialogs 80047488 00000000
 menu/menu_draw 8004AC74 80010994
 menu/menu_messages 8004CBF4 00000000
-menu/menu_messages_rename 8004D6A0 00000000
 menu/ranking 8004D758 80010A3C
 ending/exit_picture 8004FAD0 00000000
 libsn/snstart 800502E0 00000000

@@ -47,6 +47,5 @@ menu/menu_windows 80044794
 menu/menu_dialogs 80047488
 menu/menu_draw 8004AC74
 menu/menu_messages 8004CBF4
-menu/menu_messages_rename 8004D6A0
 menu/ranking 8004D758
 ending/exit_picture 8004FAD0

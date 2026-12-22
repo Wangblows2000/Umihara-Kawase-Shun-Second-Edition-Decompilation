@@ -30,7 +30,7 @@ PlayerUpdateMain,800184F4,24,matching
 PlayerMaskHeldPad,80018518,10,matching
 RopeInit,80018528,F8,matching
 RopeDetachLure,80018620,C0,matching
-PlayerUpdateRope,800186E0,13D4,asm
+PlayerUpdateRope,800186E0,13D4,matching
 LureDraw,80019AB4,23C,matching
 RopeDraw,80019CF0,794,matching
 RopeCheckBreak,8001A484,58,matching

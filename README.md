@@ -45,18 +45,18 @@ Other releases (the *Kanzenban* reissue, PS one Books) are not configured yet.
 
 <!-- dashboard:start -->
 
-_Verified progress, updated 2026-12-22 03:36:48Z (`python3 tools/dashboard.py`)._
+_Verified progress, updated 2026-12-22 04:15:20Z (`python3 tools/dashboard.py`)._
 
 | Module | Matched code | Bytes | Functions | Remaining |
 | ------ | ------------ | ----- | --------- | --------- |
-| game code | `████████████████████` 98.03% | 252,096 / 257,172 | 529 / 530 | 1 |
+| game code | `████████████████████` 100.00% | 257,172 / 257,172 | 530 / 530 | 0 |
 | PsyQ libraries (C) | `████████████████████` 100.00% | 90,900 / 90,900 | 415 / 415 | 0 |
-| **Total C** | `████████████████████` 98.54% | 342,996 / 348,072 | 944 / 945 | 1 |
+| **Total C** | `████████████████████` 100.00% | 348,072 / 348,072 | 945 / 945 | 0 |
 | Hand-written assembly | `████████████████████` 100.00% | 2,928 / 2,928 | 63 / 63 | 0 |
 
 Functions count as matched only when they are compiled from C and the linked executable is byte-identical to the original. Functions that were hand-written assembly in the original PsyQ libraries (kernel call stubs, kernel patches, startup code, setjmp, the VLC decoder) have commented sources in `src/lib/asm/` and are listed on their own row, never as C.
 
-- Executable SHA-1 (`build/SLPS_025.49`): **OK** — 2026-12-22 03:36:48Z
+- Executable SHA-1 (`build/SLPS_025.49`): **OK** — 2026-12-22 04:15:20Z
 
 <!-- dashboard:end -->
 

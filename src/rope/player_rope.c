@@ -361,24 +361,6 @@ void RopeDetachLure(Player *o) {
     o->unk90 = (o->unk92 < 0) ? 0x30 : -0x30;
 }
 
-#ifdef NON_MATCHING
-/* PlayerUpdateRope: 1269/1269 insns, 2 aligned differ (item 2):
- * 1. Solved: init block, `sh 0xAE` before `sh 0x86`. The target order needs sched1 to flush its
- *    pending list at the unk86 store, so more than 32 memory refs were pending there, but only 32 are
- *    left in the asm. The original had one more store that reload_cse_regs deleted: a second store of a
- *    register value the field already holds. sched2 keeps the sched1 dependences, so the order stays.
- *    `unk76 = 1` set twice gives this. Which field was repeated and where is inferred: unkA4, unk72
- *    or another place in the list give the same code. A repeated 0 does not (it is not deleted).
- * 2. Tail divisor `sll/sra` vs `addu v1,t0,zero`. combine drops the extension only if every set of
- *    the pseudo has known bits; `bi = n` in the nearest-object loop spoils it, so the loop length is
- *    a separate short. Alone it gets a2 (pri 6000, conflicts v0 v1 a0 a1 a3), the target has t0: a2
- *    must be in conflict or preferred by a lower-priority allocno. Splitting d (`d = bi + n` and the
- *    p[1] direction) gives t0 but puts the new variable in a2 instead of a1 (19 differ).
- *    Checked with gccdbg: only `removed` (pri 2777) and the kDirectionX base have a lower priority and
- *    conflict with len, and neither prefers a2. d does ({a1,a2}) but has pri 27777. Merging the loop
- *    variables with each other or with existing locals (about 100 variants) never gives t0 with n/d
- *    still in a1, except when the variable stays live past the p[2].y load.
- */
 extern char kRopeErrorText[];
 extern u16 gTileAttrMoveY[];
 extern u16 gTileAttrFlags[];
@@ -424,6 +406,17 @@ static inline void RopeSolveAndReleaseInline(Player *o) {
     RopeReleaseInline(o);
 }
 
+/* Runs the rope for one frame: cast, flight, sticking to a tile or an object, reeling in.
+ *
+ * Every instruction matches. Five details have no run-time effect and were inferred from the
+ * generated code, so the original text may have differed there:
+ *  - `unk76 = 1` is stored twice. The target's store order needs one more store of a value that the
+ *    field already holds; which field was repeated is not known.
+ *  - `total` starts at 0 although it is always set before use, and it is a copy of `len`.
+ *  - `m` is the length still to be reeled in; the same variable then holds p[1].y at the end.
+ *  - The leftover length passes through a short before it goes back into `m`.
+ *  - p[1].y is read unsigned there; `y` keeps only the low 16 bits, so the sign does not matter.
+ */
 void PlayerUpdateRope(Player *o) {
     RopeNode *p;
     Obj *e;
@@ -436,6 +429,9 @@ void PlayerUpdateRope(Player *o) {
     short removed;
     short t;
     int ang;
+    int len;
+    int total = 0;
+    int m;
 
     if (o->unk86 & 0x8000) {
         o->unk94 += 5;
@@ -750,15 +746,15 @@ void PlayerUpdateRope(Player *o) {
         o->unk6C &= 0x1000;
         return;
     }
-    n = -8;
+    m = -8;
     removed = 0;
     for (;;) {
-        bi = RN[1].len;
-        if (bi + n < 0) {
+        len = RN[1].len;
+        if (len + (short)m < 0) {
             if (--o->unkA4 == 0) {
                 goto gone;
             }
-            n += bi;
+            m += len;
             p = &RN[1];
             for (i = 0; i <= o->unkA4; i++) {
                 p[i] = p[i + 1];
@@ -766,11 +762,11 @@ void PlayerUpdateRope(Player *o) {
             removed = 1;
             continue;
         }
-        d = bi + n;
+        d = len + m;
         RN[1].len = d;
         if ((o->unk1C & 0xF20) && !(o->unk6C & 0x1900) && !(o->flags & 0x2000) && !(*(gTileAttrFlags + RN[1].unkB) & 2)) {
             if ((u8)d < 2) {
-                n = ~(u8)d;
+                m = (short)~(u8)d;
                 continue;
             }
             if (removed) {
@@ -810,9 +806,12 @@ void PlayerUpdateRope(Player *o) {
     }
     p = RN;
     x = p[1].x - p[2].x;
-    p[1].x = p[2].x + x * p[1].len / bi;
-    y = p[1].y - p[2].y;
-    p[1].y = p[2].y + y * p[1].len / bi;
+    total = len;
+    len = x * p[1].len / total;
+    p[1].x = p[2].x + len;
+    m = (u16)p[1].y;
+    y = m - p[2].y;
+    p[1].y = p[2].y + y * p[1].len / total;
     p[1].flags = (p[1].flags & 0x7FFF) | 0x4000;
     ang = MathAtan2(x, y);
     if (RopeUpdate(o, (ang + 0x100) & 0x3FF)) {
@@ -821,9 +820,6 @@ void PlayerUpdateRope(Player *o) {
     o->unk6C = (o->unk6C & 0xFFF8) | (((RN[0].flags + 0x90) & 0xE0) >> 5);
 }
 #undef RN
-#else
-INCLUDE_ASM("asm/nonmatchings/rope/player_rope", PlayerUpdateRope);
-#endif
 
 /* PsyQ libgpu.h style primitive setters */
 #define setXY0(p, _x0, _y0) ((p)->x0 = (_x0), (p)->y0 = (_y0))

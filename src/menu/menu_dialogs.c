@@ -1,41 +1,16 @@
 #include "common.h"
+#include "game/menu.h"
+#include "game/save.h"
+#include "game/stage.h"
 
-short CardRefresh(void);
-short CardLoadSystem(void);
-short CardSaveSystem(void);
-short DialogConfirmFormat(void);
-short CardFormat(void);
-short CardSaveReplay();
-extern unsigned char gNameEntryText[];
-extern unsigned char gNameEntryOldText[];
-extern unsigned char kDialogRenameConfirm[][14];
-extern unsigned char kDialogSaveConfirm[][14];
 short gNameEntryArea;
 short gNameEntryResult;
 short gNameEntryBlocks;
-extern unsigned char kDialogFileNotFound[][14];
-extern unsigned char kDialogFileBroken[][14];
-extern unsigned char kDialogCardFull[][14];
-extern unsigned char kDialogFormatConfirm[][14];
-extern unsigned char kDialogFormatFailed[][14];
-extern unsigned char kDialogCardUnformatted[][14];
-extern unsigned char kDialogLoadDone[][10];
-extern unsigned char kDialogSaveDone[][10];
-extern unsigned char kDialogLoadFailed[][12];
-extern unsigned char kDialogNoCard[][12];
-extern unsigned char kDialogSaveFailed[][12];
-extern unsigned char kDialogCardBroken[][12];
-extern unsigned char kDialogFormatDone[][12];
-extern unsigned char kDialogDeleteFailed[][10];
-extern unsigned char kDialogRenameFailed[][10];
-unsigned char kDialogDeleteDone[1][6];
-extern unsigned char kDialogRenameDone[10];
-short gMenuBlinkTimer;
-void MenuPutFrame(unsigned short *dst, short w, short h, int pal);
 
-void MenuPutString();
-extern unsigned char kTextNameTitle[];
-extern unsigned char kNameGridChars[][14];
+unsigned char kDialogDeleteDone[1][6];
+
+short gMenuBlinkTimer;
+
 short gNameEntryClosed;
 short gNameCursor;
 short gNameGridColumn;
@@ -239,7 +214,7 @@ int ReplaySaveWithDialogs(short arg) {
             if (r != 0) {
                 break;
             }
-            if (CardFormat() == 0) {
+            if ((short)CardFormat() == 0) {
                 DialogShowFormatDone();
                 break;
             }
@@ -311,7 +286,7 @@ int GameDataSaveWithDialogs(void) {
             if (r != 0) {
                 break;
             }
-            if (CardFormat() == 0) {
+            if ((short)CardFormat() == 0) {
                 DialogShowFormatDone();
                 break;
             }
@@ -777,26 +752,13 @@ void DialogBuildRenameDone(short n, unsigned short *dst) {
     }
 }
 
-typedef struct {
-    short unk0, unk2, unk4, unk6;
-    unsigned char unk8[8];
-} Unk800B5190;
-typedef struct {
-    short num;
-    unsigned char b2;
-    unsigned char pad3[0x25];
-} StageInfo;
-Unk800B5190 *CardGetFileEntry(short i);
-extern unsigned char kDialogDeleteConfirm[][14];
-extern unsigned char kDialogStartWord[];
-extern StageInfo gStageDefs[];
 short gMenuCardFile;
 short gCardListShowBlocks;
 
 void DialogBuildDeleteConfirm(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
-    Unk800B5190 *p;
+    CardFileEntry *p;
 
     for (i = 0; i != 8; i++) {
         for (j = 0; j != 16; j++) {
@@ -814,27 +776,27 @@ void DialogBuildDeleteConfirm(short n, unsigned short *dst) {
     buf[5][4] = 0x5D5;
     p = CardGetFileEntry(gMenuCardFile);
     for (i = 0; i != 8; i++) {
-        buf[2][i + 2] = p->unk8[i] | 0x100;
+        buf[2][i + 2] = p->name[i] | 0x100;
     }
     if (gCardListShowBlocks == 0) {
-        buf[2][13] = (gStageDefs[p->unk0].num % 10 + 0x10) | 0x500;
-        if (gStageDefs[p->unk0].num >= 10) {
-            buf[2][12] = (gStageDefs[p->unk0].num / 10 + 0x10) | 0x500;
+        buf[2][13] = (gStageDefs[p->stage].fieldNumber % 10 + 0x10) | 0x500;
+        if (gStageDefs[p->stage].fieldNumber >= 10) {
+            buf[2][12] = (gStageDefs[p->stage].fieldNumber / 10 + 0x10) | 0x500;
         }
     } else {
-        buf[2][13] = (p->unk6 % 10 + 0x10) | 0x500;
-        if (p->unk6 >= 10) {
-            buf[2][12] = (p->unk6 / 10 + 0x10) | 0x500;
+        buf[2][13] = (p->blocks % 10 + 0x10) | 0x500;
+        if (p->blocks >= 10) {
+            buf[2][12] = (p->blocks / 10 + 0x10) | 0x500;
         }
     }
-    if (p->unk4 == 0) {
-        buf[2][14] = (gStageDefs[p->unk0].b2 + 0xD0) | 0x100;
+    if (p->result == 0) {
+        buf[2][14] = (gStageDefs[p->stage].area + 0xD0) | 0x100;
     }
-    if (p->unk4 == 1) {
-        buf[2][14] = (gStageDefs[p->unk0].b2 + 0xD0) | 0x200;
+    if (p->result == 1) {
+        buf[2][14] = (gStageDefs[p->stage].area + 0xD0) | 0x200;
     }
-    if (p->unk4 == 2) {
-        buf[2][14] = (gStageDefs[p->unk0].b2 + 0xD0) | 0x300;
+    if (p->result == 2) {
+        buf[2][14] = (gStageDefs[p->stage].area + 0xD0) | 0x300;
     }
     MenuPutFrame(&buf[1][n], (8 - n) * 2, 6, 2);
     if (gMenuBlinkTimer & 8) {

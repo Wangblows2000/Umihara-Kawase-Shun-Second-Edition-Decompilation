@@ -1,158 +1,18 @@
 #include "common.h"
+#include "game/collision.h"
+#include "game/map.h"
+#include "game/player.h"
 
-typedef struct Obj Obj;
-
-struct Obj {
-    u16 unk0;
-    u16 pad2;
-    int unk4;
-    int unk8;
-    int unkC;
-    int unk10;
-    u16 unk14;
-    u16 unk16;
-    u16 unk18;
-    s16 unk1A;
-};
-
-u8 kPixelRowBits[8];
 u8 *gMapShapes;
 u8 *gMapAttrs;
-u16 gMapPixelWidth;
+short gMapPixelWidth;
 short gMapPixelHeight;
-u16 gMapWidth;
-short gDrawBufferIndex;
+short gMapWidth;
+
 short gRopeStepBudget;
-short gMapBackHeight;
-short gMapFrontHeight;
-short gMapBackWidth;
-short gMapFrontWidth;
-short gCameraX;
-short gCameraY;
-short gCameraRatioX;
-short gCameraRatioY;
 
-typedef struct {
-    s16 pad0[2];
-    s16 x0;
-    s16 y0;
-    s16 pad8[6];
-    s16 x1;
-    s16 y1;
-} Seg;
-
-typedef struct {
-    u8 addr[3];
-    u8 len;
-    u8 r0, g0, b0, code;
-    s16 x0, y0;
-    u8 u0, v0;
-    u16 clut;
-    s16 w, h;
-} Prim20; /* SPRT */
-
-void *FileLoad(char *name, void *dest);
-void FileRelease(void *);
-int LoadImage(RECT *, void *); /* LoadImage */
-void DrawSync(int);            /* DrawSync */
-extern char *kBackgroundFiles[];
-
-typedef struct {
-    u32 tag;
-    u32 code[2];
-} Prim12; /* DR_MODE */
-
-typedef struct {
-    u32 tag;
-    u8 r0, g0, b0, code;
-    s16 x0, y0;
-    u16 uv;
-    u16 clut;
-} Sprt16; /* SPRT_16 */
-
-typedef struct {
-    u32 tag;
-    u8 r0, g0, b0, code;
-    s16 x0, y0;
-    u16 uv;
-    u16 clut;
-    s16 w, h;
-} Sprt; /* SPRT */
-
-extern u8 kTileColumnMasks[][8]; /* column masks per tile */
-extern u8 kTileRowMasks[][8];
-extern u16 gTileAttrMoveY[];
-typedef struct {
-    u8 pad0[0x38];
-    u16 unk38; /* camera target x */
-    u16 unk3A; /* camera target y */
-} PlayerCam;
-extern PlayerCam gPlayer;
-typedef struct {
-    u8 tp;   /* draw-mode / tpage index, 0 = empty */
-    u8 clut; /* index into gMapCluts */
-    u16 uv;
-} Byte4; /* BG map cell */
-extern Byte4 gMapFrontCells[];
-extern Byte4 gMapBackCells[];
-extern u16 gMapCluts[];
-extern s16 gMapPolys[];
-void FatalError(void);
-extern Prim12 gMapDrawModes[];
-u16 GetClut(int, int); /* GetClut */
-u16 GetTPage(int, int, int, int); /* GetTPage */
-void SetDrawMode(void *, int, int, int, void *); /* SetDrawMode */
-typedef struct {
-    u8 data[0x2284];
-} BgPrims;
-typedef struct {
-    u8 data[0x3310];
-} FgPrims;
-extern BgPrims gFrontTilePackets[];
-extern FgPrims gBackTilePackets[];
-void *MapBuildFrontTiles(short, short, Byte4 *, void *);
-void SetSprt16(void *); /* SetSprt16 */
-void SetShadeTex(void *, int); /* SetSemiTrans */
-void SetSemiTrans(void *, int); /* SetShadeTex */
-void *MapBuildBackTiles(short, short, Byte4 *, void *);
-void SetSprt(void *); /* SetSprt */
-void MapDrawPolys(void);
-void AddPrims(void *, void *, void *); /* AddPrims */
-extern u16 kLureOffsets[][2];
-short MapTraceLine(short, short, short, short, short *);
-extern Prim12 gBackgroundLeftModes[];
-extern Prim12 gBackgroundRightModes[];
-extern Prim20 gBackgroundLeftSprites[];
-extern Prim20 gBackgroundRightSprites[];
-
-typedef struct {
-    short x, y;
-    short unk4, unk6;
-    short flags;
-    u8 unkA;
-    u8 unkB;
-    short unkC, unkE;
-} RSeg; /* rope segment, 0x10 */
-
-typedef struct {
-    u8 pad0[0x38];
-    short unk38;
-    short unk3A;
-    u8 pad3C[0x30];
-    short unk6C;
-    u8 pad6E[0xE];
-    short unk7C;
-    u8 pad7E[0x1A];
-    short unk98;
-    u8 pad9A[0xA];
-    short unkA4;
-    RSeg seg[16];
-} Rope;
-
-int RopeUpdateAnchors(Rope *, short);
-short RopeFindCorner(Rope *, RSeg *, short *, short *);
 short MathLength2D(int, int);
-static inline short RopeSegmentSideInline(RSeg *s, short x, short y)
+static inline short RopeSegmentSideInline(RopeNode *s, short x, short y)
 {
     short px = x;
     short yy = y;
@@ -166,26 +26,18 @@ static inline short RopeSegmentSideInline(RSeg *s, short x, short y)
             yy = gMapPixelHeight - 1;
         }
     }
-    idx = gMapWidth * (yy >> 3) + (px >> 3);
+    idx = ((unsigned short)gMapWidth) * (yy >> 3) + (px >> 3);
     if (gMapShapes[idx]) {
-        y -= gTileAttrMoveY[gMapAttrs[idx]];
+        y -= ((unsigned short)gTileAttrMoveY[gMapAttrs[idx]]);
     }
     r = 0;
-    if ((y - s->unk6) * (s[1].unk4 - s->unk4) - (x - s->unk4) * (s[1].unk6 - s->unk6) < 0) {
+    if ((y - s->prevY) * (s[1].prevX - s->prevX) - (x - s->prevX) * (s[1].prevY - s->prevY) < 0) {
         r = -1;
     }
     return r;
 }
-extern short kRopeOutlineModes[];
-extern u8 kTileTopRows[];
-extern u8 kTileBottomRows[];
-extern u16 kCornerOffsetX[];
-extern u16 kCornerOffsetY[];
-extern u16 kRopeDirectionOrder[];
 
-short MapTestPoint(short x, short y);
-
-short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
+short RopeFindCorner(Player *o, RopeNode *s, short *buf, short *out)
 {
     short x, y;
     short fl;
@@ -227,7 +79,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
         dir |= 3;
     }
     for (;;) {
-        p = &gMapShapes[(x >> 3) + (y >> 3) * (short)gMapWidth];
+        p = &gMapShapes[(x >> 3) + (y >> 3) * (short)((unsigned short)gMapWidth)];
         mode = kRopeOutlineModes[dir | (fl & 0x2000) >> 9];
         C = 0;
         switch (mode) {
@@ -250,7 +102,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                                     p++;
                                     x += 8;
                                 }
-                                p -= (short)gMapWidth;
+                                p -= (short)((unsigned short)gMapWidth);
                                 if (c != *p) {
                                     break;
                                 }
@@ -279,7 +131,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                                     p--;
                                     x -= 8;
                                 }
-                                p += (short)gMapWidth;
+                                p += (short)((unsigned short)gMapWidth);
                                 if (c != *p) {
                                     break;
                                 }
@@ -289,10 +141,10 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                             x = C;
                             ox = f ? 0 : 4;
                             C = 7;
-                            if (!(kTileColumnMasks[p[(short)gMapWidth]][ox] & 1)) {
+                            if (!(kTileColumnMasks[p[(short)((unsigned short)gMapWidth)]][ox] & 1)) {
                                 goto found;
                             }
-                            p += (short)gMapWidth;
+                            p += (short)((unsigned short)gMapWidth);
                             y += 8;
                             continue;
                         }
@@ -303,7 +155,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                                 sp = p;
                                 c ^= 1;
                                 if (c & 1) {
-                                    p += (short)gMapWidth;
+                                    p += (short)((unsigned short)gMapWidth);
                                     y += 8;
                                 }
                                 p--;
@@ -319,7 +171,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                             if (c != 7) {
                                 goto found;
                             }
-                            q = p + (short)gMapWidth;
+                            q = p + (short)((unsigned short)gMapWidth);
                             if (!(kTileColumnMasks[*q][1] & 1)) {
                                 goto found;
                             }
@@ -333,7 +185,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                                 c ^= 1;
                                 f = c & 1;
                                 if (!f) {
-                                    p -= (short)gMapWidth;
+                                    p -= (short)((unsigned short)gMapWidth);
                                     y -= 8;
                                 }
                                 p++;
@@ -367,7 +219,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                         x += 8;
                         continue;
                     } else {
-                        q = p + (short)gMapWidth;
+                        q = p + (short)((unsigned short)gMapWidth);
                         C = 7;
                         if (!(*q & 0x1F) || !(kTileColumnMasks[*q & 0x1F][7] & 1)) {
                             if (!(c = p[1] & 0x1F)) {
@@ -406,7 +258,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                                     p++;
                                     x += 8;
                                 }
-                                p += (short)gMapWidth;
+                                p += (short)((unsigned short)gMapWidth);
                                 if (c != *p) {
                                     break;
                                 }
@@ -435,7 +287,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                                     p--;
                                     x -= 8;
                                 }
-                                p -= (short)gMapWidth;
+                                p -= (short)((unsigned short)gMapWidth);
                                 if (c != *p) {
                                     break;
                                 }
@@ -445,10 +297,10 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                             x = C;
                             ox = f ? 0 : 4;
                             C = 0;
-                            if (!(kTileColumnMasks[p[-(short)gMapWidth]][ox] & 0x80)) {
+                            if (!(kTileColumnMasks[p[-(short)((unsigned short)gMapWidth)]][ox] & 0x80)) {
                                 goto found;
                             }
-                            p -= (short)gMapWidth;
+                            p -= (short)((unsigned short)gMapWidth);
                             y -= 8;
                             continue;
                         }
@@ -459,7 +311,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                                 sp = p;
                                 c ^= 1;
                                 if (c & 1) {
-                                    p -= (short)gMapWidth;
+                                    p -= (short)((unsigned short)gMapWidth);
                                     y -= 8;
                                 }
                                 p--;
@@ -475,7 +327,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                             if (C != 0) {
                                 goto found;
                             }
-                            q = p - (short)gMapWidth;
+                            q = p - (short)((unsigned short)gMapWidth);
                             if (!(kTileColumnMasks[*q][1] & 0x80)) {
                                 goto found;
                             }
@@ -489,7 +341,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                                 c ^= 1;
                                 f = c & 1;
                                 if (!f) {
-                                    p += (short)gMapWidth;
+                                    p += (short)((unsigned short)gMapWidth);
                                     y += 8;
                                 }
                                 p++;
@@ -523,7 +375,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                         x += 8;
                         continue;
                     } else {
-                        q = p - (short)gMapWidth;
+                        q = p - (short)((unsigned short)gMapWidth);
                         C = 0;
                         if (!(*q & 0x1F) || !(kTileColumnMasks[*q & 0x1F][7] & 0x80)) {
                             if (!(c = p[1] & 0x1F)) {
@@ -562,7 +414,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                                     p--;
                                     x -= 8;
                                 }
-                                p -= (short)gMapWidth;
+                                p -= (short)((unsigned short)gMapWidth);
                                 if (c != *p) {
                                     break;
                                 }
@@ -591,7 +443,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                                     p++;
                                     x += 8;
                                 }
-                                p += (short)gMapWidth;
+                                p += (short)((unsigned short)gMapWidth);
                                 if (c != *p) {
                                     break;
                                 }
@@ -601,10 +453,10 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                             x = C;
                             ox = f ? 3 : 7;
                             C = 7;
-                            if (!(kTileColumnMasks[p[(short)gMapWidth]][ox] & 1)) {
+                            if (!(kTileColumnMasks[p[(short)((unsigned short)gMapWidth)]][ox] & 1)) {
                                 goto found;
                             }
-                            p += (short)gMapWidth;
+                            p += (short)((unsigned short)gMapWidth);
                             y += 8;
                             continue;
                         }
@@ -615,7 +467,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                                 sp = p;
                                 c ^= 1;
                                 if (!(c & 1)) {
-                                    p += (short)gMapWidth;
+                                    p += (short)((unsigned short)gMapWidth);
                                     y += 8;
                                 }
                                 p++;
@@ -631,7 +483,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                             if (C != 7) {
                                 goto found;
                             }
-                            q = p + (short)gMapWidth;
+                            q = p + (short)((unsigned short)gMapWidth);
                             if (!(kTileColumnMasks[*q][6] & 1)) {
                                 goto found;
                             }
@@ -645,7 +497,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                                 c ^= 1;
                                 f = c & 1;
                                 if (f) {
-                                    p -= (short)gMapWidth;
+                                    p -= (short)((unsigned short)gMapWidth);
                                     y -= 8;
                                 }
                                 p--;
@@ -679,7 +531,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                         x -= 8;
                         continue;
                     } else {
-                        q = p + (short)gMapWidth;
+                        q = p + (short)((unsigned short)gMapWidth);
                         C = 7;
                         if (!(*q & 0x1F) || !(kTileColumnMasks[*q & 0x1F][0] & 1)) {
                             if (!(c = p[-1] & 0x1F)) {
@@ -718,7 +570,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                                     p--;
                                     x -= 8;
                                 }
-                                p += (short)gMapWidth;
+                                p += (short)((unsigned short)gMapWidth);
                                 if (c != *p) {
                                     break;
                                 }
@@ -747,7 +599,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                                     p++;
                                     x += 8;
                                 }
-                                p -= (short)gMapWidth;
+                                p -= (short)((unsigned short)gMapWidth);
                                 if (c != *p) {
                                     break;
                                 }
@@ -757,10 +609,10 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                             x = C;
                             ox = f ? 3 : 7;
                             C = 0;
-                            if (!(kTileColumnMasks[p[-(short)gMapWidth]][ox] & 0x80)) {
+                            if (!(kTileColumnMasks[p[-(short)((unsigned short)gMapWidth)]][ox] & 0x80)) {
                                 goto found;
                             }
-                            p -= (short)gMapWidth;
+                            p -= (short)((unsigned short)gMapWidth);
                             y -= 8;
                             continue;
                         }
@@ -771,7 +623,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                                 sp = p;
                                 c ^= 1;
                                 if (!(c & 1)) {
-                                    p -= (short)gMapWidth;
+                                    p -= (short)((unsigned short)gMapWidth);
                                     y -= 8;
                                 }
                                 p++;
@@ -787,7 +639,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                             if (C != 0) {
                                 goto found;
                             }
-                            q = p - (short)gMapWidth;
+                            q = p - (short)((unsigned short)gMapWidth);
                             if (!(kTileColumnMasks[*q][6] & 0x80)) {
                                 goto found;
                             }
@@ -801,7 +653,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                                 c ^= 1;
                                 f = c & 1;
                                 if (f) {
-                                    p += (short)gMapWidth;
+                                    p += (short)((unsigned short)gMapWidth);
                                     y += 8;
                                 }
                                 p--;
@@ -835,7 +687,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
                         x -= 8;
                         continue;
                     } else {
-                        q = p - (short)gMapWidth;
+                        q = p - (short)((unsigned short)gMapWidth);
                         C = 0;
                         if (!(*q & 0x1F) || !(kTileColumnMasks[*q & 0x1F][0] & 0x80)) {
                             if (!(c = p[-1] & 0x1F)) {
@@ -934,7 +786,7 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
         fl ^= 0x1000;
         nx = x + kCornerOffsetX[C];
         ny = y + kCornerOffsetY[C];
-        if (s->unkC == nx && s->unkE == ny) {
+        if (s->contactX == nx && s->contactY == ny) {
             s->flags |= 0xC0;
         }
         fl &= ~0xC0;
@@ -949,11 +801,10 @@ short RopeFindCorner(Rope *o, RSeg *s, short *buf, short *out)
     return 0;
 }
 
-
-int RopeUpdate(Rope *o, int a)
+int RopeUpdate(Player *o, int a)
 {
-    RSeg *base;
-    RSeg *s;
+    RopeNode *base;
+    RopeNode *s;
     short px, py;
     short buf[4];
     short buf2[5];
@@ -962,47 +813,47 @@ int RopeUpdate(Rope *o, int a)
     short i;
     short f;
 
-    base = o->seg;
-    if (!(o->unk6C & 0x8000)) {
+    base = o->ropeNodes;
+    if (!(o->ropeState & 0x8000)) {
         return 0;
     }
     gRopeStepBudget = 0x100;
-    s = &base[o->unkA4];
-    s[1].x = px = o->unk38;
-    s[1].y = py = o->unk3A;
-    if ((px - s[1].unk4) | (py - s[1].unk6)) {
+    s = &base[o->ropeNodeCount];
+    s[1].x = px = o->pixelX;
+    s[1].y = py = o->pixelY;
+    if ((px - s[1].prevX) | (py - s[1].prevY)) {
         s[1].flags |= 0x4000;
     }
     if (RopeUpdateAnchors(o, a)) {
         return 1;
     }
-    for (s = &o->seg[1]; s <= &base[o->unkA4];) {
+    for (s = &o->ropeNodes[1]; s <= &base[o->ropeNodeCount];) {
         f = 1;
         if ((s->flags & 0x80C0) != 0x80C0 && MapTraceLine(s->x, s->y, s[1].x, s[1].y, buf)) {
             if (RopeFindCorner(o, s, buf, buf2)) {
                 return 1;
             }
-            k = o->unkA4;
+            k = o->ropeNodeCount;
             if (k >= 14) {
                 return 1;
             }
-            o->unkA4 = k + 1;
+            o->ropeNodeCount = k + 1;
             k++;
             i = s - base;
             for (; k >= i; k--) {
                 base[k + 1] = base[k];
             }
-            s[1].unk4 = s->unk4;
-            s[1].unk6 = s->unk6;
+            s[1].prevX = s->prevX;
+            s[1].prevY = s->prevY;
             s[1].flags = buf2[4] | 0xC000;
-            s[1].unkB = buf[2];
-            s[1].unkC = buf2[0];
-            s[1].unkE = buf2[1];
+            s[1].tileAttr = buf[2];
+            s[1].contactX = buf2[0];
+            s[1].contactY = buf2[1];
             s[1].x = buf2[2];
             s[1].y = buf2[3];
         }
         if ((s->flags & 0x80C0) == 0x8080 && ((s->flags | s[1].flags) & 0x4000)) {
-            switch ((((s->x - s->unkC) | (s->y - s->unkE)) & 4) | ((s->flags & 0x3000) >> 12)) {
+            switch ((((s->x - s->contactX) | (s->y - s->contactY)) & 4) | ((s->flags & 0x3000) >> 12)) {
             case 3:
             case 4:
                 k = (s[1].y - s->y) - (s[1].x - s->x);
@@ -1020,36 +871,36 @@ int RopeUpdate(Rope *o, int a)
                 break;
             }
             if (k > 0) {
-                k = o->unkA4;
+                k = o->ropeNodeCount;
                 if (k >= 14) {
                     return 1;
                 }
-                o->unkA4 = k + 1;
+                o->ropeNodeCount = k + 1;
                 k++;
                 i = s - base;
                 for (; k >= i; k--) {
                     base[k + 1] = base[k];
                 }
-                s[1].unk4 = s->unk4;
-                s[1].unk6 = s->unk6;
-                s[1].unkC = s->unkC;
-                s[1].unkE = s->unkE;
-                s[1].unkB = s->unkB;
+                s[1].prevX = s->prevX;
+                s[1].prevY = s->prevY;
+                s[1].contactX = s->contactX;
+                s[1].contactY = s->contactY;
+                s[1].tileAttr = s->tileAttr;
                 s[1].flags = (s->flags & ~0x40C0) ^ 0x5000;
                 s->flags = (s->flags & ~0x40C0) | 0xC0;
                 if (s->flags & 0x2000) {
-                    s[1].x = s->unkC + (s->y - s[1].unkE);
-                    s[1].y = s[1].unkE - (s->x - s->unkC);
+                    s[1].x = s->contactX + (s->y - s[1].contactY);
+                    s[1].y = s[1].contactY - (s->x - s->contactX);
                 } else {
-                    s[1].x = s->unkC - (s->y - s->unkE);
-                    s[1].y = s->unkE + (s->x - s->unkC);
+                    s[1].x = s->contactX - (s->y - s->contactY);
+                    s[1].y = s->contactY + (s->x - s->contactX);
                 }
             }
         }
         if (s != &base[1] && (s->flags & 0x8000)) {
             if ((s[-1].flags | (s->flags | s[1].flags)) & 0x4000) {
                 if ((s[-1].flags & 0x80C0) == 0x80C0) {
-                    switch ((((s[-1].x - s[-1].unkC) | (s[-1].y - s[-1].unkE)) & 4) | ((s[-1].flags & 0x3000) >> 12)) {
+                    switch ((((s[-1].x - s[-1].contactX) | (s[-1].y - s[-1].contactY)) & 4) | ((s[-1].flags & 0x3000) >> 12)) {
                     case 3:
                     case 4:
                         k = (s[-1].y - s[1].y) + (s[1].x - s[-1].x);
@@ -1075,12 +926,12 @@ int RopeUpdate(Rope *o, int a)
                 if (k >= 0) {
                     k = s - base;
                     s[-1].flags &= ~0x40;
-                    n = o->unkA4;
+                    n = o->ropeNodeCount;
                     for (; k <= n; k++) {
                         base[k] = base[k + 1];
                     }
                     s--;
-                    o->unkA4--;
+                    o->ropeNodeCount--;
                     f = 0;
                 }
             }
@@ -1088,9 +939,9 @@ int RopeUpdate(Rope *o, int a)
         if (f) {
             if ((s->flags | s[1].flags) & 0x4000) {
                 if ((s->flags & 0x80C0) == 0x80C0) {
-                    s->unkA = 1;
+                    s->length = 1;
                 } else {
-                    s->unkA = MathLength2D(s[1].x - s->x, s[1].y - s->y);
+                    s->length = MathLength2D(s[1].x - s->x, s[1].y - s->y);
                 }
             }
             s++;
@@ -1099,26 +950,26 @@ int RopeUpdate(Rope *o, int a)
             return -1;
         }
     }
-    s = &base[o->unkA4];
+    s = &base[o->ropeNodeCount];
     k = 0;
-    s[1].unk4 = s[1].x;
-    s[1].unk6 = s[1].y;
+    s[1].prevX = s[1].x;
+    s[1].prevY = s[1].y;
     s[1].flags &= ~0x4030;
     for (; s > base; s--) {
-        s->unk4 = s->x;
-        s->unk6 = s->y;
+        s->prevX = s->x;
+        s->prevY = s->y;
         s->flags &= ~0x4030;
-        k += s->unkA;
+        k += s->length;
     }
-    o->unk98 = k;
-    base->unk4 = base->x;
-    base->unk6 = base->y;
-    base->unkA = 12;
+    o->ropeLength = k;
+    base->prevX = base->x;
+    base->prevY = base->y;
+    base->length = 12;
     base->flags &= ~0x4000;
     return 0;
 }
 
-int RopeSegmentSide(Seg *s, int x, int y)
+int RopeSegmentSide(RopeNode *s, int x, int y)
 {
     short yy;
     short px;
@@ -1138,12 +989,12 @@ int RopeSegmentSide(Seg *s, int x, int y)
             yy = gMapPixelHeight - 1;
         }
     }
-    idx = gMapWidth * (yy >> 3) + ((short)x >> 3);
+    idx = ((unsigned short)gMapWidth) * (yy >> 3) + ((short)x >> 3);
     if (gMapShapes[idx]) {
-        py -= gTileAttrMoveY[gMapAttrs[idx]];
+        py -= ((unsigned short)gTileAttrMoveY[gMapAttrs[idx]]);
     }
-    a = (py - s->y0) * (s->x1 - s->x0);
-    b = (px - s->x0) * (s->y1 - s->y0);
+    a = (py - s->prevY) * (s[1].prevX - s->prevX);
+    b = (px - s->prevX) * (s[1].prevY - s->prevY);
     r = 0;
     if (a - b < 0) {
         r = -1;
@@ -1168,7 +1019,7 @@ short RopeProbeLure(u16 *p, short ang, short *out)
     a = ang >> 2;
     x = p[0] + kLureOffsets[a & 0x3F][0];
     y = p[1] + kLureOffsets[a & 0x3F][1];
-    if ((u16)x >= gMapPixelWidth) {
+    if ((u16)x >= ((unsigned short)gMapPixelWidth)) {
         out[0] = x;
         out[1] = y;
         return -1;
@@ -1194,27 +1045,23 @@ short RopeProbeLure(u16 *p, short ang, short *out)
     return 0;
 }
 
-
 INCLUDE_RODATA("asm/nonmatchings/rope/rope", D_80010560);
 
 /* Unit step per lift direction (0, 2, 4, 6 -> index 0-3). Const: the compiler
  * keeps the loaded value across the MapTestPoint call. */
 const short kDiagonalStepX[4];
 const short kDiagonalStepY[4];
-extern short gRopeStepBudget_abs; /* = gRopeStepBudget, see RopeUpdateAnchors */
-extern short gTileAttrMoveX[];
-extern short gTileAttrBeltSpeed[];
 
 #define ABS(x) ((x) >= 0 ? (x) : -(x))
 
 /* step that moves a point out of the tile it hit: back to where it came
  * from, or along the slope of the tile if it did not move */
 #define PUSH_DIR(d, p, hit)                                           \
-    d = (p)->y - gTileAttrMoveY[(hit) & 0xFF] - (p)->unk6;                \
+    d = (p)->y - ((unsigned short)gTileAttrMoveY[(hit) & 0xFF]) - (p)->prevY;                \
     if (d != 0) {                                                     \
         d = d >= 0 ? -1 : 1;                                          \
     } else {                                                          \
-        d = (short)gTileAttrMoveY[(hit) & 0xFF] >= 0 ? -1 : 1;            \
+        d = (short)((unsigned short)gTileAttrMoveY[(hit) & 0xFF]) >= 0 ? -1 : 1;            \
     }
 
 /* Rope collision resolver. Lifts segment 0 off the wall it hangs on and pushes
@@ -1234,9 +1081,9 @@ extern short gTileAttrBeltSpeed[];
  * - the budget is read and written with lui here but through $gp in the rest of
  *   the file. gRopeStepBudget_abs is our second name for it, only to get that; how the
  *   original did it is unknown. */
-int RopeUpdateAnchors(Rope *o, short a)
+int RopeUpdateAnchors(Player *o, short a)
 {
-    RSeg *s;
+    RopeNode *s;
     short buf[4];
     int f;
     short r;
@@ -1253,17 +1100,17 @@ int RopeUpdateAnchors(Rope *o, short a)
     short bits; /* new flags for segment 0 */
     u16 c;
 
-    s = o->seg;
-    o->unk6C &= ~0x400;
-    if (o->unk7C == 0) {
-        if ((o->unk6C & 0xE000) >= 0xC000 || ((o->unk6C & 0xE000) == 0x8000 && (a & 0x8000))) {
-            r = s->unkB;
+    s = o->ropeNodes;
+    o->ropeState &= ~0x400;
+    if (o->hookTarget == 0) {
+        if ((o->ropeState & 0xE000) >= 0xC000 || ((o->ropeState & 0xE000) == 0x8000 && (a & 0x8000))) {
+            r = s->tileAttr;
             if (r != 0) {
-                d = gTileAttrMoveY[r & 0xFF];
-                if (MapTestPoint(s->unkC, s->unkE + d)) {
-                    o->unk6C |= 0x400;
+                d = ((unsigned short)gTileAttrMoveY[r & 0xFF]);
+                if (MapTestPoint(s->contactX, s->contactY + d)) {
+                    o->ropeState |= 0x400;
                     s->y += d;
-                    s->unkE += d;
+                    s->contactY += d;
                     s->flags |= 0x4000;
                 }
             }
@@ -1273,7 +1120,7 @@ int RopeUpdateAnchors(Rope *o, short a)
                 n = 8;
                 do {
                     s->y += d;
-                    s->unkE += d;
+                    s->contactY += d;
                     if (!MapTestPoint(s->x, s->y)) {
                         break;
                     }
@@ -1281,54 +1128,54 @@ int RopeUpdateAnchors(Rope *o, short a)
                 if (n == 0) {
                     return 1;
                 }
-                r = MapTestPoint(s->unkC, s->unkE);
+                r = MapTestPoint(s->contactX, s->contactY);
                 if (r == 0) {
                     int m;
 
-                    s->unkC = s->x;
-                    s->unkE = s->y - d;
-                    m = o->unk6C & 0xFFF8;
+                    s->contactX = s->x;
+                    s->contactY = s->y - d;
+                    m = o->ropeState & 0xFFF8;
                     if (d >= 0) {
-                        o->unk6C = m | 6;
+                        o->ropeState = m | 6;
                     } else {
-                        o->unk6C = m | 2;
+                        o->ropeState = m | 2;
                     }
                 }
                 goto set_b;
             }
-            r = MapTestPoint(s->unkC, s->unkE);
+            r = MapTestPoint(s->contactX, s->contactY);
             if (r) {
                 goto set_b;
             }
-            r = MapTestPoint(s->unkC, s->unkE + 1);
+            r = MapTestPoint(s->contactX, s->contactY + 1);
             if (r) {
                 if (MapTestPoint(s->x, s->y + 1)) {
                     goto release;
                 }
-                s->unkB = r;
+                s->tileAttr = r;
                 s->y += 1;
-                s->unkE += 1;
+                s->contactY += 1;
                 goto probe;
             }
-            r = MapTestPoint(s->unkC, s->unkE - 1);
+            r = MapTestPoint(s->contactX, s->contactY - 1);
             if (r) {
                 if (MapTestPoint(s->x, s->y - 1)) {
                     goto release;
                 }
-                s->unkB = r;
+                s->tileAttr = r;
                 s->y -= 1;
-                s->unkE -= 1;
+                s->contactY -= 1;
                 goto probe;
             }
-            d = gTileAttrMoveY[s->unkB];
+            d = ((unsigned short)gTileAttrMoveY[s->tileAttr]);
             if (d == 0) {
                 goto release;
             }
-            r = MapTestPoint(s->unkC, s->unkE + d * 2);
+            r = MapTestPoint(s->contactX, s->contactY + d * 2);
             if (r && !MapTestPoint(s->x, s->y + d * 2)) {
-                s->unkB = r;
+                s->tileAttr = r;
                 s->y += d * 2;
-                s->unkE += d * 2;
+                s->contactY += d * 2;
                 goto probe;
             }
             r = MapTestPoint(s->x, s->y + d * 2);
@@ -1336,66 +1183,66 @@ int RopeUpdateAnchors(Rope *o, short a)
                 int m;
 
                 s->y += d;
-                s->unkC = s->x;
-                s->unkE = s->y + d;
-                m = o->unk6C & 0xFF00;
+                s->contactX = s->x;
+                s->contactY = s->y + d;
+                m = o->ropeState & 0xFF00;
                 if (d >= 0) {
-                    o->unk6C = m | 2;
+                    o->ropeState = m | 2;
                 } else {
-                    o->unk6C = m | 6;
+                    o->ropeState = m | 6;
                 }
                 goto set_b;
             }
         release:
-            o->unk6C &= 0x9FFF;
+            o->ropeState &= 0x9FFF;
             a = (u8)s->flags << 2;
             goto probe;
         set_b:
-            s->unkB = r;
+            s->tileAttr = r;
         probe:
-            if (gTileAttrMoveX[s->unkB] != 0) {
-                u16 mode = o->unk6C;
+            if (gTileAttrMoveX[s->tileAttr] != 0) {
+                u16 mode = o->ropeState;
 
                 if (mode & 1) {
                     if (MapTestPoint(s->x + kDiagonalStepX[(mode & 6) >> 1], s->y + kDiagonalStepY[(mode & 6) >> 1])) {
-                        s->unkC = s->x + kDiagonalStepX[(mode & 6) >> 1];
-                        s->unkE = s->y + kDiagonalStepY[(mode & 6) >> 1];
+                        s->contactX = s->x + kDiagonalStepX[(mode & 6) >> 1];
+                        s->contactY = s->y + kDiagonalStepY[(mode & 6) >> 1];
                     } else {
                         s->x += kDiagonalStepX[(mode & 6) >> 1];
                         s->y += kDiagonalStepY[(mode & 6) >> 1];
                     }
                 } else {
-                    k = gTileAttrMoveX[s->unkB];
+                    k = gTileAttrMoveX[s->tileAttr];
                     switch (mode & 6) {
                     case 0:
                     default:
                         dx = 1;
                         dy = 0;
-                        x0 = s->unkC;
-                        y0 = s->unkE - k;
+                        x0 = s->contactX;
+                        y0 = s->contactY - k;
                         break;
                     case 2:
                         dx = 0;
                         dy = 1;
-                        x0 = s->unkC + k;
-                        y0 = s->unkE;
+                        x0 = s->contactX + k;
+                        y0 = s->contactY;
                         break;
                     case 4:
                         dx = -1;
                         dy = 0;
-                        x0 = s->unkC;
-                        y0 = s->unkE + k;
+                        x0 = s->contactX;
+                        y0 = s->contactY + k;
                         break;
                     case 6:
                         dx = 0;
                         dy = -1;
-                        x0 = s->unkC - k;
-                        y0 = s->unkE;
+                        x0 = s->contactX - k;
+                        y0 = s->contactY;
                         break;
                     }
-                    if ((u16)x0 < gMapPixelWidth) {
+                    if ((u16)x0 < ((unsigned short)gMapPixelWidth)) {
                         if ((u16)y0 >= (u16)gMapPixelHeight) {
-                            o->unk6C = (o->unk6C & 0x9FFF) | 0x100;
+                            o->ropeState = (o->ropeState & 0x9FFF) | 0x100;
                             a = (u8)s->flags << 2;
                         } else if (MapTestPoint(x0, y0)) {
                             x1 = x0 - dx;
@@ -1406,22 +1253,22 @@ int RopeUpdateAnchors(Rope *o, short a)
                                 k = MapTestPoint(x2, y2);
                                 if (k) {
                                     if (gTileAttrBeltSpeed[k & 0xFF] != 0 &&
-                                        (gTileAttrBeltSpeed[k & 0xFF] ^ gTileAttrBeltSpeed[s->unkB]) >= 0) {
-                                        s->unkC = x1;
-                                        s->unkE = y1;
+                                        (gTileAttrBeltSpeed[k & 0xFF] ^ gTileAttrBeltSpeed[s->tileAttr]) >= 0) {
+                                        s->contactX = x1;
+                                        s->contactY = y1;
                                         s->flags ^= 0x1000;
                                     }
                                 } else {
                                     s->x = x2;
                                     s->y = y2;
-                                    s->unkC = x1;
-                                    s->unkE = y1;
+                                    s->contactX = x1;
+                                    s->contactY = y1;
                                 }
                             } else {
                                 s->x = x1;
                                 s->y = y1;
-                                s->unkC = x0;
-                                s->unkE = y0;
+                                s->contactX = x0;
+                                s->contactY = y0;
                             }
                         } else {
                             x2 = x0 + dx;
@@ -1429,8 +1276,8 @@ int RopeUpdateAnchors(Rope *o, short a)
                             if (MapTestPoint(x2, y2)) {
                                 s->x = x0;
                                 s->y = y0;
-                                s->unkC = x2;
-                                s->unkE = y2;
+                                s->contactX = x2;
+                                s->contactY = y2;
                             } else {
                                 s->x = x0;
                                 s->y = y0;
@@ -1439,30 +1286,30 @@ int RopeUpdateAnchors(Rope *o, short a)
                         }
                     }
                 }
-                k = (s->unkE - s->y) & 3;
+                k = (s->contactY - s->y) & 3;
                 if (k == 0) {
-                    k = (s->unkC - s->x) & 2;
+                    k = (s->contactX - s->x) & 2;
                 }
-                s->unkB = MapTestPoint(s->unkC, s->unkE);
-                o->unk6C = (o->unk6C & 0xFFF8) | (k << 1) | 0x400;
-                if (s->x != s->unk4 || s->y != s->unk6) {
+                s->tileAttr = MapTestPoint(s->contactX, s->contactY);
+                o->ropeState = (o->ropeState & 0xFFF8) | (k << 1) | 0x400;
+                if (s->x != s->prevX || s->y != s->prevY) {
                     s->flags |= 0x4000;
                 }
             }
         }
     }
 
-    for (k = o->unkA4; k > 0; k--) {
+    for (k = o->ropeNodeCount; k > 0; k--) {
         if (!((s + k)->flags & 0x8000)) {
             continue;
         }
         if (((s + k - 1)->flags & 0x80C0) == 0x80C0) {
             k--;
-            d = gTileAttrMoveY[(s + k)->unkB];
-            if (d != 0 && ((((s + k)->y - (s + k)->unkE) + ((s + k + 1)->y - (s + k + 1)->unkE)) ^ d) & 0x8000) {
+            d = ((unsigned short)gTileAttrMoveY[(s + k)->tileAttr]);
+            if (d != 0 && ((((s + k)->y - (s + k)->contactY) + ((s + k + 1)->y - (s + k + 1)->contactY)) ^ d) & 0x8000) {
                 (s + k)->y += d;
                 (s + k + 1)->y += d;
-                (s + k + 1)->unkE = (s + k)->unkE += d;
+                (s + k + 1)->contactY = (s + k)->contactY += d;
                 (s + k)->flags |= 0x4000;
                 (s + k + 1)->flags |= 0x4000;
             }
@@ -1472,7 +1319,7 @@ int RopeUpdateAnchors(Rope *o, short a)
                 do {
                     (s + k)->y += d;
                     (s + k + 1)->y += d;
-                    (s + k + 1)->unkE = (s + k)->unkE += d;
+                    (s + k + 1)->contactY = (s + k)->contactY += d;
                     (s + k)->flags |= 0x4000;
                     (s + k + 1)->flags |= 0x4000;
                     if ((gRopeStepBudget_abs -= 4) <= 0) {
@@ -1480,29 +1327,29 @@ int RopeUpdateAnchors(Rope *o, short a)
                     }
                 } while (MapTestPoint((s + k)->x, (s + k)->y) || MapTestPoint((s + k + 1)->x, (s + k + 1)->y));
             }
-            r = MapTestPoint((s + k)->unkC, (s + k)->unkE);
+            r = MapTestPoint((s + k)->contactX, (s + k)->contactY);
             if (r == 0) {
-                n = o->unkA4 -= 2;
+                n = o->ropeNodeCount -= 2;
                 (s + k)->x = (s + k + 2)->x;
                 (s + k)->y = (s + k + 2)->y;
-                (s + k)->unk4 = (s + k + 1)->unk4;
-                (s + k)->unk6 = (s + k + 1)->unk6;
+                (s + k)->prevX = (s + k + 1)->prevX;
+                (s + k)->prevY = (s + k + 1)->prevY;
                 (s + k)->flags = ((s + k + 2)->flags & 0xFFCF) | (((s + k)->flags & 0x2000) ? 0x30 : 0x20);
-                (s + k)->unkB = (s + k + 2)->unkB;
-                (s + k)->unkA = (s + k + 2)->unkA;
-                (s + k)->unkC = (s + k + 2)->unkC;
-                (s + k)->unkE = (s + k + 2)->unkE;
+                (s + k)->tileAttr = (s + k + 2)->tileAttr;
+                (s + k)->length = (s + k + 2)->length;
+                (s + k)->contactX = (s + k + 2)->contactX;
+                (s + k)->contactY = (s + k + 2)->contactY;
                 for (d = k + 1; d <= n + 1; d++) {
                     *(s + d) = *(s + d + 2);
                 }
             } else {
-                (s + k)->unkB = (s + k + 1)->unkB = r;
+                (s + k)->tileAttr = (s + k + 1)->tileAttr = r;
             }
         } else {
-            d = gTileAttrMoveY[(s + k)->unkB];
-            if (d != 0 && ((s + k)->y == (s + k)->unkE || (((s + k)->y - (s + k)->unkE) ^ d) & 0x8000)) {
+            d = ((unsigned short)gTileAttrMoveY[(s + k)->tileAttr]);
+            if (d != 0 && ((s + k)->y == (s + k)->contactY || (((s + k)->y - (s + k)->contactY) ^ d) & 0x8000)) {
                 (s + k)->y += d;
-                (s + k)->unkE += d;
+                (s + k)->contactY += d;
                 (s + k)->flags |= 0x4000;
             }
             r = MapTestPoint((s + k)->x, (s + k)->y);
@@ -1510,35 +1357,35 @@ int RopeUpdateAnchors(Rope *o, short a)
                 PUSH_DIR(d, s + k, r);
                 do {
                     (s + k)->y += d;
-                    (s + k)->unkE += d;
+                    (s + k)->contactY += d;
                     (s + k)->flags |= 0x4000;
                     if ((gRopeStepBudget_abs -= 4) <= 0) {
                         return -1;
                     }
                 } while (MapTestPoint((s + k)->x, (s + k)->y));
             }
-            r = MapTestPoint((s + k)->unkC, (s + k)->unkE);
+            r = MapTestPoint((s + k)->contactX, (s + k)->contactY);
             if (r == 0) {
-                n = o->unkA4 -= 1;
+                n = o->ropeNodeCount -= 1;
                 (s + k)->x = (s + k + 1)->x;
                 (s + k)->y = (s + k + 1)->y;
-                (s + k)->unk4 = (s + k + 1)->unk4;
-                (s + k)->unk6 = (s + k + 1)->unk6;
+                (s + k)->prevX = (s + k + 1)->prevX;
+                (s + k)->prevY = (s + k + 1)->prevY;
                 (s + k)->flags = ((s + k + 1)->flags & 0xFFCF) | (((s + k)->flags & 0x2000) ? 0x30 : 0x20);
-                (s + k)->unkB = (s + k + 1)->unkB;
-                (s + k)->unkA = (s + k + 1)->unkA;
-                (s + k)->unkC = (s + k + 1)->unkC;
-                (s + k)->unkE = (s + k + 1)->unkE;
+                (s + k)->tileAttr = (s + k + 1)->tileAttr;
+                (s + k)->length = (s + k + 1)->length;
+                (s + k)->contactX = (s + k + 1)->contactX;
+                (s + k)->contactY = (s + k + 1)->contactY;
                 for (d = k + 1; d <= n + 1; d++) {
                     *(s + d) = *(s + d + 1);
                 }
             } else {
-                (s + k)->unkB = r;
+                (s + k)->tileAttr = r;
             }
         }
     }
 
-    if ((o->unk6C & 0xE000) == 0x8000) {
+    if ((o->ropeState & 0xE000) == 0x8000) {
         if (a & 0x8000) {
             k = 0;
             do {
@@ -1568,12 +1415,12 @@ int RopeUpdateAnchors(Rope *o, short a)
         x0 = s[1].x;
         y0 = s[1].y;
         if (MapTestPoint(x0, y0)) {
-            if (RopeSegmentSide((Seg *)&s[1], x0, y0)) {
-                dx = s[1].unk6 - s[2].unk6;
-                dy = s[2].unk4 - s[1].unk4;
+            if (RopeSegmentSide((RopeNode *)&s[1], x0, y0)) {
+                dx = s[1].prevY - s[2].prevY;
+                dy = s[2].prevX - s[1].prevX;
             } else {
-                dx = s[2].unk6 - s[1].unk6;
-                dy = s[1].unk4 - s[2].unk4;
+                dx = s[2].prevY - s[1].prevY;
+                dy = s[1].prevX - s[2].prevX;
             }
             if (ABS(dx) >= ABS(dy)) {
                 dx = dx >= 0 ? 1 : -1;
@@ -1631,7 +1478,7 @@ int RopeUpdateAnchors(Rope *o, short a)
         if ((step ^ st) & 0x8000) {
             lim = 0;
         }
-        w = (u16)hit == 0xFFFF ? 0 : gTileAttrMoveY[hit & 0xFF];
+        w = (u16)hit == 0xFFFF ? 0 : ((unsigned short)gTileAttrMoveY[hit & 0xFF]);
         for (;;) {
             lim -= 4;
             ang -= step;
@@ -1639,9 +1486,9 @@ int RopeUpdateAnchors(Rope *o, short a)
             if (k == 0) {
                 break;
             }
-            t = k == -1 ? 0 : gTileAttrMoveY[k & 0xFF];
+            t = k == -1 ? 0 : ((unsigned short)gTileAttrMoveY[k & 0xFF]);
             if (lim < -0x100 || t != w) {
-                o->unk6C = (o->unk6C & 0x9FFF) | 0x200;
+                o->ropeState = (o->ropeState & 0x9FFF) | 0x200;
                 return 1;
             }
         }
@@ -1673,7 +1520,7 @@ stuck:
     return 1;
 }
 
-int RopeSegmentSideUnused(Seg *s, int x, int y)
+int RopeSegmentSideUnused(RopeNode *s, int x, int y)
 {
     short yy;
     short px;
@@ -1693,12 +1540,12 @@ int RopeSegmentSideUnused(Seg *s, int x, int y)
             yy = gMapPixelHeight - 1;
         }
     }
-    idx = gMapWidth * (yy >> 3) + ((short)x >> 3);
+    idx = ((unsigned short)gMapWidth) * (yy >> 3) + ((short)x >> 3);
     if (gMapShapes[idx]) {
-        py -= gTileAttrMoveY[gMapAttrs[idx]];
+        py -= ((unsigned short)gTileAttrMoveY[gMapAttrs[idx]]);
     }
-    a = (py - s->y0) * (s->x1 - s->x0);
-    b = (px - s->x0) * (s->y1 - s->y0);
+    a = (py - s->prevY) * (s[1].prevX - s->prevX);
+    b = (px - s->prevX) * (s[1].prevY - s->prevY);
     r = 0;
     if (a - b < 0) {
         r = -1;
@@ -1706,7 +1553,7 @@ int RopeSegmentSideUnused(Seg *s, int x, int y)
     return r;
 }
 
-u16 gMapHeight;
+short gMapHeight;
 u8 *gMapShapesBuffer;
 u8 *gMapAttrsBuffer;
 u8 *gMapShapesBelow;
@@ -1727,21 +1574,21 @@ short MapTraceLine(short x0, short y0, short x1, short y1, short *out)
     u8 *p;
     u8 *q;
 
-    if ((u16)x0 >= gMapPixelWidth || (u16)x1 >= gMapPixelWidth) {
+    if ((u16)x0 >= ((unsigned short)gMapPixelWidth) || (u16)x1 >= ((unsigned short)gMapPixelWidth)) {
         return 0;
     }
     cx = x0 >> 3;
     cy = y0 >> 3;
     fx = x0 & 7;
     fy = y0 & 7;
-    if ((u16)cy >= gMapHeight) {
+    if ((u16)cy >= ((unsigned short)gMapHeight)) {
         if (cy < 0) {
             p = gMapShapesAbove + cx;
         } else {
             p = gMapShapesBelow + cx;
         }
     } else {
-        p = gMapShapes + cy * (short)gMapWidth + cx;
+        p = gMapShapes + cy * (short)((unsigned short)gMapWidth) + cx;
     }
     if (x0 <= x1) {
         sx = 1;
@@ -1752,12 +1599,12 @@ short MapTraceLine(short x0, short y0, short x1, short y1, short *out)
     }
     if (y0 <= y1) {
         sy = 1;
-        stride = gMapWidth;
+        stride = ((unsigned short)gMapWidth);
         dy = y1 - y0;
     } else {
         sy = -1;
         dy = y0 - y1;
-        stride = -gMapWidth;
+        stride = -((unsigned short)gMapWidth);
     }
     if (dx > dy) {
         mn = dy;
@@ -1781,7 +1628,7 @@ short MapTraceLine(short x0, short y0, short x1, short y1, short *out)
                     fy &= 7;
                     cy += sy;
                     p += stride;
-                    if ((u16)cy >= gMapHeight) {
+                    if ((u16)cy >= ((unsigned short)gMapHeight)) {
                         if (cy < 0) {
                             p = gMapShapesAbove + cx;
                         } else {
@@ -1839,7 +1686,7 @@ short MapTraceLine(short x0, short y0, short x1, short y1, short *out)
                 fy &= 7;
                 cy += sy;
                 p += stride;
-                if ((u16)cy >= gMapHeight) {
+                if ((u16)cy >= ((unsigned short)gMapHeight)) {
                     if (cy < 0) {
                         p = gMapShapesAbove + cx;
                     } else {

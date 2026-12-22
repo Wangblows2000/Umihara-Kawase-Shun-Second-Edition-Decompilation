@@ -1,147 +1,30 @@
 #include "common.h"
+#include "psyq/libcd.h"
+#include "psyq/libetc.h"
+#include "psyq/libgpu.h"
+#include "psyq/libpress.h"
+#include "psyq/stdio.h"
+#include "game/main.h"
+#include "game/movie.h"
+#include "game/ranking.h"
 
 /* MDEC movie playback (PsyQ "movie" sample derived) */
-typedef struct {
-    unsigned long *vlcbuf[2]; /* 0x00 */
-    int vlcid;                /* 0x08 */
-    unsigned short *imgbuf[2];/* 0x0C */
-    int imgid;                /* 0x14 */
-    RECT rect[4];             /* 0x18 */
-    int rectid;               /* 0x38 */
-    RECT slice;               /* 0x3C */
-    int isdone;               /* 0x44 */
-} DECENV;
-
-typedef struct {
-    unsigned short id;
-    unsigned short type;
-    unsigned short secCount;
-    unsigned short nSectors;
-    unsigned long frameCount;
-    unsigned long frameSize;
-    unsigned short width;
-    unsigned short height;
-} StHEADER;
-
-typedef struct {
-    unsigned char minute, second, sector, track;
-} CdlLOC;
-
-typedef struct {
-    CdlLOC pos;
-    unsigned long size;
-    char name[16];
-} CdlFILE;
-
-extern DECENV gTvMovieDecoder;
-extern short gNameEntryDone;
 
 short gFlipEnabled;
 RECT gTvMovieSliceRect;
-unsigned long *gTvMovieRingBuffer;
-unsigned long *gTvMovieVlcBuffer0;
-unsigned long *gTvMovieVlcBuffer1;
+u_long *gTvMovieRingBuffer;
+u_long *gTvMovieVlcBuffer0;
+u_long *gTvMovieVlcBuffer1;
 unsigned short *gTvMovieImageBuffer0;
 unsigned short *gTvMovieImageBuffer1;
 int gTvMovieWidth;
 int gTvMovieHeight;
 int gTvMovieDone;
-short gTitleScrollY;
-short gTitleMenuCursor;
-short gTitleState;
-short gTitleUnused;
-short gTitleTimer;
-short gTitleSlideOffset;
-short gTitleCursorTimer;
-char *gPanelDigitBitmaps;
-unsigned char *gPanelPictures;
-extern RECT kPanelTextureSlots[];
-extern short gPanelSlotFields[5];
-
-typedef struct {
-    short unk0;
-    unsigned char unk2;
-    unsigned char pad3[0x25];
-} StageInfo; /* 0x28 */
-extern StageInfo gStageDefs[];
-
-void PanelUploadTexture();
-
-unsigned int gPadPressed;
-int gPadHeld;
-int gPadRaw;
-int gPadHeldCopy;
-short gPracticeField;
-short gPracticeOpenMenu;
-short gPracticeTransition;
-short gDrawBufferIndex;
-char **gPracticeSprites;
-char *gPanelTimData;
-char **gPracticeDrawModes;
-char *gPracticePanels;
-short PracticeSelectUpdate(void);
-
-typedef struct {
-    unsigned int tag;
-    unsigned char r0, g0, b0, code;
-    short x0, y0;
-    unsigned char u0, v0;
-    unsigned short clut;
-    short w, h;
-} SPRT; /* 0x14 */
-
-SPRT **gTitleSprites;
-short gTitleSpriteCount;
-short gFontClut;
-void SpriteInit(SPRT *p, short x, short y, unsigned char u, unsigned char v,
-                   short clut, short w, short h);
-
-void TvMovieDecodeCallback(void);
-void TvMovieInitDecoder(DECENV *dec, int x, int y, int step);
-void TvMovieInitStream(CdlLOC *loc, void (*cb)(void));
-void TvMovieDecodeVlc(DECENV *dec);
-void TvMovieWaitFrame(DECENV *dec, int mode);
-unsigned long *TvMovieReadFrame(DECENV *dec);
-void TvMovieStartRead(CdlLOC *loc);
-void TitleDraw(void);
-void TitleDrawBackground(void);
-void TitleDrawPicture(void);
-typedef struct {
-    unsigned int tag;
-    unsigned int code[2];
-} DR_MODE; /* 0xC */
-unsigned short GetClut(int, int);
-unsigned short GetTPage(int, int, int, int);
-void SetDrawMode(DR_MODE *, int, int, int, RECT *);
-void SetSemiTrans(void *, int);
-char **gTitleDrawModes;
-short gTitleDrawModeCount;
-void TitleLoad();
-int TitleUpdate(void);
-short TitleUpdateMenu(void);
-void TitleDrawText(short x, short y, short *str);
-void SetTile(void *);
-typedef struct {
-    unsigned int tag;
-    unsigned char r0, g0, b0, code;
-    short x0, y0;
-    short w, h;
-} TILE; /* 0x10 */
-typedef struct {
-    short tx, ty;
-    unsigned char u, pad5, v, pad7;
-} MenuIcon; /* 8 */
-extern TILE gTitleMenuBoxes[];
-extern MenuIcon kTitleCursorFrames[];
-extern unsigned short kTitleTextStart[];
-extern unsigned short kTitleTextReplay[];
-extern unsigned short kTitleTextPractice[];
-short gFontTPage;
 
 int TvMoviePlay(void) {
     CdlFILE file;
     RECT rect;
-    DECENV *dec;
+    TvMovieDecoder *dec;
 
     while (!CdSearchFile(&file, "\\TV.STR;1"));
     rect.x = 0x200;
@@ -156,8 +39,8 @@ int TvMoviePlay(void) {
     SetDispMask(1);
     dec = &gTvMovieDecoder;
 loop:
-    DecDCTin(*(dec->vlcid + dec->vlcbuf), 2);
-    DecDCTout(*(dec->imgid + dec->imgbuf), dec->slice.w * dec->slice.h / 2);
+    DecDCTin(*(dec->vlcIndex + dec->vlcBuffers), 2);
+    DecDCTout(*(dec->imageIndex + dec->imageBuffers), dec->slice.w * dec->slice.h / 2);
     TvMovieDecodeVlc(dec);
     TvMovieWaitFrame(dec, 0);
     VSync(0);
@@ -182,40 +65,40 @@ loop:
 void TvMovieDecodeCallback(void) {
     int id;
 
-    id = gTvMovieDecoder.imgid;
+    id = gTvMovieDecoder.imageIndex;
     gTvMovieSliceRect = gTvMovieDecoder.slice;
-    gTvMovieDecoder.imgid = gTvMovieDecoder.imgid == 0;
+    gTvMovieDecoder.imageIndex = gTvMovieDecoder.imageIndex == 0;
     gTvMovieDecoder.slice.x += gTvMovieDecoder.slice.w;
-    if (gTvMovieDecoder.slice.x < gTvMovieDecoder.rect[gTvMovieDecoder.rectid].x + gTvMovieDecoder.rect[gTvMovieDecoder.rectid].w) {
-        DecDCTout(gTvMovieDecoder.imgbuf[gTvMovieDecoder.imgid],
+    if (gTvMovieDecoder.slice.x < gTvMovieDecoder.rects[gTvMovieDecoder.rectIndex].x + gTvMovieDecoder.rects[gTvMovieDecoder.rectIndex].w) {
+        DecDCTout(gTvMovieDecoder.imageBuffers[gTvMovieDecoder.imageIndex],
                       gTvMovieDecoder.slice.w * gTvMovieDecoder.slice.h / 2);
     } else {
-        gTvMovieDecoder.isdone = 1;
-        gTvMovieDecoder.rectid = (gTvMovieDecoder.rectid + 1) & 3;
-        gTvMovieDecoder.slice.x = gTvMovieDecoder.rect[gTvMovieDecoder.rectid].x;
-        gTvMovieDecoder.slice.y = gTvMovieDecoder.rect[gTvMovieDecoder.rectid].y;
+        gTvMovieDecoder.isDone = 1;
+        gTvMovieDecoder.rectIndex = (gTvMovieDecoder.rectIndex + 1) & 3;
+        gTvMovieDecoder.slice.x = gTvMovieDecoder.rects[gTvMovieDecoder.rectIndex].x;
+        gTvMovieDecoder.slice.y = gTvMovieDecoder.rects[gTvMovieDecoder.rectIndex].y;
     }
-    LoadImage(&gTvMovieSliceRect, gTvMovieDecoder.imgbuf[id]);
+    LoadImage(&gTvMovieSliceRect, gTvMovieDecoder.imageBuffers[id]);
 }
 
-void TvMovieInitDecoder(DECENV *dec, int x, int y, int step) {
+void TvMovieInitDecoder(TvMovieDecoder *dec, int x, int y, int step) {
     short i;
 
-    dec->vlcbuf[0] = gTvMovieVlcBuffer0;
-    dec->vlcbuf[1] = gTvMovieVlcBuffer1;
-    dec->vlcid = 0;
-    dec->imgbuf[0] = gTvMovieImageBuffer0;
-    dec->imgbuf[1] = gTvMovieImageBuffer1;
-    dec->imgid = 0;
+    dec->vlcBuffers[0] = gTvMovieVlcBuffer0;
+    dec->vlcBuffers[1] = gTvMovieVlcBuffer1;
+    dec->vlcIndex = 0;
+    dec->imageBuffers[0] = gTvMovieImageBuffer0;
+    dec->imageBuffers[1] = gTvMovieImageBuffer1;
+    dec->imageIndex = 0;
     for (i = 0; i < 4; i++) {
-        dec->rect[i].x = x;
-        dec->rect[i].y = y + i * step;
+        dec->rects[i].x = x;
+        dec->rects[i].y = y + i * step;
     }
-    dec->rectid = 0;
+    dec->rectIndex = 0;
     dec->slice.x = x;
     dec->slice.y = y;
     dec->slice.w = 16;
-    dec->isdone = 0;
+    dec->isDone = 0;
 }
 
 void TvMovieInitStream(CdlLOC *loc, void (*cb)(void)) {
@@ -228,7 +111,7 @@ void TvMovieInitStream(CdlLOC *loc, void (*cb)(void)) {
     TvMovieStartRead(loc);
 }
 
-void TvMovieDecodeVlc(DECENV *dec) {
+void TvMovieDecodeVlc(TvMovieDecoder *dec) {
     int cnt = 0x800000;
     unsigned long *next;
 
@@ -237,28 +120,27 @@ void TvMovieDecodeVlc(DECENV *dec) {
             return;
         }
     }
-    dec->vlcid = dec->vlcid == 0;
-    DecDCTvlc(next, dec->vlcbuf[dec->vlcid]);
+    dec->vlcIndex = dec->vlcIndex == 0;
+    DecDCTvlc(next, dec->vlcBuffers[dec->vlcIndex]);
     StFreeRing(next);
 }
 
-
-void TvMovieWaitFrame(DECENV *dec, int mode) {
+void TvMovieWaitFrame(TvMovieDecoder *dec, int mode) {
     volatile int cnt = 0x800000;
 
-    while (dec->isdone == 0) {
+    while (dec->isDone == 0) {
         if (--cnt == 0) {
             printf("time out in decoding !\n");
-            dec->isdone = 1;
-            dec->rectid = (dec->rectid + 1) & 3;
-            dec->slice.x = dec->rect[dec->rectid].x;
-            dec->slice.y = dec->rect[dec->rectid].y;
+            dec->isDone = 1;
+            dec->rectIndex = (dec->rectIndex + 1) & 3;
+            dec->slice.x = dec->rects[dec->rectIndex].x;
+            dec->slice.y = dec->rects[dec->rectIndex].y;
         }
     }
-    dec->isdone = 0;
+    dec->isDone = 0;
 }
 
-unsigned long *TvMovieReadFrame(DECENV *dec) {
+unsigned long *TvMovieReadFrame(TvMovieDecoder *dec) {
     unsigned long *addr;
     StHEADER *sector;
     int cnt = 0x800000;
@@ -275,8 +157,8 @@ unsigned long *TvMovieReadFrame(DECENV *dec) {
         gTvMovieWidth = sector->width;
         gTvMovieHeight = sector->height;
     }
-    dec->rect[0].w = dec->rect[1].w = gTvMovieWidth;
-    dec->rect[0].h = dec->rect[1].h = gTvMovieHeight;
+    dec->rects[0].w = dec->rects[1].w = gTvMovieWidth;
+    dec->rects[0].h = dec->rects[1].h = gTvMovieHeight;
     dec->slice.h = gTvMovieHeight;
     return addr;
 }

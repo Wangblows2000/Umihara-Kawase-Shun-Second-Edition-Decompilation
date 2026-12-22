@@ -1,129 +1,22 @@
 #include "common.h"
+#include "psyq/libetc.h"
+#include "psyq/libgpu.h"
+#include "psyq/malloc.h"
+#include "game/file.h"
+#include "game/main.h"
+#include "game/stage.h"
+#include "game/util.h"
 
 /* Heap block header: blocks form a singly linked list in address order,
  * size == 0 marks a free (or sentinel) block. Payload follows header. */
-typedef struct HeapBlk {
-    struct HeapBlk *next;
-    int size;               /* bytes incl. header, 0 = free */
-} HeapBlk;
 
 /* Globals defined by this TU (gp-relative here, absolute elsewhere) */
 short gRandomState;           /* RNG state */
-HeapBlk *gHeapHead;        /* heap head */
+HeapBlock *gHeapHead;        /* heap head */
 char *gHeapEnd;           /* heap end */
-HeapBlk **gHeapHeadPtr;
-
-typedef struct {
-    unsigned int tag;
-    unsigned char r0, g0, b0, code;
-    short x0, y0;
-    unsigned char u0, v0;
-    unsigned short clut;
-    short w, h;
-} SPRT;
-
-typedef struct {
-    unsigned int tag;
-    unsigned int code[2];
-} DR_MODE;
-
-typedef struct {
-    short x, y, w, h;
-    unsigned short u, v;
-    short tpage;
-    unsigned short clut;
-} SprDef;
-
-short gSpritePacketPos;
-short gDrawBufferIndex;
-extern short gSpritePackets[][0x200];
-struct Actor;
-
-typedef struct {
-    short unk0;
-    short unk2;             /* sprite set index */
-    int pad4;
-    void (*unk8)(struct Actor *);
-    char padC[8];
-    int (*unk14)(struct Actor *);
-    void (*unk18)(struct Actor *);
-    void (*unk1C)(struct Actor *, void *);
-    void (*unk20)(struct Actor *, void *);
-    void (*unk24)(struct Actor *, void *);
-    short unk28;
-    char pad2A[0xE];
-    short unk38;            /* draw mode */
-    short unk3A;
-} ActorDef;
+HeapBlock **gHeapHeadPtr;
 
 /* Generic game object (actor), 0x34 bytes */
-typedef struct Actor {
-    short flags;            /* 0x00: bit0 = facing left, bit15 = active */
-    short pad02;
-    int x;                  /* 0x04: 24.8 fixed */
-    int y;                  /* 0x08: 24.8 fixed */
-    int vx;                 /* 0x0C */
-    int vy;                 /* 0x10 */
-    short unk14;            /* 0x14: half width */
-    short unk16;            /* 0x16: half height */
-    short unk18;
-    short unk1A;
-    short unk1C;            /* 0x1C: timer */
-    short unk1E;
-    short unk20;
-    short unk22;            /* 0x22: type id */
-    short unk24;
-    short unk26;
-    ActorDef *unk28;        /* 0x28 */
-    unsigned short unk2C;   /* 0x2C: state */
-    short unk2E;
-    unsigned short unk30;
-    short unk32;
-} Actor;
-
-extern SprDef gSpriteDefs[];
-extern short gCameraCenterX[];
-extern short gCameraCenterY[];
-extern unsigned short gPlayerCatchProgress[];
-
-void ObjectDrawStunStars(Actor *o, short a, short b);
-void *SpriteDraw(void *ot, short x, short y, short flags, SprDef *d);
-void *SpriteDrawPinched(void *ot, short x, short y, short flags, SprDef *d, short a, short sc);
-
-SprDef *gStunStarSprites;
-extern short gStageFrameCount;
-extern Actor gObjects[];
-
-typedef struct {
-    unsigned int tag;
-    unsigned char r0, g0, b0, code;
-    short x0, y0;
-    unsigned char u0, v0;
-    unsigned short clut;
-    short x1, y1;
-    unsigned char u1, v1;
-    unsigned short tpage;
-    short x2, y2;
-    unsigned char u2, v2;
-    unsigned short pad1;
-    short x3, y3;
-    unsigned char u3, v3;
-    unsigned short pad2;
-} POLY_FT4;
-
-short FileCacheEvict(void);
-
-extern short kAtanTable[];  /* atan table */
-
-extern short gStageIndex;
-extern short kHypotTable[];  /* hypot ratio table, 129 entries */
-extern short kSinTable[];  /* sine table, 1024 entries */
-
-void *FileLoad(char *name, void *dest);
-void FileRelease(void *p);
-void *DataUnpack(void *file, void *dest);
-void *malloc(unsigned int size);
-void free(void *p);
 
 static inline short MathLength2DInline(short a, short b)
 {
@@ -191,14 +84,14 @@ short MathNestedSine(short a, short *m)
 /* Same allocator as HeapAlloc, inlined */
 static inline void *HeapAllocInline(int size)
 {
-    HeapBlk *b, *next, *nb;
+    HeapBlock *b, *next, *nb;
     char *end;
 
     size = (size + 11) & ~3;
     b = gHeapHead;
     for (;;) {
         next = b->next;
-        nb = (HeapBlk *)((char *)b + b->size);
+        nb = (HeapBlock *)((char *)b + b->size);
         end = (char *)next;
         if (next == NULL) {
             end = gHeapEnd;
@@ -289,7 +182,7 @@ void *DataUnpack(void *file, void *dest)
 void HeapInit(void)
 {
     unsigned int lo, hi, mid;
-    HeapBlk *p;
+    HeapBlock *p;
     int *q;
 
     lo = 0;
@@ -319,14 +212,14 @@ void HeapInit(void)
 /* heap alloc */
 void *HeapAlloc(int size)
 {
-    HeapBlk *b, *next, *nb;
+    HeapBlock *b, *next, *nb;
     char *end;
 
     size = (size + 11) & ~3;
     b = gHeapHead;
     do {
         next = b->next;
-        nb = (HeapBlk *)((char *)b + b->size);
+        nb = (HeapBlock *)((char *)b + b->size);
         end = (char *)next;
         if (next == NULL) {
             end = gHeapEnd;
@@ -347,11 +240,11 @@ void *HeapAlloc(int size)
 /* heap free + coalesce */
 void HeapFree(void *ptr)
 {
-    HeapBlk *b, *n;
-    HeapBlk *target;
+    HeapBlock *b, *n;
+    HeapBlock *target;
 
     b = gHeapHead;
-    target = (HeapBlk *)ptr - 1;
+    target = (HeapBlock *)ptr - 1;
     for (;;) {
         if (b == target) {
             if (b->size == 0) {
@@ -396,11 +289,11 @@ short MathLength2D(short a, short b)
 /* identical to HeapFree */
 void DataUnpackFree(void *ptr)
 {
-    HeapBlk *b, *n;
-    HeapBlk *target;
+    HeapBlock *b, *n;
+    HeapBlock *target;
 
     b = gHeapHead;
-    target = (HeapBlk *)ptr - 1;
+    target = (HeapBlock *)ptr - 1;
     for (;;) {
         if (b == target) {
             if (b->size == 0) {
@@ -466,45 +359,3 @@ short RandomNext(void)
     return gRandomState;
 }
 
-typedef struct {
-    char pad0[0xB];
-    unsigned char unkB[6];
-    unsigned char unk11[3];
-    char pad14[0x14];
-} StageDef; /* 0x28 */
-
-extern StageDef gStageDefs[];
-extern ActorDef gObjectDefs[];
-int gEnemyFileName;             /* file name "TEKI_?" */
-char gEnemyFileIndex;
-short gEnemyLoad;
-void ObjectDefMarkNeeded(short i);
-void EnemySpawnReset(void);
-void DrawSync(int);
-short SpriteSetLoad(void *p);
-
-static inline short ObjectLoadSpriteSet(short *tbl, short idx)
-{
-    void *h;
-
-    if (idx != 0 && tbl[idx] == -1) {
-        gEnemyFileIndex = idx;
-        h = FileLoad((char *)&gEnemyFileName, 0);
-        tbl[idx] = SpriteSetLoad(h);
-        FileRelease(h);
-    }
-    EnemySpawnReset();
-    return tbl[idx];
-}
-
-static inline void ObjectAddPopulation(Actor *o)
-{
-    short j;
-
-    for (j = 0; j < 3; j++) {
-        if (o->unk22 == gStageDefs[gStageIndex].unkB[j]) {
-            gEnemyLoad += gStageDefs[gStageIndex].unk11[j];
-            return;
-        }
-    }
-}

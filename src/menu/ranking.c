@@ -1,120 +1,21 @@
 #include "common.h"
-
-typedef struct {
-    unsigned char r, g, b;
-} RGB3;
-
-typedef struct {
-    /* 0x00 */ unsigned int tag;
-    /* 0x04 */ unsigned char r0, g0, b0, code;
-    /* 0x08 */ short x0, y0;
-    /* 0x0C */ unsigned char u0, v0;
-    /* 0x0E */ unsigned short clut;
-    /* 0x10 */ short w, h;
-} SPRT;
-
-typedef struct {
-    short unk0, unk2;
-} ShortPair;
-
-extern ShortPair kNameEntryGlyphPos[];
-
-typedef struct {
-    /* 0x00 */ unsigned char name[6];
-    /* 0x06 */ unsigned short unk6;
-    /* 0x08 */ unsigned char unk8, unk9, unkA;
-} Entry12; /* 0xC */
-
-extern Entry12 gRanking[];
-extern Entry12 kDefaultRanking[];
-typedef struct {
-    /* 0x00 */ unsigned int tag;
-    /* 0x04 */ unsigned char r0, g0, b0, code;
-    /* 0x08 */ short x0, y0;
-    /* 0x0C */ unsigned char u0, v0;
-    /* 0x0E */ unsigned short clut;
-    /* 0x10 */ short x1, y1;
-    /* 0x14 */ unsigned char u1, v1;
-    /* 0x16 */ unsigned short tpage;
-    /* 0x18 */ short x2, y2;
-    /* 0x1C */ unsigned char u2, v2;
-    /* 0x1E */ unsigned short pad1;
-    /* 0x20 */ short x3, y3;
-    /* 0x24 */ unsigned char u3, v3;
-    /* 0x26 */ unsigned short pad2;
-} POLY_FT4;
-typedef struct {
-    short ang;
-    short pad;
-    POLY_FT4 p[2];
-} Cursor;
-extern Cursor gNameEntryGlyph;
-extern short kSinTable[]; /* sine table, 1024 entries, 4096 = 1.0 */
-
-typedef struct {
-    short x, y, w, h;
-} RECT16;
-
-typedef struct {
-    /* 0x00 */ unsigned int id;
-    /* 0x04 */ unsigned int flag;
-    /* 0x08 */ unsigned int clen;
-    /* 0x0C */ short cx, cy;
-    /* 0x10 */ short cw, ch;
-} TimHead;
-
-typedef struct {
-    /* 0x00 */ unsigned int len;
-    /* 0x04 */ short x, y;
-    /* 0x08 */ short w, h;
-} TimBlock;
-
-extern char kRankingPictureFile[];
-
-typedef struct {
-    /* 0x000 */ TimHead h;
-    /* 0x014 */ unsigned short clut[256];
-    /* 0x214 */ unsigned int ilen;
-    /* 0x218 */ short ix, iy;
-    /* 0x21C */ unsigned short iw, ih;
-    /* 0x220 */ unsigned short data[1];
-} Tim8;
-
-typedef struct {
-    char *name;
-    short unk4;
-    short unk6;
-} MusicEnt;
-
-extern MusicEnt kExitPictures[];
-extern OTBUF gOrderingTables[];
-
-void FrameFlipWait();
-void ClearOTag();
+#include "psyq/libgpu.h"
+#include "game/file.h"
+#include "game/input.h"
+#include "game/main.h"
+#include "game/movie.h"
+#include "game/ranking.h"
+#include "game/sound.h"
+#include "game/sprite.h"
+#include "game/util.h"
 
 short gDrawBufferIndex;
-short gExitPictureStripHeight;
-short gExitCaptionLayerHeight;
-short gExitCaptionHeight;
-short gExitPictureWidth;
-short gExitPictureHeight;
-short gExitCaptionWidth;
-
-void *FileLoad(char *name, void *dest);
-void FileRelease();
-void *DataUnpack(void *file, void *dest);
-void DataUnpackFree();
-void StoreImage(RECT16 *r, void *p);
-int LoadImage(RECT16 *r, void *p);
-void DrawSync(int a);
-void TimLoadPacked(void *data, int cx, int cy, int x, int y);
 
 unsigned int gPadPressed;
-int gPadHeld;
-int gPadRaw;
-int gPadHeldCopy;
-short gMenuDialog;
-short gMenuDialogClosed;
+u_int gPadHeld;
+u_int gPadRaw;
+u_int gPadHeldCopy;
+
 short gRankingOwnIndex;
 short gNameEntryFinished;
 short gRankingDrawModeCount;
@@ -129,52 +30,10 @@ short gNameEntryChar;
 short gNameEntryPrevGlyph;
 SPRT **gRankingSprites;
 unsigned short gFontClut;
-void SpriteInit(SPRT *p, short x, short y, unsigned char u, unsigned char v,
-                   short clut, short w, short h);
-void AddPrim();
 
-typedef struct {
-    unsigned int tag;
-    unsigned int code[2];
-} DrMode12;
-DrMode12 **gRankingDrawModes;
-unsigned short GetClut();
-unsigned short GetTPage();
-void SetDrawMode();
-void SetDispMask();
-void ScreenClear();
-unsigned char RandomNext();
-void SetDefDispEnv();
-void SetDefDrawEnv();
-extern short gRankingPlaces[];
-short RankingCompareTime(RGB3 a, RGB3 b);
-int RankingUpdate(short mode);
-void RankingLoadBackground(void);
-void NameEntryReset(void);
-typedef struct {
-    /* 0x00 */ unsigned int tag;
-    /* 0x04 */ unsigned char r0, g0, b0, code;
-    /* 0x08 */ short x0, y0;
-    /* 0x0C */ short w, h;
-} TILE16;
-extern TILE16 gRankingBoxTiles[];
+DR_MODE **gRankingDrawModes;
+
 short gFontTPage;
-void SetTile();
-void SetPolyFT4();
-typedef struct {
-    short c[4];
-} RankStr;
-extern RankStr kRankingPlaceNames[];
-extern unsigned short kTextCleared[];
-void RankingDrawText(short x, short y, short *str);
-ShortPair NameEntryRotatePoint(ShortPair v, short ang);
-void RankingDrawRow(short a, short x, short y, short s);
-extern unsigned char kNameEntryChars[];
-void SoundPlaySe(short id);
-
-void SetSprt();
-void SetShadeTex();
-
 
 void RankingInitDefaults(void)
 {
@@ -187,27 +46,22 @@ void RankingInitDefaults(void)
         gRanking[i].name[3] = kDefaultRanking[i].name[3];
         gRanking[i].name[4] = kDefaultRanking[i].name[4];
         gRanking[i].name[5] = kDefaultRanking[i].name[5];
-        gRanking[i].unk6 = kDefaultRanking[i].unk6;
-        gRanking[i].unk8 = kDefaultRanking[i].unk8;
-        gRanking[i].unk9 = kDefaultRanking[i].unk9;
-        gRanking[i].unkA = kDefaultRanking[i].unkA;
+        gRanking[i].fieldNumber = kDefaultRanking[i].fieldNumber;
+        gRanking[i].minutes = kDefaultRanking[i].minutes;
+        gRanking[i].seconds = kDefaultRanking[i].seconds;
+        gRanking[i].frames = kDefaultRanking[i].frames;
     }
 }
 
-short RankingCompareResult(short x, short y, RGB3 a, RGB3 b);
-void NameEntryRunWithMovie(void);
-void XaPlayTrack(short n);
-void XaUpdateLoop(void);
-
 short RankingEnter(unsigned char r, unsigned char g, unsigned char bl, int score)
 {
-    DrMode12 dm[2][32];
-    DrMode12 *dmp[2];
+    DR_MODE dm[2][32];
+    DR_MODE *dmp[2];
     SPRT sp[2][256];
     SPRT *spp[2];
-    RGB3 a;
-    RGB3 b;
-    RECT16 rc;
+    RankingTime a;
+    RankingTime b;
+    RECT rc;
     unsigned short buf[0x200];
     short i;
     short j;
@@ -235,17 +89,17 @@ short RankingEnter(unsigned char r, unsigned char g, unsigned char bl, int score
     gDrawBufferIndex = 0;
     gNameEntryEndTimer = 0;
     sc = gRankingOwnField = (unsigned char)score;
-    a.r = r;
-    a.g = g;
-    a.b = bl;
+    a.minutes = r;
+    a.seconds = g;
+    a.frames = bl;
     for (i = 0;; i++) {
         if (i == 5) {
             return 0;
         }
-        y = gRanking[i].unk6;
-        b.r = gRanking[i].unk8;
-        b.g = gRanking[i].unk9;
-        b.b = gRanking[i].unkA;
+        y = gRanking[i].fieldNumber;
+        b.minutes = gRanking[i].minutes;
+        b.seconds = gRanking[i].seconds;
+        b.frames = gRanking[i].frames;
         if (RankingCompareResult(sc, y, a, b) >= 0) {
             break;
         }
@@ -255,23 +109,23 @@ short RankingEnter(unsigned char r, unsigned char g, unsigned char bl, int score
         for (k = 0; k != 6; k++) {
             gRanking[j].name[k] = gRanking[j - 1].name[k];
         }
-        gRanking[j].unk6 = gRanking[j - 1].unk6;
-        gRanking[j].unk8 = gRanking[j - 1].unk8;
-        gRanking[j].unk9 = gRanking[j - 1].unk9;
-        gRanking[j].unkA = gRanking[j - 1].unkA;
+        gRanking[j].fieldNumber = gRanking[j - 1].fieldNumber;
+        gRanking[j].minutes = gRanking[j - 1].minutes;
+        gRanking[j].seconds = gRanking[j - 1].seconds;
+        gRanking[j].frames = gRanking[j - 1].frames;
     }
-    gRanking[gRankingOwnIndex].unk6 = gRankingOwnField;
-    gRanking[gRankingOwnIndex].unk8 = r;
-    gRanking[gRankingOwnIndex].unk9 = g;
-    gRanking[gRankingOwnIndex].unkA = bl;
+    gRanking[gRankingOwnIndex].fieldNumber = gRankingOwnField;
+    gRanking[gRankingOwnIndex].minutes = r;
+    gRanking[gRankingOwnIndex].seconds = g;
+    gRanking[gRankingOwnIndex].frames = bl;
     gRankingPlaces[0] = 0;
     for (i = 1; i != 5; i++) {
-        a.r = gRanking[i].unk8;
-        a.g = gRanking[i].unk9;
-        a.b = gRanking[i].unkA;
-        b.r = gRanking[i - 1].unk8;
-        b.g = gRanking[i - 1].unk9;
-        b.b = gRanking[i - 1].unkA;
+        a.minutes = gRanking[i].minutes;
+        a.seconds = gRanking[i].seconds;
+        a.frames = gRanking[i].frames;
+        b.minutes = gRanking[i - 1].minutes;
+        b.seconds = gRanking[i - 1].seconds;
+        b.frames = gRanking[i - 1].frames;
         if (RankingCompareTime(a, b) == 0) {
             gRankingPlaces[i] = gRankingPlaces[i - 1];
         } else {
@@ -304,15 +158,15 @@ short RankingEnter(unsigned char r, unsigned char g, unsigned char bl, int score
 
 short RankingShow(void)
 {
-    DrMode12 dm[2][32];
-    DrMode12 *dmp[2];
+    DR_MODE dm[2][32];
+    DR_MODE *dmp[2];
     SPRT sp[2][256];
     SPRT *spp[2];
     short i;
     short n;
     short r;
-    RGB3 a;
-    RGB3 b;
+    RankingTime a;
+    RankingTime b;
 
     SetDispMask(0);
     DrawSync(0);
@@ -335,12 +189,12 @@ short RankingShow(void)
     gNameEntryEndTimer = 0;
     gRankingPlaces[0] = 0;
     for (i = 1; i != 5; i++) {
-        a.r = gRanking[i].unk8;
-        a.g = gRanking[i].unk9;
-        a.b = gRanking[i].unkA;
-        b.r = gRanking[i - 1].unk8;
-        b.g = gRanking[i - 1].unk9;
-        b.b = gRanking[i - 1].unkA;
+        a.minutes = gRanking[i].minutes;
+        a.seconds = gRanking[i].seconds;
+        a.frames = gRanking[i].frames;
+        b.minutes = gRanking[i - 1].minutes;
+        b.seconds = gRanking[i - 1].seconds;
+        b.frames = gRanking[i - 1].frames;
         if (RankingCompareTime(a, b) == 0) {
             gRankingPlaces[i] = gRankingPlaces[i - 1];
         } else {
@@ -348,7 +202,7 @@ short RankingShow(void)
         }
     }
     gRankingOwnField = 0;
-    gRankingOwnIndex = RandomNext() * 5 / 256 + 1;
+    gRankingOwnIndex = (u_char)RandomNext() * 5 / 256 + 1;
     RankingLoadBackground();
     gRankingOwnIndex = -1;
     NameEntryReset();
@@ -379,15 +233,15 @@ int RankingUpdate(short mode)
     RankingDrawTable(0x46, 8);
     if (gRankingOwnIndex >= 0) {
         if (gRankingOwnField == 0xFF) {
-            NameEntryDrawGlyph(kNameEntryGlyphPos[0].unk0, kNameEntryGlyphPos[0].unk2);
+            NameEntryDrawGlyph(kNameEntryGlyphPos[0].x, kNameEntryGlyphPos[0].y);
         } else {
-            NameEntryDrawGlyph(kNameEntryGlyphPos[gRankingOwnIndex + 1].unk0, kNameEntryGlyphPos[gRankingOwnIndex + 1].unk2);
+            NameEntryDrawGlyph(kNameEntryGlyphPos[gRankingOwnIndex + 1].x, kNameEntryGlyphPos[gRankingOwnIndex + 1].y);
         }
     }
     RankingDrawBackground();
-    gPadHeldCopy = gPadRaw;
-    gPadPressed = gPadRaw & ~gPadHeld;
-    gPadHeld = gPadRaw;
+    gPadHeldCopy = ((int)gPadRaw);
+    gPadPressed = ((int)gPadRaw) & ~((int)gPadHeld);
+    gPadHeld = ((int)gPadRaw);
     if (mode == 0) {
         if (!gNameEntryFinished && gPadPressed) {
             NameEntryInput((short)gPadPressed);
@@ -412,16 +266,16 @@ void RankingUpdateDuringMovie(void)
     RankingDrawTable(0x46, 8);
     if (gRankingOwnIndex >= 0) {
         if (gRankingOwnField == 0xFF) {
-            NameEntryDrawGlyph(kNameEntryGlyphPos[0].unk0, kNameEntryGlyphPos[0].unk2);
+            NameEntryDrawGlyph(kNameEntryGlyphPos[0].x, kNameEntryGlyphPos[0].y);
         } else {
-            NameEntryDrawGlyph(kNameEntryGlyphPos[gRankingOwnIndex + 1].unk0, kNameEntryGlyphPos[gRankingOwnIndex + 1].unk2);
+            NameEntryDrawGlyph(kNameEntryGlyphPos[gRankingOwnIndex + 1].x, kNameEntryGlyphPos[gRankingOwnIndex + 1].y);
         }
     }
     RankingDrawBackground();
     if (!gNameEntryDone) {
-        gPadHeldCopy = gPadRaw;
-        gPadPressed = gPadRaw & ~gPadHeld;
-        gPadHeld = gPadRaw;
+        gPadHeldCopy = ((int)gPadRaw);
+        gPadPressed = ((int)gPadRaw) & ~((int)gPadHeld);
+        gPadHeld = ((int)gPadRaw);
         if (!gNameEntryFinished && gPadPressed) {
             NameEntryInput((short)gPadPressed);
         }
@@ -494,11 +348,11 @@ void NameEntryInput(short btn)
 
 void NameEntryDrawGlyph(short x, short y)
 {
-    ShortPair v;
-    ShortPair r0;
-    ShortPair r1;
-    ShortPair r2;
-    ShortPair r3;
+    Vec2s v;
+    Vec2s r0;
+    Vec2s r1;
+    Vec2s r2;
+    Vec2s r3;
     POLY_FT4 *p0;
     POLY_FT4 *p1;
     short k = 0;
@@ -526,8 +380,8 @@ void NameEntryDrawGlyph(short x, short y)
         }
         break;
     }
-    p0 = &gNameEntryGlyph.p[0];
-    p1 = &gNameEntryGlyph.p[1];
+    p0 = &gNameEntryGlyph.quads[0];
+    p1 = &gNameEntryGlyph.quads[1];
     SetPolyFT4(p0);
     SetPolyFT4(p1);
     p0->r0 = 0x80;
@@ -558,35 +412,35 @@ void NameEntryDrawGlyph(short x, short y)
     p1->v2 = w | 0xF;
     p1->u3 = u | 0xF;
     p1->v3 = w | 0xF;
-    gNameEntryGlyph.ang = ang = (gNameEntryGlyph.ang + 12) & 0x3FF;
-    v.unk0 = -k;
-    v.unk2 = -k;
+    gNameEntryGlyph.angle = ang = (gNameEntryGlyph.angle + 12) & 0x3FF;
+    v.x = -k;
+    v.y = -k;
     r0 = NameEntryRotatePoint(v, ang);
-    v.unk0 = k;
-    v.unk2 = -k;
+    v.x = k;
+    v.y = -k;
     r1 = NameEntryRotatePoint(v, ang);
-    v.unk0 = -k;
-    v.unk2 = k;
+    v.x = -k;
+    v.y = k;
     r2 = NameEntryRotatePoint(v, ang);
-    v.unk0 = k;
-    v.unk2 = k;
+    v.x = k;
+    v.y = k;
     r3 = NameEntryRotatePoint(v, ang);
-    p0->x0 = r0.unk0 + x;
-    p0->y0 = r0.unk2 + y;
-    p0->x1 = r1.unk0 + x;
-    p0->y1 = r1.unk2 + y;
-    p0->x2 = r2.unk0 + x;
-    p0->y2 = r2.unk2 + y;
-    p0->x3 = r3.unk0 + x;
-    p0->y3 = r3.unk2 + y;
-    p1->x0 = r0.unk0 + x + 3;
-    p1->y0 = r0.unk2 + y + 3;
-    p1->x1 = r1.unk0 + x + 3;
-    p1->y1 = r1.unk2 + y + 3;
-    p1->x2 = r2.unk0 + x + 3;
-    p1->y2 = r2.unk2 + y + 3;
-    p1->x3 = r3.unk0 + x + 3;
-    p1->y3 = r3.unk2 + y + 3;
+    p0->x0 = r0.x + x;
+    p0->y0 = r0.y + y;
+    p0->x1 = r1.x + x;
+    p0->y1 = r1.y + y;
+    p0->x2 = r2.x + x;
+    p0->y2 = r2.y + y;
+    p0->x3 = r3.x + x;
+    p0->y3 = r3.y + y;
+    p1->x0 = r0.x + x + 3;
+    p1->y0 = r0.y + y + 3;
+    p1->x1 = r1.x + x + 3;
+    p1->y1 = r1.y + y + 3;
+    p1->x2 = r2.x + x + 3;
+    p1->y2 = r2.y + y + 3;
+    p1->x3 = r3.x + x + 3;
+    p1->y3 = r3.y + y + 3;
     AddPrim(&gOrderingTables[gDrawBufferIndex].ot[4], p0);
     AddPrim(&gOrderingTables[gDrawBufferIndex].ot[4], p1);
     gRankingDrawModeCount++;
@@ -596,7 +450,7 @@ void RankingDrawTable(int x, int y)
 {
     unsigned short s;
     int yy;
-    RECT16 r;
+    RECT r;
 
     SetTile(&gRankingBoxTiles[gDrawBufferIndex]);
     gRankingBoxTiles[gDrawBufferIndex].r0 = 0;
@@ -631,8 +485,6 @@ void RankingDrawTable(int x, int y)
     gRankingDrawModeCount++;
 }
 
-extern unsigned short kRankingColon[];
-extern unsigned short kRankingPeriod[];
 /* 1 insn: loop byte address computed as (idx*12 + k) instead of (k + idx*12) operand order */
 void RankingDrawRow(short idx, short x, short y, short col)
 {
@@ -652,9 +504,9 @@ void RankingDrawRow(short idx, short x, short y, short col)
         cc = col + -3;
     }
     cc <<= 8;
-    b[0] = kRankingPlaceNames[gRankingPlaces[idx]].c[0] + cc;
-    b[1] = kRankingPlaceNames[gRankingPlaces[idx]].c[1] + cc;
-    b[2] = kRankingPlaceNames[gRankingPlaces[idx]].c[2] + cc;
+    b[0] = kRankingPlaceNames[gRankingPlaces[idx]].text[0] + cc;
+    b[1] = kRankingPlaceNames[gRankingPlaces[idx]].text[1] + cc;
+    b[2] = kRankingPlaceNames[gRankingPlaces[idx]].text[2] + cc;
     b[3] = 0;
     RankingDrawText(x, y, b);
 
@@ -673,7 +525,7 @@ void RankingDrawRow(short idx, short x, short y, short col)
     c[6] = 0;
     RankingDrawText(x + 0x28, y, c);
 
-    v = gRanking[idx].unk6;
+    v = gRanking[idx].fieldNumber;
     if (v != 0xFF) {
         cc = col + 2;
     if (cc >= 6) {
@@ -682,11 +534,11 @@ void RankingDrawRow(short idx, short x, short y, short col)
     cc <<= 8;
         if (v >= 10) {
             d[0] = cc | (v / 10 + 0x10);
-            d[1] = cc | ((short)gRanking[idx].unk6 % 10 + 0x10);
+            d[1] = cc | ((short)gRanking[idx].fieldNumber % 10 + 0x10);
             d[2] = 0;
         } else {
             d[0] = 0;
-            d[1] = cc | (gRanking[idx].unk6 + 0x10);
+            d[1] = cc | (gRanking[idx].fieldNumber + 0x10);
             d[2] = 0;
         }
         RankingDrawText(x + 0x6E, y, d);
@@ -711,13 +563,13 @@ void RankingDrawRow(short idx, short x, short y, short col)
     if (sep >= 6) {
         sep = col + -4;
     }
-    e[0] = cc + ((unsigned char)(gRanking[idx].unk8 / 10) + 0x10);
-    e[1] = cc + ((unsigned char)(gRanking[idx].unk8 % 10) + 0x10);
+    e[0] = cc + ((unsigned char)(gRanking[idx].minutes / 10) + 0x10);
+    e[1] = cc + ((unsigned char)(gRanking[idx].minutes % 10) + 0x10);
     e[2] = kRankingColon[0] + (sep << 8);
-    e[3] = cc + ((unsigned char)(gRanking[idx].unk9 / 10) + 0x10);
-    e[4] = cc + ((unsigned char)(gRanking[idx].unk9 % 10) + 0x10);
+    e[3] = cc + ((unsigned char)(gRanking[idx].seconds / 10) + 0x10);
+    e[4] = cc + ((unsigned char)(gRanking[idx].seconds % 10) + 0x10);
     e[5] = kRankingPeriod[0] + (sep << 8);
-    f = gRanking[idx].unkA * 100 / 60;
+    f = gRanking[idx].frames * 100 / 60;
     e[6] = f / 10 + 0x10 + cc;
     e[7] = f % 10 + 0x10 + cc;
     e[8] = 0;
@@ -785,7 +637,7 @@ void NameEntryReset(void)
 {
     gRankingColorPhase = 1;
     gNameEntryPos = 0;
-    gNameEntryGlyph.ang = 0;
+    gNameEntryGlyph.angle = 0;
     gNameEntryGlyphAnim = 0;
     gNameEntryFinished = 0;
     gNameEntryEndTimer = 0;
@@ -807,7 +659,7 @@ void RankingLoadBackground(void)
 {
     int *p;
     char *d;
-    RECT16 r;
+    RECT r;
     short buf[16];
 
     p = FileLoad(kRankingPictureFile, 0);
@@ -831,26 +683,26 @@ void RankingLoadBackground(void)
     LoadImage(&r, buf);
 }
 
-ShortPair NameEntryRotatePoint(ShortPair v, short ang)
+Vec2s NameEntryRotatePoint(Vec2s v, short ang)
 {
-    ShortPair r;
-    int y = v.unk2;
+    Vec2s r;
+    int y = v.y;
 
-    r.unk0 = (kSinTable[ang] * y + kSinTable[(ang + 0x100) & 0x3FF] * v.unk0) / 1024;
-    r.unk2 = (kSinTable[(ang + 0x100) & 0x3FF] * y - kSinTable[ang] * v.unk0) / 1024;
+    r.x = (kSinTable[ang] * y + kSinTable[(ang + 0x100) & 0x3FF] * v.x) / 1024;
+    r.y = (kSinTable[(ang + 0x100) & 0x3FF] * y - kSinTable[ang] * v.x) / 1024;
     return r;
 }
 
-short RankingCompareTime(RGB3 a, RGB3 b)
+short RankingCompareTime(RankingTime a, RankingTime b)
 {
-    if (a.r != b.r) {
-        return a.r - b.r;
+    if (a.minutes != b.minutes) {
+        return a.minutes - b.minutes;
     }
-    if (a.g != b.g) {
-        return a.g - b.g;
+    if (a.seconds != b.seconds) {
+        return a.seconds - b.seconds;
     }
-    if (a.b != b.b) {
-        return a.b - b.b;
+    if (a.frames != b.frames) {
+        return a.frames - b.frames;
     }
     return 0;
 }
@@ -862,27 +714,27 @@ void RankingDraw(void)
     RankingDrawTable(0x46, 8);
     if (gRankingOwnIndex >= 0) {
         if (gRankingOwnField == 0xFF) {
-            NameEntryDrawGlyph(kNameEntryGlyphPos[0].unk0, kNameEntryGlyphPos[0].unk2);
+            NameEntryDrawGlyph(kNameEntryGlyphPos[0].x, kNameEntryGlyphPos[0].y);
         } else {
-            NameEntryDrawGlyph(kNameEntryGlyphPos[gRankingOwnIndex + 1].unk0, kNameEntryGlyphPos[gRankingOwnIndex + 1].unk2);
+            NameEntryDrawGlyph(kNameEntryGlyphPos[gRankingOwnIndex + 1].x, kNameEntryGlyphPos[gRankingOwnIndex + 1].y);
         }
     }
     RankingDrawBackground();
 }
 
-short RankingCompareResult(short x, short y, RGB3 a, RGB3 b)
+short RankingCompareResult(short x, short y, RankingTime a, RankingTime b)
 {
     if (x != y) {
         return x - y;
     }
-    if (a.r != b.r) {
-        return b.r - a.r;
+    if (a.minutes != b.minutes) {
+        return b.minutes - a.minutes;
     }
-    if (a.g != b.g) {
-        return b.g - a.g;
+    if (a.seconds != b.seconds) {
+        return b.seconds - a.seconds;
     }
-    if (a.b != b.b) {
-        return b.b - a.b;
+    if (a.frames != b.frames) {
+        return b.frames - a.frames;
     }
     return 0;
 }
@@ -906,9 +758,9 @@ void SpriteInit(SPRT *p, short x, short y, unsigned char u, unsigned char v,
 
 void TimLoadPacked(void *data, int cx, int cy, int x, int y)
 {
-    TimHead *tim;
+    TimHeader *tim;
     TimBlock *blk;
-    RECT16 r;
+    RECT r;
     short w;
     short h;
     short iw;
@@ -916,10 +768,10 @@ void TimLoadPacked(void *data, int cx, int cy, int x, int y)
     int sz;
 
     tim = DataUnpack(data, 0);
-    if (tim->flag & 8) {
+    if (tim->flags & 8) {
         data = tim + 1;
-        w = tim->cw;
-        h = tim->ch;
+        w = tim->w;
+        h = tim->h;
         r.x = cx;
         r.y = cy;
         r.w = w;
@@ -937,8 +789,8 @@ void TimLoadPacked(void *data, int cx, int cy, int x, int y)
         data = blk + 1;
         LoadImage(&r, data);
     } else {
-        iw = tim->cw;
-        ih = tim->ch;
+        iw = tim->w;
+        ih = tim->h;
         r.x = x;
         r.y = y;
         r.w = iw;

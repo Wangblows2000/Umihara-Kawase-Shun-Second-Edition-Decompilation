@@ -1,16 +1,11 @@
 #include "common.h"
-
-typedef struct {
-    /* 0x0 */ short unk0;
-    /* 0x2 */ short unk2;
-    /* 0x4 */ short unk4;
-    /* 0x6 */ short unk6;
-    /* 0x8 */ unsigned char unk8[8];
-} Unk800B5190; /* 0x10 */
-
-extern Unk800B5190 gCardFiles[];
-extern short gCardFileEscaped[];
-extern unsigned char kAsciiToGameChar[];
+#include "psyq/kernel.h"
+#include "psyq/libapi.h"
+#include "psyq/strings.h"
+#include "game/ranking.h"
+#include "game/replay.h"
+#include "game/save.h"
+#include "game/stage.h"
 
 short gCardInfoResult;
 short gCardState;
@@ -27,58 +22,7 @@ int gCardHwEventTimeout;
 int gCardHwEventNew;
 short gCardJustFormatted;
 
-int CardCheckAndRead(void);
-
-typedef struct {
-    /* 0x00 */ unsigned char unk0, unk1, unk2, unk3, unk4, unk5;
-    /* 0x06 */ unsigned short unk6;
-    /* 0x08 */ unsigned char unk8, unk9, unkA;
-} Entry12; /* 0xC */
-
-typedef struct {
-    /* 0x00 */ char pad0[0x14];
-    /* 0x14 */ unsigned char unk14[4];
-    /* 0x18 */ int unk18;
-    /* 0x1C */ int unk1C;
-    /* 0x20 */ char pad20[8];
-} StageInfo; /* 0x28 */
-
-typedef struct {
-    unsigned char unk0[4];
-    int unk4;
-    int unk8;
-    short unkC;
-    short unkE;
-    int unk10;
-} StageSave; /* 0x14 */
-
-typedef struct {
-    /* 0x000 */ StageSave stage[64];
-    /* 0x500 */ Entry12 rec[5];
-    /* 0x53C */ int unk53C[4];
-    /* 0x54C */ int sum;
-} SaveData; /* 0x550 */
-
-extern StageInfo gStageDefs[];
-extern Entry12 gRanking[];
 extern char kCardFilePrefix[];
-extern unsigned char gSystemCardHeader[]; /* 0x100-byte memory card file header */
-int write();
-
-int CardCheck(void);
-int open();
-int read();
-int close();
-int CardMakeFileName();
-int TestEvent();
-int erase();
-int _card_info();
-int _card_format();
-
-int _card_info();
-int _card_load();
-int _card_clear();
-void CardReadDirectory();
 
 static inline void CardClearSwEventsInline(void)
 {
@@ -140,29 +84,7 @@ static inline int CardWaitHwEventInline(void)
     }
 }
 
-
-struct DIRENTRY {
-    char name[20];
-    int attr;
-    int size;
-    struct DIRENTRY *next;
-    int head;
-    char system[4];
-};
-
-typedef struct {
-    char magic[4];
-    u16 unk4;
-    u16 unk6;
-    char pad[0x78];
-} CardHdr;
-
 char kCardWildcard[8];
-struct DIRENTRY *firstfile(char *name, struct DIRENTRY *d);
-struct DIRENTRY *nextfile(struct DIRENTRY *d);
-int strncmp(char *a, char *b, int n);
-int strcmp(char *a, char *b);
-int lseek();
 
 static inline unsigned char CardAsciiToGameInline(unsigned char c)
 {
@@ -175,7 +97,7 @@ static inline unsigned char CardAsciiToGameInline(unsigned char c)
 void CardReadDirectory(void)
 {
     struct DIRENTRY de;
-    CardHdr hdr;
+    CardReplaySector hdr;
     short blocks;
     short n;
     short i;
@@ -196,13 +118,13 @@ void CardReadDirectory(void)
                     if (c < 0x20) {
                         break;
                     }
-                    gCardFiles[n].unk8[i] = CardAsciiToGameInline(c);
+                    gCardFiles[n].name[i] = CardAsciiToGameInline(c);
                 }
                 for (; i < 8; i++) {
-                    gCardFiles[n].unk8[i] = 0;
+                    gCardFiles[n].name[i] = 0;
                 }
-                gCardFiles[n].unk2 = de.size;
-                gCardFiles[n].unk6 = (de.size + 0x1FFF) / 0x2000;
+                gCardFiles[n].size = de.size;
+                gCardFiles[n].blocks = (de.size + 0x1FFF) / 0x2000;
                 if (n >= 15) {
                     break;
                 }
@@ -211,19 +133,19 @@ void CardReadDirectory(void)
         } while (nextfile(&de) == &de);
     }
     for (i = 0; i < n; i++) {
-        gCardFiles[i].unk0 = 0;
-        gCardFiles[i].unk4 = 0;
-        fd = open(CardMakeFileName(gCardFiles[i].unk8, -1), 1);
+        gCardFiles[i].stage = 0;
+        gCardFiles[i].result = 0;
+        fd = open(CardMakeFileName(gCardFiles[i].name, -1), 1);
         if (fd != -1) {
             if (lseek(fd, 0x100, 0) != -1 && read(fd, &hdr, 0x80) == 0x80) {
-                gCardFiles[i].unk0 = hdr.unk4;
-                gCardFiles[i].unk4 = (hdr.unk6 >> 8) & 3;
-                gCardFileEscaped[i] = hdr.unk6 & 0x400;
+                gCardFiles[i].stage = hdr.header.stage;
+                gCardFiles[i].result = (hdr.header.flags >> 8) & 3;
+                gCardFileEscaped[i] = hdr.header.flags & 0x400;
             }
             close(fd);
         }
         if (gCardFileEscaped[i] != 0) {
-            q = gCardFiles[i].unk8;
+            q = gCardFiles[i].name;
             if ((unsigned char)(q[6] - 0x10) < 8 && (c = q[7]) >= 0x10 && c < 0x18) {
                 mask = ((q[6] - 0x10) << 3) + (c - 0x10);
                 for (j = 0; j < 6; j++) {
@@ -418,10 +340,6 @@ int CardFormat(void)
  * the file is always closed. The one-trip do/while (0) is inferred from the
  * register allocation: size, flag, i and the title index get the target
  * registers only with one more loop level around this code. */
-extern char gCardNewFileName[];
-extern unsigned char kAsciiToSjis[][2];
-int strcpy();
-int rename();
 
 static inline unsigned char CardGameToAsciiInline(unsigned char c)
 {
@@ -461,7 +379,7 @@ short CardRenameReplay(unsigned char *name, short slot)
         return 1;
     }
     strcpy(gCardNewFileName, p);
-    p = CardMakeFileName(gCardFiles[slot].unk8, gCardFileEscaped[slot]);
+    p = CardMakeFileName(gCardFiles[slot].name, gCardFileEscaped[slot]);
     if (p == 0) {
         return 1;
     }
@@ -546,12 +464,6 @@ short CardRenameReplay(unsigned char *name, short slot)
     close(fd);
     return ret;
 }
-
-extern unsigned char gReplayCardHeader[];
-extern unsigned char kAsciiToSjis[][2];
-extern u16 gReplayRing[];
-short *ReplayGetInfo(short);
-short ReplayGetIndex(short);
 
 static inline unsigned char CardGameToAsciiInline2(unsigned char c)
 {
@@ -682,9 +594,8 @@ short CardSaveReplay(unsigned char *name, short slot)
  *   `if` with a dead store leaves behind. The exact wording is not known.
  * - `for (i = sum = 0; ...)`: the first test is against r, known 0. */
 extern short gReplayLoadBuffer[];
-int lseek();
 
-static inline Unk800B5190 *CardGetFileEntryInline(short i)
+static inline CardFileEntry *CardGetFileEntryInline(short i)
 {
     return &gCardFiles[i];
 }
@@ -734,7 +645,7 @@ short CardLoadReplay(short slot)
     if (r != 0) {
         return -1;
     }
-    if (slot >= gCardFileCount || !(p = CardMakeFileName(CardGetFileEntryInline(slot)->unk8, gCardFileEscaped[slot]))) {
+    if (slot >= gCardFileCount || !(p = CardMakeFileName(CardGetFileEntryInline(slot)->name, gCardFileEscaped[slot]))) {
         return -1;
     }
     fd = open(p, 1);
@@ -770,7 +681,7 @@ close:
 
 short CardSaveSystem(void)
 {
-    SaveData save;
+    SystemSave save;
     short r;
     short i;
     int sum;
@@ -786,18 +697,18 @@ short CardSaveSystem(void)
         return -1;
     }
     for (i = 0; i < 0x40; i++) {
-        save.stage[i].unk0[0] = gStageDefs[i].unk14[0];
-        save.stage[i].unk0[1] = gStageDefs[i].unk14[1];
-        save.stage[i].unk0[2] = gStageDefs[i].unk14[2];
-        save.stage[i].unk0[3] = gStageDefs[i].unk14[3];
-        save.stage[i].unk4 = gStageDefs[i].unk18;
-        save.stage[i].unk8 = gStageDefs[i].unk1C;
-        save.stage[i].unkC = 0;
-        save.stage[i].unkE = 0;
-        save.stage[i].unk10 = 0;
+        save.stages[i].bestMinutes = gStageDefs[i].bestMinutes;
+        save.stages[i].bestSeconds = gStageDefs[i].bestSeconds;
+        save.stages[i].bestFrames = gStageDefs[i].bestFrames;
+        save.stages[i].clearedExits = gStageDefs[i].clearedExits;
+        save.stages[i].reserved18 = gStageDefs[i].reserved18;
+        save.stages[i].reserved1C = gStageDefs[i].reserved1C;
+        save.stages[i].unkC = 0;
+        save.stages[i].unkE = 0;
+        save.stages[i].unk10 = 0;
     }
     for (i = 0; i < 5; i++) {
-        save.rec[i] = gRanking[i];
+        save.ranking[i] = gRanking[i];
     }
     for (i = 0; i < 4; i++) {
         save.unk53C[i] = 0;
@@ -807,7 +718,7 @@ short CardSaveSystem(void)
     for (i = 0; i < 0x153; i++) {
         sum += w[i];
     }
-    save.sum = sum;
+    save.checksum = sum;
     gSystemCardHeader[3] = 1;
     fd = open(kCardFilePrefix, 2);
     fd0 = fd;
@@ -841,7 +752,7 @@ short CardSaveSystem(void)
 
 short CardLoadSystem(void)
 {
-    SaveData save;
+    SystemSave save;
     unsigned char hdr[0x100];
     short r;
     int fd;
@@ -885,19 +796,19 @@ short CardLoadSystem(void)
     for (i = 0; i < 0x153; i++) {
         sum += w[i];
     }
-    if (save.sum != sum) {
+    if (save.checksum != sum) {
         return 4;
     }
     for (i = 0; i < 0x40; i++) {
-        gStageDefs[i].unk14[0] = save.stage[i].unk0[0];
-        gStageDefs[i].unk14[1] = save.stage[i].unk0[1];
-        gStageDefs[i].unk14[2] = save.stage[i].unk0[2];
-        gStageDefs[i].unk14[3] = save.stage[i].unk0[3];
-        gStageDefs[i].unk18 = save.stage[i].unk4;
-        gStageDefs[i].unk1C = save.stage[i].unk8;
+        gStageDefs[i].bestMinutes = save.stages[i].bestMinutes;
+        gStageDefs[i].bestSeconds = save.stages[i].bestSeconds;
+        gStageDefs[i].bestFrames = save.stages[i].bestFrames;
+        gStageDefs[i].clearedExits = save.stages[i].clearedExits;
+        gStageDefs[i].reserved18 = save.stages[i].reserved18;
+        gStageDefs[i].reserved1C = save.stages[i].reserved1C;
     }
     for (i = 0; i < 5; i++) {
-        gRanking[i] = save.rec[i];
+        gRanking[i] = save.ranking[i];
     }
     return 0;
 }
@@ -907,7 +818,7 @@ short CardGetFileCount(void)
     return gCardFileCount;
 }
 
-Unk800B5190 *CardGetFileEntry(short i)
+CardFileEntry *CardGetFileEntry(short i)
 {
     if (i < 0 || i >= gCardFileCount) {
         return 0;
@@ -932,12 +843,12 @@ short CardGetFreeBlocks(void)
     return -1;
 }
 
-int CardDeleteReplay(short i)
+short CardDeleteReplay(short i)
 {
     int r;
 
     if (i < gCardFileCount) {
-        r = CardMakeFileName(gCardFiles[i].unk8, gCardFileEscaped[i]);
+        r = CardMakeFileName(gCardFiles[i].name, gCardFileEscaped[i]);
         if (r) {
             return erase(r) != 1;
         }
@@ -1069,22 +980,3 @@ void CardWaitPending(void)
     }
 }
 
-extern u16 gReplayRing[]; /* 0x1000-entry ring buffer */
-extern short gStageIndex;
-extern u16 gStageRunFlags;
-u16 gReplayFirst;
-
-/* ring-buffer element with index wrapped into 0..0xFFF; a statement
- * expression gives each use its own short temp (an inline function or a
- * function-wide temp allocate differently) */
-#define RB(e) (*({                                  \
-    short t = (e);                                  \
-    while ((u16)t >= 0x1000) {                      \
-        if (t >= 0) {                               \
-            t = t % 0x1000;                         \
-        } else {                                    \
-            t += 0x1000;                            \
-        }                                           \
-    }                                               \
-    &gReplayRing[t];                                 \
-}))

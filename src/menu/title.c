@@ -1,49 +1,12 @@
 #include "common.h"
-typedef struct {
-    unsigned long *vlcbuf[2]; /* 0x00 */
-    int vlcid;                /* 0x08 */
-    unsigned short *imgbuf[2];/* 0x0C */
-    int imgid;                /* 0x14 */
-    RECT rect[4];             /* 0x18 */
-    int rectid;               /* 0x38 */
-    RECT slice;               /* 0x3C */
-    int isdone;               /* 0x44 */
-} DECENV;
+#include "psyq/libgpu.h"
+#include "game/file.h"
+#include "game/input.h"
+#include "game/main.h"
+#include "game/sound.h"
+#include "game/sprite.h"
+#include "game/title.h"
 
-typedef struct {
-    unsigned short id;
-    unsigned short type;
-    unsigned short secCount;
-    unsigned short nSectors;
-    unsigned long frameCount;
-    unsigned long frameSize;
-    unsigned short width;
-    unsigned short height;
-} StHEADER;
-
-typedef struct {
-    unsigned char minute, second, sector, track;
-} CdlLOC;
-
-typedef struct {
-    CdlLOC pos;
-    unsigned long size;
-    char name[16];
-} CdlFILE;
-
-extern DECENV gTvMovieDecoder;
-extern short gNameEntryDone;
-
-short gFlipEnabled;
-RECT gTvMovieSliceRect;
-unsigned long *gTvMovieRingBuffer;
-unsigned long *gTvMovieVlcBuffer0;
-unsigned long *gTvMovieVlcBuffer1;
-unsigned short *gTvMovieImageBuffer0;
-unsigned short *gTvMovieImageBuffer1;
-int gTvMovieWidth;
-int gTvMovieHeight;
-int gTvMovieDone;
 short gTitleScrollY;
 short gTitleMenuCursor;
 short gTitleState;
@@ -51,93 +14,23 @@ short gTitleUnused;
 short gTitleTimer;
 short gTitleSlideOffset;
 short gTitleCursorTimer;
-char *gPanelDigitBitmaps;
-unsigned char *gPanelPictures;
-extern RECT kPanelTextureSlots[];
-extern short gPanelSlotFields[5];
-
-typedef struct {
-    short unk0;
-    unsigned char unk2;
-    unsigned char pad3[0x25];
-} StageInfo; /* 0x28 */
-extern StageInfo gStageDefs[];
-
-void PanelUploadTexture();
 
 unsigned int gPadPressed;
-int gPadHeld;
-int gPadRaw;
-int gPadHeldCopy;
-short gPracticeField;
-short gPracticeOpenMenu;
-short gPracticeTransition;
-short gDrawBufferIndex;
-char **gPracticeSprites;
-char *gPanelTimData;
-char **gPracticeDrawModes;
-char *gPracticePanels;
-short PracticeSelectUpdate(void);
+u_int gPadHeld;
+u_int gPadRaw;
 
-typedef struct {
-    unsigned int tag;
-    unsigned char r0, g0, b0, code;
-    short x0, y0;
-    unsigned char u0, v0;
-    unsigned short clut;
-    short w, h;
-} SPRT; /* 0x14 */
+short gDrawBufferIndex;
 
 SPRT **gTitleSprites;
 short gTitleSpriteCount;
-short gFontClut;
-void SpriteInit(SPRT *p, short x, short y, unsigned char u, unsigned char v,
-                   short clut, short w, short h);
+u_short gFontClut;
 
-void TvMovieDecodeCallback(void);
-void TvMovieInitDecoder(DECENV *dec, int x, int y, int step);
-void TvMovieInitStream(CdlLOC *loc, void (*cb)(void));
-void TvMovieDecodeVlc(DECENV *dec);
-void TvMovieWaitFrame(DECENV *dec, int mode);
-unsigned long *TvMovieReadFrame(DECENV *dec);
-void TvMovieStartRead(CdlLOC *loc);
-void TitleDraw(void);
-void TitleDrawBackground(void);
-void TitleDrawPicture(void);
-typedef struct {
-    unsigned int tag;
-    unsigned int code[2];
-} DR_MODE; /* 0xC */
-unsigned short GetClut(int, int);
-unsigned short GetTPage(int, int, int, int);
-void SetDrawMode(DR_MODE *, int, int, int, RECT *);
-void SetSemiTrans(void *, int);
-char **gTitleDrawModes;
+DR_MODE **gTitleDrawModes;
 short gTitleDrawModeCount;
-void TitleLoad();
-int TitleUpdate(void);
-short TitleUpdateMenu(void);
-void TitleDrawText(short x, short y, short *str);
-void SetTile(void *);
-typedef struct {
-    unsigned int tag;
-    unsigned char r0, g0, b0, code;
-    short x0, y0;
-    short w, h;
-} TILE; /* 0x10 */
-typedef struct {
-    short tx, ty;
-    unsigned char u, pad5, v, pad7;
-} MenuIcon; /* 8 */
-extern TILE gTitleMenuBoxes[];
-extern MenuIcon kTitleCursorFrames[];
-extern unsigned short kTitleTextStart[];
-extern unsigned short kTitleTextReplay[];
-extern unsigned short kTitleTextPractice[];
+
 short gFontTPage;
 
-
-short TitleRun(short arg) {
+int TitleRun(short arg) {
     char a[0x90];
     char b[0x90];
     char *pa[2];
@@ -183,8 +76,8 @@ short TitleRun(short arg) {
         FrameFlipWait();
         gDrawBufferIndex = (gDrawBufferIndex + 1) & 1;
         ClearOTag(&gOrderingTables[gDrawBufferIndex], 0x50);
-        gPadPressed = gPadRaw & ~gPadHeld;
-        gPadHeld = gPadRaw;
+        gPadPressed = ((int)gPadRaw) & ~((int)gPadHeld);
+        gPadHeld = ((int)gPadRaw);
         if (((gPadPressed & 0x880) != 0) & (done != 1)) {
             SoundPlaySe(0x14);
             done = 1;
@@ -351,7 +244,7 @@ short TitleUpdateMenu(void) {
     AddPrim(&gOrderingTables[gDrawBufferIndex].ot[6], &gTitleSprites[gDrawBufferIndex][gTitleSpriteCount]);
     gTitleSpriteCount++;
     SetDrawMode(&((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount], 0, 0,
-                  GetTPage(1, 0, kTitleCursorFrames[i].tx, kTitleCursorFrames[i].ty), 0);
+                  GetTPage(1, 0, kTitleCursorFrames[i].pageX, kTitleCursorFrames[i].pageY), 0);
     AddPrim(&gOrderingTables[gDrawBufferIndex].ot[6], &((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount]);
     gTitleDrawModeCount++;
     TitleDrawText(0x7A, 0xA0, kTitleTextStart);
@@ -451,7 +344,7 @@ void TitleDrawText(short x, short y, short *str) {
                 vv = v + h * (c / 16);
                 p = &gTitleSprites[gDrawBufferIndex][gTitleSpriteCount];
                 SpriteInit(p, x, y - h, u, vv,
-                              gFontClut + (((unsigned short)*str >> 8) & 0xF), w, h);
+                              ((short)gFontClut) + (((unsigned short)*str >> 8) & 0xF), w, h);
             }
             AddPrim(&gOrderingTables[gDrawBufferIndex].ot[6], &gTitleSprites[gDrawBufferIndex][gTitleSpriteCount]);
             gTitleSpriteCount++;

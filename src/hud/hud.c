@@ -1,130 +1,23 @@
 #include "common.h"
+#include "psyq/libgpu.h"
+#include "game/hud.h"
+#include "game/main.h"
+#include "game/player.h"
+#include "game/sound.h"
+#include "game/sprite.h"
+#include "game/stage.h"
 
-typedef struct {
-    unsigned char minute, second, sector, track;
-} CdlLOC;
-
-typedef struct Player {
-    char pad0[0x1A8];
-    int unk1A8;  /* score, capped 999999 */
-    short unk1AC; /* capped 99 */
-} Player;
-
-typedef struct {
-    unsigned int tag_addr : 24;
-    unsigned int len : 8;
-    unsigned char r0, g0, b0, code;
-    short x0, y0;
-    unsigned char u0, v0;
-    unsigned short clut;
-    short w, h;
-} SPRT;
-
-extern short kMusicReverbDepths[];
-extern unsigned char gHudGlyphs[][40];
 unsigned short gFontClut;
-extern char *kXaFileNames[];
-extern unsigned char kXaChannels[][2];
-extern int kXaLengths[];
-int gXaEndPos;
-extern unsigned short gStageFlags;
-extern short gTimeLeftFrames;
-extern unsigned char gTimeLeftMinutes;
-extern short gTimeLeftSeconds;
-extern short gTimerBlinkCount;
-extern unsigned short gHudMessageText[];
 
-short gMusicReverbDelay;
-short kMusicFadeTimes[3];
 short gHudMessageWidth;
 short gHudMessageTimer;
 short gHudMessageLength;
-int *gMusicData;
-short gMusicBusy;
-short gMusicVabId;
-short gMusicSeqId;
-char *gMusicSeqData;
-extern int kMusicVabNames[];
-extern int kMusicSeqNames[];
-extern short kMusicReverbTypes[];
-extern char gMusicBuffer[];
-void *FileLoad(char *name, void *dest);
-
-typedef struct {
-    short left, right;
-} SpuVolume;
-
-typedef struct {
-    unsigned long voice;
-    unsigned long mask;
-    SpuVolume volume;
-    SpuVolume volmode;
-    SpuVolume volumex;
-    unsigned short pitch;
-    unsigned short note;
-    unsigned short sample_note;
-    short envx;
-    unsigned long addr;
-    unsigned long loop_addr;
-    long a_mode;
-    long s_mode;
-    long r_mode;
-    unsigned short ar;
-    unsigned short dr;
-    unsigned short sr;
-    unsigned short rr;
-    unsigned short sl;
-    unsigned short adsr1;
-    unsigned short adsr2;
-} SpuVoiceAttr;
-
-typedef struct {
-    short bank;  /* index into gSeSampleAddrs (SPU address table) */
-    short prio;
-    short note;
-    short vol;
-} SeEntry;
-
-extern SeEntry kSeTable[];
-extern unsigned long gSeSampleAddrs[];
-short gSeSampleCount;
-short gSeVoiceIndex;
-short gSeVoiceIds[2];
-int gSeSpuBase;
-int gSoundUnused;
-int gSeSpuSize;
-extern char kSeFileName[];
-extern char gSeqAttrTable[];
-short gSeVoicePriorities[2];
-
-typedef struct {
-    char s[18];
-} McPrefix;
-extern unsigned char gCardFileName[];
-extern unsigned char kAsciiToGameChar[];
-int gXaCurrentPos;
-short gXaPollTimer;
-int gXaStartPos;
-short gMusicIndex;
-short gCardInfoResult;
-short gCardState;
-short gCardFileCount;
-short gCardRequestPending;
-int gCardSwEventDone;
-int gCardSwEventError;
-int gCardSwEventTimeout;
-int gCardSwEventNew;
-int gCardHwEventDone;
-int gCardHwEventError;
-int gCardHwEventTimeout;
-int gCardHwEventNew;
-short gCardJustFormatted;
 
 void HudFormatTime(unsigned char *p)
 {
     short t;
 
-    p[0] = gTimeLeftMinutes;
+    p[0] = ((unsigned char)gTimeLeftMinutes);
     if (gTimerBlinkCount < 30) {
         p[1] = 0xFF;
     } else {
@@ -142,34 +35,15 @@ void HudFormatTime(unsigned char *p)
     p[6] = t % 10;
 }
 
-typedef struct {
-    unsigned int tag;
-    unsigned int code[2];
-} DR_MODE;
-
-extern DR_MODE gHudDrawModes[];
-extern SPRT gHudScoreLabelSprites[];
-extern SPRT gHudScoreSprites[];
-extern SPRT gHudTimeSprites[];
-extern SPRT gHudLivesSprites[];
-extern SPRT gHudFieldSprites[];
-extern SPRT gHudMessageSprites[][12];
 short gFontTPage;
 unsigned char gHudLivesCache[4];
 unsigned char gHudScoreCache[8];
 unsigned char gHudTimeCache[8];
-extern unsigned char kHudGlyphCodes[];
-typedef struct {
-    short unk0;
-    char pad2[0x26];
-} StageDef; /* 0x28 */
-extern StageDef gStageDefs[];
-extern short gStageIndex;
 
 static inline void HudInitSpriteInline(SPRT *p, short x, short y, short w, short h, unsigned short u,
                                       unsigned short v, short clut)
 {
-    p->len = 4;
+    setlen(p, 4);
     p->code = 0x64;
     SetShadeTex(p, 1);
     SetSemiTrans(p, 0);
@@ -242,7 +116,7 @@ void HudInit(void)
         HudInitSpriteInline(&gHudLivesSprites[i], 0xF0, 0x90, 0x28, 8, 0xB0, 0x18, 1);
         HudInitSpriteInline(&gHudFieldSprites[i], 0xF0, 0x98, 0x28, 8, 0xD8, 0x18, 5);
         for (j = 0; j < 12; j++) {
-            (gHudMessageSprites[i] + j)->len = 4;
+            setlen((gHudMessageSprites[i] + j), 4);
             (gHudMessageSprites[i] + j)->code = 0x64;
             (gHudMessageSprites[i] + j)->w = 16;
             (gHudMessageSprites[i] + j)->h = 16;
@@ -263,16 +137,11 @@ void HudInit(void)
     for (i = 0; i < 14; i++) {
         HudReadGlyphInline(gHudGlyphs[i], kHudGlyphCodes[i]);
     }
-    HudDrawFieldNumberInline(gStageDefs[gStageIndex].unk0);
+    HudDrawFieldNumberInline(gStageDefs[gStageIndex].fieldNumber);
     gHudMessageTimer = 0;
 }
 
-extern Player gPlayer;
 short gDrawBufferIndex;
-extern OTBUF gHudOrderTable[];
-extern unsigned char gHudScorePixels[];
-extern unsigned char gHudTimePixels[];
-extern unsigned char gHudLivesPixels[];
 
 static inline void HudFormatLivesInline(unsigned char *dst, short n)
 {
@@ -309,9 +178,9 @@ void HudDraw(void)
     short x;
     short c;
 
-    FormatScoreDigits(score, gPlayer.unk1A8);
+    FormatScoreDigits(score, gPlayer.score);
     HudFormatTime(time);
-    HudFormatLivesInline(lives, gPlayer.unk1AC);
+    HudFormatLivesInline(lives, gPlayer.lives);
     r.x = 0x171;
     r.y = 0;
     r.w = 0;
@@ -394,7 +263,7 @@ void HudReadGlyph(unsigned char *dst, unsigned short c)
 
 void HudInitSprite(SPRT *p, short x, short y, short w, short h, unsigned short u, unsigned short v, short clut)
 {
-    p->len = 4;
+    setlen(p, 4);
     p->code = 0x64;
     SetShadeTex(p, 1);
     SetSemiTrans(p, 0);
@@ -481,28 +350,30 @@ void HudDrawFieldNumber(short n)
     DrawSync(0);
 }
 
-void PlayerAddLives(Player *p, short n)
+void PlayerAddLives(p, n)
+    Player *p;
+    short n;
 {
     short v;
 
     SoundPlaySe(0x13);
-    v = n + p->unk1AC;
+    v = n + p->lives;
     if (v >= 100) {
         v = 99;
     }
-    p->unk1AC = v;
+    p->lives = v;
 }
 
 void PlayerAddScore(Player *p, short n)
 {
     int v;
 
-    if (!(gStageFlags & 0x100)) {
-        v = n + p->unk1A8;
+    if (!(((unsigned short)gStageFlags) & 0x100)) {
+        v = n + p->score;
         if (v > 999999) {
             v = 999999;
         }
-        p->unk1A8 = v;
+        p->score = v;
     }
 }
 

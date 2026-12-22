@@ -1,184 +1,20 @@
 #include "common.h"
-typedef struct HeapBlk {
-    struct HeapBlk *next;
-    int size;               /* bytes incl. header, 0 = free */
-} HeapBlk;
-short gRandomState;           /* RNG state */
-HeapBlk *gHeapHead;        /* heap head */
-char *gHeapEnd;           /* heap end */
-HeapBlk **gHeapHeadPtr;
-
-typedef struct {
-    unsigned int tag;
-    unsigned char r0, g0, b0, code;
-    short x0, y0;
-    unsigned char u0, v0;
-    unsigned short clut;
-    short w, h;
-} SPRT;
-
-typedef struct {
-    unsigned int tag;
-    unsigned int code[2];
-} DR_MODE;
-
-typedef struct {
-    short x, y, w, h;
-    unsigned short u, v;
-    short tpage;
-    unsigned short clut;
-} SprDef;
+#include "psyq/libgpu.h"
+#include "game/file.h"
+#include "game/main.h"
+#include "game/object.h"
+#include "game/sprite.h"
+#include "game/stage.h"
+#include "game/util.h"
 
 short gSpritePacketPos;
 short gDrawBufferIndex;
-extern short gSpritePackets[][0x200];
-struct Actor;
 
-typedef struct {
-    short unk0;
-    short unk2;             /* sprite set index */
-    int pad4;
-    void (*unk8)(struct Actor *);
-    char padC[8];
-    int (*unk14)(struct Actor *);
-    void (*unk18)(struct Actor *);
-    void (*unk1C)(struct Actor *, void *);
-    void (*unk20)(struct Actor *, void *);
-    void (*unk24)(struct Actor *, void *);
-    short unk28;
-    char pad2A[0xE];
-    short unk38;            /* draw mode */
-    short unk3A;
-} ActorDef;
-typedef struct Actor {
-    short flags;            /* 0x00: bit0 = facing left, bit15 = active */
-    short pad02;
-    int x;                  /* 0x04: 24.8 fixed */
-    int y;                  /* 0x08: 24.8 fixed */
-    int vx;                 /* 0x0C */
-    int vy;                 /* 0x10 */
-    short unk14;            /* 0x14: half width */
-    short unk16;            /* 0x16: half height */
-    short unk18;
-    short unk1A;
-    short unk1C;            /* 0x1C: timer */
-    short unk1E;
-    short unk20;
-    short unk22;            /* 0x22: type id */
-    short unk24;
-    short unk26;
-    ActorDef *unk28;        /* 0x28 */
-    unsigned short unk2C;   /* 0x2C: state */
-    short unk2E;
-    unsigned short unk30;
-    short unk32;
-} Actor;
+SpriteDef *gStunStarSprites;
 
-extern SprDef gSpriteDefs[];
-extern short gCameraCenterX[];
-extern short gCameraCenterY[];
-extern unsigned short gPlayerCatchProgress[];
-
-void ObjectDrawStunStars(Actor *o, short a, short b);
-void *SpriteDraw(void *ot, short x, short y, short flags, SprDef *d);
-void *SpriteDrawPinched(void *ot, short x, short y, short flags, SprDef *d, short a, short sc);
-
-SprDef *gStunStarSprites;
-extern short gStageFrameCount;
-extern Actor gObjects[];
-
-typedef struct {
-    unsigned int tag;
-    unsigned char r0, g0, b0, code;
-    short x0, y0;
-    unsigned char u0, v0;
-    unsigned short clut;
-    short x1, y1;
-    unsigned char u1, v1;
-    unsigned short tpage;
-    short x2, y2;
-    unsigned char u2, v2;
-    unsigned short pad1;
-    short x3, y3;
-    unsigned char u3, v3;
-    unsigned short pad2;
-} POLY_FT4;
-
-short FileCacheEvict(void);
-
-extern short kAtanTable[];  /* atan table */
-
-extern short gStageIndex;
-extern short kHypotTable[];  /* hypot ratio table, 129 entries */
-extern short kSinTable[];  /* sine table, 1024 entries */
-
-void *FileLoad(char *name, void *dest);
-void FileRelease(void *p);
-void *DataUnpack(void *file, void *dest);
-void *malloc(unsigned int size);
-void free(void *p);
-
-static inline short MathLength2DInline(short a, short b)
-{
-    if (a == 0 && b == 0) {
-        return 0;
-    }
-    if (a < 0) {
-        a = -a;
-    }
-    if (b < 0) {
-        b = -b;
-    }
-    if (a < b) {
-        return (kHypotTable[(a << 7) / b] * b) >> 8;
-    }
-    return (kHypotTable[(b << 7) / a] * a) >> 8;
-}
-static inline void *HeapAllocInline(int size)
-{
-    HeapBlk *b, *next, *nb;
-    char *end;
-
-    size = (size + 11) & ~3;
-    b = gHeapHead;
-    for (;;) {
-        next = b->next;
-        nb = (HeapBlk *)((char *)b + b->size);
-        end = (char *)next;
-        if (next == NULL) {
-            end = gHeapEnd;
-        }
-        if (end - (char *)nb >= size) {
-            nb->next = next;
-            nb->size = size;
-            if (b != nb) {
-                b->next = nb;
-            }
-            return nb + 1;
-        }
-        b = next;
-        if (next == NULL) {
-            return NULL;
-        }
-    }
-}
-
-typedef struct {
-    char pad0[0xB];
-    unsigned char unkB[6];
-    unsigned char unk11[3];
-    char pad14[0x14];
-} StageDef; /* 0x28 */
-
-extern StageDef gStageDefs[];
-extern ActorDef gObjectDefs[];
 int gEnemyFileName;             /* file name "TEKI_?" */
 char gEnemyFileIndex;
 short gEnemyLoad;
-void ObjectDefMarkNeeded(short i);
-void EnemySpawnReset(void);
-void DrawSync(int);
-short SpriteSetLoad(void *p);
 
 static inline short ObjectLoadSpriteSet(short *tbl, short idx)
 {
@@ -194,18 +30,17 @@ static inline short ObjectLoadSpriteSet(short *tbl, short idx)
     return tbl[idx];
 }
 
-static inline void ObjectAddPopulation(Actor *o)
+static inline void ObjectAddPopulation(Object *o)
 {
     short j;
 
     for (j = 0; j < 3; j++) {
-        if (o->unk22 == gStageDefs[gStageIndex].unkB[j]) {
-            gEnemyLoad += gStageDefs[gStageIndex].unk11[j];
+        if (o->type == gStageDefs[gStageIndex].enemyTypes[j]) {
+            gEnemyLoad += gStageDefs[gStageIndex].spawnWeights[j];
             return;
         }
     }
 }
-
 
 void ObjectLoadGraphics(void)
 {
@@ -216,12 +51,12 @@ void ObjectLoadGraphics(void)
     ObjectDefMarkNeeded(6);
     ObjectDefMarkNeeded(4);
     for (i = 0; i < 0x30; i++) {
-        if ((gObjectDefs[i].unk0 & 0x8000) && gObjectDefs[i].unk3A != 0) {
-            ObjectDefMarkNeeded(gObjectDefs[i].unk3A + 2);
+        if ((gObjectDefs[i].loadFlags & 0x8000) && gObjectDefs[i].splashKind != 0) {
+            ObjectDefMarkNeeded(gObjectDefs[i].splashKind + 2);
         }
     }
     for (i = 0; i < 3; i++) {
-        if ((j = gStageDefs[gStageIndex].unkB[i]) != 0) {
+        if ((j = gStageDefs[gStageIndex].enemyTypes[i]) != 0) {
             ObjectDefMarkNeeded(j);
         }
     }
@@ -229,12 +64,12 @@ void ObjectLoadGraphics(void)
         tbl[i] = -1;
     }
     for (i = 0x2F; i >= 0; i--) {
-        if ((gObjectDefs[i].unk0 & 0x8000) && (k = gObjectDefs[i].unk28) >= 0) {
-            gObjectDefs[i].unk2 = ObjectLoadSpriteSet(tbl, k);
+        if ((gObjectDefs[i].loadFlags & 0x8000) && (k = gObjectDefs[i].spriteFile) >= 0) {
+            gObjectDefs[i].spriteBase = ObjectLoadSpriteSet(tbl, k);
         }
     }
     DrawSync(0);
-    gStunStarSprites = &gSpriteDefs[gObjectDefs[1].unk2];
+    gStunStarSprites = &gSpriteDefs[gObjectDefs[1].spriteBase];
     gEnemyLoad = 0;
     for (i = 0; i < 0x10; i++) {
         if (gObjects[i].flags & 0x8000) {
@@ -244,7 +79,7 @@ void ObjectLoadGraphics(void)
 }
 
 /* 36 insns differ: regalloc only (d / sx / sy / w swap callee-saved regs). */
-void *SpriteDraw(void *ot, short x, short y, short flags, SprDef *d)
+void *SpriteDraw(void *ot, short x, short y, short flags, SpriteDef *d)
 {
     POLY_FT4 *p;
     short sx, sy, w, h;
@@ -318,7 +153,13 @@ void *SpriteDraw(void *ot, short x, short y, short flags, SprDef *d)
 }
 
 /* Rotated (by 90 degree steps) sprite */
-void *SpriteDrawQuarterTurn(void *ot, short x, short y, short flags, SprDef *d, short rot)
+void *SpriteDrawQuarterTurn(ot, x, y, flags, d, rot)
+    void *ot;
+    short x;
+    short y;
+    short flags;
+    SpriteDef *d;
+    short rot;
 {
     POLY_FT4 *p;
     short w, h;
@@ -410,7 +251,7 @@ void *SpriteDrawQuarterTurn(void *ot, short x, short y, short flags, SprDef *d, 
 }
 
 /* Sprite rotated by an arbitrary angle (0..0x3FF) */
-void *SpriteDrawRotated(void *ot, short x, short y, short flags, SprDef *d, short ang)
+void *SpriteDrawRotated(void *ot, short x, short y, short flags, SpriteDef *d, short ang)
 {
     POLY_FT4 *p;
     short w, h;
@@ -471,7 +312,7 @@ void *SpriteDrawRotated(void *ot, short x, short y, short flags, SprDef *d, shor
 }
 
 /* Sprite rotated by an arbitrary angle and scaled (sc/4096) */
-void *SpriteDrawRotatedScaled(void *ot, short x, short y, short flags, SprDef *d, short ang, short sc)
+void *SpriteDrawRotatedScaled(void *ot, short x, short y, short flags, SpriteDef *d, short ang, short sc)
 {
     POLY_FT4 *p;
     short w, h;
@@ -536,7 +377,7 @@ void *SpriteDrawRotatedScaled(void *ot, short x, short y, short flags, SprDef *d
  * its live length, which places it after x0 in global alloc), and the x offsets and
  * the vertex x share one variable. u1 is adjusted in both arms; the copies are
  * cross-jumped into the join block. */
-void *SpriteDrawPinched(void *ot, short x, short y, short flags, SprDef *d, short a, short sc)
+void *SpriteDrawPinched(void *ot, short x, short y, short flags, SpriteDef *d, short a, short sc)
 {
     POLY_FT4 *p;
     short sx, sy, w, h;
@@ -625,7 +466,7 @@ void *SpriteDrawPinched(void *ot, short x, short y, short flags, SprDef *d, shor
     return p;
 }
 
-SPRT *SpriteDrawShaded(void *ot, short x, short y, short shade, SprDef *d)
+SPRT *SpriteDrawShaded(void *ot, short x, short y, short shade, SpriteDef *d)
 {
     SPRT *s;
     DR_MODE *m;

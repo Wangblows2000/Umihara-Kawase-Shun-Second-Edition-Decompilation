@@ -1,244 +1,35 @@
 #include "common.h"
+#include "psyq/libcd.h"
+#include "psyq/libsnd.h"
+#include "psyq/libspu.h"
+#include "game/file.h"
+#include "game/main.h"
+#include "game/sound.h"
 
-typedef struct {
-    unsigned char minute, second, sector, track;
-} CdlLOC;
-
-typedef struct Player {
-    char pad0[0x1A8];
-    int unk1A8;  /* score, capped 999999 */
-    short unk1AC; /* capped 99 */
-} Player;
-
-typedef struct {
-    unsigned int tag_addr : 24;
-    unsigned int len : 8;
-    unsigned char r0, g0, b0, code;
-    short x0, y0;
-    unsigned char u0, v0;
-    unsigned short clut;
-    short w, h;
-} SPRT;
-
-extern short kMusicReverbDepths[];
-extern unsigned char gHudGlyphs[][40];
-unsigned short gFontClut;
-extern char *kXaFileNames[];
-extern unsigned char kXaChannels[][2];
-extern int kXaLengths[];
 int gXaEndPos;
-extern unsigned short gStageFlags;
-extern short gTimeLeftFrames;
-extern unsigned char gTimeLeftMinutes;
-extern short gTimeLeftSeconds;
-extern short gTimerBlinkCount;
-extern unsigned short gHudMessageText[];
 
 short gMusicReverbDelay;
 short kMusicFadeTimes[3];
-short gHudMessageWidth;
-short gHudMessageTimer;
-short gHudMessageLength;
+
 int *gMusicData;
 short gMusicBusy;
 short gMusicVabId;
 short gMusicSeqId;
-char *gMusicSeqData;
-extern int kMusicVabNames[];
-extern int kMusicSeqNames[];
-extern short kMusicReverbTypes[];
-extern char gMusicBuffer[];
-void *FileLoad(char *name, void *dest);
+u_long *gMusicSeqData;
 
-typedef struct {
-    short left, right;
-} SpuVolume;
-
-typedef struct {
-    unsigned long voice;
-    unsigned long mask;
-    SpuVolume volume;
-    SpuVolume volmode;
-    SpuVolume volumex;
-    unsigned short pitch;
-    unsigned short note;
-    unsigned short sample_note;
-    short envx;
-    unsigned long addr;
-    unsigned long loop_addr;
-    long a_mode;
-    long s_mode;
-    long r_mode;
-    unsigned short ar;
-    unsigned short dr;
-    unsigned short sr;
-    unsigned short rr;
-    unsigned short sl;
-    unsigned short adsr1;
-    unsigned short adsr2;
-} SpuVoiceAttr;
-
-typedef struct {
-    short bank;  /* index into gSeSampleAddrs (SPU address table) */
-    short prio;
-    short note;
-    short vol;
-} SeEntry;
-
-extern SeEntry kSeTable[];
-extern unsigned long gSeSampleAddrs[];
 short gSeSampleCount;
 short gSeVoiceIndex;
 short gSeVoiceIds[2];
 int gSeSpuBase;
 int gSoundUnused;
 int gSeSpuSize;
-extern char kSeFileName[];
-extern char gSeqAttrTable[];
+
 short gSeVoicePriorities[2];
 
-typedef struct {
-    char s[18];
-} McPrefix;
-extern unsigned char gCardFileName[];
-extern unsigned char kAsciiToGameChar[];
 int gXaCurrentPos;
 short gXaPollTimer;
 int gXaStartPos;
 short gMusicIndex;
-short gCardInfoResult;
-short gCardState;
-short gCardFileCount;
-short gCardRequestPending;
-int gCardSwEventDone;
-int gCardSwEventError;
-int gCardSwEventTimeout;
-int gCardSwEventNew;
-int gCardHwEventDone;
-int gCardHwEventError;
-int gCardHwEventTimeout;
-int gCardHwEventNew;
-short gCardJustFormatted;
-
-typedef struct {
-    unsigned int tag;
-    unsigned int code[2];
-} DR_MODE;
-
-extern DR_MODE gHudDrawModes[];
-extern SPRT gHudScoreLabelSprites[];
-extern SPRT gHudScoreSprites[];
-extern SPRT gHudTimeSprites[];
-extern SPRT gHudLivesSprites[];
-extern SPRT gHudFieldSprites[];
-extern SPRT gHudMessageSprites[][12];
-short gFontTPage;
-unsigned char gHudLivesCache[4];
-unsigned char gHudScoreCache[8];
-unsigned char gHudTimeCache[8];
-extern unsigned char kHudGlyphCodes[];
-typedef struct {
-    short unk0;
-    char pad2[0x26];
-} StageDef; /* 0x28 */
-extern StageDef gStageDefs[];
-extern short gStageIndex;
-
-static inline void HudInitSpriteInline(SPRT *p, short x, short y, short w, short h, unsigned short u,
-                                      unsigned short v, short clut)
-{
-    p->len = 4;
-    p->code = 0x64;
-    SetShadeTex(p, 1);
-    SetSemiTrans(p, 0);
-    p->x0 = x;
-    p->y0 = y;
-    p->u0 = u;
-    p->v0 = v;
-    p->w = w;
-    p->h = h;
-    p->clut = gFontClut + clut;
-}
-
-static inline void HudReadGlyphInline(unsigned char *dst, unsigned short c)
-{
-    RECT r;
-    unsigned char buf[0x30];
-    short i;
-    short j;
-    short odd;
-
-    odd = c & 1;
-    r.x = ((c & 0xF) * 10) / 4 + 0x140;
-    r.y = (c & 0xF0) >> 1;
-    r.w = 3;
-    r.h = 8;
-    StoreImage(&r, buf);
-    DrawSync(0);
-    for (j = 0; j < 0x30; j += 6) {
-        for (i = 0; i < 5; i++) {
-            *dst++ = buf[j + i + odd];
-        }
-    }
-}
-
-static inline void HudDrawFieldNumberInline(short n)
-{
-    RECT r;
-    char work[0xA0];
-    unsigned char a[4];
-    unsigned char b[4];
-
-    a[0] = a[1] = a[2] = a[3] = 0xFE;
-    b[0] = b[1] = b[2] = b[3] = 0xFF;
-    if (n < 10) {
-        b[2] = 0xD;
-        b[3] = n;
-    } else {
-        b[1] = 0xD;
-        b[2] = n / 10;
-        b[3] = n % 10;
-    }
-    r.x = 0x176;
-    r.y = 0x18;
-    r.w = 0;
-    r.h = 8;
-    HudUpdateGlyphs(a, b, 4, work, &r);
-    DrawSync(0);
-}
-
-extern Player gPlayer;
-short gDrawBufferIndex;
-extern OTBUF gHudOrderTable[];
-extern unsigned char gHudScorePixels[];
-extern unsigned char gHudTimePixels[];
-extern unsigned char gHudLivesPixels[];
-
-static inline void HudFormatLivesInline(unsigned char *dst, short n)
-{
-    short i;
-
-    if (n < 5) {
-        for (i = 0; i < 4; i++) {
-            if (i + n >= 4) {
-                dst[i] = 12;
-            } else {
-                dst[i] = 0xFF;
-            }
-        }
-    } else if (n < 10) {
-        dst[0] = 0xFF;
-        dst[1] = 0xFF;
-        dst[2] = 12;
-        dst[3] = n;
-    } else {
-        dst[0] = 0xFF;
-        dst[1] = 12;
-        dst[2] = n / 10;
-        dst[3] = n % 10;
-    }
-}
-
 
 INCLUDE_RODATA("asm/nonmatchings/audio/sound", kSeFileName);
 
@@ -319,11 +110,11 @@ void MusicPlay(short n)
         gMusicIndex = -1;
         return;
     }
-    p = FileLoad(kMusicSeqNames[n], gMusicBuffer);
+    p = FileLoad(((int)kMusicSeqNames[n]), gMusicBuffer);
     gMusicData = p;
     q = (char *)p + p[0];
     gMusicSeqData = (char *)p + p[1];
-    gMusicVabId = SoundLoadVabBody(kMusicVabNames[n], q);
+    gMusicVabId = SoundLoadVabBody(((int)kMusicVabNames[n]), q);
     gMusicSeqId = SsSeqOpen(gMusicSeqData, gMusicVabId);
     SsUtSetReverbType(kMusicReverbTypes[n]);
     SsUtSetReverbFeedback(0);
@@ -365,7 +156,7 @@ void SoundPlaySe(short id)
         }
         return;
     }
-    bank = kSeTable[id].bank;
+    bank = kSeTable[id].sample;
     if (bank <= 0) {
         return;
     }
@@ -401,17 +192,17 @@ void SoundPlaySe(short id)
                     gSeVoiceIndex = 0;
                 }
             }
-            if (best > kSeTable[id].prio) {
+            if (best > kSeTable[id].priority) {
                 return;
             }
             gSeVoiceIndex = bi;
         }
     }
     gSeVoiceIds[gSeVoiceIndex] = id;
-    gSeVoicePriorities[gSeVoiceIndex] = kSeTable[id].prio;
+    gSeVoicePriorities[gSeVoiceIndex] = kSeTable[id].priority;
     attr.voice = 1 << (short)(gSeVoiceIndex + 0x16);
     attr.mask = 0;
-    attr.volume.left = attr.volume.right = kSeTable[id].vol;
+    attr.volume.left = attr.volume.right = kSeTable[id].volume;
     attr.volmode.left = attr.volmode.right = 0;
     attr.volumex.left = attr.volumex.right = 0;
     attr.pitch = 0x1000;
@@ -532,7 +323,8 @@ void SoundTick(void)
     }
 }
 
-void MusicFadeOut(short a)
+void MusicFadeOut(a)
+    short a;
 {
     if (a < 0) {
         a = 0;

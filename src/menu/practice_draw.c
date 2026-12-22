@@ -1,4 +1,13 @@
 #include "common.h"
+#include "psyq/libgpu.h"
+#include "game/file.h"
+#include "game/main.h"
+#include "game/menu.h"
+#include "game/practice.h"
+#include "game/sound.h"
+#include "game/sprite.h"
+#include "game/stage.h"
+#include "game/util.h"
 
 short gDrawBufferIndex;
 short gPracticeLeftField;
@@ -6,163 +15,24 @@ short gPracticeDrawModeCount;
 short gPracticeSpriteCount;
 short gPracticePathPos;
 short gPracticeField;
-extern short gPracticePath[0x100];
-extern short gPanelSlotFields[5];
 
-void PracticeDrawFieldTree();
-void PracticeDrawFieldInfo(short id);
-void PracticeDrawString(short x, short y, unsigned short *str);
-void PracticeDrawBackground();
-void MenuPutFrame(unsigned short *dst, short w, short h, int pal);
-void MenuPutString();
-extern unsigned char kTextReplayTitle[];
-extern unsigned char kTextReplayBack[];
-extern unsigned char kTextReplayPlay[];
-extern unsigned char kTextReplaySave[];
-extern unsigned char kTextReplayRename[];
-extern unsigned char kTextReplayDelete[];
-extern unsigned char kTextPauseTitle[];
-extern unsigned char kTextPauseBack[];
-extern unsigned char kTextPauseSave[];
-extern unsigned char kTextPauseRename[];
-extern unsigned char kTextPauseDelete[];
-extern unsigned char kTextPauseQuit[];
-extern unsigned char kTextPracticeTitle[];
-extern unsigned char kTextPracticeBack[];
-extern unsigned char kTextPracticePlay[];
-extern unsigned char kTextPracticeLoad[];
-extern unsigned char kTextPracticeSave[];
-extern unsigned char kTextPracticeEnd[];
-extern unsigned char kTextAbortTitle[];
-extern unsigned char kTextAbortBack[];
-extern unsigned char kTextAbortQuit[];
-short gMenuBlinkTimer;
-short gMenuMainCursor;
+Panel *gPracticePanels;
 
-typedef struct {
-    short v[5][3];
-} MenuPos;
-extern const MenuPos kPanelMaterials;
-extern const char kPracticeFileName[];
-
-typedef struct {
-    short v[3];
-    short unk8;
-    short unkA;
-} MenuSub;
-typedef struct {
-    short unk0;
-    MenuSub sub;
-    unsigned char padC[0xA00];
-    short unkA0C;
-    short padA0E;
-} MenuEntry; /* 0xA10 */
-MenuEntry *gPracticePanels;
-
-typedef struct {
-    unsigned int tag;
-    unsigned char r0, g0, b0, code;
-    short x0, y0;
-    unsigned char u0, v0;
-    unsigned short clut;
-    short w, h;
-} SPRT; /* 0x14 */
 SPRT **gPracticeSprites;
-typedef struct {
-    unsigned int tag;
-    unsigned int code[2];
-} DR_MODE; /* 0xC */
+
 DR_MODE **gPracticeDrawModes;
-typedef struct {
-    short x, y, z;
-} SVEC3; /* passed by value in an 8-byte arg slot */
-typedef struct {
-    unsigned int tag;
-    unsigned char r0, g0, b0, code;
-    short x0, y0;
-    unsigned char u0, v0;
-    unsigned short clut;
-    short x1, y1;
-    unsigned char u1, v1;
-    unsigned short tpage;
-    short x2, y2;
-    unsigned char u2, v2;
-    unsigned short pad1;
-    short x3, y3;
-    unsigned char u3, v3;
-    unsigned short pad2;
-} QUAD4; /* POLY_FT4 */
-unsigned short GetClut(int, int);
-unsigned short GetTPage(int, int, int, int);
-void SetDrawMode(DR_MODE *, int, int, int, RECT *);
-short gFontClut;
-extern char kDebugErrorText[];
-void SpriteInit(SPRT *p, short x, short y, int u, int v, short clut, int w, int h);
-void DebugPrintf(char *fmt, ...);
-unsigned int gPadPressed;
-short gMenuMainWindow;
-short gMenuReturnWindow;
-short gMenuMainSlide;
-void MenuSlideIn();
-short gMenuSubWindow;
-short gBufferListCursor;
-short gBufferListScroll;
-short ReplayListRowCount(void);
-short gCardListScroll;
-typedef struct {
-    short num;
-    unsigned char b2;
-    unsigned char pad3[3];
-    unsigned char b6, b7;
-    signed char b8, b9, b10;
-    unsigned char padB[9];
-    unsigned char b14, b15, b16;
-    unsigned char b17;
-    unsigned char pad18[0x10];
-} StageInfo; /* 0x28 */
-extern StageInfo gStageDefs[];
-extern unsigned short kTextFieldLabel[];
-extern unsigned short kTextTimeLabel[];
-extern unsigned short kTextRecordLabel[];
-extern unsigned short kTextTimeColon[];
-extern unsigned short kTextTimePoint[];
+
+u_short gFontClut;
+
 short gFontTPage;
-short gCardListCursor;
-short gCardListShowBlocks;
-short gNameGridScroll;
-short gNameEntryClosed;
-short gNameCursor;
-short gNameGridColumn;
-short gNameGridRow;
-extern unsigned char gNameEntryText[];
-extern unsigned char kNameGridChars[][14];
-short CardRefresh(void);
-short CardPoll(void);
-short CardGetFileCount(void);
-void DialogShowNoCard(void);
-void DialogShowCardBroken(void);
-void DialogShowCardFull(void);
-void DialogShowCardUnformatted(void);
-short ReplayListGetRow(short);
-void MenuSlideOut();
-void MenuBeginFrame();
-void MenuDraw();
-void SoundPlaySe();
+
 char *gPanelDigitBitmaps;
 unsigned char *gPanelPictures;
 char *gPanelTimData;
-void *FileLoad(char *name, void *dest);
-void FileRelease(void *p);
-void *DataUnpack(void *file, void *dest);
-void TimLoadPacked();
-void *memset(void *, int, int);
 
-short MathLength3D(short x, short y, short z);
-void PanelProjectQuad(SVEC3 a, SVEC3 b, SVEC3 c, SVEC3 d, QUAD4 *p);
-
-void PanelProjectLitQuad(SVEC3 a, SVEC3 b, SVEC3 c, SVEC3 d, SVEC3 n, SVEC3 l, int unused, QUAD4 *p) {
-    SVEC3 v;
-    SVEC3 w;
+void PanelProjectLitQuad(Vec3s a, Vec3s b, Vec3s c, Vec3s d, Vec3s n, Vec3s l, int unused, POLY_FT4 *p) {
+    Vec3s v;
+    Vec3s w;
     int cx, cy, cz;
     short len;
     int nx, ny, nz;
@@ -212,7 +82,7 @@ void PanelProjectLitQuad(SVEC3 a, SVEC3 b, SVEC3 c, SVEC3 d, SVEC3 n, SVEC3 l, i
 /* only the div macro differs: after the expanded div's mflo, ASPSX adds a
  * nop when the next insn reads the mflo result (mflo v0; nop; addiu v0..);
  * tools/maspsx.py does not */
-void PanelProjectQuad(SVEC3 a, SVEC3 b, SVEC3 c, SVEC3 d, QUAD4 *p) {
+void PanelProjectQuad(Vec3s a, Vec3s b, Vec3s c, Vec3s d, POLY_FT4 *p) {
     p->x0 = a.x * 100 / a.z + 0xA0;
     p->y0 = a.y * 100 / a.z + 0x80;
     p->x1 = b.x * 100 / b.z + 0xA0;
@@ -234,71 +104,71 @@ void PracticeMoveSelection(short pad) {
         gPracticeLeftField = gPracticePath[gPracticePathPos];
         gPracticePath[gPracticePathPos] = -1;
         gPracticePathPos = (gPracticePathPos - 1) & 0xFF;
-        if (gPracticeLeftField == gStageDefs[gPracticePath[gPracticePathPos]].b9) {
+        if (gPracticeLeftField == gStageDefs[gPracticePath[gPracticePathPos]].exits[1]) {
             gPracticeTransition = 0x841F;
         }
-        if (gPracticeLeftField == gStageDefs[gPracticePath[gPracticePathPos]].b8) {
+        if (gPracticeLeftField == gStageDefs[gPracticePath[gPracticePathPos]].exits[0]) {
             gPracticeTransition |= 0x100;
         }
-        if (gPracticeLeftField == gStageDefs[gPracticePath[gPracticePathPos]].b10) {
+        if (gPracticeLeftField == gStageDefs[gPracticePath[gPracticePathPos]].exits[2]) {
             gPracticeTransition |= 0x200;
         }
-        gPanelSlotFields[gPracticePanels[1].sub.unk8] = -1;
-        gPanelSlotFields[gPracticePanels[2].sub.unk8] = -1;
-        gPanelSlotFields[gPracticePanels[3].sub.unk8] = -1;
-        gPanelSlotFields[gPracticePanels[4].sub.unk8] = -1;
-        gPracticePanels[4].unk0 = gPracticePanels[0].unk0;
-        gPracticePanels[4].sub = gPracticePanels[0].sub;
-        gPracticePanels[4].unkA0C = gPracticePanels[0].unkA0C;
+        gPanelSlotFields[gPracticePanels[1].material.textureSlot] = -1;
+        gPanelSlotFields[gPracticePanels[2].material.textureSlot] = -1;
+        gPanelSlotFields[gPracticePanels[3].material.textureSlot] = -1;
+        gPanelSlotFields[gPracticePanels[4].material.textureSlot] = -1;
+        gPracticePanels[4].angle = gPracticePanels[0].angle;
+        gPracticePanels[4].material = gPracticePanels[0].material;
+        gPracticePanels[4].spinPhase = gPracticePanels[0].spinPhase;
         gPracticeField = gPracticePath[gPracticePathPos];
-    } else if (((pad & 0x8000) != 0) & (gStageDefs[gPracticePath[gPracticePathPos]].b9 != -1)) {
-        if (gStageDefs[gPracticePath[gPracticePathPos]].b9 != -2 && (gStageDefs[gPracticePath[gPracticePathPos]].b17 & 2)) {
+    } else if (((pad & 0x8000) != 0) & (gStageDefs[gPracticePath[gPracticePathPos]].exits[1] != -1)) {
+        if (gStageDefs[gPracticePath[gPracticePathPos]].exits[1] != -2 && (gStageDefs[gPracticePath[gPracticePathPos]].clearedExits & 2)) {
             SoundPlaySe(0x15);
             gPracticePathPos = (gPracticePathPos + 1) & 0xFF;
-            gPracticePath[gPracticePathPos] = gStageDefs[gPracticePath[(gPracticePathPos - 1) & 0xFF]].b9;
-            gPanelSlotFields[gPracticePanels[2].sub.unk8] = -1;
-            gPanelSlotFields[gPracticePanels[3].sub.unk8] = -1;
-            gPanelSlotFields[gPracticePanels[4].sub.unk8] = -1;
-            gPracticePanels[4].unk0 = gPracticePanels[0].unk0;
-            gPracticePanels[4].sub = gPracticePanels[0].sub;
-            gPracticePanels[4].unkA0C = gPracticePanels[0].unkA0C;
-            gPracticePanels[0].unk0 = gPracticePanels[1].unk0;
-            gPracticePanels[0].sub = gPracticePanels[1].sub;
-            gPracticePanels[0].unkA0C = gPracticePanels[1].unkA0C;
+            gPracticePath[gPracticePathPos] = gStageDefs[gPracticePath[(gPracticePathPos - 1) & 0xFF]].exits[1];
+            gPanelSlotFields[gPracticePanels[2].material.textureSlot] = -1;
+            gPanelSlotFields[gPracticePanels[3].material.textureSlot] = -1;
+            gPanelSlotFields[gPracticePanels[4].material.textureSlot] = -1;
+            gPracticePanels[4].angle = gPracticePanels[0].angle;
+            gPracticePanels[4].material = gPracticePanels[0].material;
+            gPracticePanels[4].spinPhase = gPracticePanels[0].spinPhase;
+            gPracticePanels[0].angle = gPracticePanels[1].angle;
+            gPracticePanels[0].material = gPracticePanels[1].material;
+            gPracticePanels[0].spinPhase = gPracticePanels[1].spinPhase;
             gPracticeTransition = 0x401F;
             gPracticeField = gPracticePath[gPracticePathPos];
         }
-    } else if (((pad & 0x4000) != 0) & (gStageDefs[gPracticePath[gPracticePathPos]].b8 != -1)) {
-        if (gStageDefs[gPracticePath[gPracticePathPos]].b8 != -2 && (gStageDefs[gPracticePath[gPracticePathPos]].b17 & 1)) {
+    } else if (((pad & 0x4000) != 0) & (gStageDefs[gPracticePath[gPracticePathPos]].exits[0] != -1)) {
+        if (gStageDefs[gPracticePath[gPracticePathPos]].exits[0] != -2 && (gStageDefs[gPracticePath[gPracticePathPos]].clearedExits & 1)) {
             SoundPlaySe(0x15);
             gPracticePathPos = (gPracticePathPos + 1) & 0xFF;
-            gPracticePath[gPracticePathPos] = gStageDefs[gPracticePath[(gPracticePathPos - 1) & 0xFF]].b8;
-            gPanelSlotFields[gPracticePanels[1].sub.unk8] = -1;
-            gPanelSlotFields[gPracticePanels[3].sub.unk8] = -1;
-            gPanelSlotFields[gPracticePanels[4].sub.unk8] = -1;
-            gPracticePanels[4].unk0 = gPracticePanels[0].unk0;
-            gPracticePanels[4].sub = gPracticePanels[0].sub;
-            gPracticePanels[4].unkA0C = gPracticePanels[0].unkA0C;
-            gPracticePanels[0].unk0 = gPracticePanels[2].unk0;
-            gPracticePanels[0].sub = gPracticePanels[2].sub;
-            gPracticePanels[0].unkA0C = gPracticePanels[2].unkA0C;
+            gPracticePath[gPracticePathPos] = gStageDefs[gPracticePath[(gPracticePathPos - 1) & 0xFF]].exits[0];
+            gPanelSlotFields[gPracticePanels[1].material.textureSlot] = -1;
+            gPanelSlotFields[gPracticePanels[3].material.textureSlot] = -1;
+            gPanelSlotFields[gPracticePanels[4].material.textureSlot] = -1;
+            gPracticePanels[4].angle = gPracticePanels[0].angle;
+            gPracticePanels[4].material = gPracticePanels[0].material;
+            gPracticePanels[4].spinPhase = gPracticePanels[0].spinPhase;
+            gPracticePanels[0].angle = gPracticePanels[2].angle;
+            gPracticePanels[0].material = gPracticePanels[2].material;
+            gPracticePanels[0].spinPhase = gPracticePanels[2].spinPhase;
             gPracticeTransition = 0x101F;
             gPracticeField = gPracticePath[gPracticePathPos];
         }
-    } else if (((pad & 0x2000) != 0) & (gStageDefs[gPracticePath[gPracticePathPos]].b10 != -1)) {
-        if (gStageDefs[gPracticePath[gPracticePathPos]].b10 != -2 && (gStageDefs[gPracticePath[gPracticePathPos]].b17 & 4)) {
+    } else if (((pad & 0x2000) != 0) & (gStageDefs[gPracticePath[gPracticePathPos]].exits[2] != -1)) {
+        if (gStageDefs[gPracticePath[gPracticePathPos]].exits[2] != -2 && (gStageDefs[gPracticePath[gPracticePathPos]].clearedExits & 4)) {
             SoundPlaySe(0x15);
             gPracticePathPos = (gPracticePathPos + 1) & 0xFF;
-            gPracticePath[gPracticePathPos] = gStageDefs[gPracticePath[(gPracticePathPos - 1) & 0xFF]].b10;
-            gPanelSlotFields[gPracticePanels[2].sub.unk8] = -1;
-            gPanelSlotFields[gPracticePanels[1].sub.unk8] = -1;
-            gPanelSlotFields[gPracticePanels[4].sub.unk8] = -1;
-            gPracticePanels[4].unk0 = gPracticePanels[0].unk0;
-            gPracticePanels[4].sub = gPracticePanels[0].sub;
-            gPracticePanels[4].unkA0C = gPracticePanels[0].unkA0C;
-            gPracticePanels[0].unk0 = gPracticePanels[3].unk0;
-            gPracticePanels[0].sub = gPracticePanels[3].sub;
-            gPracticePanels[0].unkA0C = gPracticePanels[3].unkA0C;
+            gPracticePath[gPracticePathPos] = gStageDefs[gPracticePath[(gPracticePathPos - 1) & 0xFF]].exits[2];
+            gPanelSlotFields[gPracticePanels[2].material.textureSlot] = -1;
+            gPanelSlotFields[gPracticePanels[1].material.textureSlot] = -1;
+            gPanelSlotFields[gPracticePanels[4].material.textureSlot] = -1;
+            gPracticePanels[4].angle = gPracticePanels[0].angle;
+            gPracticePanels[4].material = gPracticePanels[0].material;
+            gPracticePanels[4].spinPhase = gPracticePanels[0].spinPhase;
+            gPracticePanels[0].angle = gPracticePanels[3].angle;
+            gPracticePanels[0].material = gPracticePanels[3].material;
+            gPracticePanels[0].spinPhase = gPracticePanels[3].spinPhase;
             gPracticeTransition = 0x201F;
             gPracticeField = gPracticePath[gPracticePathPos];
         }
@@ -310,38 +180,38 @@ void PracticeDrawFieldInfo(short id) {
     short t;
 
     PracticeDrawString(0xA5, 0x28, kTextFieldLabel);
-    if (gStageDefs[id].num < 10) {
-        buf[0] = gStageDefs[id].num + 0x2510;
+    if (gStageDefs[id].fieldNumber < 10) {
+        buf[0] = gStageDefs[id].fieldNumber + 0x2510;
         buf[1] = 0;
         PracticeDrawString(0xFF, 0x28, buf);
     } else {
-        buf[0] = gStageDefs[id].num / 10 + 0x1510;
-        buf[1] = gStageDefs[id].num % 10 + 0x1510;
+        buf[0] = gStageDefs[id].fieldNumber / 10 + 0x1510;
+        buf[1] = gStageDefs[id].fieldNumber % 10 + 0x1510;
         buf[2] = 0;
         PracticeDrawString(0xFA, 0x28, buf);
     }
     PracticeDrawString(0xA5, 0x50, kTextTimeLabel);
-    buf[0] = gStageDefs[id].b6 / 10 + 0x1110;
-    buf[1] = gStageDefs[id].b6 % 10 + 0x1110;
+    buf[0] = gStageDefs[id].timeMinutes / 10 + 0x1110;
+    buf[1] = gStageDefs[id].timeMinutes % 10 + 0x1110;
     buf[2] = 0;
     PracticeDrawString(0xC3, 0x64, buf);
     PracticeDrawString(0xDB, 0x64, kTextTimeColon);
-    buf[0] = gStageDefs[id].b7 / 10 + 0x1110;
-    buf[1] = gStageDefs[id].b7 % 10 + 0x1110;
+    buf[0] = gStageDefs[id].timeSeconds / 10 + 0x1110;
+    buf[1] = gStageDefs[id].timeSeconds % 10 + 0x1110;
     buf[2] = 0;
     PracticeDrawString(0xE7, 0x64, buf);
     PracticeDrawString(0xA5, 0x7F, kTextRecordLabel);
-    buf[0] = gStageDefs[id].b14 / 10 + 0x1110;
-    buf[1] = gStageDefs[id].b14 % 10 + 0x1110;
+    buf[0] = gStageDefs[id].bestMinutes / 10 + 0x1110;
+    buf[1] = gStageDefs[id].bestMinutes % 10 + 0x1110;
     buf[2] = 0;
     PracticeDrawString(0xC3, 0x93, buf);
     PracticeDrawString(0xDB, 0x93, kTextTimeColon);
-    buf[0] = gStageDefs[id].b15 / 10 + 0x1110;
-    buf[1] = gStageDefs[id].b15 % 10 + 0x1110;
+    buf[0] = gStageDefs[id].bestSeconds / 10 + 0x1110;
+    buf[1] = gStageDefs[id].bestSeconds % 10 + 0x1110;
     buf[2] = 0;
     PracticeDrawString(0xE7, 0x93, buf);
     PracticeDrawString(0xFF, 0x93, kTextTimePoint);
-    t = gStageDefs[id].b16 * 100 / 60;
+    t = gStageDefs[id].bestFrames * 100 / 60;
     buf[0] = t / 10 + 0x1110;
     buf[1] = t % 10 + 0x1110;
     buf[2] = 0;
@@ -381,7 +251,7 @@ void PracticeDrawString(short x, short y, unsigned short *str) {
             vv = v + h * (c / 16);
             SpriteInit(&gPracticeSprites[gDrawBufferIndex][gPracticeSpriteCount], x, y - h,
                           u & 0xFE, vv & 0xFF,
-                          gFontClut + ((*str >> 8) & 0xF), w, h);
+                          ((short)gFontClut) + ((*str >> 8) & 0xF), w, h);
             AddPrim(&gOrderingTables[gDrawBufferIndex].ot[3], &gPracticeSprites[gDrawBufferIndex][gPracticeSpriteCount]);
             gPracticeSpriteCount++;
         } else {
@@ -411,17 +281,17 @@ void PracticeDrawBackground(void) {
 
 void PracticeResetPanels(void) {
     short a[5][5];
-    MenuPos b;
+    PanelMaterialTable b;
     short i;
 
     memset(a, 0, sizeof(a));
     b = kPanelMaterials;
     for (i = 0; i != 5; i++) {
-        gPracticePanels[i].unk0 = a[i][0];
-        gPracticePanels[i].sub.v[0] = b.v[i][0];
-        gPracticePanels[i].sub.v[1] = b.v[i][1];
-        gPracticePanels[i].sub.v[2] = b.v[i][2];
-        gPracticePanels[i].unkA0C = 0;
+        gPracticePanels[i].angle = a[i][0];
+        gPracticePanels[i].material.brightness = b.values[i][0];
+        gPracticePanels[i].material.highlightWidth = b.values[i][1];
+        gPracticePanels[i].material.highlightLevel = b.values[i][2];
+        gPracticePanels[i].spinPhase = 0;
     }
     for (i = 0; i != 5; i++) {
         gPanelSlotFields[i] = -1;
@@ -526,53 +396,3 @@ void PanelDrawDigit(unsigned char *dst, unsigned char *src) {
 
 INCLUDE_RODATA("asm/nonmatchings/menu/practice_draw", kReplayMenuPictureFile);
 
-typedef struct {
-    short unk0;
-    short unk2;
-    short unk4;
-    short unk6;
-    unsigned char unk8[8];
-} Unk800B5190; /* 0x10 */
-Unk800B5190 *CardGetFileEntry(short i);
-
-DR_MODE **gMenuDrawModes;
-SPRT **gMenuSprites;
-void (*gMenuDrawCallback)(void);
-short gMenuDialog;
-short gMenuCardFile;
-short gMenuPlayedFile;
-short gMenuBufferReplay;
-short gNameEntryBlocks;
-short gNameEntryResult;
-short gNameEntryArea;
-extern unsigned short kReplayMenuActions[];
-extern unsigned char kDefaultNamePrefix[];
-extern unsigned char gNameEntryOldText[];
-void MenuResetState(void);
-void SetDispMask(int);
-void MenuSlideOutMain(short);
-void DrawSync(int);
-short MenuSelectMainItem(short flag, short mode);
-short MenuSelectCardFile(short flag);
-short MenuSelectBufferReplay(short flag);
-short MenuEditReplayName(short flag);
-short DialogConfirmReplay(int a0);
-int ReplayCheckCard(void);
-short CardLoadReplay(short slot);
-void DialogShowFileBroken(void);
-void DialogShowLoadFailed(void);
-short *ReplayGetInfo(short);
-short DialogConfirmSaveReplay(int a0);
-int ReplaySaveWithDialogs(short arg);
-int DialogConfirmDelete(void);
-int ReplayDeleteFile(short a0);
-void DialogShowDeleteDone(void);
-void MenuSlideOutFileList(void);
-short DialogConfirmRename(int a0);
-int ReplayRenameFile(short a0);
-void DialogShowRenameDone(void);
-int DialogConfirmQuit(void);
-int DialogConfirmLoad(void);
-int GameDataLoadWithDialogs(void);
-int DialogConfirmSave(void);
-int GameDataSaveWithDialogs(void);

@@ -1,76 +1,25 @@
 #include "common.h"
+#include "psyq/libgpu.h"
+#include "game/collision.h"
+#include "game/enemy.h"
+#include "game/gimmick.h"
+#include "game/main.h"
+#include "game/map.h"
+#include "game/object.h"
+#include "game/player.h"
+#include "game/sound.h"
+#include "game/sprite.h"
+#include "game/stage.h"
+#include "game/util.h"
 
 /* object type descriptor (0x3C bytes) */
-typedef struct ObjDef {
-    short unk0;
-    short unk2;             /* 0x02: sprite set index */
-    int unk4;
-    void (*unk8)(struct Obj *);  /* 0x08 */
-    char padC[0x1E];
-    short unk2A;            /* 0x2A */
-    char pad2C[0xC];
-    short unk38;            /* 0x38 */
-    short unk3A;
-} ObjDef;
-
-typedef struct Obj {
-    unsigned short unk0;    /* 0x00 */
-    short pad2;
-    int unk4;               /* 0x04 */
-    int unk8;               /* 0x08 */
-    int unkC;               /* 0x0C */
-    int unk10;              /* 0x10 */
-    int unk14;              /* 0x14 */
-    short unk18;            /* 0x18 */
-    short unk1A;            /* 0x1A */
-    short unk1C;            /* 0x1C */
-    short unk1E;            /* 0x1E */
-    short unk20;            /* 0x20 */
-    short unk22;            /* 0x22 */
-    short unk24;            /* 0x24 */
-    short unk26;            /* 0x26 */
-    struct ObjDef *unk28;   /* 0x28 */
-    short unk2C;            /* 0x2C */
-    short unk2E;            /* 0x2E */
-    short unk30;            /* 0x30 */
-    short unk32;            /* 0x32 */
-} Obj;
-
-typedef struct {
-    short a, b, c, d;
-} Quad;
-
-typedef struct {
-    short x, y, w, h;
-    unsigned short u, v;
-    short tpage;
-    unsigned short clut;
-} SprDef;
 
 short gPerchPointCount;
 short gDrawBufferIndex;           /* current buffer index */
-extern Quad gPerchPoints[];
-extern SprDef gSpriteDefs[];
-extern short gDoorLayerScrollX[];  /* camera x */
-extern short gDoorLayerScrollY[];  /* camera y */
-extern short gCameraCenterX[];
+
 extern short gCameraCenterY[];
 
-void *SpriteDraw(void *ot, short x, short y, short flags, SprDef *d);
-void SetShadeTex(void *p, int abe);
-void *SpriteDrawRotatedScaled(void *ot, short x, short y, short flags, SprDef *d, short ang, short sc);
-void SoundPlaySe(short id);
-void PlayerAddScore(void *p, short a);
 int MathAtan2(int dx, int dy);
-
-extern short kSinTable[];  /* sine table */
-extern char gPlayer[];   /* player */
-extern short gWaterLevel;    /* water level */
-
-int CollideMove16x32(Obj *o);
-void ObjectKill(Obj *o);
-short ObjectFallAndMove(Obj *o);
-short ObjectMoveAndLand(Obj *o);
 
 /* ordering-table slot of the current buffer; as an inline helper the
  * symbol+slot offset stays unfolded (lui/addiu sym; addiu pri*4) */
@@ -79,16 +28,14 @@ static inline unsigned int *OtSlotCurrent(short pri) {
 }
 
 int ObjectRandom(void);
-void TadpoleUpdateCommon(Obj *o, short mode);
 
-extern short gBossDefeated;
 short gMapWidth;           /* map width */
 unsigned char *gMapShapes;  /* collision map */
 unsigned char *gMapAttrs;
 
-void DropFishUpdateStunnedUnused(Obj *o) {
-    o->unk2E = 0;
-    o->unk32 = 0;
+void DropFishUpdateStunnedUnused(Object *o) {
+    o->timer = 0;
+    o->work32 = 0;
     ObjectUpdateStunned(o);
 }
 
@@ -97,10 +44,10 @@ void PerchResetPoints(void) {
 
     gPerchPointCount = 3;
     for (i = 0; i < 3; i++) {
-        gPerchPoints[i].a = 0;
-        gPerchPoints[i].b = 0;
-        gPerchPoints[i].c = -12;
-        gPerchPoints[i].d = 0;
+        gPerchPoints[i].x = 0;
+        gPerchPoints[i].y = 0;
+        gPerchPoints[i].depth = -12;
+        gPerchPoints[i].flags = 0;
     }
 }
 
@@ -108,22 +55,22 @@ short PerchAddPoint(short a, short b, short c, short d) {
     if (gPerchPointCount >= 0x20) {
         return 1;
     }
-    gPerchPoints[gPerchPointCount].a = a;
-    gPerchPoints[gPerchPointCount].b = b;
-    gPerchPoints[gPerchPointCount].c = c;
-    gPerchPoints[gPerchPointCount].d = d;
+    gPerchPoints[gPerchPointCount].x = a;
+    gPerchPoints[gPerchPointCount].y = b;
+    gPerchPoints[gPerchPointCount].depth = c;
+    gPerchPoints[gPerchPointCount].flags = d;
     gPerchPointCount++;
     return gPerchPointCount - 1;
 }
 
-void BirdStartFlapping(Obj *o) {
-    o->unk30 = (ObjectRandom() & 0x1FF) - 0x100;
-    o->unk2E = (ObjectRandom() & 0x3F) + 0x5A;
-    o->unk2C = (o->unk2C & ~7) | 1;
+void BirdStartFlapping(Object *o) {
+    o->work30 = (ObjectRandom() & 0x1FF) - 0x100;
+    o->timer = (ObjectRandom() & 0x3F) + 0x5A;
+    o->state = (o->state & ~7) | 1;
 }
 
-void BirdStepDepthToZero(Obj *o) {
-    int v = o->unk32;
+void BirdStepDepthToZero(Object *o) {
+    int v = o->work32;
 
     if (v != 0) {
         if (v >= 0) {
@@ -131,23 +78,23 @@ void BirdStepDepthToZero(Obj *o) {
         } else {
             v++;
         }
-        o->unk32 = v;
+        o->work32 = v;
     }
 }
 
-void TadpoleDraw(Obj *o) {
-    SprDef *p;
+void TadpoleDraw(Object *o) {
+    SpriteDef *p;
     short x, y;
     unsigned char *prim;
     short v;
     int cy;
 
-    p = &gSpriteDefs[o->unk28->unk2];
-    x = ((o->unk4 >> 8) - gCameraCenterX[0]) * 60 / 64 + 0xA0;
-    y = ((o->unk8 >> 8) - (cy = gCameraCenterY[0] - 16)) * 60 / 64 + 0x62;
-    prim = SpriteDraw(OtSlotCurrent(32), x, y, o->unk0, &p[(o->unk1C >> 8) + 1]);
-    if (prim != 0 && (o->unk2C & 7) == 2) {
-        v = o->unk30 - 0x20;
+    p = &gSpriteDefs[o->def->spriteBase];
+    x = ((o->x >> 8) - gCameraCenterX[0]) * 60 / 64 + 0xA0;
+    y = ((o->y >> 8) - (cy = gCameraCenterY[0] - 16)) * 60 / 64 + 0x62;
+    prim = SpriteDraw(OtSlotCurrent(32), x, y, ((unsigned short)o->flags), &p[(o->animFrame >> 8) + 1]);
+    if (prim != 0 && (o->state & 7) == 2) {
+        v = o->work30 - 0x20;
         if (v < 0) {
             v = 0;
         }
@@ -160,174 +107,167 @@ void TadpoleDraw(Obj *o) {
 
 INCLUDE_RODATA("asm/nonmatchings/boss/boss_update", kLadderTilePattern);
 
-extern u16 kTadpoleSpitFrames[];
-extern u16 kTadpoleChargeSpeed[];
-extern short kTadpoleLastPhase[];
-void *ObjectSpawnChild(int x, int y, int id, int flags);
-
 /* same as ObjectNoGroundAhead (code_8002F20C), inlined here */
-static inline int ObjectNoGroundAheadInline(Obj *o, short dx) {
-    int x; short col; short idx; x = o->unk4 >> 11; if (o->unk0 & 1) col = x - dx; else col = x + dx; if ((u16)col < (u16)gMapWidth) { idx = col + ((o->unk8 >> 11) + 8) * gMapWidth; for (col = 0; col < 8; col++) { if (gMapShapes[idx]) break; idx -= (u16)gMapWidth; } if (col < 8) goto found; } return 1; found: return 0;
+static inline int ObjectNoGroundAheadInline(Object *o, short dx) {
+    int x; short col; short idx; x = o->x >> 11; if (((unsigned short)o->flags) & 1) col = x - dx; else col = x + dx; if ((u16)col < (u16)gMapWidth) { idx = col + ((o->y >> 11) + 8) * gMapWidth; for (col = 0; col < 8; col++) { if (gMapShapes[idx]) break; idx -= (u16)gMapWidth; } if (col < 8) goto found; } return 1; found: return 0;
 }
 
-void TadpoleUpdateCommon(Obj *o, short mode) {
+void TadpoleUpdateCommon(Object *o, short mode) {
     char *pl;
     u16 flags;
     int vy;
     u16 v;
 
-    pl = gPlayer;
-    flags = o->unk0;
-    vy = o->unk10;
-    switch (o->unk2C & 0xF) {
+    pl = (char *)&gPlayer;
+    flags = ((unsigned short)o->flags);
+    vy = o->vy;
+    switch (o->state & 0xF) {
     case 0:
     case 4:
-        o->unkC = 0;
-        if (o->unk0 & 2) {
-            if (--o->unk2E <= 0) {
-                o->unk2E = 0;
-                o->unk30 = 0;
-                o->unk2C++;
+        o->vx = 0;
+        if (((unsigned short)o->flags) & 2) {
+            if (--o->timer <= 0) {
+                o->timer = 0;
+                o->work30 = 0;
+                o->state++;
             }
         }
-        o->unk1C = 0x600;
+        o->animFrame = 0x600;
         break;
     case 1:
-        if (o->unk0 & 2) {
-            if (o->unk2E == 0 && ++o->unk30 >= 4 && (o->unk2C & 0xF0)) {
-                o->unk0 ^= 2;
-                o->unk2C = (o->unk2C & 0xFFF0) | 2;
-                o->unk2E = kTadpoleSpitFrames[(o->unk2C >> 4) & 0xF];
+        if (((unsigned short)o->flags) & 2) {
+            if (o->timer == 0 && ++o->work30 >= 4 && (o->state & 0xF0)) {
+                o->flags ^= 2;
+                o->state = (o->state & 0xFFF0) | 2;
+                o->timer = kTadpoleSpitFrames[(o->state >> 4) & 0xF];
                 break;
             }
-            if (++o->unk2E >= 0x1E) {
-                if (o->unk1A == 5) {
-                    o->unk2E = 0;
-                    o->unk30 = 0;
-                    o->unk2C = (o->unk2C & 0xFFF0) | 3;
+            if (++o->timer >= 0x1E) {
+                if (o->floorAttr == 5) {
+                    o->timer = 0;
+                    o->work30 = 0;
+                    o->state = (o->state & 0xFFF0) | 3;
                     break;
                 }
-                o->unkC = (o->unk0 & 1) ? -0x180 : 0x180;
-                o->unk10 = -0x800;
-                o->unk2E = 6;
+                o->vx = (((unsigned short)o->flags) & 1) ? -0x180 : 0x180;
+                o->vy = -0x800;
+                o->timer = 6;
             } else {
-                o->unkC = 0;
+                o->vx = 0;
             }
-            o->unk1C = 0x600;
-        } else if (o->unk2E != 0) {
-            o->unk2E--;
-            o->unk1C = 0x700;
+            o->animFrame = 0x600;
+        } else if (o->timer != 0) {
+            o->timer--;
+            o->animFrame = 0x700;
         } else {
-            o->unk1C = 0x800;
+            o->animFrame = 0x800;
         }
         break;
     case 2:
-        o->unkC = 0;
-        if (--o->unk2E == 0) {
-            o->unk2E = 0x3C;
-            o->unk2C &= 0xFFF0;
+        o->vx = 0;
+        if (--o->timer == 0) {
+            o->timer = 0x3C;
+            o->state &= 0xFFF0;
             break;
         }
-        if ((o->unk2E & 0x1F) == 0) {
-            if (ObjectSpawnChild(o->unk4, o->unk8, o->unk22 + 1, (o->unk0 ^ 1) & 1)) {
+        if ((o->timer & 0x1F) == 0) {
+            if (ObjectSpawnChild(o->x, o->y, o->type + 1, (((unsigned short)o->flags) ^ 1) & 1)) {
                 SoundPlaySe(0x1D);
             }
         }
-        o->unk1C = (o->unk2E & 8) ? 0x900 : 0xA00;
+        o->animFrame = (o->timer & 8) ? 0x900 : 0xA00;
         break;
     case 3:
-        switch (o->unk30) {
+        switch (o->work30) {
         case 0:
         default:
-            if (++o->unk2E < 10) {
-                o->unkC = 0;
+            if (++o->timer < 10) {
+                o->vx = 0;
             } else {
-                o->unk2E = 0;
-                o->unk30++;
+                o->timer = 0;
+                o->work30++;
             }
             break;
         case 1:
-            o->unkC = (o->unk0 & 1) ? -0x180 : 0x180;
-            if (++o->unk2E >= 0x14) {
-                o->unk2E = 0;
-                o->unk30++;
+            o->vx = (((unsigned short)o->flags) & 1) ? -0x180 : 0x180;
+            if (++o->timer >= 0x14) {
+                o->timer = 0;
+                o->work30++;
             }
-            o->unk1C += 0x20;
-            if (o->unk1C >= 0x600) {
-                o->unk1C &= 0xFF;
+            o->animFrame += 0x20;
+            if (o->animFrame >= 0x600) {
+                o->animFrame &= 0xFF;
             }
             break;
         case 2:
-            o->unkC = (o->unk0 & 1) ? 0x180 : -0x180;
-            if (++o->unk2E >= 0x14) {
-                o->unk2E = 0x5A;
-                o->unk1C = 0x600;
-                o->unk2C = (o->unk2C & 0xFFF0) | 4;
-                o->unk0 ^= 1;
-                o->unk2C += 0x10;
+            o->vx = (((unsigned short)o->flags) & 1) ? 0x180 : -0x180;
+            if (++o->timer >= 0x14) {
+                o->timer = 0x5A;
+                o->animFrame = 0x600;
+                o->state = (o->state & 0xFFF0) | 4;
+                o->flags ^= 1;
+                o->state += 0x10;
                 break;
             }
-            o->unk1C -= 0x20;
-            if (o->unk1C < 0) {
-                o->unk1C = (o->unk1C & 0xFF) | 0x500;
+            o->animFrame -= 0x20;
+            if (o->animFrame < 0) {
+                o->animFrame = (o->animFrame & 0xFF) | 0x500;
             }
             break;
         }
         break;
     case 5:
-        { int s; v = kTadpoleChargeSpeed[(unsigned char)o->unk2C >> 4]; if (o->unk0 & 1) s = -(short)v; else s = (short)v; o->unkC = s; }
+        { int s; v = kTadpoleChargeSpeed[(unsigned char)o->state >> 4]; if (((unsigned short)o->flags) & 1) s = -(short)v; else s = (short)v; o->vx = s; }
         if (ObjectNoGroundAheadInline(o, 4)) {
-            if ((o->unk2C & 0xF0) >= kTadpoleLastPhase[mode]) {
-                o->unk2C = (o->unk2C & 0xFFF0) | 7;
-                o->unk2E = 0x1E;
+            if ((o->state & 0xF0) >= kTadpoleLastPhase[mode]) {
+                o->state = (o->state & 0xFFF0) | 7;
+                o->timer = 0x1E;
             } else {
-                o->unk2C++;
-                o->unk2E = 0x78;
+                o->state++;
+                o->timer = 0x78;
             }
         }
-        o->unk1C += (short)kTadpoleChargeSpeed[(unsigned char)o->unk2C >> 4] >> 3;
-        if (o->unk1C >= 0x600) {
-            o->unk1C &= 0xFF;
+        o->animFrame += (short)kTadpoleChargeSpeed[(unsigned char)o->state >> 4] >> 3;
+        if (o->animFrame >= 0x600) {
+            o->animFrame &= 0xFF;
         }
         break;
     case 6:
-        o->unkC = 0;
-        if (--o->unk2E == 0) {
-            o->unk2E = 0;
-            o->unk30 = 0;
-            o->unk0 ^= 1;
-            o->unk2C = (o->unk2C & 0xFFF0) | 1;
+        o->vx = 0;
+        if (--o->timer == 0) {
+            o->timer = 0;
+            o->work30 = 0;
+            o->flags ^= 1;
+            o->state = (o->state & 0xFFF0) | 1;
         }
-        o->unk1C = 0x600;
+        o->animFrame = 0x600;
         break;
     case 7:
-        if (o->unk0 & 2) {
-            o->unkC = 0;
-            if (--o->unk2E == 0) {
-                o->unkC = (o->unk0 & 1) ? -0x200 : 0x200;
-                o->unk10 = -0x800;
-                PlayerAddScore(pl, o->unk28->unk2A);
-                o->unk2E = 6;
+        if (((unsigned short)o->flags) & 2) {
+            o->vx = 0;
+            if (--o->timer == 0) {
+                o->vx = (((unsigned short)o->flags) & 1) ? -0x200 : 0x200;
+                o->vy = -0x800;
+                PlayerAddScore(pl, o->def->score);
+                o->timer = 6;
                 gBossDefeated++;
             }
-            o->unk1C = 0x600;
-        } else if (o->unk2E != 0) {
-            o->unk2E--;
-            o->unk1C = 0x700;
+            o->animFrame = 0x600;
+        } else if (o->timer != 0) {
+            o->timer--;
+            o->animFrame = 0x700;
         } else {
-            o->unk1C = 0x800;
+            o->animFrame = 0x800;
         }
         break;
     }
     ObjectFallAndMove(o);
-    if ((o->unk0 & 2) && !(flags & 2) && vy >= 0x200) {
+    if ((((unsigned short)o->flags) & 2) && !(flags & 2) && vy >= 0x200) {
         SoundPlaySe(0x1F);
     }
 }
 
-void ObjectSplashAtWater(Obj *o, int y, int a);
-
-void FrogUpdate(Obj *o) {
+void FrogUpdate(Object *o) {
     int y;
     int vy;
     int d;
@@ -335,50 +275,50 @@ void FrogUpdate(Obj *o) {
     short t;
     u16 st;
 
-    st = o->unk2C;
-    if (o->unk2C & 0x8000) {
-        if (o->unk2C < -0x7FF0) {
-            o->unk1C = (-0x7FF1 - st) * 32 + 0x100;
-            if (o->unkC != 0) {
-                if (o->unkC >= 0) {
-                    o->unkC -= 16;
-                    if (o->unkC < 0) {
-                        o->unkC = 0;
+    st = o->state;
+    if (o->state & 0x8000) {
+        if (o->state < -0x7FF0) {
+            o->animFrame = (-0x7FF1 - st) * 32 + 0x100;
+            if (o->vx != 0) {
+                if (o->vx >= 0) {
+                    o->vx -= 16;
+                    if (o->vx < 0) {
+                        o->vx = 0;
                     }
                 } else {
-                    o->unkC += 16;
-                    if (o->unkC >= 0) {
-                        o->unkC = 0;
+                    o->vx += 16;
+                    if (o->vx >= 0) {
+                        o->vx = 0;
                     }
                 }
             }
-            if (--o->unk2C == 0x7FFF) {
-                o->unk2C = 0x40;
-                o->unk2E = 0;
-                o->unk30 = 0;
-                o->unk0 &= ~0x1000;
+            if (--o->state == 0x7FFF) {
+                o->state = 0x40;
+                o->timer = 0;
+                o->work30 = 0;
+                o->flags &= ~0x1000;
             }
         } else {
-            o->unk1C = 0;
-            if ((o->unk8 >> 8) >= gWaterLevel) {
-                o->unk2C = -0x7FE0;
-            } else if (o->unk0 & 2) {
-                if (--o->unk2C >= -0x7FF0) {
-                    t = o->unk2C + 0x7FF0;
-                    o->unk10 = -(t << 6) - 0x100;
+            o->animFrame = 0;
+            if ((o->y >> 8) >= gWaterLevel) {
+                o->state = -0x7FE0;
+            } else if (((unsigned short)o->flags) & 2) {
+                if (--o->state >= -0x7FF0) {
+                    t = o->state + 0x7FF0;
+                    o->vy = -(t << 6) - 0x100;
                 } else {
-                    o->unkC = 0;
+                    o->vx = 0;
                 }
             }
         }
     } else {
-        if (++o->unk30 > 0x708) {
+        if (++o->work30 > 0x708) {
             ObjectKill(o);
             return;
         }
-        y = o->unk8;
-        vy = o->unk10;
-        if (!(o->unk0 & 2)) {
+        y = o->y;
+        vy = o->vy;
+        if (!(((unsigned short)o->flags) & 2)) {
             if ((y >> 8) >= gWaterLevel) {
                 d = y - (gWaterLevel << 8) - 0x1800;
                 if (d >= 0x800) {
@@ -387,90 +327,90 @@ void FrogUpdate(Obj *o) {
                 if (d < -0x1000) {
                     d = -0x1000;
                 }
-                o->unk10 = vy - (d >> 6);
-                if (o->unk10 >= -0x400 && o->unk10 < -0x200) {
-                    o->unk10 = -0x200;
+                o->vy = vy - (d >> 6);
+                if (o->vy >= -0x400 && o->vy < -0x200) {
+                    o->vy = -0x200;
                 }
-                if (o->unk10 > 0x200) {
-                    o->unk10 = 0x200;
+                if (o->vy > 0x200) {
+                    o->vy = 0x200;
                 }
                 if (vy >= 0) {
-                    if (o->unk10 < 0) {
-                        if (o->unkC == 0 || (u16)ObjectRandom() < 0x3000) {
-                            o->unk0 ^= 1;
+                    if (o->vy < 0) {
+                        if (o->vx == 0 || (u16)ObjectRandom() < 0x3000) {
+                            o->flags ^= 1;
                         }
-                        o->unkC = (o->unk0 & 1) ? -0x200 : 0x200;
-                        o->unk2E = 0x14;
+                        o->vx = (((unsigned short)o->flags) & 1) ? -0x200 : 0x200;
+                        o->timer = 0x14;
                     }
                 }
                 if (vy < 0) {
-                    if (o->unk10 >= 0 && (u16)ObjectRandom() < 0x6000) {
-                        o->unk10 = -0x480;
+                    if (o->vy >= 0 && (u16)ObjectRandom() < 0x6000) {
+                        o->vy = -0x480;
                     }
                 }
-                if (o->unkC != 0) {
-                    if (o->unkC >= 0) {
-                        o->unkC -= 4;
-                        if (o->unkC < 0) {
-                            o->unkC = 0;
+                if (o->vx != 0) {
+                    if (o->vx >= 0) {
+                        o->vx -= 4;
+                        if (o->vx < 0) {
+                            o->vx = 0;
                         }
                     } else {
-                        o->unkC += 4;
-                        if (o->unkC >= 0) {
-                            o->unkC = 0;
+                        o->vx += 4;
+                        if (o->vx >= 0) {
+                            o->vx = 0;
                         }
                     }
                 }
-                if (o->unk2E != 0) {
-                    o->unk2E--;
-                    o->unk1C = 0xA00;
+                if (o->timer != 0) {
+                    o->timer--;
+                    o->animFrame = 0xA00;
                 } else {
-                    o->unk1C = 0x900;
+                    o->animFrame = 0x900;
                 }
                 if (ObjectMoveAndLand(o)) {
                     ObjectKill(o);
                     return;
                 }
             } else {
-                o->unk1C = 0x700;
-                if (o->unk10 < -0xFF) {
-                    o->unk1C = 0x600;
+                o->animFrame = 0x700;
+                if (o->vy < -0xFF) {
+                    o->animFrame = 0x600;
                 }
-                if (o->unk10 >= 0x100) {
-                    o->unk1C = 0x800;
+                if (o->vy >= 0x100) {
+                    o->animFrame = 0x800;
                 }
                 if (ObjectFallAndMove(o)) {
                     ObjectKill(o);
                     return;
                 }
             }
-            if (o->unk10 > 0x200) {
+            if (o->vy > 0x200) {
                 ObjectSplashAtWater(o, y, 2);
             }
             return;
         }
-        if (--o->unk2C >= 0) {
-            o->unk10 = 0;
-            o->unkC = 0;
-            d = o->unk2C & 0x1F;
+        if (--o->state >= 0) {
+            o->vy = 0;
+            o->vx = 0;
+            d = o->state & 0x1F;
             if (d >= 0x10) {
                 if (d == 0x1F) {
                     SoundPlaySe(0x1E);
                 }
-                o->unk1C = (o->unk2C & 4) ? 0x400 : 0x500;
+                o->animFrame = (o->state & 4) ? 0x400 : 0x500;
             } else {
-                o->unk1C = 0x300;
+                o->animFrame = 0x300;
             }
         } else {
             r = ObjectRandom();
             t = ((u16)r >= 0x4000) ? 0x10 : 0x60;
-            o->unk2C = t;
+            o->state = t;
             if ((r & 0xFF) < 0x40) {
-                o->unk0 ^= 1;
+                o->flags ^= 1;
             }
-            o->unkC = (o->unk0 & 1) ? -0x180 : 0x180;
-            o->unk10 = -0x500;
-            o->unk1C = 0x600;
+            o->vx = (((unsigned short)o->flags) & 1) ? -0x180 : 0x180;
+            o->vy = -0x500;
+            o->animFrame = 0x600;
         }
     }
     if (ObjectFallAndMove(o)) {
@@ -478,32 +418,9 @@ void FrogUpdate(Obj *o) {
     }
 }
 
-typedef struct {
-    unsigned int tag;
-    unsigned char r0, g0, b0, code;
-    short x0, y0;
-    unsigned char u0, v0;
-    unsigned short clut;
-    short w, h;
-} SPRT;
-
-typedef struct {
-    short v[24];
-} Pat24;
-
-extern Pat24 kLadderTilePattern;
-extern short gSpritePacketPos;
-extern short gSpritePackets[][0x200];
-void SetSprt(void *p);
-void SetSemiTrans(void *p, int abr);
-unsigned short GetClut(int x, int y);
-void AddPrim(void *ot, void *p);
-unsigned short GetTPage(int tp, int abr, int x, int y);
-void SetDrawMode(void *p, int dfe, int dtd, int tpage, void *tw);
-
-void ExitLadderDraw(Obj *o) {
+void ExitLadderDraw(Object *o) {
     short cols[8];
-    Pat24 tbl;
+    LadderPattern tbl;
     short idx, n, y8;
     short i, k, j, m, l, start;
     short bl, len, best;
@@ -512,13 +429,13 @@ void ExitLadderDraw(Obj *o) {
     SPRT *s;
 
     tbl = kLadderTilePattern;
-    idx = (o->unk8 >> 11) * gMapWidth + (o->unk4 >> 11) - 1;
-    n = o->unk2C >> 3;
+    idx = (o->y >> 11) * gMapWidth + (o->x >> 11) - 1;
+    n = o->state >> 3;
     if (n != 0) {
         n++;
     }
-    x = ((o->unk4 >> 8) - gCameraCenterX[0]) * 60 / 64 + 0x96;
-    y8 = o->unk8 >> 8;
+    x = ((o->x >> 8) - gCameraCenterX[0]) * 60 / 64 + 0x96;
+    y8 = o->y >> 8;
     if ((u16)(x + 0x20) >= 0x160) {
         return;
     }
@@ -545,13 +462,13 @@ void ExitLadderDraw(Obj *o) {
             bl = 0;
             best = 0;
             for (m = 0; m < 24; m++) {
-                if (cols[j] == 0 || cols[j] == tbl.v[m]) {
+                if (cols[j] == 0 || cols[j] == tbl.kinds[m]) {
                     for (l = 1; m + l < 24 && start + l < n; l++) {
                         if (cols[j + l] == 0) {
                             l++;
                             break;
                         }
-                        if (cols[j + l] != tbl.v[m + l]) {
+                        if (cols[j + l] != tbl.kinds[m + l]) {
                             break;
                         }
                     }
@@ -623,264 +540,252 @@ void ExitLadderDraw(Obj *o) {
     }
 }
 
-Obj *ObjectSpawnInPuff(int x, int y, short type);
-
-void ExitLadderUpdate(Obj *o) {
+void ExitLadderUpdate(Object *o) {
     short t;
     short idx;
 
-    if (gBossDefeated != 0 && o->unk2C < o->unk30) {
-        o->unk2C++;
-        if ((o->unk2C & 7) == 7) {
-            t = o->unk2C >> 3;
-            idx = ((o->unk8 >> 11) + t) * gMapWidth + (o->unk4 >> 11) - 1;
+    if (gBossDefeated != 0 && o->state < o->work30) {
+        o->state++;
+        if ((o->state & 7) == 7) {
+            t = o->state >> 3;
+            idx = ((o->y >> 11) + t) * gMapWidth + (o->x >> 11) - 1;
             if (gMapShapes[idx] == 0 && gMapShapes[idx + 1] == 0) {
                 gMapAttrs[idx] = 1;
                 gMapAttrs[idx + 1] = 0;
-                ObjectSpawnInPuff(o->unk4, o->unk8 + ((t + 1) << 11), 0);
+                ObjectSpawnInPuff(o->x, o->y + ((t + 1) << 11), 0);
             }
         }
     }
 }
 
-
-extern short kLeggedBarrelScript[];  /* animation script: (state, frames) pairs */
-extern short gEnemyLoad;
-void *ObjectSpawnChild(int x, int y, int id, int flags);
-
 /* the walk-cycle tail is duplicated in every state of the original
  * (only the final unk1C store is cross-jumped), so it is a macro */
 #define WALK_ANIM(o)                                        \
-    if (!((o)->unk30 & 0xF)) {                              \
-        (o)->unk1C = 0xF00;                                 \
+    if (!((o)->work30 & 0xF)) {                              \
+        (o)->animFrame = 0xF00;                                 \
     } else {                                                \
-        if ((o)->unkC > 0) {                                \
-            (o)->unk0 &= ~1;                                \
+        if ((o)->vx > 0) {                                \
+            (o)->flags &= ~1;                                \
         }                                                   \
-        if ((o)->unkC < 0) {                                \
-            (o)->unk0 |= 1;                                 \
+        if ((o)->vx < 0) {                                \
+            (o)->flags |= 1;                                 \
         }                                                   \
-        (o)->unk1C += 0x30;                                 \
-        if ((o)->unk1C < 0x900) {                           \
-            (o)->unk1C = ((o)->unk1C & 0xFF) | 0xE00;       \
+        (o)->animFrame += 0x30;                                 \
+        if ((o)->animFrame < 0x900) {                           \
+            (o)->animFrame = ((o)->animFrame & 0xFF) | 0xE00;       \
         }                                                   \
-        if ((o)->unk1C >= 0xF00) {                          \
-            (o)->unk1C = ((o)->unk1C & 0xFF) | 0x900;       \
+        if ((o)->animFrame >= 0xF00) {                          \
+            (o)->animFrame = ((o)->animFrame & 0xFF) | 0x900;       \
         }                                                   \
     }
 
 #define FRICTION(o, d)                                      \
-    if ((o)->unkC >= 0) {                                   \
-        (o)->unkC -= (d);                                   \
-        if ((o)->unkC < 0) {                                \
-            (o)->unkC = 0;                                  \
+    if ((o)->vx >= 0) {                                   \
+        (o)->vx -= (d);                                   \
+        if ((o)->vx < 0) {                                \
+            (o)->vx = 0;                                  \
         }                                                   \
     } else {                                                \
-        (o)->unkC += (d);                                   \
-        if ((o)->unkC >= 0) {                               \
-            (o)->unkC = 0;                                  \
+        (o)->vx += (d);                                   \
+        if ((o)->vx >= 0) {                               \
+            (o)->vx = 0;                                  \
         }                                                   \
     }
 
 #define APPROACH(o, lim)                                    \
-    if ((o)->unkC >= (lim)) {                               \
-        (o)->unkC -= 0x60;                                  \
-        if ((o)->unkC < (lim)) {                            \
-            (o)->unkC = (lim);                              \
+    if ((o)->vx >= (lim)) {                               \
+        (o)->vx -= 0x60;                                  \
+        if ((o)->vx < (lim)) {                            \
+            (o)->vx = (lim);                              \
         }                                                   \
     } else {                                                \
-        (o)->unkC += 0x60;                                  \
-        if ((o)->unkC >= (lim)) {                           \
-            (o)->unkC = (lim);                              \
+        (o)->vx += 0x60;                                  \
+        if ((o)->vx >= (lim)) {                           \
+            (o)->vx = (lim);                              \
         }                                                   \
     }
 
-void LeggedBarrelRunScript(Obj *o) {
+void LeggedBarrelRunScript(Object *o) {
     short st;
     short i;
     int lim;
 
-    if (o->unk0 & 2) {
-        o->unk30 = (o->unk30 & 0xFFF0) + 7;
-    } else if (o->unk30 & 0xF) {
-        o->unk30--;
+    if (((unsigned short)o->flags) & 2) {
+        o->work30 = (o->work30 & 0xFFF0) + 7;
+    } else if (o->work30 & 0xF) {
+        o->work30--;
     }
-    i = o->unk2C;
-    if (o->unk2E > 0 && --o->unk2E == 0) {
-        o->unk2C = (i += 2);
-        o->unk2E = kLeggedBarrelScript[i + 1];
+    i = o->state;
+    if (o->timer > 0 && --o->timer == 0) {
+        o->state = (i += 2);
+        o->timer = kLeggedBarrelScript[i + 1];
     }
     st = kLeggedBarrelScript[i];
     if (st < 4 || st == 15) {
-        if (o->unk0 & 2) {
+        if (((unsigned short)o->flags) & 2) {
             FRICTION(o, 0x40);
         }
-        if (o->unk30 & 0xF) {
+        if (o->work30 & 0xF) {
             switch (st) {
             case 0:
             default:
-                o->unk1C = 0;
+                o->animFrame = 0;
                 break;
             case 1:
-                o->unk1C += 0x40;
-                if (o->unk1C < 0x500) {
-                    o->unk1C = 0x500;
+                o->animFrame += 0x40;
+                if (o->animFrame < 0x500) {
+                    o->animFrame = 0x500;
                 }
-                if (o->unk1C > 0x800) {
-                    o->unk1C = 0x800;
+                if (o->animFrame > 0x800) {
+                    o->animFrame = 0x800;
                 }
                 break;
             case 15:
-                if (gEnemyLoad != 0 && o->unk2E < 4) {
-                    o->unk2E = 4;
+                if (gEnemyLoad != 0 && o->timer < 4) {
+                    o->timer = 4;
                 }
                 /* fallthrough */
             case 2:
-                o->unk1C -= 0x40;
-                if (o->unk1C < 0x500) {
-                    o->unk1C = 0;
+                o->animFrame -= 0x40;
+                if (o->animFrame < 0x500) {
+                    o->animFrame = 0;
                 }
-                if (o->unk1C > 0x800) {
-                    o->unk1C = 0x800;
+                if (o->animFrame > 0x800) {
+                    o->animFrame = 0x800;
                 }
                 break;
             case 3:
-                o->unk1C += 0x30;
-                if (o->unk1C < 0x100) {
-                    o->unk1C = (o->unk1C & 0xFF) | 0x400;
+                o->animFrame += 0x30;
+                if (o->animFrame < 0x100) {
+                    o->animFrame = (o->animFrame & 0xFF) | 0x400;
                 }
-                if (o->unk1C >= 0x500) {
-                    o->unk1C = (o->unk1C & 0xFF) | 0x100;
+                if (o->animFrame >= 0x500) {
+                    o->animFrame = (o->animFrame & 0xFF) | 0x100;
                 }
-                if ((o->unk2E & 0x1F) == 0x10) {
-                    if (ObjectSpawnChild(o->unk4, o->unk8, 9, 0)) {
+                if ((o->timer & 0x1F) == 0x10) {
+                    if (ObjectSpawnChild(o->x, o->y, 9, 0)) {
                         SoundPlaySe(0x1B);
                     }
                 }
                 break;
             }
         } else {
-            o->unk1C = 0xF00;
+            o->animFrame = 0xF00;
         }
     } else if (st == 4) {
-        if (o->unk0 & 2) {
+        if (((unsigned short)o->flags) & 2) {
             lim = -0x200;
             APPROACH(o, lim);
         }
         WALK_ANIM(o);
     } else if (st == 5) {
-        if (o->unk0 & 2) {
+        if (((unsigned short)o->flags) & 2) {
             lim = 0x200;
             APPROACH(o, lim);
         }
         WALK_ANIM(o);
     } else if (st == 6) {
-        if (o->unk0 & 2) {
-            o->unkC = -0x200;
-            o->unk10 = -0x400;
+        if (((unsigned short)o->flags) & 2) {
+            o->vx = -0x200;
+            o->vy = -0x400;
         }
         WALK_ANIM(o);
     } else if (st == 7) {
-        if (o->unk0 & 2) {
-            o->unkC = 0x200;
-            o->unk10 = -0x400;
+        if (((unsigned short)o->flags) & 2) {
+            o->vx = 0x200;
+            o->vy = -0x400;
         }
         WALK_ANIM(o);
     } else if (st == 8) {
-        if (o->unk0 & 2) {
-            o->unkC = -0x200;
-            o->unk10 = -0x600;
+        if (((unsigned short)o->flags) & 2) {
+            o->vx = -0x200;
+            o->vy = -0x600;
         }
         WALK_ANIM(o);
     } else if (st == 9) {
-        if (o->unk0 & 2) {
-            o->unkC = 0x200;
-            o->unk10 = -0x600;
+        if (((unsigned short)o->flags) & 2) {
+            o->vx = 0x200;
+            o->vy = -0x600;
         }
         WALK_ANIM(o);
     } else if (st == 10) {
-        if (o->unk0 & 2) {
-            o->unkC = -0x100;
-            o->unk10 = -0x800;
-            o->unk30 |= 0x8000;
+        if (((unsigned short)o->flags) & 2) {
+            o->vx = -0x100;
+            o->vy = -0x800;
+            o->work30 |= 0x8000;
         }
         WALK_ANIM(o);
     } else if (st == 11) {
-        if (o->unk0 & 2) {
-            o->unkC = 0x100;
-            o->unk10 = -0x800;
-            o->unk30 |= 0x8000;
+        if (((unsigned short)o->flags) & 2) {
+            o->vx = 0x100;
+            o->vy = -0x800;
+            o->work30 |= 0x8000;
         }
         WALK_ANIM(o);
     } else if (st == 12) {
-        if (o->unk0 & 2) {
-            o->unk10 = -0x400;
+        if (((unsigned short)o->flags) & 2) {
+            o->vy = -0x400;
         } else {
             FRICTION(o, 0x10);
         }
-        if (o->unk30 & 0xF) {
-            o->unk1C = 0x800;
+        if (o->work30 & 0xF) {
+            o->animFrame = 0x800;
         } else {
-            o->unk1C = 0xF00;
+            o->animFrame = 0xF00;
         }
     } else if (st == 13) {
-        if (o->unk0 & 2) {
-            o->unk10 = -0x600;
+        if (((unsigned short)o->flags) & 2) {
+            o->vy = -0x600;
         } else {
             FRICTION(o, 0x10);
         }
-        if (o->unk30 & 0xF) {
-            o->unk1C = 0x800;
+        if (o->work30 & 0xF) {
+            o->animFrame = 0x800;
         } else {
-            o->unk1C = 0xF00;
+            o->animFrame = 0xF00;
         }
     } else if (st == 14) {
-        if (o->unk0 & 2) {
-            o->unk10 = -0x800;
-            o->unk30 |= 0x8000;
+        if (((unsigned short)o->flags) & 2) {
+            o->vy = -0x800;
+            o->work30 |= 0x8000;
         } else {
             FRICTION(o, 0x10);
         }
-        if (o->unk30 & 0xF) {
-            o->unk1C = 0x800;
+        if (o->work30 & 0xF) {
+            o->animFrame = 0x800;
         } else {
-            o->unk1C = 0xF00;
+            o->animFrame = 0xF00;
         }
     }
-    if (o->unk10 >= 0) {
-        o->unk30 &= 0x7FFF;
+    if (o->vy >= 0) {
+        o->work30 &= 0x7FFF;
     }
-    o->unk10 = (o->unk30 & 0x8000) ? o->unk10 + 0x24 : o->unk10 + 0x48;
-    if (o->unk10 > 0x600) {
-        o->unk10 = 0x600;
+    o->vy = (o->work30 & 0x8000) ? o->vy + 0x24 : o->vy + 0x48;
+    if (o->vy > 0x600) {
+        o->vy = 0x600;
     }
 }
 
-extern Obj gObjects[];    /* object pool, 16 used here */
-extern unsigned short gPlayerGroundType[];
-extern short gSquidTurnHistory[];
-extern short gEnemyLoad;
 short gMapPixelWidth;
 short gMapPixelHeight;
 /* (short x, short y); no prototype in scope here: the target's calls pass the
  * ints without the sign extension a prototype would give */
 int MapTestBox4();
-void ObjectVanish(Obj *o);
 
-void SquidSwarmUpdate(Obj *o) {
-    Obj *p;
-    Obj *e;
-    Obj *q;
+void SquidSwarmUpdate(Object *o) {
+    Object *p;
+    Object *e;
+    Object *q;
     short kind;
     short i;
     int best;
     int x, y;
 
-    kind = o->unk2C & 0xF000;
+    kind = o->state & 0xF000;
     switch (kind) {
     case -0x1000:
         if (gPlayerGroundType[0] == 5 || gPlayerGroundType[0] == 6) {
-            o->unk2C &= 0xFFF;
+            o->state &= 0xFFF;
         }
         return;
     case 0:
@@ -890,436 +795,416 @@ void SquidSwarmUpdate(Obj *o) {
     default:
         return;
     }
-    if ((o->unk2C & 0xFFF) < 6) {
-        if (--o->unk2E == 0) {
-            o->unk2E = 0x14;
-            p = ObjectSpawnInPuff(o->unk4, o->unk8, (o->unk22 + 1) | 0x8000);
+    if ((o->state & 0xFFF) < 6) {
+        if (--o->timer == 0) {
+            o->timer = 0x14;
+            p = ObjectSpawnInPuff(o->x, o->y, (o->type + 1) | 0x8000);
             if (p != 0) {
                 SoundPlaySe(0x1C);
                 switch (kind) {
                 case 0:
                 case 0x1000:
-                    if ((o->unk2C & 0xFFF) == 0) {
-                        gSquidTurnHistory[0] = p->unk2E;
-                        o->unk30 = p - gObjects;
+                    if ((o->state & 0xFFF) == 0) {
+                        gSquidTurnHistory[0] = p->timer;
+                        o->work30 = p - gObjects;
                     } else {
-                        p->unk2E = gSquidTurnHistory[0];
+                        p->timer = gSquidTurnHistory[0];
                     }
                     break;
                 case 0x2000:
-                    p->unk2E += 0xE0 + (o->unk2C & 0xFFF) * 0xC0;
-                    o->unk30 = o - gObjects;
+                    p->timer += 0xE0 + (o->state & 0xFFF) * 0xC0;
+                    o->work30 = o - gObjects;
                     break;
                 }
-                p->unk2C = (kind | 1) | (o->unk2C << 8);
+                p->state = (kind | 1) | (o->state << 8);
             }
-            o->unk2C++;
-            if ((o->unk2C & 0xFFF) < 6) {
-                o->unk2E = 0x14;
+            o->state++;
+            if ((o->state & 0xFFF) < 6) {
+                o->timer = 0x14;
             } else {
-                o->unk2C |= 0xFFF;
+                o->state |= 0xFFF;
             }
         }
     }
-    if (o->unk30 < 0) {
+    if (o->work30 < 0) {
         return;
     }
-    p = &gObjects[o->unk30];
+    p = &gObjects[o->work30];
     if (p != o) {
-        if (!(((short)p->unk0 & 0x8000) && ((p->unk22 == 6 && p->unk32 != 0) || p->unk22 == o->unk22 + 1)
-              && (p->unk2C & 0xFF00) == kind && p->unk24 == 0)) {
+        if (!(((short)((unsigned short)p->flags) & 0x8000) && ((p->type == 6 && p->work32 != 0) || p->type == o->type + 1)
+              && (p->state & 0xFF00) == kind && p->hookState == 0)) {
             best = 0x1000;
             q = p;
             for (i = 0; i < 16; i++) {
                 e = &gObjects[i];
-                if (((short)e->unk0 & 0x8000) && ((e->unk22 == 6 && e->unk32 != 0) || e->unk22 == o->unk22 + 1)
-                    && (e->unk2C & 0xF000) == kind && e->unk24 == 0 && (e->unk2C & 0xF00) < best) {
-                    best = e->unk2C & 0xF00;
+                if (((short)((unsigned short)e->flags) & 0x8000) && ((e->type == 6 && e->work32 != 0) || e->type == o->type + 1)
+                    && (e->state & 0xF000) == kind && e->hookState == 0 && (e->state & 0xF00) < best) {
+                    best = e->state & 0xF00;
                     q = e;
                 }
             }
             if (best < 0x1000) {
-                q->unk2C &= 0xF0FF;
-                o->unk30 = q - gObjects;
+                q->state &= 0xF0FF;
+                o->work30 = q - gObjects;
             }
-        } else if ((o->unk2C & 0xFFF) >= 6) {
-            x = p->unk4 >> 8;
+        } else if ((o->state & 0xFFF) >= 6) {
+            x = p->x >> 8;
             if (x >= 8 && x < gMapPixelWidth - 8) {
-                y = p->unk8 >> 8;
+                y = p->y >> 8;
                 if (y >= 8 && y < gMapPixelHeight - 8 && !MapTestBox4(x, y)) {
-                    o->unk4 = p->unk4;
-                    o->unk8 = p->unk8;
+                    o->x = p->x;
+                    o->y = p->y;
                 }
             }
         }
     }
     if (gEnemyLoad == 0) {
         if (kind >= 0x2000) {
-            PlayerAddScore(gPlayer, o->unk28->unk2A);
+            PlayerAddScore(&gPlayer, o->def->score);
             gBossDefeated++;
             ObjectVanish(o);
         } else {
-            o->unk2E = 0xF0;
-            o->unk30 = -1;
-            o->unk2C = (o->unk2C + 0x1000) & 0xF000;
+            o->timer = 0xF0;
+            o->work30 = -1;
+            o->state = (o->state + 0x1000) & 0xF000;
         }
     }
 }
 
 extern unsigned short gPlayerCatchProgress;
-void ObjectDrawStunStars(Obj *o, short a, short b);
-void *SpriteDrawPinched(void *ot, short x, short y, short flags, SprDef *d, short a, short sc);
 
 /* `pri` must be a variable: its REG_EQUIV constant is rematerialised
  * (li 0x20; sll; sra) in the join block, folded in the fallthrough one. */
-void SquidDraw(Obj *o) {
-    SprDef *p;
+void SquidDraw(Object *o) {
+    SpriteDef *p;
     short x, y;
     int cy;
     short pri;
 
     pri = 0x20;
-    p = &gSpriteDefs[o->unk28->unk2];
-    x = ((o->unk4 >> 8) - gCameraCenterX[0]) * 60 / 64 + 0xA0;
-    y = ((o->unk8 >> 8) - (cy = gCameraCenterY[0] - 16)) * 60 / 64 + 0x62;
-    if (o->unk24 != 0 && o->unk28->unk38 != 1) {
-        if (o->unk28->unk38 != 0) {
-            ObjectDrawStunStars(o, o->unk28->unk38, o->unk24);
+    p = &gSpriteDefs[o->def->spriteBase];
+    x = ((o->x >> 8) - gCameraCenterX[0]) * 60 / 64 + 0xA0;
+    y = ((o->y >> 8) - (cy = gCameraCenterY[0] - 16)) * 60 / 64 + 0x62;
+    if (o->hookState != 0 && o->def->stunStarY != 1) {
+        if (o->def->stunStarY != 0) {
+            ObjectDrawStunStars(o, o->def->stunStarY, o->hookState);
         }
-        if ((unsigned short)o->unk24 >= 0x40 || (o->unk24 & 8)) {
-            if (o->unk24 != -0x20) {
-                SpriteDrawRotatedScaled(&gOrderingTables[gDrawBufferIndex].ot[pri], x, y, o->unk0, p, 0, 0xC00);
+        if ((unsigned short)o->hookState >= 0x40 || (o->hookState & 8)) {
+            if (o->hookState != -0x20) {
+                SpriteDrawRotatedScaled(&gOrderingTables[gDrawBufferIndex].ot[pri], x, y, ((unsigned short)o->flags), p, 0, 0xC00);
             } else {
-                SpriteDrawPinched(&gOrderingTables[gDrawBufferIndex].ot[33], x, y, o->unk0, p, (short)gPlayerCatchProgress >> 5, 0xC00);
+                SpriteDrawPinched(&gOrderingTables[gDrawBufferIndex].ot[33], x, y, ((unsigned short)o->flags), p, (short)gPlayerCatchProgress >> 5, 0xC00);
             }
         }
     } else {
-        SpriteDrawRotatedScaled(&gOrderingTables[gDrawBufferIndex].ot[pri], x, y, o->unk0, &p[(o->unk1C >> 8) + 1], MathAtan2(o->unkC, o->unk10), 0xC00);
+        SpriteDrawRotatedScaled(&gOrderingTables[gDrawBufferIndex].ot[pri], x, y, ((unsigned short)o->flags), &p[(o->animFrame >> 8) + 1], MathAtan2(o->vx, o->vy), 0xC00);
     }
 }
 
-extern short kSquidSwimFrames[];
 short MathLength2D(int vx, int vy);
 
-void SquidUpdate(Obj *o) {
+void SquidUpdate(Object *o) {
     short kind;
     short sp;
     short c;
     short s;
     short d;
-    Obj *pl;
+    Object *pl;
 
-    kind = o->unk2C & 0xF000;
+    kind = o->state & 0xF000;
     switch (kind) {
     case 0:
     case 0x1000:
     case 0x2000:
-        if (o->unk30 == 0) {
+        if (o->work30 == 0) {
             switch (kind) {
             case 0:
-                if (o->unk2C & 0xF00) {
-                    o->unk32 = gSquidTurnHistory[o->unk2C & 0x3F];
+                if (o->state & 0xF00) {
+                    o->work32 = gSquidTurnHistory[o->state & 0x3F];
                 } else {
-                    pl = (Obj *)gPlayer;
-                    gSquidTurnHistory[o->unk2C & 0x3F] = o->unk32 = MathAtan2(
-                        (pl->unk4 - o->unk4) >> 8,
-                        (pl->unk8 - o->unk8) >> 8);
+                    pl = (Object *)&gPlayer;
+                    gSquidTurnHistory[o->state & 0x3F] = o->work32 = MathAtan2(
+                        (pl->x - o->x) >> 8,
+                        (pl->y - o->y) >> 8);
                 }
-                if ((o->unk2C & 0x3F) < 0x1F) {
-                    o->unk2C++;
+                if ((o->state & 0x3F) < 0x1F) {
+                    o->state++;
                 } else {
-                    o->unk2C &= 0xFFC0;
+                    o->state &= 0xFFC0;
                 }
                 break;
             case 0x1000:
-                if (o->unk2C & 0xF00) {
-                    o->unk32 = gSquidTurnHistory[o->unk2C & 0x3F];
+                if (o->state & 0xF00) {
+                    o->work32 = gSquidTurnHistory[o->state & 0x3F];
                 } else {
-                    pl = (Obj *)gPlayer;
-                    gSquidTurnHistory[o->unk2C & 0x3F] = o->unk32 = ((o->unk2E - MathAtan2(
-                        (pl->unk4 - o->unk4) >> 8,
-                        (pl->unk8 - o->unk8) >> 8)) & 0x200) ? 8 : -8;
+                    pl = (Object *)&gPlayer;
+                    gSquidTurnHistory[o->state & 0x3F] = o->work32 = ((o->timer - MathAtan2(
+                        (pl->x - o->x) >> 8,
+                        (pl->y - o->y) >> 8)) & 0x200) ? 8 : -8;
                 }
-                if ((o->unk2C & 0x3F) < 0x1F) {
-                    o->unk2C++;
+                if ((o->state & 0x3F) < 0x1F) {
+                    o->state++;
                 } else {
-                    o->unk2C &= 0xFFC0;
+                    o->state &= 0xFFC0;
                 }
                 break;
             case 0x2000:
-                pl = (Obj *)gPlayer;
-                o->unk32 = ((o->unk2E - MathAtan2(
-                    (pl->unk4 - o->unk4) >> 8,
-                    (pl->unk8 - o->unk8) >> 8)) & 0x200) ? 8 : -8;
+                pl = (Object *)&gPlayer;
+                o->work32 = ((o->timer - MathAtan2(
+                    (pl->x - o->x) >> 8,
+                    (pl->y - o->y) >> 8)) & 0x200) ? 8 : -8;
                 break;
             }
         }
-        o->unk30 += 0xE;
-        if (o->unk30 >= 0x480) {
-            o->unk30 = 0;
+        o->work30 += 0xE;
+        if (o->work30 >= 0x480) {
+            o->work30 = 0;
         }
-        if (o->unk30 < 0x80) {
-            o->unk1C = (o->unk30 / 64) << 8;
-            o->unkC = o->unkC * 15 / 16;
-            o->unk10 = o->unk10 * 15 / 16;
+        if (o->work30 < 0x80) {
+            o->animFrame = (o->work30 / 64) << 8;
+            o->vx = o->vx * 15 / 16;
+            o->vy = o->vy * 15 / 16;
         } else {
-            if (o->unk30 < 0x8E) {
+            if (o->work30 < 0x8E) {
                 SoundPlaySe(0x20);
             }
-            o->unk1C = kSquidSwimFrames[(o->unk30 - 0x80) * 18 / 1024];
-            if (o->unk30 < 0x1C0) {
-                c = kSinTable[o->unk2E & 0x3FF] * 5 / 8;
-                s = kSinTable[(o->unk2E - 0x100) & 0x3FF] * 5 / 8;
-                o->unkC = c - (o->unkC - c) / 16;
-                o->unk10 = s - (o->unk10 - s) / 16;
+            o->animFrame = kSquidSwimFrames[(o->work30 - 0x80) * 18 / 1024];
+            if (o->work30 < 0x1C0) {
+                c = kSinTable[o->timer & 0x3FF] * 5 / 8;
+                s = kSinTable[(o->timer - 0x100) & 0x3FF] * 5 / 8;
+                o->vx = c - (o->vx - c) / 16;
+                o->vy = s - (o->vy - s) / 16;
                 switch (kind) {
                 case 0:
-                    if (o->unk32 != o->unk2E) {
-                        d = (o->unk32 - o->unk2E) & 0x200;
+                    if (o->work32 != o->timer) {
+                        d = (o->work32 - o->timer) & 0x200;
                         if (d) {
-                            o->unk2E -= 12;
+                            o->timer -= 12;
                         } else {
-                            o->unk2E += 12;
+                            o->timer += 12;
                         }
-                        if ((d ^ (o->unk32 - o->unk2E)) & 0x200) {
-                            o->unk2E = o->unk32;
+                        if ((d ^ (o->work32 - o->timer)) & 0x200) {
+                            o->timer = o->work32;
                         }
                     }
                     break;
                 case 0x1000:
                 case 0x2000:
-                    o->unk2E += o->unk32;
+                    o->timer += o->work32;
                     break;
                 }
             } else {
-                sp = MathLength2D(o->unkC, o->unk10) - 2;
+                sp = MathLength2D(o->vx, o->vy) - 2;
                 if (sp < 0) {
                     sp = 0;
                 }
-                c = kSinTable[o->unk2E & 0x3FF] * sp / 1024;
-                s = kSinTable[(o->unk2E - 0x100) & 0x3FF] * sp / 1024;
-                o->unkC += (c - o->unkC) / 16;
-                o->unk10 += (s - o->unk10) / 16;
+                c = kSinTable[o->timer & 0x3FF] * sp / 1024;
+                s = kSinTable[(o->timer - 0x100) & 0x3FF] * sp / 1024;
+                o->vx += (c - o->vx) / 16;
+                o->vy += (s - o->vy) / 16;
                 switch (kind) {
                 case 0:
-                    if (o->unk32 != o->unk2E) {
-                        d = (o->unk32 - o->unk2E) & 0x200;
+                    if (o->work32 != o->timer) {
+                        d = (o->work32 - o->timer) & 0x200;
                         if (d) {
-                            o->unk2E -= 12;
+                            o->timer -= 12;
                         } else {
-                            o->unk2E += 12;
+                            o->timer += 12;
                         }
-                        if ((d ^ (o->unk32 - o->unk2E)) & 0x200) {
-                            o->unk2E = o->unk32;
+                        if ((d ^ (o->work32 - o->timer)) & 0x200) {
+                            o->timer = o->work32;
                         }
                     }
                     break;
                 case 0x1000:
                 case 0x2000:
-                    o->unk2E += o->unk32 * sp / 1024;
+                    o->timer += o->work32 * sp / 1024;
                     break;
                 }
             }
         }
-        o->unk4 += o->unkC;
-        o->unk8 += o->unk10;
+        o->x += o->vx;
+        o->y += o->vy;
         break;
     }
-    if (MapTestBox4(o->unk4 >> 8, o->unk8 >> 8)) {
-        o->unk0 |= 0x1000;
+    if (MapTestBox4(o->x >> 8, o->y >> 8)) {
+        o->flags |= 0x1000;
     } else {
-        o->unk0 &= ~0x1000;
+        o->flags &= ~0x1000;
     }
 }
 
-void DoorBoardsDraw(Obj *o) {
-    SprDef *p;
+void DoorBoardsDraw(Object *o) {
+    SpriteDef *p;
     short x, y;
 
-    p = &gSpriteDefs[o->unk28->unk2];
-    x = (o->unk4 >> 8) * 56 / 64 - gDoorLayerScrollX[0] + 0xA0;
-    y = (o->unk8 >> 8) * 56 / 64 - gDoorLayerScrollY[0] + 0x70;
-    SpriteDraw(OtSlotCurrent(29), x, y, o->unk0, &p[(o->unk1C >> 8) + 1]);
+    p = &gSpriteDefs[o->def->spriteBase];
+    x = (o->x >> 8) * 56 / 64 - gDoorLayerScrollX[0] + 0xA0;
+    y = (o->y >> 8) * 56 / 64 - gDoorLayerScrollY[0] + 0x70;
+    SpriteDraw(OtSlotCurrent(29), x, y, ((unsigned short)o->flags), &p[(o->animFrame >> 8) + 1]);
 }
 
-void PufferfishDraw(Obj *o) {
-    SprDef *p;
+void PufferfishDraw(Object *o) {
+    SpriteDef *p;
     short x, y;
     unsigned char *prim;
     short v;
     int cy;
 
-    p = &gSpriteDefs[o->unk28->unk2];
-    x = ((o->unk4 >> 8) - gCameraCenterX[0]) * 60 / 64 + 0xA0;
-    y = ((o->unk8 >> 8) - (cy = gCameraCenterY[0] - 16)) * 60 / 64 + 0x62;
-    prim = SpriteDrawRotatedScaled(OtSlotCurrent(32), x, y, o->unk0, &p[(o->unk1C >> 8) + 1], o->unk2E, o->unk30);
-    v = 16 - (unsigned char)((unsigned short)o->unk2C >> 4);
+    p = &gSpriteDefs[o->def->spriteBase];
+    x = ((o->x >> 8) - gCameraCenterX[0]) * 60 / 64 + 0xA0;
+    y = ((o->y >> 8) - (cy = gCameraCenterY[0] - 16)) * 60 / 64 + 0x62;
+    prim = SpriteDrawRotatedScaled(OtSlotCurrent(32), x, y, ((unsigned short)o->flags), &p[(o->animFrame >> 8) + 1], o->timer, o->work30);
+    v = 16 - (unsigned char)((unsigned short)o->state >> 4);
     SetShadeTex(prim, 0);
     prim[4] = v - 0x80;
     prim[5] = -0x80 - v * 2;
     prim[6] = -0x80 - v * 2;
 }
 
-typedef struct {
-    unsigned short unk0;
-    char pad2[0x96];
-    short unk98;
-    short unk9A;
-    char pad9C[8];
-    short unkA4;
-    short unkA6[8];
-    short unkB6[8];
-} Rope;
-
-extern short gStageFrameCount;
-short MapTestPoint(short x, short y);
-void ObjectMoveHookedNoPull(Obj *o, Rope *r);
-
-void PufferfishUpdateHooked(Obj *o, Rope *r) {
+void PufferfishUpdateHooked(Object *o, Player *r) {
     int s;
-    short *q;
+    RopeNode *q;
 
-    o->unk1C += 0x40;
-    if (o->unk1C >= 0x600) {
-        o->unk1C &= 0xFF;
+    o->animFrame += 0x40;
+    if (o->animFrame >= 0x600) {
+        o->animFrame &= 0xFF;
     }
-    o->unk2E = kSinTable[(gStageFrameCount << 3) & 0x3F8] / 16;
-    s = r->unk98 - r->unk9A;
-    if (r->unk0 & 2) {
+    o->timer = kSinTable[(gStageFrameCount << 3) & 0x3F8] / 16;
+    s = r->ropeLength - r->ropeRestLength;
+    if (((unsigned short)r->flags) & 2) {
         s >>= 2;
     }
     s -= 8;
     if (s < 0) {
         s = 0;
     }
-    o->unk30 += s * 4 - 4;
-    if (o->unk30 < 0x1000) {
-        o->unk30 = 0x1000;
+    o->work30 += s * 4 - 4;
+    if (o->work30 < 0x1000) {
+        o->work30 = 0x1000;
     }
-    if (o->unk30 >= 0x1800) {
-        o->unk30 = 0x1800;
+    if (o->work30 >= 0x1800) {
+        o->work30 = 0x1800;
     }
     s = kSinTable[(gStageFrameCount << 3) & 0x3F8] / 16;
-    if (MapTestPoint(o->unk4 >> 8, (o->unk8 >> 8) - 0x30)) {
+    if (MapTestPoint(o->x >> 8, (o->y >> 8) - 0x30)) {
         s += 16;
     }
-    if (MapTestPoint(o->unk4 >> 8, (o->unk8 >> 8) + 0x30)) {
+    if (MapTestPoint(o->x >> 8, (o->y >> 8) + 0x30)) {
         s -= 16;
     }
-    if (o->unk10 >= s) {
-        o->unk10 -= 16;
-        if (o->unk10 < s) {
-            o->unk10 = s;
+    if (o->vy >= s) {
+        o->vy -= 16;
+        if (o->vy < s) {
+            o->vy = s;
         }
     } else {
-        o->unk10 += 16;
-        if (o->unk10 >= s) {
-            o->unk10 = s;
+        o->vy += 16;
+        if (o->vy >= s) {
+            o->vy = s;
         }
     }
-    if (o->unkC >= 0) {
-        o->unkC -= 16;
-        if (o->unkC < 0) {
-            o->unkC = 0;
+    if (o->vx >= 0) {
+        o->vx -= 16;
+        if (o->vx < 0) {
+            o->vx = 0;
         }
     } else {
-        o->unkC += 16;
-        if (o->unkC >= 0) {
-            o->unkC = 0;
+        o->vx += 16;
+        if (o->vx >= 0) {
+            o->vx = 0;
         }
     }
     ObjectMoveHookedNoPull(o, r);
-    q = r->unkA4 != 1 ? r->unkB6 : r->unkA6;
-    o->unk32 = MathAtan2(q[0] - q[8], q[1] - q[9]);
-    o->unk2C |= 0x4000;
+    q = r->ropeNodeCount != 1 ? &r->ropeNodes[1] : &r->ropeNodes[0];
+    o->work32 = MathAtan2(q[0].x - q[1].x, q[0].y - q[1].y);
+    o->state |= 0x4000;
 }
 
-short PufferfishTakeHit(Obj *o) {
+short PufferfishTakeHit(Object *o) {
     short a;
 
     SoundPlaySe(0x22);
-    if ((o->unk2C & 0x3F0) == 0) {
+    if ((o->state & 0x3F0) == 0) {
         return 0;
     }
-    o->unk2C -= 0x10;
-    if ((o->unk2C & 0x3F0) != 0) {
+    o->state -= 0x10;
+    if ((o->state & 0x3F0) != 0) {
         return 0;
     }
-    PlayerAddScore(gPlayer, o->unk28->unk2A);
-    o->unk32 = 0xB4;
+    PlayerAddScore(&gPlayer, o->def->score);
+    o->work32 = 0xB4;
     gBossDefeated++;
-    o->unk2C |= 0xF;
-    a = MathAtan2(o->unkC, o->unk10);
-    o->unkC = kSinTable[a & 0x3FF] * 2;
-    o->unk10 = kSinTable[(a - 0x100) & 0x3FF] * 2;
+    o->state |= 0xF;
+    a = MathAtan2(o->vx, o->vy);
+    o->vx = kSinTable[a & 0x3FF] * 2;
+    o->vy = kSinTable[(a - 0x100) & 0x3FF] * 2;
     SoundPlaySe(0x21);
-    o->unk0 |= 0x3000;
+    o->flags |= 0x3000;
     return 1;
 }
 
-void PufferfishUpdateReleased(Obj *o) {
+void PufferfishUpdateReleased(Object *o) {
     short f;
     int r;
     short s;
 
-    if (o->unk2C & 0x4000) {
-        s = o->unk30 >> 3;
+    if (o->state & 0x4000) {
+        s = o->work30 >> 3;
         if (s >= 0x220) {
-            o->unkC = kSinTable[o->unk32 & 0x3FF] * s >> 8;
-            o->unk10 = kSinTable[(o->unk32 - 0x100) & 0x3FF] * s >> 8;
+            o->vx = kSinTable[o->work32 & 0x3FF] * s >> 8;
+            o->vy = kSinTable[(o->work32 - 0x100) & 0x3FF] * s >> 8;
             SoundPlaySe(0x21);
-            o->unk32 = 0xB4;
-            o->unk2C = (o->unk2C & 0xBFF0) | 4;
+            o->work32 = 0xB4;
+            o->state = (o->state & 0xBFF0) | 4;
         } else {
-            o->unk24 = 0;
-            if (!(o->unk0 & 0x80)) {
-                o->unk28->unk8(o);
+            o->hookState = 0;
+            if (!(((unsigned short)o->flags) & 0x80)) {
+                o->def->update(o);
             }
-            o->unk32 = -1;
-            o->unk2C &= 0xBFF0;
+            o->work32 = -1;
+            o->state &= 0xBFF0;
         }
     }
-    o->unk30 -= 8;
-    if (o->unk30 < 0x400) {
-        o->unk30 = 0x400;
-        if (o->unk24 >= 5) {
-            o->unk24 -= 2;
+    o->work30 -= 8;
+    if (o->work30 < 0x400) {
+        o->work30 = 0x400;
+        if (o->hookState >= 5) {
+            o->hookState -= 2;
         }
     }
-    o->unkC = o->unkC * 127 / 128;
-    o->unk10 = o->unk10 * 127 / 128;
+    o->vx = o->vx * 127 / 128;
+    o->vy = o->vy * 127 / 128;
     r = CollideMove16x32(o);
     if (r & 1) {
         ObjectKill(o);
         return;
     }
     f = 0;
-    if ((o->unk8 < -0x1000 && o->unk10 < 0) || ((gWaterLevel << 8) < o->unk8 && o->unk10 > 0)) {
+    if ((o->y < -0x1000 && o->vy < 0) || ((gWaterLevel << 8) < o->y && o->vy > 0)) {
         f = 1;
-        o->unk10 = -o->unk10;
+        o->vy = -o->vy;
     } else if (r & 0xC000) {
         f = 1;
-        o->unk10 = -o->unk10;
+        o->vy = -o->vy;
     }
     if (r & 0x3000) {
         f = 1;
-        o->unkC = -o->unkC;
+        o->vx = -o->vx;
     }
     if (f) {
-        if (o->unkC >= -0x40 && o->unkC < 0x40) {
-            if (o->unkC < 0) {
-                o->unk0 ^= 1;
+        if (o->vx >= -0x40 && o->vx < 0x40) {
+            if (o->vx < 0) {
+                o->flags ^= 1;
             } else {
-                o->unk0 &= ~1;
+                o->flags &= ~1;
             }
         }
         if (PufferfishTakeHit(o)) {
-            o->unk24 = 0;
+            o->hookState = 0;
         }
     }
 }
-
-int ObjectMoveBox16x32(Obj *o);
 
 #define TOWARD(v, t, d)                                     \
     if ((v) >= (t)) {                                       \
@@ -1348,297 +1233,297 @@ int ObjectMoveBox16x32(Obj *o);
     }
 
 #define TURN0(o, d)                                         \
-    if ((o)->unk2E != 0) {                                  \
-        if ((o)->unk2E & 0x200) {                           \
-            (o)->unk2E += (d);                              \
-            if (!((o)->unk2E & 0x200)) {                    \
-                (o)->unk2E = 0;                             \
+    if ((o)->timer != 0) {                                  \
+        if ((o)->timer & 0x200) {                           \
+            (o)->timer += (d);                              \
+            if (!((o)->timer & 0x200)) {                    \
+                (o)->timer = 0;                             \
             }                                               \
         } else {                                            \
-            (o)->unk2E -= (d);                              \
-            if ((o)->unk2E & 0x200) {                       \
-                (o)->unk2E = 0;                             \
+            (o)->timer -= (d);                              \
+            if ((o)->timer & 0x200) {                       \
+                (o)->timer = 0;                             \
             }                                               \
         }                                                   \
     }
 
 #define SCALE1000(o)                                        \
-    if ((o)->unk30 != 0) {                                  \
-        if ((o)->unk30 >= 0x1000) {                         \
-            (o)->unk30 -= 8;                                \
-            if ((o)->unk30 < 0x1000) {                      \
-                (o)->unk30 = 0x1000;                        \
+    if ((o)->work30 != 0) {                                  \
+        if ((o)->work30 >= 0x1000) {                         \
+            (o)->work30 -= 8;                                \
+            if ((o)->work30 < 0x1000) {                      \
+                (o)->work30 = 0x1000;                        \
             }                                               \
         } else {                                            \
-            (o)->unk30 += 8;                                \
-            if ((o)->unk30 >= 0x1000) {                     \
-                (o)->unk30 = 0x1000;                        \
+            (o)->work30 += 8;                                \
+            if ((o)->work30 >= 0x1000) {                     \
+                (o)->work30 = 0x1000;                        \
             }                                               \
         }                                                   \
     }
 
 #define BOB(o, s)                                           \
     s = kSinTable[(gStageFrameCount << 3) & 0x3F8] / 16;         \
-    if (MapTestPoint((o)->unk4 >> 8, ((o)->unk8 >> 8) - 0x30)) { \
+    if (MapTestPoint((o)->x >> 8, ((o)->y >> 8) - 0x30)) { \
         s += 16;                                            \
     }                                                       \
-    if (MapTestPoint((o)->unk4 >> 8, ((o)->unk8 >> 8) + 0x30)) { \
+    if (MapTestPoint((o)->x >> 8, ((o)->y >> 8) + 0x30)) { \
         s -= 16;                                            \
     }
 
-int PufferfishUpdateStates(Obj *o) {
+short PufferfishUpdateStates(Object *o) {
     int s;
     int r;
     int v;
     int w;
     short a;
     short t;
-    Obj *pl;
+    Object *pl;
 
-    if ((o->unk2C & 0xF) == 0xF) {
-        o->unk2E = a = o->unk2E + 0x40;
-        o->unkC -= kSinTable[a & 0x3FF] >> 4;
-        o->unk10 -= kSinTable[(a - 0x100) & 0x3FF] >> 4;
-        o->unk30 = o->unk30 * 63 / 64;
-        if (o->unk30 <= 0x100) {
-            o->unk30 = 0x100;
+    if ((o->state & 0xF) == 0xF) {
+        o->timer = a = o->timer + 0x40;
+        o->vx -= kSinTable[a & 0x3FF] >> 4;
+        o->vy -= kSinTable[(a - 0x100) & 0x3FF] >> 4;
+        o->work30 = o->work30 * 63 / 64;
+        if (o->work30 <= 0x100) {
+            o->work30 = 0x100;
         }
-        if (--o->unk32 < 0) {
+        if (--o->work32 < 0) {
             return 1;
         }
-        o->unk4 += o->unkC;
-        o->unk8 += o->unk10;
+        o->x += o->vx;
+        o->y += o->vy;
         return 0;
     }
-    switch (o->unk2C & 0xF) {
+    switch (o->state & 0xF) {
     case 0:
-        o->unk1C += 0x40;
-        if (o->unk1C >= 0x600) {
-            o->unk1C &= 0xFF;
+        o->animFrame += 0x40;
+        if (o->animFrame >= 0x600) {
+            o->animFrame &= 0xFF;
         }
         TURN0(o, 4);
         SCALE1000(o);
         BOB(o, s);
-        TOWARD(o->unk10, s, 16);
+        TOWARD(o->vy, s, 16);
         s = 0x80;
-        if (o->unk0 & 1) {
+        if (((unsigned short)o->flags) & 1) {
             s = -0x80;
         }
-        TOWARD(o->unkC, s, 16);
+        TOWARD(o->vx, s, 16);
         r = ObjectMoveBox16x32(o);
         if (r & 1) {
             return 1;
         }
         if (r & 0x3000) {
-            o->unkC = 0;
+            o->vx = 0;
         }
-        if (o->unk0 & 1) {
-            if (MapTestPoint((o->unk4 >> 8) - 0x40, o->unk8 >> 8)) {
+        if (((unsigned short)o->flags) & 1) {
+            if (MapTestPoint((o->x >> 8) - 0x40, o->y >> 8)) {
                 r |= 0x2000;
             }
         } else {
-            if (MapTestPoint((o->unk4 >> 8) + 0x40, o->unk8 >> 8)) {
+            if (MapTestPoint((o->x >> 8) + 0x40, o->y >> 8)) {
                 r |= 0x1000;
             }
         }
-        if (o->unk32 != 0) {
-            o->unk32--;
+        if (o->work32 != 0) {
+            o->work32--;
         }
         if (!(r & 0x3000)) {
             return 0;
         }
-        if (o->unk32 != 0) {
-            o->unk32 = 0;
-            o->unk0 ^= 1;
+        if (o->work32 != 0) {
+            o->work32 = 0;
+            o->flags ^= 1;
         } else {
             r = ObjectRandom();
-            o->unk32 = 0x3C;
-            o->unk2C = (o->unk2C & 0xDFF0) | (w = (r & 0x2000) | 1);
+            o->work32 = 0x3C;
+            o->state = (o->state & 0xDFF0) | (w = (r & 0x2000) | 1);
         }
         break;
     case 1:
-        o->unk1C += 0x40;
-        if (o->unk1C >= 0x600) {
-            o->unk1C &= 0xFF;
+        o->animFrame += 0x40;
+        if (o->animFrame >= 0x600) {
+            o->animFrame &= 0xFF;
         }
         TURN0(o, 4);
         SCALE1000(o);
         BOB(o, s);
-        TOWARD(o->unk10, s, 16);
-        v = o->unk10;
+        TOWARD(o->vy, s, 16);
+        v = o->vy;
         if (v >= s) {
-            o->unk10 = v - 4;
-            if (o->unk10 < s) {
-                o->unk10 = s;
+            o->vy = v - 4;
+            if (o->vy < s) {
+                o->vy = s;
             }
         } else {
-            o->unk10 = v + 4;
-            if (o->unk10 >= s) {
-                o->unk10 = s;
+            o->vy = v + 4;
+            if (o->vy >= s) {
+                o->vy = s;
             }
         }
         if (ObjectMoveBox16x32(o) & 1) {
             return 1;
         }
-        if (--o->unk32 < 0) {
-            o->unk32 = 0x168;
-            o->unk2C++;
+        if (--o->work32 < 0) {
+            o->work32 = 0x168;
+            o->state++;
         }
         break;
     case 2:
-        o->unk1C += 0x40;
-        if (o->unk1C >= 0x600) {
-            o->unk1C &= 0xFF;
+        o->animFrame += 0x40;
+        if (o->animFrame >= 0x600) {
+            o->animFrame &= 0xFF;
         }
         TURN0(o, 4);
         SCALE1000(o);
         s = -0x80;
-        if (o->unk2C & 0x2000) {
+        if (o->state & 0x2000) {
             s = 0x80;
         }
-        TOWARD(o->unk10, s, 4);
-        TOWARD0(o->unkC, 8);
+        TOWARD(o->vy, s, 4);
+        TOWARD0(o->vx, 8);
         r = ObjectMoveBox16x32(o);
         if (r & 1) {
             return 1;
         }
         if (r & 0x3000) {
-            o->unkC = 0;
+            o->vx = 0;
         }
-        if (o->unk2C & 0x2000) {
-            if ((gWaterLevel << 8) < o->unk8 || MapTestPoint(o->unk4 >> 8, (o->unk8 >> 8) + 0x30) || (r & 0x8000)) {
-                o->unk2C &= ~0x2000;
+        if (o->state & 0x2000) {
+            if ((gWaterLevel << 8) < o->y || MapTestPoint(o->x >> 8, (o->y >> 8) + 0x30) || (r & 0x8000)) {
+                o->state &= ~0x2000;
             }
         } else {
-            if (o->unk8 < -0x1000 || MapTestPoint(o->unk4 >> 8, (o->unk8 >> 8) - 0x30) || (r & 0x4000)) {
-                o->unk2C |= 0x2000;
+            if (o->y < -0x1000 || MapTestPoint(o->x >> 8, (o->y >> 8) - 0x30) || (r & 0x4000)) {
+                o->state |= 0x2000;
             }
         }
-        if (--o->unk32 < 0) {
-            o->unk32 = 0x3C;
-            o->unk2C &= 0xFFF0;
+        if (--o->work32 < 0) {
+            o->work32 = 0x3C;
+            o->state &= 0xFFF0;
         }
         break;
     case 4:
-        o->unk1C += 0x80;
-        if (o->unk1C >= 0x600) {
-            o->unk1C &= 0xFF;
+        o->animFrame += 0x80;
+        if (o->animFrame >= 0x600) {
+            o->animFrame &= 0xFF;
         }
-        if (o->unk32 > 0x3C) {
+        if (o->work32 > 0x3C) {
             TURN0(o, 6);
             SCALE1000(o);
         } else {
-            pl = (Obj *)gPlayer;
-            a = MathAtan2((pl->unk4 - o->unk4) >> 8, (pl->unk8 - o->unk8) >> 8);
-            if (o->unk32 == 0x3C) {
-                int f = ((short)o->unk0 & 0xFFFE) | ((unsigned short)a >> 9 & 1);
-                o->unk0 = f;
+            pl = (Object *)&gPlayer;
+            a = MathAtan2((pl->x - o->x) >> 8, (pl->y - o->y) >> 8);
+            if (o->work32 == 0x3C) {
+                int f = ((short)((unsigned short)o->flags) & 0xFFFE) | ((unsigned short)a >> 9 & 1);
+                o->flags = f;
             }
-            a = a + ((o->unk0 & 1) ? 0x100 : -0x100);
-            if (o->unk2E != a) {
-                if ((o->unk2E - a) & 0x200) {
-                    o->unk2E += 8;
-                    if (!((o->unk2E - a) & 0x200)) {
-                        o->unk2E = a;
+            a = a + ((((unsigned short)o->flags) & 1) ? 0x100 : -0x100);
+            if (o->timer != a) {
+                if ((o->timer - a) & 0x200) {
+                    o->timer += 8;
+                    if (!((o->timer - a) & 0x200)) {
+                        o->timer = a;
                     }
                 } else {
-                    o->unk2E -= 8;
-                    if ((o->unk2E - a) & 0x200) {
-                        o->unk2E = a;
+                    o->timer -= 8;
+                    if ((o->timer - a) & 0x200) {
+                        o->timer = a;
                     }
                 }
             }
         }
         BOB(o, s);
-        TOWARD(o->unk10, s, 16);
-        TOWARD0(o->unkC, 8);
+        TOWARD(o->vy, s, 16);
+        TOWARD0(o->vx, 8);
         if (ObjectMoveBox16x32(o) & 1) {
             return 1;
         }
-        if (--o->unk32 != 0) {
+        if (--o->work32 != 0) {
             return 0;
         }
-        o->unk32 = 0xF0;
-        o->unk2C++;
-        a = o->unk2E + ((o->unk0 & 1) ? -0x100 : 0x100);
-        o->unkC = kSinTable[a & 0x3FF] * 2;
-        o->unk10 = kSinTable[(a - 0x100) & 0x3FF] * 2;
+        o->work32 = 0xF0;
+        o->state++;
+        a = o->timer + ((((unsigned short)o->flags) & 1) ? -0x100 : 0x100);
+        o->vx = kSinTable[a & 0x3FF] * 2;
+        o->vy = kSinTable[(a - 0x100) & 0x3FF] * 2;
         break;
     case 5:
-        o->unk1C += 0x80;
-        if (o->unk1C >= 0x600) {
-            o->unk1C &= 0xFF;
+        o->animFrame += 0x80;
+        if (o->animFrame >= 0x600) {
+            o->animFrame &= 0xFF;
         }
-        if (o->unk32 >= 0x3C) {
-            o->unkC = o->unkC * 127 / 128;
-            o->unk10 = o->unk10 * 127 / 128;
+        if (o->work32 >= 0x3C) {
+            o->vx = o->vx * 127 / 128;
+            o->vy = o->vy * 127 / 128;
         } else {
             TURN0(o, 6);
             SCALE1000(o);
-            o->unkC = o->unkC * 7 / 8;
-            o->unk10 = o->unk10 * 7 / 8;
+            o->vx = o->vx * 7 / 8;
+            o->vy = o->vy * 7 / 8;
         }
         r = CollideMove16x32(o);
         if (r & 1) {
             return 1;
         }
         a = 0;
-        if ((o->unk8 < -0x1000 && o->unk10 < 0) || ((gWaterLevel << 8) < o->unk8 && o->unk10 > 0)) {
+        if ((o->y < -0x1000 && o->vy < 0) || ((gWaterLevel << 8) < o->y && o->vy > 0)) {
             a = 1;
-            o->unk10 = -o->unk10;
+            o->vy = -o->vy;
         } else if (r & 0xC000) {
             a = 1;
-            o->unk10 = -o->unk10;
+            o->vy = -o->vy;
         }
         if (r & 0x3000) {
             a = 1;
-            o->unkC = -o->unkC;
+            o->vx = -o->vx;
         }
         if (a) {
-            if (o->unk32 > 0x3C) {
-                o->unk32 = 0x3C;
+            if (o->work32 > 0x3C) {
+                o->work32 = 0x3C;
                 if (PufferfishTakeHit(o)) {
                     return 0;
                 }
             }
         }
-        if (--o->unk32 != 0) {
+        if (--o->work32 != 0) {
             return 0;
         }
-        o->unk32 = -1;
-        o->unk2C &= 0xFFF0;
+        o->work32 = -1;
+        o->state &= 0xFFF0;
         break;
     }
     return 0;
 }
 
-int TadpoleInit(Obj *o, short a1) {
+int TadpoleInit(Object *o, short a1) {
     if (a1 == 0) {
-        ObjectDefMarkNeeded((short)(o->unk22 + 1));
-        o->unk2E = 0x5A;
-        o->unk8 -= 0x4000;
+        ObjectDefMarkNeeded((short)(o->type + 1));
+        o->timer = 0x5A;
+        o->y -= 0x4000;
     }
     return 0;
 }
 
-void TadpoleUpdateSingle(Obj *o) {
+void TadpoleUpdateSingle(Object *o) {
     TadpoleUpdateCommon(o, 0);
 }
 
-void TadpoleUpdatePair(Obj *o) {
+void TadpoleUpdatePair(Object *o) {
     TadpoleUpdateCommon(o, 1);
 }
 
-int FrogInit(Obj *o) {
+int FrogInit(Object *o) {
     short v = (ObjectRandom() & 0xFF) + 0x10;
     int r;
 
-    if (o->unk0 & 1) {
+    if (((unsigned short)o->flags) & 1) {
         r = -v;
     } else {
         r = v;
     }
-    o->unkC = r;
-    o->unk2C = 0x8014;
+    o->vx = r;
+    o->state = 0x8014;
     return 0;
 }

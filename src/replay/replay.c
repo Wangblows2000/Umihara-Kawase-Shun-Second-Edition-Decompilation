@@ -1,77 +1,22 @@
 #include "common.h"
+#include "game/replay.h"
+#include "game/stage.h"
+
 short gReplayInfo;
 short gReplayInfoLength;
 short gReplayInfoResult;
 short gReplayInfoBlocks;
-short ReplayGetIndex(short idx);
-char *gTvMovieRingBuffer;
-char *gTvMovieVlcBuffer0;
-char *gTvMovieVlcBuffer1;
-char *gTvMovieImageBuffer0;
-char *gTvMovieImageBuffer1;
-short gTvMovieLastVSync;
-void VSyncHandler(void);
-short gDisplayBufferIndex;
-short gFlipEnabled;
-unsigned int gPadRaw;
-short gDrawBufferIndex;
-void NameEntryDrawWithMovie(void);
-int gLogoMovieDone;
-extern short gStageIndex;
-extern short gStageRunFlags;
 
-typedef struct {
-    unsigned short unk0;
-    unsigned short unk2;
-    unsigned short unk4;
-    unsigned short unk6;
-} SndEntry;
+extern ReplayHeader gReplayLoadBuffer[];
 
-extern SndEntry gReplayLoadBuffer[];
-extern SndEntry *kDemoReplays[];
-extern SndEntry *kLessonReplays[];
-
-typedef struct {
-    unsigned short id;
-    unsigned short type;
-    unsigned short secCount;
-    unsigned short nSectors;
-    unsigned int frameCount;
-    unsigned int frameSize;
-    unsigned short width;
-    unsigned short height;
-} StHEADER;
 unsigned short *gReplayData;
 unsigned short gReplayRepeatCount;
 unsigned short gReplayFirst;
 unsigned short gReplayPos;
 short gReplayRecordIndex;
 short gReplayState;
-int gLogoMovieRingBuffer;
-int gLogoMovieVlcBuffer0;
-int gLogoMovieVlcBuffer1;
-int gLogoMovieImageBuffer0;
-int gLogoMovieImageBuffer1;
-int gLogoMovieWidth;
-int gLogoMovieHeight;
-extern unsigned short gReplayRing[];
 
 /* PsyQ movie sample DECENV (MDEC streaming decode environment) */
-typedef struct {
-    int vlcbuf[2];  /* 0x00 */
-    int vlcid;      /* 0x08 */
-    int imgbuf[2];  /* 0x0C */
-    int imgid;      /* 0x14 */
-    RECT rect[2];   /* 0x18 */
-    int rectid;     /* 0x28 */
-    RECT slice;     /* 0x2C */
-    int isdone;     /* 0x34 */
-} Stream;
-
-extern Stream gLogoMovieDecoder;
-
-int LogoMovieReadFrame(Stream *s);
-void LogoMovieStartRead(int arg0);
 
 /* Inline copies of ReplayGetCount / ReplayRingAt (the originals are inlined
  * into earlier functions of this TU, so they must be visible before use). */
@@ -89,17 +34,6 @@ static inline short ReplayGetCountInline(void) {
         i = gReplayRing[i];
         n++;
     }
-}
-
-static inline unsigned short ReplayRingGetInline(short i) {
-    if (i >= 0x1000) {
-        i -= 0x1000;
-    }
-    return gReplayRing[i];
-}
-
-static inline unsigned short ReplayRingNextInline(unsigned short i) {
-    return gReplayRing[i];
 }
 
 static inline unsigned short *ReplayRingAtInline(short x) {
@@ -121,8 +55,6 @@ void ReplayDropOldest(void) {
         gReplayFirst = *ReplayRingAtInline(gReplayFirst);
     }
 }
-
-short ReplayAddRecord(void);
 
 void ReplayBegin(short id) {
     short d;
@@ -410,7 +342,6 @@ unsigned short *ReplayRingAt(short x) {
     return &gReplayRing[x];
 }
 
-
 void ReplayClear(void) {
     gReplayRing[0] = 0xFFFF;
     gReplayRing[1] = 4;
@@ -425,16 +356,16 @@ void ReplayClear(void) {
 void ReplayLoadStage(int id) {
     switch (id & 0xFF00) {
     case 0:
-        gStageIndex = kDemoReplays[id & 0xFF]->unk4;
-        gStageRunFlags = kDemoReplays[id & 0xFF]->unk6 & 0xF;
+        gStageIndex = kDemoReplays[id & 0xFF]->stage;
+        gStageRunFlags = kDemoReplays[id & 0xFF]->flags & 0xF;
         break;
     case 0x2000:
-        gStageIndex = gReplayLoadBuffer[0].unk4;
-        gStageRunFlags = gReplayLoadBuffer[0].unk6 & 0xF;
+        gStageIndex = gReplayLoadBuffer[0].stage;
+        gStageRunFlags = gReplayLoadBuffer[0].flags & 0xF;
         break;
     case 0x3000:
-        gStageIndex = kLessonReplays[id & 0xFF]->unk4;
-        gStageRunFlags = kLessonReplays[id & 0xFF]->unk6 & 0xF;
+        gStageIndex = kLessonReplays[id & 0xFF]->stage;
+        gStageRunFlags = kLessonReplays[id & 0xFF]->flags & 0xF;
         break;
     }
 }
@@ -456,14 +387,9 @@ short ReplayRingAdd(short a, short b) {
     return r;
 }
 
-void LogoMovieInitDecoder(Stream *s, short a1, short a2, short a3, short a4);
-void LogoMovieInitStream();
-void LogoMovieDecodeVlc(Stream *s);
-void LogoMovieWaitFrame();
-void LogoMovieDecodeCallback(void);
 /* The pad word gPadRaw is read with an absolute lui/lw here although the
  * rest of this TU reaches it through $gp (the original assembler only saw
  * its definition later in the file). maspsx makes every access to a symbol
  * defined in the TU gp-relative, so name it as gMapAttrsAbove + 4 (same address,
  * not defined here) to keep the absolute form. */
-extern unsigned int gMapAttrsAbove[2];
+

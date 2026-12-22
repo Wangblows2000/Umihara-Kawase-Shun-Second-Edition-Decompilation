@@ -15,8 +15,4 @@ typedef unsigned int u32;
 #define NULL ((void *)0)
 #endif
 
-#include "types.h"
-#include "functions.h"
-#include "variables.h"
-
 #endif /* COMMON_H */

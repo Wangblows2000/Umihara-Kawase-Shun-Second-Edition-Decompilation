@@ -1,241 +1,35 @@
 #include "common.h"
+#include "psyq/libgpu.h"
+#include "game/collision.h"
+#include "game/main.h"
+#include "game/map.h"
+#include "game/object.h"
+#include "game/player.h"
+#include "game/sound.h"
+#include "game/stage.h"
+#include "game/util.h"
 
 /* GPU primitives (PsyQ DR_MODE / SPRT layout) */
-typedef struct {
-    u32 tag;
-    u32 code[2];
-} DrMode; /* 0x0C */
-
-typedef struct {
-    u32 tag;
-    u8 r0, g0, b0, code;
-    short x0, y0;
-    u8 u0, v0;
-    u16 clut;
-    short w, h;
-} Sprt; /* 0x14 */
-
-typedef struct {
-    u32 tag;
-    u8 r0, g0, b0, code;
-    short x0, y0;
-    short x1, y1;
-} LineF2; /* 0x10 */
 
 /* sprite cell: offset, texture coordinates and size */
-typedef struct {
-    u16 x, y;
-    u16 u, v;
-    u16 w, h;
-    u16 pad[2];
-} SprTab; /* 0x10 */
 
 /* Player object (gPlayer) */
-typedef struct Player {
-    /* 0x00 */ short flags;
-    /* 0x02 */ short unk2;
-    /* 0x04 */ int x;
-    /* 0x08 */ int y;
-    /* 0x0C */ int vx;
-    /* 0x10 */ int vy;
-    /* 0x14 */ int unk14;
-    /* 0x18 */ short unk18;
-    /* 0x1A */ short unk1A;
-    /* 0x1C */ short unk1C;
-    /* 0x1E */ short unk1E;
-    /* 0x20 */ short unk20;
-    /* 0x22 */ short unk22;
-    /* 0x24 */ short unk24;
-    /* 0x26 */ short unk26;
-    /* 0x28 */ short unk28;
-    /* 0x2A */ short unk2A;
-    /* 0x2C */ short unk2C;
-    /* 0x2E */ short unk2E;
-    /* 0x30 */ short unk30;
-    /* 0x32 */ short unk32;
-    /* 0x34 */ short unk34;
-    /* 0x36 */ short unk36;
-    /* 0x38 */ short unk38;
-    /* 0x3A */ short unk3A;
-    /* 0x3C */ short unk3C;
-    /* 0x3E */ short unk3E;
-    /* 0x40 */ short unk40;
-    /* 0x42 */ short unk42;
-    /* 0x44 */ short unk44;
-    /* 0x46 */ short unk46;
-    /* 0x48 */ short unk48;
-    /* 0x4A */ short unk4A;
-    /* 0x4C */ short unk4C;
-    /* 0x4E */ short unk4E;
-    /* 0x50 */ short unk50;
-    /* 0x52 */ short unk52;
-    /* 0x54 */ short unk54;
-    /* 0x56 */ short unk56;
-    /* 0x58 */ short unk58;
-    /* 0x5A */ short unk5A;
-    /* 0x5C */ short unk5C;
-    /* 0x5E */ short unk5E;
-    /* 0x60 */ short unk60;
-    /* 0x62 */ short unk62;
-    /* 0x64 */ short unk64;
-    /* 0x66 */ short unk66;
-    /* 0x68 */ short unk68;
-    /* 0x6A */ short unk6A;
-    /* 0x6C */ short unk6C;
-    /* 0x6E */ short unk6E;
-    /* 0x70 */ short unk70;
-    /* 0x72 */ short unk72;
-    /* 0x74 */ short unk74;
-    /* 0x76 */ short unk76;
-    /* 0x78 */ short unk78;
-    /* 0x7A */ short unk7A;
-    /* 0x7C */ short unk7C;
-    /* 0x7E */ short unk7E;
-    /* 0x80 */ short unk80;
-    /* 0x82 */ short unk82;
-    /* 0x84 */ short unk84;
-    /* 0x86 */ short unk86;
-    /* 0x88 */ int unk88;
-    /* 0x8C */ int unk8C;
-    /* 0x90 */ short unk90;
-    /* 0x92 */ short unk92;
-    /* 0x94 */ short unk94;
-    /* 0x96 */ short unk96;
-    /* 0x98 */ short unk98;
-    /* 0x9A */ short unk9A;
-    /* 0x9C */ short unk9C;
-    /* 0x9E */ short unk9E;
-    /* 0xA0 */ short unkA0;
-    /* 0xA2 */ short unkA2;
-    /* 0xA4 */ short unkA4;
-    /* 0xA6 */ short unkA6;
-    /* 0xA8 */ short unkA8;
-    /* 0xAA */ short unkAA;
-    /* 0xAC */ short unkAC;
-    /* 0xAE */ u8 unkAE;
-    /* 0xAF */ u8 unkAF;
-    /* 0xB0 */ short unkB0;
-    /* 0xB2 */ short unkB2;
-    /* 0xB4 */ short unkB4;
-    /* 0xB6 */ short unkB6;
-    /* 0xB8 */ short unkB8;
-    /* 0xBA */ short unkBA;
-    /* 0xBC */ short unkBC;
-    /* 0xBE */ short unkBE;
-    /* 0xC0 */ short unkC0;
-    /* 0xC2 */ short unkC2;
-    /* 0xC4 */ short unkC4;
-    /* 0xC6 */ short unkC6;
-    /* 0xC8 */ short unkC8;
-    /* 0xCA */ u8 padCA[0x250 - 0xCA];
-    /* 0x250 */ LineF2 lines[2][24];
-    /* 0x550 */ DrMode dm[2];
-    /* 0x568 */ Sprt spr0[2];
-    /* 0x590 */ Sprt spr1[2];
-} Player;
 
 /* generic object (0x34 bytes), gObjects[] */
-typedef struct Obj {
-    /* 0x00 */ short flags;
-    /* 0x02 */ u16 unk2;
-    /* 0x04 */ int x;
-    /* 0x08 */ int y;
-    /* 0x0C */ int vx;
-    /* 0x10 */ int vy;
-    /* 0x14 */ short w;
-    /* 0x16 */ short h;
-    /* 0x18 */ short unk18;
-    /* 0x1A */ short unk1A;
-    /* 0x1C */ short unk1C;
-    /* 0x1E */ short unk1E;
-    /* 0x20 */ short unk20;
-    /* 0x22 */ short unk22;
-    /* 0x24 */ short unk24;
-    /* 0x26 */ short unk26;
-    /* 0x28 */ struct ObjInfo *info;
-    /* 0x2C */ short unk2C;
-    /* 0x2E */ short unk2E;
-    /* 0x30 */ short unk30;
-    /* 0x32 */ short unk32;
-} Obj;
 
 /* Obj type info: max hook offsets at 0x34/0x36 */
-typedef struct ObjInfo {
-    u8 pad[0x34];
-    short hx, hy;
-} ObjInfo;
 
 /* rope node, o + 0xA6 + 0x10 * k */
-typedef struct {
-    short x, y;
-    short unk4, unk6;
-    short flags;
-    u8 len;
-    u8 unkB;
-    short unkC, unkE;
-} RopeNode;
 
-typedef struct {
-    short x, y;
-} SVec2;
-
-typedef struct {
-    u8 r, g, b, a;
-} Byte4;
-
-extern Player gPlayer;
-extern short gPlayerPadHeld[];
-extern SVec2 gLureEyeOffsets[];
-extern short kSinTable[];
-extern short gTileAttrBeltSpeed[];
-extern u16 gStageFlags;
-extern short gMapBackWidth;
-extern short gDoorTiles[];
-extern Byte4 gMapBackCells[];
-extern Obj gObjects[];
-
-extern u8 kTileRowMasks[][8];
-extern u8 kTileShapeAbove[];
-extern u8 kTileShapeBelow[];
-
-u8 kProbeTopRowMask[8];
-u8 kProbeBottomRowMask[8];
-u16 gMapPixelWidth;
+short gMapPixelWidth;
 short gMapPixelHeight;
-u8 *gMapShapes;
-u8 *gMapAttrs;
-u8 *gMapShapesBuffer;
-u8 *gMapAttrsBuffer;
-u8 *gMapShapesBelow;
-u8 *gMapShapesAbove;
-u8 *gMapAttrsBelow;
-u8 *gMapAttrsAbove;
-short gMapHeight;
-short gMapWidth;
+
 short gDoorAngle;
 short gDoorPixelX;
 short gDoorPixelY;
 short gDrawBufferIndex;
-extern SprTab kLureHookCells[];
-extern SprTab kLureBodyCells[];
-void AddPrim(void *ot, void *p);
-extern u8 kTileColumnMasks[][8];
 
-int CollideMove16x32(Player *o);
-void SoundPlaySe(short id);
-void PlayerUpdate(Player *o);
 int MathAtan2();
-void ObjectPlayStunSound(Obj *o);
-int RopeUpdate(Player *o, int a);
-void DebugPrintf(char *fmt, ...);
-void PlayerUpdateRope(Player *o);
-void FatalError(void);
-void ObjectSpawnFromMap();
-void PegRowAdd(short x, int y, short idx);
-void LoopLiftAdd(short x, int y, short idx);
-void PistonAdd(short x, int y, short idx);
-void LoadLiftAdd(short x, int y, short idx);
-short MapCollectRowMasks(short idx, short bx, short h, u8 m0, u8 m1, short n, u8 *out);
 
 void PlayerPlaceAtStart(x, y, dir)
 short x, y, dir;
@@ -250,48 +44,48 @@ short x, y, dir;
     if (r & 0x8000) {
         gPlayer.flags |= 2;
     }
-    gPlayer.unk1A = (r >> 16) & 0xFF;
-    gPlayer.vx = gTileAttrBeltSpeed[gPlayer.unk1A];
+    gPlayer.floorAttr = (r >> 16) & 0xFF;
+    gPlayer.vx = gTileAttrBeltSpeed[gPlayer.floorAttr];
     gPlayer.vy = 0;
-    gPlayer.unk38 = (gPlayer.x >> 8) - (gPlayer.flags & 1);
-    gPlayer.unk3A = gPlayer.y >> 8;
+    gPlayer.pixelX = (gPlayer.x >> 8) - (gPlayer.flags & 1);
+    gPlayer.pixelY = gPlayer.y >> 8;
 }
 
 void PlayerStartDeath(Player *o, short type) {
-    if ((o->flags & 0x8000) && !o->unk5C && !o->unk50) {
-        o->unk50 = 0x3C;
-        o->unk62 = 0;
-        o->unk6C |= 0x80;
+    if ((o->flags & 0x8000) && !o->doorTimer && !o->deathTimer) {
+        o->deathTimer = 0x3C;
+        o->stunTimer = 0;
+        o->ropeState |= 0x80;
         gStageFlags |= 0x400;
         switch (type) {
         case 3:
             SoundPlaySe(0xB);
-            o->unk52 = 1;
-            o->unk54 = 0x80;
-            o->unk58 = 0x20;
-            o->unk56 = 0;
-            o->unk20 = 0xF5;
+            o->deathMode = 1;
+            o->deathAnimTimer = 0x80;
+            o->crushHeight = 0x20;
+            o->deathAnimStep = 0;
+            o->bodyFrame = 0xF5;
             break;
         case 0:
         case 1:
         case 4:
             SoundPlaySe(8);
-            o->unk54 = 0x80;
-            o->unk52 = 0;
-            o->unk56 = 0;
-            o->unk20 = 0xEF;
+            o->deathAnimTimer = 0x80;
+            o->deathMode = 0;
+            o->deathAnimStep = 0;
+            o->bodyFrame = 0xEF;
             break;
         case 2:
-            o->unk54 = 2;
-            o->unk52 = 0;
-            o->unk20 = 0xEF;
+            o->deathAnimTimer = 2;
+            o->deathMode = 0;
+            o->bodyFrame = 0xEF;
             break;
         }
     }
 }
 
 void DoorStartOpening(short x, short y) {
-    Byte4 *p;
+    MapCell *p;
     int i;
 
     x -= 0x18;
@@ -301,17 +95,17 @@ void DoorStartOpening(short x, short y) {
     gDoorPixelY = y;
     i = ((y >> 4) + 1) * gMapBackWidth + 2;
     p = &gMapBackCells[(x >> 4) + i];
-    p[0].a += 0x2A;
-    p[1].a += 0x2A;
-    p[2].a += 0x2A;
+    MAP_CELL_V(&p[0]) += 0x2A;
+    MAP_CELL_V(&p[1]) += 0x2A;
+    MAP_CELL_V(&p[2]) += 0x2A;
     p += gMapBackWidth;
-    p[0].a += 0x2A;
-    p[1].a += 0x2A;
-    p[2].a += 0x2A;
+    MAP_CELL_V(&p[0]) += 0x2A;
+    MAP_CELL_V(&p[1]) += 0x2A;
+    MAP_CELL_V(&p[2]) += 0x2A;
     p += gMapBackWidth;
-    p[0].a += 0x2A;
-    p[1].a += 0x2A;
-    p[2].a += 0x2A;
+    MAP_CELL_V(&p[0]) += 0x2A;
+    MAP_CELL_V(&p[1]) += 0x2A;
+    MAP_CELL_V(&p[2]) += 0x2A;
 }
 
 void PlayerUpdateMain(void) {
@@ -325,24 +119,24 @@ void PlayerMaskHeldPad(void) {
 void RopeInit(Player *o) {
     short i;
 
-    o->unk6C = 0;
+    o->ropeState = 0;
     o->unk6E = 0;
-    o->unk70 = 0;
-    o->unk72 = 0;
-    o->unk74 = 0;
-    o->unk76 = 0;
-    o->unk9A = 0;
-    o->unk98 = 0;
-    o->unk9C = 0;
-    o->unk9E = 0;
-    o->unk7C = 0;
-    o->unk80 = 0;
-    o->unk78 = 0;
-    o->unk7A = 0;
-    o->unkA2 = 0;
-    o->unkA0 = 0;
-    o->unk96 = 0;
-    o->unk86 = 0;
+    o->castInput = 0;
+    o->castStepX = 0;
+    o->castStepY = 0;
+    o->castTimer = 0;
+    o->ropeRestLength = 0;
+    o->ropeLength = 0;
+    o->reelInput = 0;
+    o->reelHoldTime = 0;
+    o->hookTarget = 0;
+    o->catchProgress = 0;
+    o->aimIndex = 0;
+    o->reelFrames = 0;
+    o->armY = 0;
+    o->armX = 0;
+    o->overstretch = 0;
+    o->lostLureAngle = 0;
     for (i = 0; i < 32; i++) {
         gLureEyeOffsets[i].x = kSinTable[((i << 5) + 0x100) & 0x3FF] * 14 / 1024;
         gLureEyeOffsets[i].y = kSinTable[(i << 5) & 0x3FF] * 14 / 1024;
@@ -352,30 +146,20 @@ void RopeInit(Player *o) {
 void RopeDetachLure(Player *o) {
     short a;
 
-    a = MathAtan2(o->unkB6 - o->unkC6, o->unkB8 - o->unkC8);
-    o->unk92 = (kSinTable[a & 0x3FF] + 8) >> 4;
-    o->unk94 = (kSinTable[(a - 0x100) & 0x3FF] + 8) >> 4;
-    o->unk88 = o->unkA6 << 4;
-    o->unk8C = o->unkA8 << 4;
-    o->unk86 = o->unkAE | 0x8000;
-    o->unk90 = (o->unk92 < 0) ? 0x30 : -0x30;
+    a = MathAtan2(o->ropeNodes[1].x - o->ropeNodes[2].x, o->ropeNodes[1].y - o->ropeNodes[2].y);
+    o->lostLureVx = (kSinTable[a & 0x3FF] + 8) >> 4;
+    o->lostLureVy = (kSinTable[(a - 0x100) & 0x3FF] + 8) >> 4;
+    o->lostLureX = o->ropeNodes[0].x << 4;
+    o->lostLureY = o->ropeNodes[0].y << 4;
+    o->lostLureAngle = (u_char)o->ropeNodes[0].flags | 0x8000;
+    o->lostLureSpin = (o->lostLureVx < 0) ? 0x30 : -0x30;
 }
 
-extern char kRopeErrorText[];
-extern u16 gTileAttrMoveY[];
-extern u16 gTileAttrFlags[];
-extern short kPadToDirection[];
-extern u16 kCastStartAngle[];
-extern u16 kDirectionX[];
-extern u16 kDirectionY[];
-extern u16 kStepToDirection[];
-#define RN ((RopeNode *)&o->unkA6)
-short MapTestPoint(short x, short y);
-int RopeCheckBreak(Player *o);
+#define RN ((RopeNode *)&o->ropeNodes[0].x)
 
 static inline int RopeCheckBreakInline(Player *o) {
-    if (o->unk6C & 0x200) {
-        o->unk6C = (o->unk6C & ~0x200) | 0x800;
+    if (o->ropeState & 0x200) {
+        o->ropeState = (o->ropeState & ~0x200) | 0x800;
         SoundPlaySe(7);
         RopeDetachLure(o);
         return 1;
@@ -384,24 +168,24 @@ static inline int RopeCheckBreakInline(Player *o) {
 }
 
 static inline void RopeReleaseInline(Player *o) {
-    Obj *e;
+    Object *e;
 
-    if (o->unk7C && (o->unk7C & 0xF000) == 0x1000) {
-        e = &gObjects[o->unk7C & 0xFF];
-        if (e->unk24 && e->unk24 != -0x10) {
+    if (o->hookTarget && (o->hookTarget & 0xF000) == 0x1000) {
+        e = &gObjects[o->hookTarget & 0xFF];
+        if (e->hookState && e->hookState != -0x10) {
             ObjectPlayStunSound(e);
         }
-        e->unk24 = 0x78;
+        e->hookState = 0x78;
         e->flags &= 0xE0FF;
     }
-    o->unk6C &= 0x9FFF;
+    o->ropeState &= 0x9FFF;
 }
 
 static inline void RopeSolveAndReleaseInline(Player *o) {
     if (RopeUpdate(o, 0)) {
         DebugPrintf(kRopeErrorText);
     }
-    o->unk9A = o->unk98;
+    o->ropeRestLength = o->ropeLength;
     RopeCheckBreak(o);
     RopeReleaseInline(o);
 }
@@ -419,7 +203,7 @@ static inline void RopeSolveAndReleaseInline(Player *o) {
  */
 void PlayerUpdateRope(Player *o) {
     RopeNode *p;
-    Obj *e;
+    Object *e;
     short d, i, old, n;
     short x, y, bi;
     u16 best;
@@ -433,135 +217,135 @@ void PlayerUpdateRope(Player *o) {
     int total = 0;
     int m;
 
-    if (o->unk86 & 0x8000) {
-        o->unk94 += 5;
-        if (o->unk94 >= 0x60) {
-            o->unk94 = 0x60;
+    if (o->lostLureAngle & 0x8000) {
+        o->lostLureVy += 5;
+        if (o->lostLureVy >= 0x60) {
+            o->lostLureVy = 0x60;
         }
-        o->unk88 += o->unk92;
-        o->unk8C += o->unk94;
-        if (o->unk90) {
-            if (o->unk90 >= 0) {
-                o->unk90--;
+        o->lostLureX += o->lostLureVx;
+        o->lostLureY += o->lostLureVy;
+        if (o->lostLureSpin) {
+            if (o->lostLureSpin >= 0) {
+                o->lostLureSpin--;
             } else {
-                o->unk90++;
+                o->lostLureSpin++;
             }
-            o->unk86 = ((o->unk86 + o->unk90) & 0xFF) | 0x8000;
+            o->lostLureAngle = ((o->lostLureAngle + o->lostLureSpin) & 0xFF) | 0x8000;
         }
-        if ((o->unk8C >> 8) > gMapPixelHeight + 0x20) {
-            o->unk86 = 0;
+        if ((o->lostLureY >> 8) > gMapPixelHeight + 0x20) {
+            o->lostLureAngle = 0;
         }
     }
-    if (o->unk1E & 0xF20) {
-        o->unk6C |= 0x1000;
-        o->unk70 = o->unk1C;
+    if (o->inputPressed & 0xF20) {
+        o->ropeState |= 0x1000;
+        o->castInput = o->inputHeld;
     }
-    if (!(o->unk1C & 0xF20)) {
-        o->unk6C &= 0xEFFF;
+    if (!(o->inputHeld & 0xF20)) {
+        o->ropeState &= 0xEFFF;
     }
-    if (!(o->unk6C & 0x8000)) {
-        if (o->unk76) {
-            if (o->unk76 >= 0x1D) {
-                o->unk76 = 0;
+    if (!(o->ropeState & 0x8000)) {
+        if (o->castTimer) {
+            if (o->castTimer >= 0x1D) {
+                o->castTimer = 0;
             } else {
-                if (o->unk76 >= 5) {
-                    o->unk76 = 4;
+                if (o->castTimer >= 5) {
+                    o->castTimer = 4;
                 }
-                o->unk76--;
+                o->castTimer--;
             }
         }
-        if ((o->unk6C & 0x1000) && (o->flags & 0xB000) == 0x8000 && o->unk80 == 0 && o->unk5C == 0 &&
-            o->unk50 == 0 && o->unk62 < 0x50 && o->unk64 == 0) {
-            n = ((u16)o->unk70 >> 8) & 0xF;
+        if ((o->ropeState & 0x1000) && (o->flags & 0xB000) == 0x8000 && o->catchProgress == 0 && o->doorTimer == 0 &&
+            o->deathTimer == 0 && o->stunTimer < 0x50 && o->stunKind == 0) {
+            n = ((u16)o->castInput >> 8) & 0xF;
             if (n == 0) {
-                n = o->unk70 & 0xF;
+                n = o->castInput & 0xF;
             }
             n = kPadToDirection[n];
             if (n == -1) {
                 n = (o->flags & 1) << 2;
             }
-            o->unk6C = n | 0xA000;
+            o->ropeState = n | 0xA000;
             o->unk6E = 0;
-            o->unkA6 = o->unkB2 = o->unkAA = o->unkB6 = o->unkC2 = o->unkBA = o->unk38;
-            o->unkA8 = o->unkB4 = o->unkAC = o->unkB8 = o->unkC4 = o->unkBC = o->unk3A;
+            o->ropeNodes[0].x = o->ropeNodes[0].contactX = o->ropeNodes[0].prevX = o->ropeNodes[1].x = o->ropeNodes[1].contactX = o->ropeNodes[1].prevX = o->pixelX;
+            o->ropeNodes[0].y = o->ropeNodes[0].contactY = o->ropeNodes[0].prevY = o->ropeNodes[1].y = o->ropeNodes[1].contactY = o->ropeNodes[1].prevY = o->pixelY;
             RN[0].flags = kCastStartAngle[n];
-            RN[0].unkB = 0;
-            o->unk74 = o->unk72 = 0x80;
-            o->unkA4 = o->unk76 = 1;
-            o->unk98 = 0;
-            o->unk9A = 0;
-            o->unk9C = 0;
-            o->unk9E = 0;
-            o->unk7C = 0;
-            o->unk7E = 0;
-            o->unk78 = 0;
-            o->unk7A = 0;
-            o->unk96 = 0;
-            o->unk76 = 1;
-            o->unk86 = 0;
+            RN[0].tileAttr = 0;
+            o->castStepY = o->castStepX = 0x80;
+            o->ropeNodeCount = o->castTimer = 1;
+            o->ropeLength = 0;
+            o->ropeRestLength = 0;
+            o->reelInput = 0;
+            o->reelHoldTime = 0;
+            o->hookTarget = 0;
+            o->hookPullScale = 0;
+            o->aimIndex = 0;
+            o->reelFrames = 0;
+            o->overstretch = 0;
+            o->castTimer = 1;
+            o->lostLureAngle = 0;
             SoundPlaySe(4);
             if (RopeUpdate(o, 0)) {
                 DebugPrintf(kRopeErrorText);
             }
-            o->unk9A = o->unk98;
+            o->ropeRestLength = o->ropeLength;
             RopeCheckBreakInline(o);
         }
         return;
     }
-    if (o->unk76 < 0x20) {
-        o->unk76++;
+    if (o->castTimer < 0x20) {
+        o->castTimer++;
     }
-    if (o->unk6C & 0x4000) {
-        if (!(o->unk1C & 0xF20) || (o->unk6C & 0x80)) {
+    if (o->ropeState & 0x4000) {
+        if (!(o->inputHeld & 0xF20) || (o->ropeState & 0x80)) {
             RopeSolveAndReleaseInline(o);
             return;
         }
-        if (o->unk7C && (o->unk7C & 0xF000) == 0x1000) {
-            e = &gObjects[o->unk7C & 0xFF];
-            o->unkA6 = e->unk1E + o->unk82;
-            o->unkA8 = e->unk20 + o->unk84;
+        if (o->hookTarget && (o->hookTarget & 0xF000) == 0x1000) {
+            e = &gObjects[o->hookTarget & 0xFF];
+            o->ropeNodes[0].x = e->pixelX + o->hookOffsetX;
+            o->ropeNodes[0].y = e->pixelY + o->hookOffsetY;
         }
-        d = (o->unk1C & 0xF) | ((o->flags & 2) << 3);
-        old = o->unk9A;
-        if (d == o->unk9C) {
-            if (o->unk9E < 4) {
-                o->unk9E++;
+        d = (o->inputHeld & 0xF) | ((o->flags & 2) << 3);
+        old = o->ropeRestLength;
+        if (d == o->reelInput) {
+            if (o->reelHoldTime < 4) {
+                o->reelHoldTime++;
                 n = 0;
             } else {
                 n = d & 0xF;
-                if (o->unk9E < 8) {
-                    o->unk9E++;
+                if (o->reelHoldTime < 8) {
+                    o->reelHoldTime++;
                 }
             }
         } else {
-            o->unk9C = d;
-            o->unk9E = 0;
+            o->reelInput = d;
+            o->reelHoldTime = 0;
             n = 0;
         }
         if (n == 1) {
-            o->unk9A += (o->unk9E < 6) ? 1 : 2;
-            if (o->unk9A >= 0x70) {
-                o->unk9A = 0x70;
+            o->ropeRestLength += (o->reelHoldTime < 6) ? 1 : 2;
+            if (o->ropeRestLength >= 0x70) {
+                o->ropeRestLength = 0x70;
             }
         }
         if (n == 4) {
-            i = o->unk9A;
-            o->unk9A -= (o->unk9E < 6) ? 1 : 2;
-            if (o->unk9A < 0 && (o->unk7C & 0xF000) != 0x1000) {
-                o->unk9A = 0;
+            i = o->ropeRestLength;
+            o->ropeRestLength -= (o->reelHoldTime < 6) ? 1 : 2;
+            if (o->ropeRestLength < 0 && (o->hookTarget & 0xF000) != 0x1000) {
+                o->ropeRestLength = 0;
             }
-            if (o->unk9A - o->unk98 < -8) {
-                if (o->unk9A - o->unk98 < -0x18) {
-                    o->unk9A = i;
+            if (o->ropeRestLength - o->ropeLength < -8) {
+                if (o->ropeRestLength - o->ropeLength < -0x18) {
+                    o->ropeRestLength = i;
                 } else if (o->flags & 2) {
-                    o->unk9A++;
+                    o->ropeRestLength++;
                 }
             }
         }
-        if (old == o->unk9A) {
-            o->unk7A = 0;
+        if (old == o->ropeRestLength) {
+            o->reelFrames = 0;
         } else {
-            o->unk7A++;
+            o->reelFrames++;
         }
         if (RopeUpdate(o, 0)) {
             DebugPrintf(kRopeErrorText);
@@ -570,58 +354,58 @@ void PlayerUpdateRope(Player *o) {
             RopeReleaseInline(o);
             return;
         }
-        t = o->unk98 - o->unk9A - 0x3C;
+        t = o->ropeLength - o->ropeRestLength - 0x3C;
         if (t >= 0) {
-            o->unk96 += t;
-            if (o->unk96 >= 0x40) {
-                o->unk6C = (o->unk6C & 0x9FFF) | 0x800;
+            o->overstretch += t;
+            if (o->overstretch >= 0x40) {
+                o->ropeState = (o->ropeState & 0x9FFF) | 0x800;
                 SoundPlaySe(7);
                 RopeDetachLure(o);
                 RopeReleaseInline(o);
                 return;
             }
         } else {
-            o->unk96 = 0;
+            o->overstretch = 0;
         }
-        if (gTileAttrFlags[RN[0].unkB] & 2) {
+        if (gTileAttrFlags[RN[0].tileAttr] & 2) {
             RopeReleaseInline(o);
         }
         return;
     }
-    if (o->unk6C & 0x2000) {
+    if (o->ropeState & 0x2000) {
         for (i = 8; i != 0; i--) {
-            n = MapTestPoint(o->unkA6, o->unkA8);
+            n = MapTestPoint(o->ropeNodes[0].x, o->ropeNodes[0].y);
             if (n == 0) {
                 break;
             }
-            o->unkA8 += gTileAttrMoveY[n & 0xFF];
+            o->ropeNodes[0].y += ((unsigned short)gTileAttrMoveY[n & 0xFF]);
             if (i == 1) {
                 DebugPrintf(kRopeErrorText);
             }
         }
-        d = o->unk6C & 7;
-        if (o->unk6C & 1) {
+        d = o->ropeState & 7;
+        if (o->ropeState & 1) {
             vx = 0xC8;
             vy = 0xA0;
         } else {
             vx = vy = 0x100;
         }
-        x = o->unkA6;
-        y = o->unkA8;
+        x = o->ropeNodes[0].x;
+        y = o->ropeNodes[0].y;
         ddx = kDirectionX[d];
         ddy = kDirectionY[d];
         for (i = 4; i != 0; i--) {
-            o->unk72 -= vx;
-            if (o->unk72 < 0) {
-                o->unk72 += 0x100;
+            o->castStepX -= vx;
+            if (o->castStepX < 0) {
+                o->castStepX += 0x100;
                 x += ddx;
             }
-            o->unk74 -= vy;
-            if (o->unk74 < 0) {
-                o->unk74 += 0x100;
+            o->castStepY -= vy;
+            if (o->castStepY < 0) {
+                o->castStepY += 0x100;
                 y += ddy;
             }
-            if ((u16)x >= gMapPixelWidth) {
+            if ((u16)x >= ((unsigned short)gMapPixelWidth)) {
                 RopeSolveAndReleaseInline(o);
                 return;
             }
@@ -632,51 +416,51 @@ void PlayerUpdateRope(Player *o) {
                     RopeSolveAndReleaseInline(o);
                     return;
                 }
-                o->unk7C = 0;
-                o->unk6C = (o->unk6C & 0x9FFF) | 0x4000;
-                if (x != o->unkA6) {
-                    d = (x - o->unkA6 >= 0) ? 2 : 0;
+                o->hookTarget = 0;
+                o->ropeState = (o->ropeState & 0x9FFF) | 0x4000;
+                if (x != o->ropeNodes[0].x) {
+                    d = (x - o->ropeNodes[0].x >= 0) ? 2 : 0;
                 } else {
                     d = 1;
                 }
-                if (y != o->unkA8) {
-                    d |= (y - o->unkA8 >= 0) ? 8 : 0;
+                if (y != o->ropeNodes[0].y) {
+                    d |= (y - o->ropeNodes[0].y >= 0) ? 8 : 0;
                 } else {
                     d |= 4;
                 }
                 d = kStepToDirection[d];
-                o->unk6C = (o->unk6C & 0xFFF8) | d;
-                RN[0].unkC = o->unkA6 + kDirectionX[d];
-                RN[0].unkE = o->unkA8 + kDirectionY[d];
+                o->ropeState = (o->ropeState & 0xFFF8) | d;
+                RN[0].contactX = o->ropeNodes[0].x + kDirectionX[d];
+                RN[0].contactY = o->ropeNodes[0].y + kDirectionY[d];
                 if (RopeUpdate(o, 0)) {
                     DebugPrintf(kRopeErrorText);
                 }
-                o->unk9A = o->unk98;
+                o->ropeRestLength = o->ropeLength;
                 if (RopeCheckBreakInline(o)) {
                     RopeReleaseInline(o);
                     return;
                 }
-                RN[0].unkB = MapTestPoint(RN[0].unkC, RN[0].unkE);
+                RN[0].tileAttr = MapTestPoint(RN[0].contactX, RN[0].contactY);
                 SoundPlaySe(5);
                 return;
             }
-            o->unkA6 = x;
-            o->unkA8 = y;
+            o->ropeNodes[0].x = x;
+            o->ropeNodes[0].y = y;
         }
         best = 0xFFFF;
         for (n = bi = 0; n < 16; n++) {
             if ((gObjects[n].flags & 0x9000) == 0x8000) {
                 e = &gObjects[n];
-                x = e->unk1E - o->unkA6;
+                x = e->pixelX - o->ropeNodes[0].x;
                 if (x < 0) {
                     x = -x;
                 }
-                y = e->unk20 + e->unk18 - o->unkA8;
+                y = e->pixelY + e->boxOffsetY - o->ropeNodes[0].y;
                 if (y < 0) {
                     y = -y;
                 }
                 if (x + y < 0x100) {
-                    v = e->unk24 + ((x + y) << 4);
+                    v = e->hookState + ((x + y) << 4);
                     if (best > v) {
                         best = v;
                         bi = n;
@@ -686,45 +470,45 @@ void PlayerUpdateRope(Player *o) {
         }
         if ((u16)best != 0xFFFF) {
             e = &gObjects[bi];
-            if ((u16)(e->w + (e->unk1E - o->unkA6)) <= e->w * 2 &&
-                (u16)(e->h + (e->unk20 + e->unk18 - o->unkA8)) <= e->h * 2) {
-                o->unk7C = bi | 0x1000;
-                if (e->unk24 >= 0) {
-                    e->unk24 = -1;
+            if ((u16)(e->halfWidth + (e->pixelX - o->ropeNodes[0].x)) <= e->halfWidth * 2 &&
+                (u16)(e->halfHeight + (e->pixelY + e->boxOffsetY - o->ropeNodes[0].y)) <= e->halfHeight * 2) {
+                o->hookTarget = bi | 0x1000;
+                if (e->hookState >= 0) {
+                    e->hookState = -1;
                 }
-                o->unk80 = 0;
-                t = o->unkA6 - e->unk1E;
-                o->unk82 = t;
+                o->catchProgress = 0;
+                t = o->ropeNodes[0].x - e->pixelX;
+                o->hookOffsetX = t;
                 n = t;
                 if (t < 0) {
                     n = -t;
                 }
-                if (e->info->hx < n) {
-                    v = e->info->hx;
+                if (e->def->hookMaxX < n) {
+                    v = e->def->hookMaxX;
                     if (t < 0) {
                         v = -v;
                     }
-                    o->unk82 = v;
+                    o->hookOffsetX = v;
                 }
-                t = o->unkA8 - e->unk20;
-                o->unk84 = t;
+                t = o->ropeNodes[0].y - e->pixelY;
+                o->hookOffsetY = t;
                 n = t;
                 if (t < 0) {
                     n = -t;
                 }
-                if (e->info->hy < n) {
-                    v = e->info->hy;
+                if (e->def->hookMaxY < n) {
+                    v = e->def->hookMaxY;
                     if (t < 0) {
                         v = -v;
                     }
-                    o->unk84 = v;
+                    o->hookOffsetY = v;
                 }
-                RN[0].unkB = 0;
-                o->unk6C = (o->unk6C & 0x9FFF) | 0x4000;
+                RN[0].tileAttr = 0;
+                o->ropeState = (o->ropeState & 0x9FFF) | 0x4000;
                 if (RopeUpdate(o, 0)) {
                     DebugPrintf(kRopeErrorText);
                 }
-                o->unk9A = o->unk98;
+                o->ropeRestLength = o->ropeLength;
                 SoundPlaySe(6);
                 return;
             }
@@ -732,62 +516,62 @@ void PlayerUpdateRope(Player *o) {
         if (RopeUpdate(o, 0)) {
             DebugPrintf(kRopeErrorText);
         }
-        o->unk9A = o->unk98;
-        if ((o->unk1C & 0xF20) && !(o->unk6C & 0x80) && o->unk98 < 0x68) {
+        o->ropeRestLength = o->ropeLength;
+        if ((o->inputHeld & 0xF20) && !(o->ropeState & 0x80) && o->ropeLength < 0x68) {
             return;
         }
         RopeReleaseInline(o);
         return;
     }
-    o->unk98 -= 8;
-    if (o->unk98 < 0) {
+    o->ropeLength -= 8;
+    if (o->ropeLength < 0) {
     gone:
-        o->unk7C = 0;
-        o->unk6C &= 0x1000;
+        o->hookTarget = 0;
+        o->ropeState &= 0x1000;
         return;
     }
     m = -8;
     removed = 0;
     for (;;) {
-        len = RN[1].len;
+        len = RN[1].length;
         if (len + (short)m < 0) {
-            if (--o->unkA4 == 0) {
+            if (--o->ropeNodeCount == 0) {
                 goto gone;
             }
             m += len;
             p = &RN[1];
-            for (i = 0; i <= o->unkA4; i++) {
+            for (i = 0; i <= o->ropeNodeCount; i++) {
                 p[i] = p[i + 1];
             }
             removed = 1;
             continue;
         }
         d = len + m;
-        RN[1].len = d;
-        if ((o->unk1C & 0xF20) && !(o->unk6C & 0x1900) && !(o->flags & 0x2000) && !(*(gTileAttrFlags + RN[1].unkB) & 2)) {
+        RN[1].length = d;
+        if ((o->inputHeld & 0xF20) && !(o->ropeState & 0x1900) && !(o->flags & 0x2000) && !(*(gTileAttrFlags + RN[1].tileAttr) & 2)) {
             if ((u8)d < 2) {
                 m = (short)~(u8)d;
                 continue;
             }
             if (removed) {
-                o->unk7C = 0;
+                o->hookTarget = 0;
                 p = RN;
                 p[0].x = p[1].x;
                 p[0].y = p[1].y;
                 ang = MathAtan2(p[2].x - p[1].x, p[2].y - p[1].y);
                 p[0].flags = (p[0].flags & 0x7800) | (((ang - 0xF8) >> 2) & 0xFC);
-                p[0].unkB = p[1].unkB;
-                if (p[1].unkC != p[1].x) {
-                    d = (p[1].unkC < p[1].x) << 2;
+                p[0].tileAttr = p[1].tileAttr;
+                if (p[1].contactX != p[1].x) {
+                    d = (p[1].contactX < p[1].x) << 2;
                 } else {
                     d = 6;
-                    if (p[1].unkE >= p[1].y) {
+                    if (p[1].contactY >= p[1].y) {
                         d = 2;
                     }
                 }
-                o->unk6C = (o->unk6C & 0xFFF8) | d;
-                p[0].unkC = o->unkA6 + kDirectionX[d];
-                p[0].unkE = o->unkA8 + kDirectionY[d];
+                o->ropeState = (o->ropeState & 0xFFF8) | d;
+                p[0].contactX = o->ropeNodes[0].x + kDirectionX[d];
+                p[0].contactY = o->ropeNodes[0].y + kDirectionY[d];
                 p[1].flags &= 0x7FFF;
                 if (RopeUpdate(o, 0xFFFF)) {
                     DebugPrintf(kRopeErrorText);
@@ -796,8 +580,8 @@ void PlayerUpdateRope(Player *o) {
                     RopeReleaseInline(o);
                     return;
                 }
-                o->unk6C = (o->unk6C & 0x9FFF) | 0x4000;
-                o->unk9A = o->unk98;
+                o->ropeState = (o->ropeState & 0x9FFF) | 0x4000;
+                o->ropeRestLength = o->ropeLength;
                 SoundPlaySe(5);
                 return;
             }
@@ -807,17 +591,17 @@ void PlayerUpdateRope(Player *o) {
     p = RN;
     x = p[1].x - p[2].x;
     total = len;
-    len = x * p[1].len / total;
+    len = x * p[1].length / total;
     p[1].x = p[2].x + len;
     m = (u16)p[1].y;
     y = m - p[2].y;
-    p[1].y = p[2].y + y * p[1].len / total;
+    p[1].y = p[2].y + y * p[1].length / total;
     p[1].flags = (p[1].flags & 0x7FFF) | 0x4000;
     ang = MathAtan2(x, y);
     if (RopeUpdate(o, (ang + 0x100) & 0x3FF)) {
         DebugPrintf(kRopeErrorText);
     }
-    o->unk6C = (o->unk6C & 0xFFF8) | (((RN[0].flags + 0x90) & 0xE0) >> 5);
+    o->ropeState = (o->ropeState & 0xFFF8) | (((RN[0].flags + 0x90) & 0xE0) >> 5);
 }
 #undef RN
 
@@ -827,11 +611,11 @@ void PlayerUpdateRope(Player *o) {
 #define setUV0(p, _u0, _v0) ((p)->u0 = (_u0), (p)->v0 = (_v0))
 
 void LureDraw(Player *o, short x, short y, short a, short b, short ot) {
-    SprTab *t;
+    LureCell *t;
     short u, v, w, h, sx, sy;
     short i;
 
-    if (x < -0x1F || x >= (short)gMapPixelWidth + 0x20 || y < -0x1F || y >= gMapPixelHeight + 0x20) {
+    if (x < -0x1F || x >= (short)((unsigned short)gMapPixelWidth) + 0x20 || y < -0x1F || y >= gMapPixelHeight + 0x20) {
         return;
     }
     t = &kLureHookCells[b & 7];
@@ -839,38 +623,35 @@ void LureDraw(Player *o, short x, short y, short a, short b, short ot) {
     v = t->v;
     w = t->w;
     h = t->h;
-    sx = x + t->x;
-    sy = y + t->y;
+    sx = x + ((u16)t->x);
+    sy = y + ((u16)t->y);
     i = ((a + 1) >> 1) & 0x1F;
-    setXY0(&o->spr1[gDrawBufferIndex], sx, sy);
-    setWH(&o->spr1[gDrawBufferIndex], w, h);
-    setUV0(&o->spr1[gDrawBufferIndex], u - 0x80, v + 0x30);
-    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[ot], &o->spr1[gDrawBufferIndex]);
+    setXY0(&o->lureHookSprites[gDrawBufferIndex], sx, sy);
+    setWH(&o->lureHookSprites[gDrawBufferIndex], w, h);
+    setUV0(&o->lureHookSprites[gDrawBufferIndex], u - 0x80, v + 0x30);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[ot], &o->lureHookSprites[gDrawBufferIndex]);
     t = &kLureBodyCells[i];
     u = t->u;
     v = t->v;
     w = t->w;
     h = t->h;
-    sx = x + t->x;
-    sy = y + t->y;
-    setXY0(&o->spr0[gDrawBufferIndex], sx, sy);
-    setWH(&o->spr0[gDrawBufferIndex], w, h);
-    setUV0(&o->spr0[gDrawBufferIndex], u - 0x80, v + 0x30);
-    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[ot], &o->spr0[gDrawBufferIndex]);
-    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[ot], &o->dm[gDrawBufferIndex]);
+    sx = x + ((u16)t->x);
+    sy = y + ((u16)t->y);
+    setXY0(&o->lureBodySprites[gDrawBufferIndex], sx, sy);
+    setWH(&o->lureBodySprites[gDrawBufferIndex], w, h);
+    setUV0(&o->lureBodySprites[gDrawBufferIndex], u - 0x80, v + 0x30);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[ot], &o->lureBodySprites[gDrawBufferIndex]);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[ot], &o->lureDrawModes[gDrawBufferIndex]);
 }
 
 /* RopeDraw: draws the rope as a chain of line segments. The line pointer is
    stepped by `p++` in the AddPrim call, so loop.c walks a second copy of it. */
-extern short gCameraXByDepth[];
-extern short gCameraYByDepth[];
-extern SVec2 kRodTipOffset[];
 
 #define PRJX(v) (((v) - gCameraXByDepth[0x20]) * 60 / 64 + 0xA0)
 #define PRJY(v) (((v) - gCameraYByDepth[0x20]) * 60 / 64 + 0x70)
 
 void RopeDraw(Player *o) {
-    LineF2 *p;
+    LINE_F2 *p;
     RopeNode *n;
     short cnt, acc;
     short *pn;
@@ -879,54 +660,54 @@ void RopeDraw(Player *o) {
     short sx, sy;
     u16 f;
 
-    f = o->unk6C;
-    if (o->unk6C & 0x8000) {
+    f = o->ropeState;
+    if (o->ropeState & 0x8000) {
         if (f & 0x800) {
-            if (o->unk86 & 0x8000) {
-                sx = PRJX(o->unk88 >> 4);
-                sy = PRJY(o->unk8C >> 4);
-                LureDraw(o, sx, sy, (o->unk86 + 2) >> 2, (o->unk86 - o->unk90 * 2) >> 5, 0x25);
+            if (o->lostLureAngle & 0x8000) {
+                sx = PRJX(o->lostLureX >> 4);
+                sy = PRJY(o->lostLureY >> 4);
+                LureDraw(o, sx, sy, (o->lostLureAngle + 2) >> 2, (o->lostLureAngle - o->lostLureSpin * 2) >> 5, 0x25);
             }
         } else {
-            sx = PRJX(o->unkA6);
-            sy = PRJY(o->unkA8);
-            LureDraw(o, sx, sy, (((RopeNode *)&o->unkA6)->flags + 2) >> 2, f & 7, 0x21);
+            sx = PRJX(o->ropeNodes[0].x);
+            sy = PRJY(o->ropeNodes[0].y);
+            LureDraw(o, sx, sy, (((RopeNode *)&o->ropeNodes[0].x)->flags + 2) >> 2, f & 7, 0x21);
         }
         cnt = 0x18;
-        p = o->lines[gDrawBufferIndex];
-        pn = &o->unkB6;
+        p = o->ropeLines[gDrawBufferIndex];
+        pn = &o->ropeNodes[1].x;
         acc = 0;
-        d98 = o->unk98 - 12;
+        d98 = o->ropeLength - 12;
         if (d98 <= 0) {
             d98 = 1;
         }
-        d9A = o->unk9A;
+        d9A = o->ropeRestLength;
         if (d9A <= 0) {
             d9A = 1;
         }
         i = 1;
-        n = (RopeNode *)&o->unkA6;
-        x = o->unkA6 + gLureEyeOffsets[((n->flags + 4) >> 3) & 0x1F].x;
-        y = o->unkA8 + gLureEyeOffsets[((n->flags + 4) >> 3) & 0x1F].y;
-        for (; i <= o->unkA4; i++) {
+        n = (RopeNode *)&o->ropeNodes[0].x;
+        x = o->ropeNodes[0].x + gLureEyeOffsets[((n->flags + 4) >> 3) & 0x1F].x;
+        y = o->ropeNodes[0].y + gLureEyeOffsets[((n->flags + 4) >> 3) & 0x1F].y;
+        for (; i <= o->ropeNodeCount; i++) {
             n = (RopeNode *)pn;
             if ((n->flags & 0x80C0) != 0x80C0) {
                 s = d9A * acc / d98;
-                e = d9A * (acc + n->len) / d98;
+                e = d9A * (acc + n->length) / d98;
                 len = e - s;
                 if (len <= 0) {
                     len = 1;
                 }
-                if (i != o->unkA4) {
+                if (i != o->ropeNodeCount) {
                     ex = n[1].x - x;
                     ey = n[1].y - y;
                 } else {
                     if (o->flags & 1) {
-                        ex = o->unkA0 + kRodTipOffset[o->unk78].x - x;
+                        ex = o->armX + kRodTipOffset[o->aimIndex].x - x;
                     } else {
-                        ex = o->unkA0 - kRodTipOffset[o->unk78].x - x;
+                        ex = o->armX - kRodTipOffset[o->aimIndex].x - x;
                     }
-                    ey = o->unkA2 + kRodTipOffset[o->unk78].y - y;
+                    ey = o->armY + kRodTipOffset[o->aimIndex].y - y;
                 }
                 nx = x;
                 ny = y;
@@ -965,23 +746,23 @@ void RopeDraw(Player *o) {
             if (cnt <= 0) {
                 break;
             }
-            acc += n->len;
+            acc += n->length;
             pn += 8;
             x = pn[0];
             y = pn[1];
         }
     } else {
-        if (o->unk86 & 0x8000) {
-            sx = PRJX(o->unk88 >> 4);
-            sy = PRJY(o->unk8C >> 4);
-            LureDraw(o, sx, sy, (o->unk86 + 2) >> 2, (o->unk86 - o->unk90 * 2) >> 5, 0x25);
+        if (o->lostLureAngle & 0x8000) {
+            sx = PRJX(o->lostLureX >> 4);
+            sy = PRJY(o->lostLureY >> 4);
+            LureDraw(o, sx, sy, (o->lostLureAngle + 2) >> 2, (o->lostLureAngle - o->lostLureSpin * 2) >> 5, 0x25);
         }
     }
 }
 
 int RopeCheckBreak(Player *o) {
-    if (o->unk6C & 0x200) {
-        o->unk6C = (o->unk6C & ~0x200) | 0x800;
+    if (o->ropeState & 0x200) {
+        o->ropeState = (o->ropeState & ~0x200) | 0x800;
         SoundPlaySe(7);
         RopeDetachLure(o);
         return 1;
@@ -990,49 +771,48 @@ int RopeCheckBreak(Player *o) {
 }
 
 void RopeRelease(Player *o) {
-    Obj *e;
+    Object *e;
 
-    if (o->unk7C && (o->unk7C & 0xF000) == 0x1000) {
-        e = &gObjects[o->unk7C & 0xFF];
-        if (e->unk24 && e->unk24 != -0x10) {
+    if (o->hookTarget && (o->hookTarget & 0xF000) == 0x1000) {
+        e = &gObjects[o->hookTarget & 0xFF];
+        if (e->hookState && e->hookState != -0x10) {
             ObjectPlayStunSound(e);
         }
-        e->unk24 = 0x78;
+        e->hookState = 0x78;
         e->flags &= 0xE0FF;
     }
-    o->unk6C &= 0x9FFF;
+    o->ropeState &= 0x9FFF;
 }
 
 /* ":\n:ERROR!!\n:\n" -- shared with PlayerUpdateRope (still asm) */
 INCLUDE_RODATA("asm/nonmatchings/rope/player_rope", kRopeErrorText);
-extern char kRopeErrorText[];
 
 void RopeSolveAndRelease(Player *o) {
-    Obj *e;
+    Object *e;
 
     if (RopeUpdate(o, 0)) {
         DebugPrintf(kRopeErrorText);
     }
-    o->unk9A = o->unk98;
+    o->ropeRestLength = o->ropeLength;
     RopeCheckBreak(o);
-    if (o->unk7C && (o->unk7C & 0xF000) == 0x1000) {
-        e = &gObjects[o->unk7C & 0xFF];
-        if (e->unk24 && e->unk24 != -0x10) {
+    if (o->hookTarget && (o->hookTarget & 0xF000) == 0x1000) {
+        e = &gObjects[o->hookTarget & 0xFF];
+        if (e->hookState && e->hookState != -0x10) {
             ObjectPlayStunSound(e);
         }
-        e->unk24 = 0x78;
+        e->hookState = 0x78;
         e->flags &= 0xE0FF;
     }
-    o->unk6C &= 0x9FFF;
+    o->ropeState &= 0x9FFF;
 }
 
 void RopeDropLure(Player *o) {
-    o->unk92 = (o->unkA6 - o->unkB6 >= 0) ? 0x18 : -0x18;
-    o->unk94 = -0x40;
-    o->unk88 = o->unkA6 << 4;
-    o->unk8C = o->unkA8 << 4;
-    o->unk86 = o->unkAE | 0x8000;
-    o->unk90 = (o->unk92 < 0) ? 0x30 : -0x30;
+    o->lostLureVx = (o->ropeNodes[0].x - o->ropeNodes[1].x >= 0) ? 0x18 : -0x18;
+    o->lostLureVy = -0x40;
+    o->lostLureX = o->ropeNodes[0].x << 4;
+    o->lostLureY = o->ropeNodes[0].y << 4;
+    o->lostLureAngle = (u_char)o->ropeNodes[0].flags | 0x8000;
+    o->lostLureSpin = (o->lostLureVx < 0) ? 0x30 : -0x30;
 }
 
 void RopeInitMain(void) {
@@ -1043,9 +823,3 @@ void RopeUpdateMain(void) {
     PlayerUpdateRope(&gPlayer);
 }
 
-static inline void MapFillBorderColumn(u8 *p, short j, int s, u8 c) {
-    p[j] = c;
-    p[s + j] = c;
-    p[j + s * 2] = c;
-    p[j + s * 3] = c;
-}

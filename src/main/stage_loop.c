@@ -1,4 +1,22 @@
 #include "common.h"
+#include "psyq/libetc.h"
+#include "psyq/libgpu.h"
+#include "game/file.h"
+#include "game/gimmick.h"
+#include "game/hud.h"
+#include "game/input.h"
+#include "game/main.h"
+#include "game/map.h"
+#include "game/menu.h"
+#include "game/object.h"
+#include "game/player.h"
+#include "game/ranking.h"
+#include "game/replay.h"
+#include "game/sound.h"
+#include "game/sprite.h"
+#include "game/stage.h"
+#include "game/util.h"
+
 short gDisplayBufferIndex;           /* current display buffer index */
 short gFlipEnabled;           /* display enable flag */
 unsigned int gPadRaw;    /* pad state */
@@ -6,170 +24,11 @@ short gDrawBufferIndex;           /* current OT index */
 short gGameRunning;
 short gFrameCpuTime;
 short gFrameTotalTime;
-u16 gPlayerInputHeld;
-short gDoorAngle;
+
 short gStageFlags;
-int gPadHeld;
-int gPadPressed;
-extern s16 kGameOverImagePos[][2];
-extern char sGameOverFileName[];
-int *gPlayerGfxFile;
-char *gPlayerBodyCels;
-char *gPlayerArmCels;
-char *gPlayerHookImage;
-short gPlayerClutX;
-short gPlayerClutY;
-short gHookClutX;
-short gHookClutY;
-void *FileLoad(char *name, void *dest);
-RECT *ClutAlloc(short);
-int LoadImage(RECT *, void *);
-extern s16 kDoorAnglePhases[];
-extern s16 kDoorPlayerDepth[];
-short MapIsBoxBlocked16x32(short, short);
+u_int gPadHeld;
+u_int gPadPressed;
 
-void DebugFrameStub(short a);
-extern short gMusicReverbDelay;
-void ReplayMenuDrawBackground();
-void VSyncHandler(void);
-void GameOverRun(void);
-typedef struct {
-    unsigned addr : 24;
-    unsigned len : 8;
-    u8 r0, g0, b0, code;
-} P_TAG;
-
-typedef struct {
-    u32 tag;
-    u8 r0, g0, b0, code;
-    s16 x0, y0;
-    u8 u0, v0;
-    u16 clut;
-    s16 x1, y1;
-    u8 u1, v1;
-    u16 tpage;
-    s16 x2, y2;
-    u8 u2, v2;
-    u16 pad1;
-    s16 x3, y3;
-    u8 u3, v3;
-    u16 pad2;
-} POLY_FT4; /* 0x28 */
-
-typedef struct {
-    u32 tag;
-    u8 r0, g0, b0, code;
-    s16 x0, y0;
-    u8 u0, v0;
-    u16 clut;
-    s16 w, h;
-} SPRT; /* 0x14 */
-
-typedef struct {
-    u32 tag;
-    u8 r0, g0, b0, code;
-    s16 x0, y0;
-    s16 x1, y1;
-} LINE_F2; /* 0x10 */
-
-typedef struct {
-    u32 tag;
-    u32 code[2];
-} DR_MODE; /* 0xC */
-typedef struct {
-    s16 unk0;
-    s16 unk2;
-    int unk4;
-    int unk8;
-    int unkC;
-    int unk10;
-    s16 unk14;
-    s16 unk16;
-    s16 unk18;
-    u16 pad1A;
-    s16 unk1C;
-    s16 unk1E;
-    s16 unk20;
-    u16 pad22;
-    s16 unk24;
-    s16 unk26;
-    s16 unk28;
-    s16 unk2A;
-    s16 unk2C;
-    s16 unk2E;
-    s16 unk30;
-    u16 pad32;
-    int unk34;
-    s16 unk38;
-    s16 unk3A;
-    int unk3C;
-    int unk40;
-    int unk44;
-    int unk48;
-    s16 unk4C;
-    s16 unk4E;
-    s16 unk50;
-    s16 unk52;
-    u16 pad54;
-    s16 unk56;
-    u8 pad58[0x4];
-    s16 unk5C;
-    s16 unk5E;
-    s16 unk60;
-    s16 unk62;
-    s16 unk64;
-    u16 pad66;
-    s16 unk68;
-    s16 unk6A;
-    u16 unk6C;
-    u8 pad6E[0x13A];
-    int unk1A8;
-    s16 unk1AC;
-    u16 pad1AE;
-    POLY_FT4 ft4a[2];     /* 0x1B0 */
-    POLY_FT4 ft4b[2];     /* 0x200 */
-    LINE_F2 lines[2][24]; /* 0x250 */
-    DR_MODE dm[2];        /* 0x550 */
-    SPRT spa[2];          /* 0x568 */
-    SPRT spb[2];          /* 0x590 */
-} Player;
-
-extern Player gPlayer;
-void PlayerInit(Player *o);
-
-void SetPolyFT4(void *); /* SetPolyFT4 */
-void SetSprt(void *); /* SetSprt */
-void SetShadeTex(void *, int); /* SetSemiTrans */
-void SetSemiTrans(void *, int); /* SetShadeTex */
-u16 GetClut(int, int); /* GetClut */
-u16 GetTPage(int, int, int, int); /* GetTPage */
-void SetDrawMode(DR_MODE *, int, int, int, RECT *); /* SetDrawMode */
-
-typedef struct {
-    u32 tag;
-    u8 r0, g0, b0, code;
-    s16 x0, y0;
-    s16 w, h;
-} TILE; /* 0x10 */
-
-typedef struct {
-    s16 unk0;
-    u8 unk2;
-    u8 unk3;
-    u8 pad4[2];
-    u8 unk6;
-    u8 unk7;
-    s8 unk8[0xC];
-    u8 unk14;
-    u8 unk15;
-    u8 unk16;
-    u8 unk17;
-    u8 pad18[8];
-    s16 unk20[3];
-    s16 unk26;
-} StageDef; /* 0x28 */
-
-extern StageDef gStageDefs[];
 short gStageIndex;
 short gStageRunFlags;
 short gStageMusic;
@@ -189,24 +48,13 @@ int gLivePadHeld;
 int gLivePadPressed;
 short gMapPixelWidth;
 short gMapPixelHeight;
-extern short gCameraX;
-extern short gCameraY;
-extern u16 kTextTimeUp[];
-extern u16 kTextPause[];
-extern char sStaffRollFileName[];
-void *FileLoadUnpacked(char *, void *);
-RECT *VramAlloc(short, short, short);
+
 short MathLength2D(short, short);
-void HudSetMessage(u16 *, short, short);
-void ReplayEndRecording(u16);
-u16 ReplayReadPad(void);
-void StageDrawFrozenFrame(void);
 
 #define setRGB0(p, _r0, _g0, _b0) (p)->r0 = _r0, (p)->g0 = _g0, (p)->b0 = _b0
 #define setXY0(p, _x0, _y0) (p)->x0 = _x0, (p)->y0 = _y0
 #define setWH(p, _w, _h) (p)->w = _w, (p)->h = _h
 #define setUV0(p, _u0, _v0) (p)->u0 = _u0, (p)->v0 = _v0
-
 
 /* Stage loop. mode < 0 starts at stage 0, 0x1000 | n starts at stage n; the other
  * modes (0, 0x2000, 0x3000) set up through ReplayLoadStage. Returns -1 on an early exit.
@@ -263,8 +111,8 @@ int StageLoop(short mode) {
         }
     }
     if (!(gStageFlags & 0x100)) {
-        gPlayer.unk1AC = 8;
-        gPlayer.unk1A8 = 0;
+        gPlayer.lives = 8;
+        gPlayer.score = 0;
         gStageMusic = -1;
         gPlayTimeFrames = 0;
         gPlayTimeSeconds[0] = 0;
@@ -284,7 +132,7 @@ int StageLoop(short mode) {
     MapDrawInit();
     for (;;) {
         if (!(gStageFlags & 0x3900)) {
-            i = gStageDefs[gStageIndex].unk26;
+            i = gStageDefs[gStageIndex].lessonReplay;
             if (i != 0 && (!(i & 0x8000) || !(gStageRunFlags & 2))) {
                 s368 = gStageIndex;
                 s330 = gStageRunFlags;
@@ -295,19 +143,19 @@ int StageLoop(short mode) {
                 gStageRunFlags = s330;
             }
         }
-        if (gStageMusic != gStageDefs[gStageIndex].unk3) {
+        if (gStageMusic != gStageDefs[gStageIndex].music) {
             MusicFadeOut();
         }
-        BackgroundLoadTextures(gStageDefs[gStageIndex].unk2);
+        BackgroundLoadTextures(gStageDefs[gStageIndex].area);
         gStageFrameCount = 0;
         gStageFlags = (gStageFlags & 0x3900) | 0x8000;
         RandomInitFromStage();
-        gTimeLeftMinutes = gStageDefs[gStageIndex].unk6;
-        gTimeLeftSeconds = gStageDefs[gStageIndex].unk7;
+        gTimeLeftMinutes = gStageDefs[gStageIndex].timeMinutes;
+        gTimeLeftSeconds = gStageDefs[gStageIndex].timeSeconds;
         gTimerBlinkCount = 0;
         gTimeLeftFrames = 0;
         gGameRunning = 1;
-        BackgroundLoad(gStageDefs[gStageIndex].unk2);
+        BackgroundLoad(gStageDefs[gStageIndex].area);
         gMapFileName[3] = gStageIndex;
         file = FileLoadUnpacked(gMapFileName, 0);
         MapLoadCollision(buf, file);
@@ -325,7 +173,7 @@ int StageLoop(short mode) {
         GimmickLoadSprites();
         if (!(gStageFlags & 0x3900)) {
             for (i = 0; i < 2; i++) {
-                if (gStageDefs[gStageIndex].unk8[i] == -2) {
+                if (gStageDefs[gStageIndex].exits[i] == -2) {
                     break;
                 }
             }
@@ -370,7 +218,7 @@ int StageLoop(short mode) {
             ReplayBegin(-1);
         }
         gStageEndTimer = 0;
-        i = gStageDefs[gStageIndex].unk3;
+        i = gStageDefs[gStageIndex].music;
         if (gStageMusic != i) {
             gStageMusic = i;
             MusicPlay(i);
@@ -400,14 +248,14 @@ int StageLoop(short mode) {
 
             cx = gCameraX;
             cy = gCameraY;
-            x = gPlayer.unk38 - 0xA0;
+            x = gPlayer.pixelX - 0xA0;
             if (x > gMapPixelWidth - 0x140) {
                 x = gMapPixelWidth - 0x140;
             }
             if (x < 0) {
                 x = 0;
             }
-            y = gPlayer.unk3A - 0x70;
+            y = gPlayer.pixelY - 0x70;
             if (y > gMapPixelHeight - 0xE0) {
                 y = gMapPixelHeight - 0xE0;
             }
@@ -426,7 +274,7 @@ int StageLoop(short mode) {
             text[3] = 0x812C;
             text[4] = 0x8124;
             text[5] = 0;
-            i = gStageDefs[gStageIndex].unk0;
+            i = gStageDefs[gStageIndex].fieldNumber;
             if (i < 10) {
                 text[6] = i + 0x8510;
                 tx = 7;
@@ -449,9 +297,9 @@ int StageLoop(short mode) {
                     gDrawBufferIndex = (gDrawBufferIndex == 0);
                     ClearOTag(&gOrderingTables[gDrawBufferIndex], 0x50);
                     pad = gPadRaw;
-                    gPadPressed = pad & ~gPadHeld;
+                    gPadPressed = pad & ~((int)gPadHeld);
                     gPadHeld = pad;
-                    if (gPadPressed & 0x8F0) {
+                    if (((int)gPadPressed) & 0x8F0) {
                         break;
                     }
                     if (i < n) {
@@ -533,7 +381,7 @@ int StageLoop(short mode) {
                         return -1;
                     }
                 }
-                gPadPressed = pad & ~gPadHeld;
+                gPadPressed = pad & ~((int)gPadHeld);
                 gPadHeld = pad;
                 if (gGameRunning && !(gStageFlags & 0x3100)) {
                     ReplayRecordPad(pad & 0xF0FF);
@@ -604,7 +452,7 @@ int StageLoop(short mode) {
                         }
                     }
                 } else {
-                    if (!(gPadHeld & 0xF)) {
+                    if (!(((int)gPadHeld) & 0xF)) {
                         HudSetMessage(kTextPause, 5, 1);
                     }
                 }
@@ -618,7 +466,7 @@ int StageLoop(short mode) {
                     WaterDraw();
                     HudDraw();
                 }
-                if (!gGameRunning && (gPadPressed & 0x100)) {
+                if (!gGameRunning && (((int)gPadPressed) & 0x100)) {
                     switch (gStageFlags & 0x3900) {
                     default:
                         if (MenuRunMode(1, StageDrawFrozenFrame)) {
@@ -669,11 +517,11 @@ int StageLoop(short mode) {
                     }
                     if (!(gStageFlags & 0x3900)) {
                         if (gStageFlags & 0x4000) {
-                            if (gStageDefs[gStageIndex].unk8[gPlayer.unk5E] < 0) {
+                            if (gStageDefs[gStageIndex].exits[gPlayer.exitIndex] < 0) {
                                 gStageEndTimer = 1;
                                 gStageFlags |= 0x200;
                             }
-                        } else if (gPlayer.unk1AC == 0) {
+                        } else if (gPlayer.lives == 0) {
                             gStageEndTimer = 150;
                             MusicFadeOut(1);
                         }
@@ -681,7 +529,7 @@ int StageLoop(short mode) {
                 }
             }
             if ((gStageFlags & 0xF980) == 0x4000
-                && gStageDefs[gStageIndex].unk8[gPlayer.unk5E] < 0) {
+                && gStageDefs[gStageIndex].exits[gPlayer.exitIndex] < 0) {
                 SPRT s1[2];
                 SPRT s2[2];
                 RECT r2;
@@ -727,9 +575,9 @@ int StageLoop(short mode) {
                     gDrawBufferIndex = (gDrawBufferIndex == 0);
                     ClearOTag(&gOrderingTables[gDrawBufferIndex], 0x50);
                     pad = gPadRaw;
-                    gPadPressed = pad & ~gPadHeld;
+                    gPadPressed = pad & ~((int)gPadHeld);
                     gPadHeld = pad;
-                    if (gPadPressed & 0x800) {
+                    if (((int)gPadPressed) & 0x800) {
                         break;
                     }
                     GimmickUpdateAll();
@@ -813,17 +661,17 @@ int StageLoop(short mode) {
                 if ((gStageFlags & 0x4080) == 0x4000) {
                     StageDef *p = &gStageDefs[gStageIndex];
 
-                    d = gTimeLeftMinutes - p->unk14;
+                    d = gTimeLeftMinutes - p->bestMinutes;
                     if (d == 0) {
-                        d = gTimeLeftSeconds - p->unk15;
+                        d = gTimeLeftSeconds - p->bestSeconds;
                         if (d == 0) {
-                            d = gTimeLeftFrames - p->unk16;
+                            d = gTimeLeftFrames - p->bestFrames;
                         }
                     }
                     if (d >= 0) {
-                        p->unk14 = gTimeLeftMinutes;
-                        p->unk15 = gTimeLeftSeconds;
-                        p->unk16 = gTimeLeftFrames;
+                        p->bestMinutes = gTimeLeftMinutes;
+                        p->bestSeconds = gTimeLeftSeconds;
+                        p->bestFrames = gTimeLeftFrames;
                     }
                 }
             }
@@ -840,13 +688,13 @@ int StageLoop(short mode) {
                 short ev;
 
                 p = &gStageDefs[gStageIndex];
-                k = gPlayer.unk5E;
-                p->unk17 |= 1 << k;
-                i = p->unk8[k];
+                k = gPlayer.exitIndex;
+                p->clearedExits |= 1 << k;
+                i = p->exits[k];
                 if (i < 0) {
                     break;
                 }
-                ev = gStageDefs[gStageIndex].unk20[k];
+                ev = gStageDefs[gStageIndex].exitPictures[k];
                 if (ev != 0) {
                     ScreenClear();
                     switch (ev) {
@@ -872,7 +720,7 @@ int StageLoop(short mode) {
                 }
                 gStageIndex = i;
                 gStageRunFlags = 0;
-            } else if (--gPlayer.unk1AC == -1) {
+            } else if (--gPlayer.lives == -1) {
                 break;
             }
         }
@@ -888,7 +736,7 @@ int StageLoop(short mode) {
         SetDispMask(0);
         ScreenClear();
         RankingEnter((u8)gPlayTimeMinutes, (u8)gPlayTimeSeconds[0], (u8)gPlayTimeFrames,
-                      (gStageRunFlags & 0x8000) ? -1 : gStageDefs[gStageIndex].unk0);
+                      (gStageRunFlags & 0x8000) ? -1 : gStageDefs[gStageIndex].fieldNumber);
         SetDispMask(0);
         ScreenClear();
     }
@@ -943,7 +791,7 @@ void GameOverRun(void) {
         gDrawBufferIndex = (gDrawBufferIndex == 0);
         ClearOTag(&gOrderingTables[gDrawBufferIndex], 0x50);
         n++;
-        gPadPressed = gPadRaw & ~gPadHeld;
+        gPadPressed = gPadRaw & ~((int)gPadHeld);
         gPadHeld = gPadRaw;
         if (n >= 24) {
             n = 0;
@@ -961,7 +809,7 @@ void GameOverRun(void) {
         SetDrawMode(&dm[gDrawBufferIndex], 0, 0, GetTPage(2, 0, tbl[k][0], tbl[k][1]), 0);
         AddPrim(&gOrderingTables[gDrawBufferIndex].ot[0x4E], &spr[gDrawBufferIndex]);
         AddPrim(&gOrderingTables[gDrawBufferIndex].ot[0x4E], &dm[gDrawBufferIndex]);
-        if (gPadPressed & 0x800) {
+        if (((int)gPadPressed) & 0x800) {
             break;
         }
     } while (++frame < 600);

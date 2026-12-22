@@ -1,169 +1,78 @@
 #include "common.h"
-
-typedef struct ObjDef ObjDef;
-typedef struct Obj Obj;
-
-struct ObjDef {
-    s16 unk0;
-    s16 unk2;
-    s16 unk4;
-    u8 pad6[0x2];
-    void (*unk8)(Obj *);
-    void (*unkC)(Obj *);
-    int (*unk10)(Obj *, int);
-    int (*unk14)(Obj *);
-    u8 pad18[0x12];
-    s16 unk2A;
-    u16 unk2C;
-    u16 unk2E;
-    u16 unk30;
-    u16 unk32;
-    u8 pad34[0x4];
-    u16 unk38;
-    u8 pad3A[0x2];
-}; /* 0x3C */
-
-struct Obj {
-    s16 unk0;
-    u16 pad2;
-    int unk4;
-    int unk8;
-    int unkC;
-    int unk10;
-    u16 unk14;
-    u16 unk16;
-    u16 unk18;
-    s16 unk1A;
-    s16 unk1C;
-    s16 unk1E;
-    s16 unk20;
-    s16 unk22;
-    s16 unk24;
-    u16 pad26;
-    ObjDef *unk28;
-    s16 unk2C;
-    s16 unk2E;
-    s16 unk30;
-    s16 unk32;
-}; /* 0x34 */
-
-typedef struct {
-    u8 pad0[0xB];
-    u8 unkB[3];
-    u8 unkE[3];
-    u8 unk11[3];
-    u8 pad14[0x14];
-} StageItem; /* 0x28 */
-
-typedef struct {
-    s16 x0, y0;
-    u8 pad4[0xC];
-} Seg; /* 0x10 */
-
-typedef struct {
-    u16 unk0;
-    u16 pad2;
-    int unk4;
-    int unk8;
-    u8 padC[0x56];
-    s16 unk62;
-    s16 unk64;
-    u8 pad66[0x6];
-    u16 unk6C;
-    u8 pad6E[0xE];
-    s16 unk7C;
-    s16 unk7E;
-    s16 unk80;
-    u8 pad82[0x16];
-    u16 unk98;
-    u16 unk9A;
-    u8 pad9C[0x4];
-    s16 unkA0;
-    s16 unkA2;
-    s16 unkA4;
-    Seg unkA6[3];
-} D_80081430_t;
+#include "game/enemy.h"
+#include "game/file.h"
+#include "game/map.h"
+#include "game/object.h"
+#include "game/player.h"
+#include "game/sound.h"
+#include "game/sprite.h"
+#include "game/stage.h"
+#include "game/util.h"
 
 short MathAtan2(short dx, short dy);
 short MathLength2D(short dx, short dy);
-void ObjectApplyFloorFriction(Obj *o);
-void ObjectClampVelocity(Obj *o);
-void ObjectKill(Obj *o);
-
-short MathNestedSine(short a, short *m);
-short ObjectFindSpawnSpot(short ang, int *px, int *py);
-
-extern s16 kSinTable[];
-extern short gStageFrameCount;
-extern u16 gStageRunFlags;
 
 int gEnemyFileName;
 u8 *gMapShapes;
 u8 *gMapAttrs;
-u16 gMapWidth;
-u16 gMapHeight;
+short gMapWidth;
+short gMapHeight;
 char gEnemyFileIndex;
 short gSpritePacketPos;
 short gEnemySpawnWait;
 short gBossDefeated;
 short gEnemyLoad;
 
-extern short gStageIndex;
-extern StageItem gStageDefs[];
-extern ObjDef gObjectDefs[];
-extern D_80081430_t gPlayer;
-extern Obj gObjects[];
-
-void ObjectUpdateCaught(Obj *o, D_80081430_t *p)
+void ObjectUpdateCaught(Object *o, Player *p)
 {
     short d;
     short a;
     int t;
     int y;
 
-    d = o->unk28->unk2C + 8;
+    d = ((u16)o->def->pullBonus) + 8;
     if (d <= 0) {
         d = 1;
     }
     if (d > 0x10) {
         d = 0x10;
     }
-    p->unk80 -= d;
-    if (p->unk80 > 0) {
-        a = p->unk80 & 0xFF0;
+    p->catchProgress -= d;
+    if (p->catchProgress > 0) {
+        a = p->catchProgress & 0xFF0;
         if (a >= 0x200) {
             a = 0x200;
         }
-        if (p->unk0 & 1) {
-            o->unk4 = (p->unkA0 << 8) - kSinTable[(a - 0x100) & 0x3FF] * 3;
+        if (((u16)p->flags) & 1) {
+            o->x = (p->armX << 8) - kSinTable[(a - 0x100) & 0x3FF] * 3;
         } else {
-            o->unk4 = (p->unkA0 << 8) + kSinTable[(a - 0x100) & 0x3FF] * 3;
+            o->x = (p->armX << 8) + kSinTable[(a - 0x100) & 0x3FF] * 3;
         }
-        y = p->unkA2 << 8;
+        y = p->armY << 8;
         t = kSinTable[a & 0x3F0] * 8 + 4;
-        o->unk8 = y - t;
+        o->y = y - t;
     } else {
-        p->unk80 = 0;
-        if (o->unk28->unk2A >= 0) {
-            PlayerAddScore(&gPlayer, o->unk28->unk2A);
+        p->catchProgress = 0;
+        if (o->def->score >= 0) {
+            PlayerAddScore(&gPlayer, o->def->score);
         } else {
-            PlayerAddLives(&gPlayer, -o->unk28->unk2A);
+            PlayerAddLives(&gPlayer, -o->def->score);
             gStageRunFlags |= 1;
         }
-        o->unk0 = 0;
+        o->flags = 0;
     }
 }
 
-short ObjectPullByRope(Obj *o, D_80081430_t *p)
+short ObjectPullByRope(Object *o, Player *p)
 {
     short spd;
     short t;
     short ang;
     short dx;
     short dy;
-    Seg *s;
+    RopeNode *s;
 
-    spd = (p->unk98 - p->unk9A) + o->unk28->unk2C;
+    spd = (((u16)p->ropeLength) - ((u16)p->ropeRestLength)) + ((u16)o->def->pullBonus);
     t = spd;
     if (t < 0) {
         t = 0;
@@ -172,26 +81,26 @@ short ObjectPullByRope(Obj *o, D_80081430_t *p)
         t = 0x36;
     }
     t >>= 1;
-    if (p->unkA4 == 1) {
-        s = &p->unkA6[0];
+    if (p->ropeNodeCount == 1) {
+        s = &p->ropeNodes[0];
     } else {
-        s = &p->unkA6[1];
+        s = &p->ropeNodes[1];
     }
-    ang = MathAtan2((short)(s[1].x0 - s[0].x0), (short)(s[1].y0 - s[0].y0));
+    ang = MathAtan2((short)(s[1].x - s[0].x), (short)(s[1].y - s[0].y));
     dx = kSinTable[ang] * t / 64;
     dy = kSinTable[(ang - 0x100) & 0x3FF] * t / 64;
-    o->unkC += dx;
-    o->unk10 += dy;
+    o->vx += dx;
+    o->vy += dy;
     ObjectClampVelocity(o);
     ObjectApplyFloorFriction(o);
-    o->unk10 += 0x48;
-    if (o->unk10 > 0x600) {
-        o->unk10 = 0x600;
+    o->vy += 0x48;
+    if (o->vy > 0x600) {
+        o->vy = 0x600;
     }
     return spd;
 }
 
-void ObjectMoveHooked(Obj *o, D_80081430_t *p, short k)
+void ObjectMoveHooked(Object *o, Player *p, short k)
 {
     int x0;
     int y0;
@@ -199,28 +108,28 @@ void ObjectMoveHooked(Obj *o, D_80081430_t *p, short k)
     short d;
     short v;
 
-    x0 = o->unk4;
-    y0 = o->unk8;
-    r = o->unk28->unk14(o);
+    x0 = o->x;
+    y0 = o->y;
+    r = o->def->move(o);
     if (r & 1) {
         ObjectKill(o);
-        gPlayer.unk6C &= 0x9FFF;
+        gPlayer.ropeState &= 0x9FFF;
         return;
     }
-    if ((r & 0x8000) && o->unk10 >= 0) {
-        o->unk10 = 0x48;
-        o->unk0 |= 2;
-        o->unk8 = (o->unk8 & ~0xFF) | 0xC0;
+    if ((r & 0x8000) && o->vy >= 0) {
+        o->vy = 0x48;
+        o->flags |= 2;
+        o->y = (o->y & ~0xFF) | 0xC0;
     } else {
-        o->unk0 &= ~2;
+        o->flags &= ~2;
     }
-    if ((r & 0x4000) && o->unk10 < 0) {
-        o->unk10 = 0;
+    if ((r & 0x4000) && o->vy < 0) {
+        o->vy = 0;
     }
     if (r & 0x3000) {
-        o->unkC = 0;
+        o->vx = 0;
     }
-    d = MathLength2D((short)(o->unk4 - x0), (short)(o->unk8 - y0));
+    d = MathLength2D((short)(o->x - x0), (short)(o->y - y0));
     if (d > 0xFFF) {
         d = 0x1000;
     }
@@ -234,27 +143,31 @@ void ObjectMoveHooked(Obj *o, D_80081430_t *p, short k)
     if (v < 0) {
         v = 0;
     }
-    p->unk7E = v;
+    p->hookPullScale = v;
 }
 
-void ObjectSpawnFromMap(short x, short y, short flag, short id)
+void ObjectSpawnFromMap(x, y, flag, id)
+    short x;
+    short y;
+    short flag;
+    short id;
 {
     short i;
     short j;
-    Obj *o;
-    ObjDef *d;
+    Object *o;
+    ObjectDef *d;
 
     if (id >= 0x30) {
         return;
     }
     {
-        s16 *p = &gObjectDefs[id].unk0;
+        s16 *p = &gObjectDefs[id].loadFlags;
         if (!(*p & 0x8000)) {
             *p = 0x8000;
         }
     }
     for (i = 0; i < 0x10; i++) {
-        if (!(gObjects[i].unk0 & 0x8000)) {
+        if (!(gObjects[i].flags & 0x8000)) {
             break;
         }
     }
@@ -263,50 +176,50 @@ void ObjectSpawnFromMap(short x, short y, short flag, short id)
     }
     o = &gObjects[i];
     d = &gObjectDefs[id];
-    o->unk10 = 0;
-    o->unkC = 0;
-    o->unk14 = d->unk2E;
-    o->unk16 = d->unk30;
-    o->unk18 = d->unk32;
-    o->unk1C = 0;
-    o->unk22 = id;
-    o->unk28 = d;
-    o->unk24 = 0;
-    o->unk32 = 0;
-    o->unk30 = 0;
-    o->unk2E = 0;
-    o->unk2C = 0;
-    o->unk0 = (d->unk4 | (flag ? 1 : 0)) & 0x7FFF;
-    o->unk4 = x << 8;
-    o->unk8 = y << 8;
-    if ((short)d->unk10(o, 0)) {
+    o->vy = 0;
+    o->vx = 0;
+    o->halfWidth = ((u16)d->halfWidth);
+    o->halfHeight = ((u16)d->halfHeight);
+    o->boxOffsetY = ((u16)d->boxOffsetY);
+    o->animFrame = 0;
+    o->type = id;
+    o->def = d;
+    o->hookState = 0;
+    o->work32 = 0;
+    o->work30 = 0;
+    o->timer = 0;
+    o->state = 0;
+    o->flags = (d->initFlags | (flag ? 1 : 0)) & 0x7FFF;
+    o->x = x << 8;
+    o->y = y << 8;
+    if ((short)d->init(o, 0)) {
         return;
     }
-    o->unk0 |= 0x8000;
-    o->unk1E = (o->unk4 >> 8) - (o->unk0 & 1);
-    o->unk20 = o->unk8 >> 8;
+    o->flags |= 0x8000;
+    o->pixelX = (o->x >> 8) - (o->flags & 1);
+    o->pixelY = o->y >> 8;
     for (j = 0; j < 3; j++) {
-        if (gStageDefs[gStageIndex].unkB[j] == o->unk22) {
-            gEnemyLoad += gStageDefs[gStageIndex].unk11[j];
+        if (gStageDefs[gStageIndex].enemyTypes[j] == o->type) {
+            gEnemyLoad += gStageDefs[gStageIndex].spawnWeights[j];
             break;
         }
     }
 }
 
-Obj *ObjectSpawn(int x, int y, short id, short flags, short arg)
+Object *ObjectSpawn(int x, int y, short id, short flags, short arg)
 {
     short i;
     short j;
-    Obj *o;
-    ObjDef *d;
-    ObjDef *e;
+    Object *o;
+    ObjectDef *d;
+    ObjectDef *e;
 
     if (id >= 0x30) {
         return 0;
     }
     d = &gObjectDefs[id];
     for (i = 0; i < 0x10; i++) {
-        if (!(gObjects[i].unk0 & 0x8000)) {
+        if (!(gObjects[i].flags & 0x8000)) {
             break;
         }
     }
@@ -315,51 +228,55 @@ Obj *ObjectSpawn(int x, int y, short id, short flags, short arg)
     }
     o = &gObjects[i];
     e = &gObjectDefs[id];
-    o->unk10 = 0;
-    o->unkC = 0;
-    o->unk14 = e->unk2E;
-    o->unk16 = e->unk30;
-    o->unk18 = e->unk32;
-    o->unk1C = 0;
-    o->unk22 = id;
-    o->unk28 = e;
-    o->unk24 = 0;
-    o->unk32 = 0;
-    o->unk30 = 0;
-    o->unk2E = 0;
-    o->unk2C = 0;
-    o->unk0 = (flags | d->unk4) & 0x7FFF;
-    o->unk4 = x;
-    o->unk8 = y;
-    if ((short)d->unk10(o, arg)) {
+    o->vy = 0;
+    o->vx = 0;
+    o->halfWidth = ((u16)e->halfWidth);
+    o->halfHeight = ((u16)e->halfHeight);
+    o->boxOffsetY = ((u16)e->boxOffsetY);
+    o->animFrame = 0;
+    o->type = id;
+    o->def = e;
+    o->hookState = 0;
+    o->work32 = 0;
+    o->work30 = 0;
+    o->timer = 0;
+    o->state = 0;
+    o->flags = (flags | d->initFlags) & 0x7FFF;
+    o->x = x;
+    o->y = y;
+    if ((short)d->init(o, arg)) {
         return 0;
     }
-    o->unk0 |= 0x8000;
-    o->unk1E = (o->unk4 >> 8) - (o->unk0 & 1);
-    o->unk20 = o->unk8 >> 8;
+    o->flags |= 0x8000;
+    o->pixelX = (o->x >> 8) - (o->flags & 1);
+    o->pixelY = o->y >> 8;
     for (j = 0; j < 3; j++) {
-        if (gStageDefs[gStageIndex].unkB[j] == o->unk22) {
-            gEnemyLoad += gStageDefs[gStageIndex].unk11[j];
+        if (gStageDefs[gStageIndex].enemyTypes[j] == o->type) {
+            gEnemyLoad += gStageDefs[gStageIndex].spawnWeights[j];
             break;
         }
     }
     return o;
 }
 
-Obj *ObjectSpawnChild(int x, int y, short id, short flags)
+Object *ObjectSpawnChild(x, y, id, flags)
+    int x;
+    int y;
+    short id;
+    short flags;
 {
     short i;
     short j;
-    Obj *o;
-    ObjDef *d;
-    ObjDef *e;
+    Object *o;
+    ObjectDef *d;
+    ObjectDef *e;
 
     if (id >= 0x30) {
         return 0;
     }
     d = &gObjectDefs[id];
     for (i = 0; i < 0x10; i++) {
-        if (!(gObjects[i].unk0 & 0x8000)) {
+        if (!(gObjects[i].flags & 0x8000)) {
             break;
         }
     }
@@ -368,45 +285,45 @@ Obj *ObjectSpawnChild(int x, int y, short id, short flags)
     }
     o = &gObjects[i];
     e = &gObjectDefs[id];
-    o->unk10 = 0;
-    o->unkC = 0;
-    o->unk14 = e->unk2E;
-    o->unk16 = e->unk30;
-    o->unk18 = e->unk32;
-    o->unk1C = 0;
-    o->unk22 = id;
-    o->unk28 = e;
-    o->unk24 = 0;
-    o->unk32 = 0;
-    o->unk30 = 0;
-    o->unk2E = 0;
-    o->unk2C = 0;
-    o->unk0 = (flags | d->unk4) & 0x7FFF;
-    o->unk4 = x;
-    o->unk8 = y;
-    if ((short)d->unk10(o, 2)) {
+    o->vy = 0;
+    o->vx = 0;
+    o->halfWidth = ((u16)e->halfWidth);
+    o->halfHeight = ((u16)e->halfHeight);
+    o->boxOffsetY = ((u16)e->boxOffsetY);
+    o->animFrame = 0;
+    o->type = id;
+    o->def = e;
+    o->hookState = 0;
+    o->work32 = 0;
+    o->work30 = 0;
+    o->timer = 0;
+    o->state = 0;
+    o->flags = (flags | d->initFlags) & 0x7FFF;
+    o->x = x;
+    o->y = y;
+    if ((short)d->init(o, 2)) {
         return 0;
     }
-    o->unk0 |= 0x8000;
-    o->unk1E = (o->unk4 >> 8) - (o->unk0 & 1);
-    o->unk20 = o->unk8 >> 8;
+    o->flags |= 0x8000;
+    o->pixelX = (o->x >> 8) - (o->flags & 1);
+    o->pixelY = o->y >> 8;
     for (j = 0; j < 3; j++) {
-        if (gStageDefs[gStageIndex].unkB[j] == o->unk22) {
-            gEnemyLoad += gStageDefs[gStageIndex].unk11[j];
+        if (gStageDefs[gStageIndex].enemyTypes[j] == o->type) {
+            gEnemyLoad += gStageDefs[gStageIndex].spawnWeights[j];
             break;
         }
     }
     return o;
 }
 
-Obj *ObjectSpawnInPuff(int x, int y, short p)
+Object *ObjectSpawnInPuff(int x, int y, short p)
 {
     short i;
     short j;
     short id;
-    Obj *o;
-    ObjDef *d;
-    ObjDef *e;
+    Object *o;
+    ObjectDef *d;
+    ObjectDef *e;
 
     id = p & 0xFF;
     if (id >= 0x30) {
@@ -414,7 +331,7 @@ Obj *ObjectSpawnInPuff(int x, int y, short p)
     }
     d = &gObjectDefs[id];
     for (i = 0; i < 0x10; i++) {
-        if (!(gObjects[i].unk0 & 0x8000)) {
+        if (!(gObjects[i].flags & 0x8000)) {
             break;
         }
     }
@@ -423,39 +340,39 @@ Obj *ObjectSpawnInPuff(int x, int y, short p)
     }
     o = &gObjects[i];
     e = &gObjectDefs[id];
-    o->unk10 = 0;
-    o->unkC = 0;
-    o->unk14 = e->unk2E;
-    o->unk16 = e->unk30;
-    o->unk18 = e->unk32;
-    o->unk1C = 0;
-    o->unk22 = id;
-    o->unk28 = e;
-    o->unk24 = 0;
-    o->unk32 = 0;
-    o->unk30 = 0;
-    o->unk2E = 0;
-    o->unk2C = 0;
-    o->unk0 = d->unk4 & 0x7FFF;
-    o->unk4 = x;
-    o->unk8 = y;
-    if ((short)d->unk10(o, 1)) {
+    o->vy = 0;
+    o->vx = 0;
+    o->halfWidth = ((u16)e->halfWidth);
+    o->halfHeight = ((u16)e->halfHeight);
+    o->boxOffsetY = ((u16)e->boxOffsetY);
+    o->animFrame = 0;
+    o->type = id;
+    o->def = e;
+    o->hookState = 0;
+    o->work32 = 0;
+    o->work30 = 0;
+    o->timer = 0;
+    o->state = 0;
+    o->flags = d->initFlags & 0x7FFF;
+    o->x = x;
+    o->y = y;
+    if ((short)d->init(o, 1)) {
         return 0;
     }
-    o->unk22 = 6;
-    o->unk28 = &gObjectDefs[6];
+    o->type = 6;
+    o->def = &gObjectDefs[6];
     if (id) {
-        o->unk32 = o->unk0 | 0x8000;
+        o->work32 = o->flags | 0x8000;
     } else {
-        o->unk32 = 0;
+        o->work32 = 0;
     }
-    o->unk30 = p;
-    o->unk0 = 0xB000;
-    o->unk1E = o->unk4 >> 8;
-    o->unk20 = o->unk8 >> 8;
+    o->work30 = p;
+    o->flags = 0xB000;
+    o->pixelX = o->x >> 8;
+    o->pixelY = o->y >> 8;
     for (j = 0; j < 3; j++) {
-        if (gStageDefs[gStageIndex].unkB[j] == id) {
-            gEnemyLoad += gStageDefs[gStageIndex].unk11[j];
+        if (gStageDefs[gStageIndex].enemyTypes[j] == id) {
+            gEnemyLoad += gStageDefs[gStageIndex].spawnWeights[j];
             break;
         }
     }
@@ -464,7 +381,7 @@ Obj *ObjectSpawnInPuff(int x, int y, short p)
 
 short ObjectFindSpawnSpot(short ang, int *px, int *py)
 {
-    D_80081430_t *p;
+    Player *p;
     int x;
     int y;
     short cx;
@@ -480,14 +397,14 @@ short ObjectFindSpawnSpot(short ang, int *px, int *py)
     int yy;
 
     p = &gPlayer;
-    y = (p->unk8 + kSinTable[(ang + 0x100) & 0x3FF] * 32 + 0x400) >> 11;
-    x = (p->unk4 + kSinTable[ang & 0x3FF] * 32 + 0x400) >> 11;
+    y = (p->y + kSinTable[(ang + 0x100) & 0x3FF] * 32 + 0x400) >> 11;
+    x = (p->x + kSinTable[ang & 0x3FF] * 32 + 0x400) >> 11;
     cx = x;
     cy = y;
-    if ((u16)cx < gMapWidth) {
-        n = gMapWidth * gMapHeight;
-        idx = cx + (u16)cy * gMapWidth;
-        w = gMapWidth;
+    if ((u16)cx < ((unsigned short)gMapWidth)) {
+        n = ((unsigned short)gMapWidth) * ((unsigned short)gMapHeight);
+        idx = cx + (u16)cy * ((unsigned short)gMapWidth);
+        w = ((unsigned short)gMapWidth);
         m1 = gMapShapes;
         m2 = gMapAttrs;
         for (i = 0; i < 10; i++) {
@@ -504,7 +421,7 @@ short ObjectFindSpawnSpot(short ang, int *px, int *py)
         if (i < 10) {
             xx = cx << 11;
             yy = cy << 11;
-            if ((u32)(p->unk4 - xx + 0x3000) > 0x6000 || (u32)(p->unk8 - yy + 0x3000) > 0x6000) {
+            if ((u32)(p->x - xx + 0x3000) > 0x6000 || (u32)(p->y - yy + 0x3000) > 0x6000) {
                 *px = xx;
                 *py = yy;
                 return 1;
@@ -527,8 +444,8 @@ void EnemySpawnUpdate(void)
         gEnemySpawnWait--;
         return;
     }
-    b = gStageDefs[gStageIndex].unkB;
-    e = gStageDefs[gStageIndex].unkE;
+    b = gStageDefs[gStageIndex].enemyTypes;
+    e = gStageDefs[gStageIndex].spawnLimits;
     for (i = 0; i < 3; i++) {
         if (b[i]) {
             if ((short)(MathNestedSine(gStageFrameCount + (i << 10) + 0xC8, tbl) + (short)(gEnemyLoad + 0x80)) < e[i]) {
@@ -545,10 +462,10 @@ void EnemySpawnUpdate(void)
 
 void ObjectDefMarkNeeded(short i)
 {
-    ObjDef *p = &gObjectDefs[i];
+    ObjectDef *p = &gObjectDefs[i];
 
-    if (!(p->unk0 & 0x8000)) {
-        p->unk0 = 0x8000;
+    if (!(p->loadFlags & 0x8000)) {
+        p->loadFlags = 0x8000;
     }
 }
 
@@ -558,13 +475,13 @@ void EnemySpawnReset(void)
     gEnemyLoad = 0;
 }
 
-void EnemyLoadRemove(Obj *o)
+void EnemyLoadRemove(Object *o)
 {
     short i;
 
     for (i = 0; i < 3; i++) {
-        if (o->unk22 == gStageDefs[gStageIndex].unkB[i]) {
-            gEnemyLoad -= gStageDefs[gStageIndex].unk11[i];
+        if (o->type == gStageDefs[gStageIndex].enemyTypes[i]) {
+            gEnemyLoad -= gStageDefs[gStageIndex].spawnWeights[i];
             return;
         }
     }
@@ -575,11 +492,11 @@ void ObjectSystemInit(void)
     short i;
 
     for (i = 0; i < 0x30; i++) {
-        gObjectDefs[i].unk0 = 0;
-        gObjectDefs[i].unk2 = 0;
+        gObjectDefs[i].loadFlags = 0;
+        gObjectDefs[i].spriteBase = 0;
     }
     for (i = 0; i < 0x10; i++) {
-        gObjects[i].unk0 = 0;
+        gObjects[i].flags = 0;
     }
     gBossDefeated = 0;
     PerchResetPoints();
@@ -604,39 +521,39 @@ void SpriteDrawTaperedFullSize(int a0, short a1, short a2, short a3, int a4, sho
     SpriteDrawPinched(a0, a1, a2, a3, a4, a5, 0x1000);
 }
 
-void ObjectPlayStunSound(Obj *o)
+void ObjectPlayStunSound(Object *o)
 {
-    if (!(o->unk0 & 0x4000) && o->unk28->unk38 >= 2) {
+    if (!(o->flags & 0x4000) && ((u16)o->def->stunStarY) >= 2) {
         SoundPlaySe(0xC);
     }
 }
 
-void ObjectDrawOt20(int a0)
+void ObjectDrawOt20(Object *a0)
 {
     ObjectDraw(a0, 0x20);
 }
 
-void ObjectDrawOt21(int a0)
+void ObjectDrawOt21(Object *a0)
 {
     ObjectDraw(a0, 0x21);
 }
 
-void ObjectDrawOt22(int a0)
+void ObjectDrawOt22(Object *a0)
 {
     ObjectDraw(a0, 0x22);
 }
 
-void ObjectDrawPlainOt20(int a0)
+void ObjectDrawPlainOt20(Object *a0)
 {
     ObjectDrawUnmirrored(a0, 0x20);
 }
 
-void ObjectDrawPlainOt21(int a0)
+void ObjectDrawPlainOt21(Object *a0)
 {
     ObjectDrawUnmirrored(a0, 0x21);
 }
 
-void ObjectDrawPlainOt22(int a0)
+void ObjectDrawPlainOt22(Object *a0)
 {
     ObjectDrawUnmirrored(a0, 0x22);
 }
@@ -646,28 +563,28 @@ void ObjectDrawAll(void)
     short i;
 
     gSpritePacketPos = 0;
-    i = gPlayer.unk62;
+    i = gPlayer.stunTimer;
     if (i) {
-        if (gPlayer.unk64) {
+        if (gPlayer.stunKind) {
             i += 0x100;
         }
         ObjectDrawStunStars(&gPlayer, -0x18, i);
     }
     for (i = 0; i < 0x10; i++) {
-        if (gObjects[i].unk0 & 0x8000) {
-            gObjects[i].unk28->unkC(&gObjects[i]);
+        if (gObjects[i].flags & 0x8000) {
+            gObjects[i].def->draw(&gObjects[i]);
         }
     }
 }
 
-void ObjectRemove(Obj *o)
+void ObjectRemove(Object *o)
 {
-    if ((gPlayer.unk7C & 0xF000) == 0x1000 && o == &gObjects[gPlayer.unk7C]) {
-        gPlayer.unk6C &= 0x9FFF;
+    if ((gPlayer.hookTarget & 0xF000) == 0x1000 && o == &gObjects[gPlayer.hookTarget]) {
+        gPlayer.ropeState &= 0x9FFF;
     }
-    if (o->unk24) {
+    if (o->hookState) {
         SoundPlaySe(0xD);
     }
-    o->unk0 = 0;
+    o->flags = 0;
     EnemyLoadRemove(o);
 }

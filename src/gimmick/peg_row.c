@@ -1,154 +1,17 @@
 #include "common.h"
-
-typedef struct {
-    /* 0x00 */ u16 flags;
-    /* 0x02 */ u16 unk2;
-    /* 0x04 */ int unk4[6];
-} ObjHead; /* 0x1C */
-
-typedef struct {
-    /* 0x00 */ short unk0;
-    /* 0x02 */ short unk2;
-    /* 0x04 */ short unk4;
-    /* 0x06 */ short unk6;
-    /* 0x08 */ short unk8;
-    /* 0x0A */ short unkA;
-    /* 0x0C */ short unkC;
-    /* 0x0E */ short unkE;
-} Osc;
+#include "psyq/libgpu.h"
+#include "game/gimmick.h"
+#include "game/main.h"
+#include "game/map.h"
+#include "game/sprite.h"
+#include "game/util.h"
 
 unsigned char *gMapShapes;
 unsigned char *gMapAttrs;
 short gDrawBufferIndex;
 short gMapWidth;
-short gMapHeight;
+
 short gGimmickPrimUsed;
-short gWaterPhase;
-int *gTrapFile;
-
-typedef struct {
-    /* 0x00 */ short unk0[3];
-    /* 0x06 */ short unk6;
-    /* 0x08 */ short unk8[3];
-    /* 0x0E */ short unkE[8];
-    /* 0x1E */ u16 unk1E[8];
-    /* 0x2E */ u16 unk2E[8];
-    /* 0x3E */ u16 unk3E[8];
-    /* 0x4E */ u16 unk4E[8];
-} Obj8;
-
-extern short gCameraX; /* camera x? */
-extern short gCameraY; /* camera y? */
-
-void LiftDrawClipped(short, short, short, short, int, short);
-int CollideMove16x32();
-short SpriteSetLoad();
-
-typedef struct {
-    /* 0x00 */ short unk0;
-    /* 0x02 */ short unk2;
-    /* 0x04 */ short unk4;
-    /* 0x06 */ short unk6;
-    /* 0x08 */ short unk8;
-    /* 0x0A */ short unkA;
-    /* 0x0C */ short unkC;
-    /* 0x0E */ short h[8];
-    /* 0x1E */ u16 x[8];
-    /* 0x2E */ u16 ty[8];
-    /* 0x3E */ short step[8];
-    /* 0x4E */ short y[8];
-} Obj3B4;
-
-extern ObjHead gPlayer;
-extern short gTileAttrMoveY[];
-void LoadLiftApplyLoad(Obj3B4 *, short, short);
-void LoadLiftMoveTiles(Obj3B4 *, short, short, short, short, short);
-void TallLoadLiftMoveTiles(Obj3B4 *, short, short, short, short, short);
-
-static inline int PlayerIsCrushedByMap(ObjHead *o)
-{
-    ObjHead tmp;
-
-    if (o->flags & 0x2000) {
-        return 0;
-    }
-    tmp = *o;
-    return CollideMove16x32(&tmp) & 1;
-}
-
-
-typedef struct {
-    /* 0x00 */ Osc o;
-    /* 0x10 */ short unk10;
-    /* 0x12 */ short unk12[8];
-    /* 0x22 */ short unk22[8];
-    /* 0x32 */ short unk32[8];
-} ObjA04;
-
-extern short gTileAttrMoveY[];
-
-static inline short PistonStepInline(Osc *p)
-{
-    short d = 0;
-    short old;
-    short step;
-
-    p->unk4 += p->unk2;
-    if (p->unk4 & 0xFF00) {
-        step = p->unk4 >> 8;
-        old = p->unk6;
-        p->unk4 &= 0xFF;
-        if (p->unkA) {
-            p->unkA--;
-        } else {
-            p->unk6 += step;
-            if (p->unk6 < 0) {
-                p->unk6 = 0;
-                p->unk2 = -p->unk2;
-                p->unkA = p->unkC;
-            }
-            if (p->unk6 >= p->unk8) {
-                p->unk6 = p->unk8 - 1;
-                p->unk2 = -p->unk2;
-                p->unkA = p->unkE;
-            }
-            d = p->unk6 - old;
-        }
-    }
-    return d;
-}
-
-typedef struct {
-    /* 0x00 */ short unk0[3];
-    /* 0x06 */ short unk6;
-    /* 0x08 */ short unk8;
-    /* 0x0A */ short unkA[3];
-    /* 0x10 */ short unk10;
-    /* 0x12 */ short unk12[8];
-    /* 0x22 */ u16 unk22[8];
-    /* 0x32 */ u16 unk32[8];
-} ObjE38;
-
-extern short gStageFrameCount;
-extern short gCameraCenterY;
-extern short gCameraYByDepth[]; /* camera y per zoom level */
-void PistonDrawBody(short, short, short, short, short, short);
-void PistonDrawCap(short, short, int, short, short);
-
-typedef struct {
-    /* 0x00 */ short unk0;
-    /* 0x02 */ short unk2;
-    /* 0x04 */ short w[8];
-    /* 0x14 */ short x[8];
-    /* 0x24 */ short y[8];
-    /* 0x34 */ u16 flags[8];
-    /* 0x44 */ short spd[8];
-    /* 0x54 */ short acc[8];
-    /* 0x64 */ u16 step[8];
-    /* 0x74 */ u16 thr[8];
-    /* 0x84 */ short mod[8];
-    /* 0x94 */ short pos[8];
-} Obj1C0;
 
 u8 *kPegUpperTiles[2];
 u8 *kPegLowerTiles[2];
@@ -170,8 +33,9 @@ static inline short PegGetHeightInline(short a, short b)
     return r;
 }
 
-
-void PegRowUpdate(Obj1C0 *p, u8 c)
+void PegRowUpdate(p, c)
+    PegRow *p;
+    u8 c;
 {
     short i;
     short j;
@@ -194,29 +58,29 @@ void PegRowUpdate(Obj1C0 *p, u8 c)
 
     c &= 0xFE;
     for (i = 0; i < 8; i++) {
-        if (p->w[i] == 0) {
+        if (p->width[i] == 0) {
             continue;
         }
-        p->acc[i] += p->spd[i];
-        opos = p->pos[i];
-        if (p->acc[i] & 0xFF00) {
-            p->pos[i] += p->acc[i] >> 8;
-            p->acc[i] &= 0xFF;
-            while (p->pos[i] >= p->mod[i]) {
-                p->pos[i] -= p->mod[i];
+        p->speedAccum[i] += p->speed[i];
+        opos = p->phase[i];
+        if (p->speedAccum[i] & 0xFF00) {
+            p->phase[i] += p->speedAccum[i] >> 8;
+            p->speedAccum[i] &= 0xFF;
+            while (p->phase[i] >= p->period[i]) {
+                p->phase[i] -= p->period[i];
             }
         }
-        off = p->y[i] * gMapWidth;
-        pos = p->pos[i];
-        q0 = gMapShapes + off + p->x[i];
-        r0 = gMapAttrs + off + p->x[i];
+        off = p->tileY[i] * gMapWidth;
+        pos = p->phase[i];
+        q0 = gMapShapes + off + p->tileX[i];
+        r0 = gMapAttrs + off + p->tileX[i];
         q1 = q0 + gMapWidth;
         r1 = r0 + gMapWidth;
-        thr = p->thr[i];
-        step = p->step[i];
-        mod = p->mod[i];
-        flag = p->flags[i] % 2;
-        for (j = 0; j < p->w[i]; j += 2) {
+        thr = p->sinkPhase[i];
+        step = p->phaseStep[i];
+        mod = p->period[i];
+        flag = p->standing[i] % 2;
+        for (j = 0; j < p->width[i]; j += 2) {
             a = PegGetHeightInline(pos, thr);
             b = PegGetHeightInline(opos, thr);
             d = a - b;
@@ -264,38 +128,7 @@ void PegRowUpdate(Obj1C0 *p, u8 c)
     }
 }
 
-typedef struct {
-    u32 tag;
-    u8 r0, g0, b0, code;
-    short x0, y0;
-    u8 u0, v0;
-    u16 clut;
-    short x1, y1;
-    u8 u1, v1;
-    u16 tpage;
-    short x2, y2;
-    u8 u2, v2;
-    u16 pad1;
-} POLY_FT3;
-
-extern short gCameraXByDepth[];
-extern short gCameraYByDepth[];
-typedef struct {
-    short x, y, w, h;
-    u16 u, v;
-    u16 tpage, clut;
-} SprDef3;
-
-extern SprDef3 gSpriteDefs[];
-extern short kSinTable[];
-extern short gCameraCenterX;
-extern OTBUF gOtGimmickCaps[];
 int *gGimmickPrims;
-
-void SetPolyFT3();
-void SetShadeTex();
-void SetSemiTrans();
-void AddPrim();
 
 /* Three-point sparkle: a POLY_FT3 rotated by a around the sprite centre. */
 void PegDrawCap(short x, short y, short a, short idx, u16 col)
@@ -312,7 +145,7 @@ void PegDrawCap(short x, short y, short a, short idx, u16 col)
     short c2;
     short s2;
     POLY_FT3 *d;
-    SprDef3 *e;
+    SpriteDef *e;
     short px0;
     short py0;
     short px1;
@@ -332,7 +165,7 @@ void PegDrawCap(short x, short y, short a, short idx, u16 col)
         p.g0 = col;
         p.b0 = col;
         p.clut = e->clut;
-        p.tpage = e->tpage;
+        p.tpage = ((u16)e->tpage);
         cx = e->u + e->w / 2;
         cy = e->v + e->h / 2;
         c0 = kSinTable[(a - 0x100) & 0x3FF];
@@ -370,30 +203,6 @@ void PegDrawCap(short x, short y, short a, short idx, u16 col)
  * `x0 = x + dx0` statement sits between dx1 and sc1 (target order), and it
  * assigns x0, not dx0 (expand_binop swaps `dx0 = x + dx0` to dx0 + x).
  * Camera is element 0x20 of the projection tables. */
-typedef struct {
-    u32 tag;
-    u8 r0, g0, b0, code;
-    short x0, y0;
-    u8 u0, v0;
-    u16 clut;
-    short x1, y1;
-    u8 u1, v1;
-    u16 tpage;
-    short x2, y2;
-    u8 u2, v2;
-    u16 pad1;
-    short x3, y3;
-    u8 u3, v3;
-    u16 pad2;
-} POLY_FT4;
-
-typedef struct {
-    short x, y, w, h;
-    u8 u, pad9, v, padB;
-    u16 tpage, clut;
-} SprDef4;
-
-void SetPolyFT4();
 
 static inline short LightDotInline(short a, short b)
 {
@@ -408,7 +217,7 @@ static inline short LightDotInline(short a, short b)
 void PegDrawBody(short x, short y, short h, short a, short idx, short flip)
 {
     POLY_FT4 p;
-    SprDef4 *s;
+    SpriteDef *s;
     short i;
     short ang;
     short x0;
@@ -431,9 +240,9 @@ void PegDrawBody(short x, short y, short h, short a, short idx, short flip)
     SetPolyFT4(&p);
     SetShadeTex(&p, 0);
     SetSemiTrans(&p, 0);
-    s = (SprDef4 *)&gSpriteDefs[idx];
+    s = (SpriteDef *)&gSpriteDefs[idx];
     p.clut = s->clut;
-    p.tpage = s->tpage;
+    p.tpage = ((u16)s->tpage);
     if (flip) {
         p.u0 = s->u;
         p.v0 = s->v;
@@ -503,11 +312,8 @@ void PegDrawBody(short x, short y, short h, short a, short idx, short flip)
  * The compares keep the camera on the right, so the coordinate is computed
  * first. Camera y is gCameraYByDepth[0x20] (array: the lui is split off).
  * The caller passes an unused second argument. */
-extern short kPegAngles[];
-void PegDrawCap(short x, short y, short a, short idx, u16 col);
-void PegDrawBody(short x, short y, short h, short a, short idx, short flip);
 
-void PegRowDraw(Obj1C0 *p, short id)
+void PegRowDraw(PegRow *p, short id)
 {
     short i;
     short j;
@@ -523,26 +329,26 @@ void PegRowDraw(Obj1C0 *p, short id)
     u16 step;
 
     for (i = 0; i < 8; i++) {
-        if (p->w[i] == 0) {
+        if (p->width[i] == 0) {
             continue;
         }
         k = i * 3;
-        pos = p->pos[i];
-        xs = p->x[i] << 3;
-        ys = p->y[i] << 3;
-        kstep = ((p->x[i] + p->y[i]) & 3) + 1;
-        thr = p->thr[i];
-        mod = p->mod[i];
-        step = p->step[i];
-        if (xs + p->w[i] * 8 + 0x15 > gCameraX && xs - 0x15 <= gCameraX + 0x140 &&
+        pos = p->phase[i];
+        xs = p->tileX[i] << 3;
+        ys = p->tileY[i] << 3;
+        kstep = ((p->tileX[i] + p->tileY[i]) & 3) + 1;
+        thr = p->sinkPhase[i];
+        mod = p->period[i];
+        step = p->phaseStep[i];
+        if (xs + p->width[i] * 8 + 0x15 > gCameraX && xs - 0x15 <= gCameraX + 0x140 &&
             ys + 0x1F > gCameraY && ys - 0xF <= gCameraY + 0xE0) {
-            if (!(p->flags[i] & 1)) {
-                for (j = 0; j < p->w[i]; j += 2) {
+            if (!(p->standing[i] & 1)) {
+                for (j = 0; j < p->width[i]; j += 2) {
                     lvl = PegGetHeightInline(pos, thr);
                     if (lvl != 0) {
-                        PegDrawBody(xs, ys, lvl, kPegAngles[k & 7], p->unk2 + 1, 0);
+                        PegDrawBody(xs, ys, lvl, kPegAngles[k & 7], p->spriteIndex + 1, 0);
                         if (ys + lvl - 2 < gCameraYByDepth[0x20]) {
-                            PegDrawCap(xs, ys + lvl - 2, kPegAngles[k & 7], p->unk2, 0x40);
+                            PegDrawCap(xs, ys + lvl - 2, kPegAngles[k & 7], p->spriteIndex, 0x40);
                         }
                     }
                     pos += step;
@@ -557,13 +363,13 @@ void PegRowDraw(Obj1C0 *p, short id)
                     xs += 16;
                 }
             } else {
-                for (j = 0; j < p->w[i]; j += 2) {
+                for (j = 0; j < p->width[i]; j += 2) {
                     lvl = PegGetHeightInline(pos, thr);
                     if (lvl != 0) {
                         yy = ys + 16 - lvl;
-                        PegDrawBody(xs, yy, lvl, kPegAngles[k & 7], p->unk2 + 1, 1);
+                        PegDrawBody(xs, yy, lvl, kPegAngles[k & 7], p->spriteIndex + 1, 1);
                         if (ys + 16 - lvl > gCameraYByDepth[0x20]) {
-                            PegDrawCap(xs, yy, kPegAngles[k & 7], p->unk2, 0x9D);
+                            PegDrawCap(xs, yy, kPegAngles[k & 7], p->spriteIndex, 0x9D);
                         }
                     }
                     pos += step;
@@ -582,46 +388,6 @@ void PegRowDraw(Obj1C0 *p, short id)
     }
 }
 
-typedef struct {
-    u32 tag;
-    u8 r0, g0, b0, code;
-    short x0, y0;
-    u8 u0, v0;
-    u16 clut;
-    short x1, y1;
-    u8 u1, v1;
-    u16 tpage;
-    short x2, y2;
-    u8 u2, v2;
-    u16 pad1;
-    short x3, y3;
-    u8 u3, v3;
-    u16 pad2;
-} WPoly;
-
-typedef struct {
-    short x, y, w, h;
-    u8 u, pad9, v, padB;
-    u16 tpage, clut;
-} WSpr;
-
-typedef struct {
-    u32 tag;
-    u8 r0, g0, b0, code;
-    short x0, y0;
-    short w, h;
-} TILE;
-
-short gWaterMode; /* water mode */
-short gWaterBaseLevel; /* water base level */
-WSpr *gWaterSprite; /* water sprite */
-short gWaterLevel; /* water level */
-short gPrevWaterLevel; /* previous water level */
-extern short kWaterWaveParams[];
-extern short gCameraXByDepth[];
-extern OTBUF gOtWater[];
-short MathNestedSine(short a, short *m);
-void SetTile();
 /* `x = nx` after the AddPrim call gives that copy a later LUID than the a1
  * arg copy, so sched1 fills the gDrawBufferIndex load slot with it and the a1 copy
  * lands before the last `sb ..0x25` (optimize_reg_copy_1 then rewrites the
@@ -630,4 +396,4 @@ void SetTile();
  * do-while from being rotated, and `ybot + dh` is hoisted by loop.c into the
  * spilled word. ty in case 1 must not share case 0's register (else the TILE
  * tails cross-jump). Camera x is gCameraXByDepth[0x20]. */
-void SetPolyFT4();
+

@@ -1,11 +1,16 @@
 #include "common.h"
+#include "psyq/libgpu.h"
+#include "game/file.h"
+#include "game/main.h"
+#include "game/sprite.h"
+#include "game/stage.h"
+#include "game/util.h"
+
 RECT *gVramRects;           /* rect allocation buffer (0x1000 bytes) */
 short kVramPixelShift[4];
 short gFontTPage;
-short gFontClut;
-int gEnemyArchiveSector;
-int gLastFileSize;
-int gMapArchiveSector;
+u_short gFontClut;
+
 RECT gClutAllocRect;            /* rect returned by ClutAlloc */
 short gWallPatternMode;
 short gVramRectCount;
@@ -13,94 +18,6 @@ short gVramSearchMode;
 short gSpriteDefCount;
 unsigned short gVramSearchHeight;
 unsigned short gVramSearchWidth;
-
-extern unsigned char gHudGlyphs[][40];
-
-extern short gFileCacheStates[32];    /* loaded-file slot state: 0 free, 1 used, 2 release pending */
-extern void *gFileCacheBuffers[32];    /* loaded-file slot buffer */
-extern short gClutRowUsage[13];
-extern char kMapNamePrefix[];
-extern char kEnemyNamePrefix[];
-extern int gMapFileSizes[];
-extern int gEnemyFileSizes[];
-extern short gMapFileSectors[];
-extern short gEnemyFileSectors[];
-extern char *kBackgroundFileNames[];
-extern unsigned short kWallPatternModes[];
-
-typedef struct {
-    int unk0;
-    int unk4;
-    unsigned char unk8;
-} LoadHdr;
-
-typedef struct {
-    short idx;      /* TIM index in archive, <0 terminates */
-    short x, y;     /* VRAM image position */
-    short cx, cy;   /* VRAM CLUT position */
-} TexEnt;
-
-extern TexEnt *kBackgroundTimLists[];
-extern TexEnt kCommonTimList[];
-
-typedef struct {
-    char pad0[0x14];
-    unsigned char unk14;
-    unsigned char unk15;
-    unsigned char unk16;
-    unsigned char unk17;
-    int unk18;
-    int unk1C;
-    char pad20[8];
-} Obj28; /* 0x28 */
-
-extern Obj28 gStageDefs[64];
-extern char kFontFileName[];
-
-typedef struct {
-    int unk0;
-    int size;
-    int unk8[4];
-} LoadFile; /* 0x18 */
-
-extern LoadFile gLastFileInfo;
-extern unsigned char gSectorBuffer[];
-void *FileCacheReclaim(char *name);
-void *FileCacheAlloc(int size, char *name);
-LoadHdr *FileFind(LoadHdr *hdr, unsigned char *name);
-
-void *FileLoadPart(char *name, void *dest, int flag);
-void *FileLoad(char *name, void *dest);
-void FileRelease(void *p);
-void *DataUnpack(void *file, void *dest);
-void HeapFree(void *p);
-void *HeapAlloc(int size);
-short FileCacheEvict(void);
-void TimArchiveLoad(char *name, TexEnt *list);
-
-static inline int FileCacheEvictInline2(void)
-{
-    short i;
-
-    for (i = 31; i >= 0; i--) {
-        if (gFileCacheStates[i] == 2) {
-            break;
-        }
-    }
-    if (i >= 0) {
-        gFileCacheStates[i] = 0;
-        HeapFree(gFileCacheBuffers[i]);
-        return 0;
-    }
-    return 1;
-}
-
-short SsVabTransBodyPartly(void *buf, int size, short vab);
-short SsVabOpenHeadSticky(void *vh, int id, int spu);
-
-short FileCacheEvict(void);
-void *FileLoad(char *name, void *dest);
-void FileRelease(void *p);
 
 INCLUDE_RODATA("asm/nonmatchings/graphics/texture", kFontFileName);
 
@@ -132,16 +49,16 @@ void FontLoad(void)
     DrawSync(0);
     DataUnpackFree(tim);
     for (i = 0; i < 64; i++) {
-        gStageDefs[i].unk17 = 0;
-        gStageDefs[i].unk1C = 0;
-        gStageDefs[i].unk18 = 0;
-        gStageDefs[i].unk14 = 0;
-        gStageDefs[i].unk15 = 0;
-        gStageDefs[i].unk16 = 0;
+        gStageDefs[i].clearedExits = 0;
+        gStageDefs[i].reserved1C = 0;
+        gStageDefs[i].reserved18 = 0;
+        gStageDefs[i].bestMinutes = 0;
+        gStageDefs[i].bestSeconds = 0;
+        gStageDefs[i].bestFrames = 0;
     }
 }
 
-void TimArchiveLoad(char *name, TexEnt *list)
+void TimArchiveLoad(char *name, TimPlacement *list)
 {
     int *file;
     int *tim;
@@ -150,12 +67,12 @@ void TimArchiveLoad(char *name, TexEnt *list)
     short i;
 
     file = FileLoad(name, 0);
-    for (i = 0; list[i].idx >= 0; i++) {
-        tim = DataUnpack((char *)file + file[list[i].idx], 0);
+    for (i = 0; list[i].index >= 0; i++) {
+        tim = DataUnpack((char *)file + file[list[i].index], 0);
         p = (unsigned short *)(tim + 2);
         if (((unsigned short *)tim)[2] & 8) {
-            r.x = list[i].cx;
-            r.y = list[i].cy;
+            r.x = list[i].clutX;
+            r.y = list[i].clutY;
             r.w = p[4];
             r.h = p[5];
             LoadImage(&r, tim + 5);
@@ -247,14 +164,10 @@ short VramFitBottomEdge(RECT *rc)
     return w + gVramSearchHeight;
 }
 
-typedef struct {
-    short x, y;
-} Pt;
-
 /* Finds a free VRAM area of w x h (w in pixels at the given depth mode). */
 RECT *VramAlloc(short w, short h, short mode)
 {
-    Pt pts[1025];
+    Vec2s pts[1025];
     short flags[1025];
     short n;
     short x, y;
@@ -376,16 +289,6 @@ RECT *ClutAlloc(short w)
     return NULL;
 }
 
-typedef struct {
-    short u, v;
-    short w, h;
-    short x;
-    short y;
-    short tpage;
-    short clut;
-} SprEnt;
-
-extern SprEnt gSpriteDefs[];
 short kPixelsPerVramUnit[4];
 
 /* Uploads a sprite set (CLUTs + images) to VRAM, appends entries to gSpriteDefs.
@@ -402,7 +305,7 @@ short SpriteSetLoad(void *data)
     short *q;
     int ofs;
     RECT *r;
-    SprEnt *e;
+    SpriteDef *e;
     short x, y, w, h;
 
     first = gSpriteDefCount;
@@ -459,16 +362,16 @@ short SpriteSetLoad(void *data)
                 FatalError();
             }
             e = &gSpriteDefs[gSpriteDefCount];
-            e->u = x;
-            e->v = y;
+            e->x = x;
+            e->y = y;
             e->w = w;
             e->h = h;
             gSpriteDefCount++;
             x = r->x;
             y = r->y;
             e->tpage = GetTPage(mode, 0, x & 0xFFC0, r->y & 0xFF00);
-            e->x = (x - (x & 0xFFC0)) * kPixelsPerVramUnit[mode];
-            e->y = y & 0xFF;
+            e->u = (x - (x & 0xFFC0)) * kPixelsPerVramUnit[mode];
+            e->v = y & 0xFF;
             e->clut = clut;
         }
     }

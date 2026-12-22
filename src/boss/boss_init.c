@@ -1,59 +1,21 @@
 #include "common.h"
+#include "game/enemy.h"
+#include "game/gimmick.h"
+#include "game/map.h"
+#include "game/object.h"
+#include "game/player.h"
+#include "game/sound.h"
 
-typedef struct Obj {
-    /* 0x00 */ short flags;
-    /* 0x02 */ u16 unk2;
-    /* 0x04 */ int x;
-    /* 0x08 */ int y;
-    /* 0x0C */ int vx;
-    /* 0x10 */ int vy;
-    /* 0x14 */ int unk14;
-    /* 0x18 */ int unk18;
-    /* 0x1C */ short unk1C;
-    /* 0x1E */ short unk1E;
-    /* 0x20 */ short unk20;
-    /* 0x22 */ short unk22;
-    /* 0x24 */ short unk24;
-    /* 0x26 */ short unk26;
-    /* 0x28 */ short unk28;
-    /* 0x2A */ short unk2A;
-    /* 0x2C */ short unk2C;
-    /* 0x2E */ short unk2E;
-    /* 0x30 */ short unk30;
-    /* 0x32 */ short unk32;
-} Obj; /* size 0x34 */
-
-extern short gWaterLevel;
-extern short gBossDefeated;
 extern short gDoorTiles[];
-extern Obj gObjects[];
-extern int kBarrelHookTargetOffsetY[];
-extern Obj gPlayer[];
-extern u16 gConveyorPaletteA[8][8];
-extern u16 gConveyorPaletteB[8][8];
 
 short gMapPixelHeight;
 u8 *gMapShapes;
 u8 *gMapAttrs;
-u16 gMapWidth;
-short gConveyorPalettePhase;
+short gMapWidth;
 
-void ObjectUpdateStunned(Obj *o);
-void ObjectDefMarkNeeded(short a);
-Obj *ObjectSpawn(int x, int y, short type, int dir, int e);
-void LeggedBarrelRunScript(Obj *o);
-short ObjectMoveAndLand(Obj *o);
-void ObjectKill(Obj *o);
-void ObjectVanish(Obj *o);
-void ObjectMoveHookedNoPull(Obj *o, int a);
 short MathAtan2(int dx, int dy);
-void SoundPlaySe(short id);
-short PufferfishUpdateStates(Obj *o);
-void StoreImage(RECT *r, void *p);
-int LoadImage(RECT *r, void *p);
-void DrawSync(int a);
 
-void FrogUpdateStunned(Obj *o) {
+void FrogUpdateStunned(Object *o) {
     int d;
 
     if ((o->y >> 8) >= gWaterLevel) {
@@ -76,14 +38,14 @@ void FrogUpdateStunned(Obj *o) {
     ObjectUpdateStunned(o);
 }
 
-int ExitLadderInit(Obj *o) {
+int ExitLadderInit(Object *o) {
     short i;
     short row;
     short idx;
 
-    idx = gMapWidth * ((o->y >> 11) + 1) + (o->x >> 11) - 1;
+    idx = ((unsigned short)gMapWidth) * ((o->y >> 11) + 1) + (o->x >> 11) - 1;
     row = (o->y >> 11) + 1;
-    for (i = 0; ; i++, idx += gMapWidth) {
+    for (i = 0; ; i++, idx += ((unsigned short)gMapWidth)) {
         if (!(gMapShapes[idx] | gMapShapes[idx + 1])) {
             if (gMapAttrs[idx] != 3 || gMapAttrs[idx + 1] != 0) {
                 break;
@@ -93,29 +55,29 @@ int ExitLadderInit(Obj *o) {
             break;
         }
     }
-    o->unk30 = (i + 1) << 3;
-    o->unk2C = 0;
+    o->work30 = (i + 1) << 3;
+    o->state = 0;
     return 0;
 }
 
-int LeggedBarrelInit(Obj *o) {
-    Obj *n;
+int LeggedBarrelInit(Object *o) {
+    Object *n;
 
-    o->unk2C = -2;
-    o->unk2E = 1;
-    ObjectDefMarkNeeded(o->unk22 + 1);
+    o->state = -2;
+    o->timer = 1;
+    ObjectDefMarkNeeded(o->type + 1);
     ObjectDefMarkNeeded(9);
     o->flags |= 0x8000;
-    n = ObjectSpawn(o->x, o->y, o->unk22 + 1, o->flags & 3, 3);
+    n = ObjectSpawn(o->x, o->y, o->type + 1, o->flags & 3, 3);
     if (n) {
-        n->unk2C = o - gObjects;
+        n->state = o - gObjects;
     }
     o->flags &= 0x7FFF;
     o->y -= 0x600;
     return 0;
 }
 
-void LeggedBarrelUpdate(Obj *o) {
+void LeggedBarrelUpdate(Object *o) {
     LeggedBarrelRunScript(o);
     if (ObjectMoveAndLand(o)) {
         ObjectKill(o);
@@ -126,68 +88,68 @@ int BarrelHookTargetInit(void) {
     return 0;
 }
 
-void BarrelHookTargetUpdateHooked(Obj *o, int a) {
-    Obj *p = &gObjects[o->unk2C];
+void BarrelHookTargetUpdateHooked(Object *o, int a) {
+    Object *p = &gObjects[o->state];
 
     if (!(p->flags & 0x8000)) {
         ObjectVanish(o);
     } else {
         o->vx = p->x - o->x;
-        o->vy = p->y + kBarrelHookTargetOffsetY[p->unk1C >> 8] - o->y;
+        o->vy = p->y + kBarrelHookTargetOffsetY[p->animFrame >> 8] - o->y;
     }
     ObjectMoveHookedNoPull(o, a);
 }
 
-void BarrelHookTargetUpdate(Obj *o) {
-    Obj *p = &gObjects[o->unk2C];
+void BarrelHookTargetUpdate(Object *o) {
+    Object *p = &gObjects[o->state];
 
     if (!(p->flags & 0x8000)) {
         ObjectVanish(o);
     } else {
         o->vx = p->x - o->x;
-        o->vy = p->y + kBarrelHookTargetOffsetY[p->unk1C >> 8] - o->y;
+        o->vy = p->y + kBarrelHookTargetOffsetY[p->animFrame >> 8] - o->y;
     }
     ObjectMoveAndLand(o);
 }
 
-int SquidSwarmInit(Obj *o) {
-    ObjectDefMarkNeeded(o->unk22 + 1);
-    o->unk2C = -0x1000;
-    o->unk2E = 0x78;
-    o->unk30 = -1;
+int SquidSwarmInit(Object *o) {
+    ObjectDefMarkNeeded(o->type + 1);
+    o->state = -0x1000;
+    o->timer = 0x78;
+    o->work30 = -1;
     return 0;
 }
 
-int SquidInit(Obj *o, short arg) {
+int SquidInit(Object *o, short arg) {
     if (arg == 1) {
-        o->unk2E = MathAtan2((gPlayer->x - o->x) >> 8, (gPlayer->y - o->y) >> 8);
+        o->timer = MathAtan2((gPlayer.x - o->x) >> 8, (gPlayer.y - o->y) >> 8);
     }
     return 0;
 }
 
-void SquidUpdateStunned(Obj *o) {
-    if (o->unk24 >= 0x1F) {
-        o->unk24 = 0x1E;
+void SquidUpdateStunned(Object *o) {
+    if (o->hookState >= 0x1F) {
+        o->hookState = 0x1E;
     }
-    if (o->unk24) {
+    if (o->hookState) {
         ObjectUpdateStunned(o);
     } else {
-        o->unk1C = 0;
-        o->unk30 = 0;
-        o->unk2C = (o->unk2C & 0xFFF) | 0x2000;
+        o->animFrame = 0;
+        o->work30 = 0;
+        o->state = (o->state & 0xFFF) | 0x2000;
     }
 }
 
-int DoorBoardsInit(Obj *o) {
+int DoorBoardsInit(Object *o) {
     o->y -= 0x800;
     return 0;
 }
 
-void DoorBoardsUpdate(Obj *o) {
+void DoorBoardsUpdate(Object *o) {
     short idx;
 
     if (gBossDefeated) {
-        idx = (o->y >> 11) * (short)gMapWidth + (o->x >> 11) - 1;
+        idx = (o->y >> 11) * (short)((unsigned short)gMapWidth) + (o->x >> 11) - 1;
         gMapAttrs[idx] = 2;
         gMapAttrs[idx + 1] = 0;
         gDoorTiles[0] = idx;
@@ -196,14 +158,14 @@ void DoorBoardsUpdate(Obj *o) {
     }
 }
 
-int PufferfishInit(Obj *o) {
-    o->unk2C = 0x100;
-    o->unk30 = 0x1000;
-    o->unk2E = 0;
+int PufferfishInit(Object *o) {
+    o->state = 0x100;
+    o->work30 = 0x1000;
+    o->timer = 0;
     return 0;
 }
 
-void PufferfishUpdate(Obj *o) {
+void PufferfishUpdate(Object *o) {
     if (PufferfishUpdateStates(o)) {
         ObjectKill(o);
     }
@@ -213,7 +175,7 @@ void PufferfishUpdate(Obj *o) {
  * in the arms; a plain `col = x - dx` is narrowed to short by fold. Short col
  * is then reused as the loop counter. The local `w` and the goto give the
  * returns. */
-int ObjectNoGroundAhead(Obj *o, short dx) {
+int ObjectNoGroundAhead(Object *o, short dx) {
     int x;
     short col;
     u16 w;
@@ -227,7 +189,7 @@ int ObjectNoGroundAhead(Obj *o, short dx) {
         x += dx;
         col = x;
     }
-    w = gMapWidth;
+    w = ((unsigned short)gMapWidth);
     if ((u16)col < w) {
         idx = col + ((o->y >> 11) + 8) * (short)w;
         for (col = 0; col < 8; col++) {
@@ -245,7 +207,7 @@ found:
     return 0;
 }
 
-void ObjectApproachVelX(Obj *o, short lim, short d) {
+void ObjectApproachVelX(Object *o, short lim, short d) {
     if (o->vx >= lim) {
         o->vx -= d;
         if (o->vx < lim) {
@@ -260,83 +222,83 @@ void ObjectApproachVelX(Obj *o, short lim, short d) {
 }
 
 /* only diff: load-delay nop lands before label (gas) vs after label (ASPSX) */
-void LeggedBarrelAnimateWalk(Obj *o) {
+void LeggedBarrelAnimateWalk(Object *o) {
     if (o->vx > 0) {
         o->flags &= ~1;
     }
     if (o->vx < 0) {
         o->flags |= 1;
     }
-    o->unk1C += 0x30;
-    if (o->unk1C < 0x900) {
-        o->unk1C = (o->unk1C & 0xFF) | 0xE00;
+    o->animFrame += 0x30;
+    if (o->animFrame < 0x900) {
+        o->animFrame = (o->animFrame & 0xFF) | 0xE00;
     }
-    if (o->unk1C >= 0xF00) {
-        o->unk1C = (o->unk1C & 0xFF) | 0x900;
+    if (o->animFrame >= 0xF00) {
+        o->animFrame = (o->animFrame & 0xFF) | 0x900;
     }
 }
 
-void BarrelHookTargetFollow(Obj *o) {
-    Obj *p = &gObjects[o->unk2C];
+void BarrelHookTargetFollow(Object *o) {
+    Object *p = &gObjects[o->state];
 
     if (!(p->flags & 0x8000)) {
         ObjectVanish(o);
     } else {
         o->vx = p->x - o->x;
-        o->vy = p->y + kBarrelHookTargetOffsetY[p->unk1C >> 8] - o->y;
+        o->vy = p->y + kBarrelHookTargetOffsetY[p->animFrame >> 8] - o->y;
     }
 }
 
-void SquidTurnToTarget(Obj *o, short step) {
+void SquidTurnToTarget(Object *o, short step) {
     short d;
 
-    if (o->unk32 != o->unk2E) {
-        d = (o->unk32 - o->unk2E) & 0x200;
+    if (o->work32 != o->timer) {
+        d = (o->work32 - o->timer) & 0x200;
         if (d) {
-            o->unk2E -= step;
+            o->timer -= step;
         } else {
-            o->unk2E += step;
+            o->timer += step;
         }
-        if ((d ^ (o->unk32 - o->unk2E)) & 0x200) {
-            o->unk2E = o->unk32;
-        }
-    }
-}
-
-void PufferfishAnimate(Obj *o, short a) {
-    o->unk1C += a;
-    if (o->unk1C >= 0x600) {
-        o->unk1C &= 0xFF;
-    }
-}
-
-void PufferfishTurnUpright(Obj *o, short a) {
-    if (o->unk2E) {
-        if (o->unk2E & 0x200) {
-            o->unk2E += a;
-            if (!(o->unk2E & 0x200)) {
-                o->unk2E = 0;
-            }
-        } else {
-            o->unk2E -= a;
-            if (o->unk2E & 0x200) {
-                o->unk2E = 0;
-            }
+        if ((d ^ (o->work32 - o->timer)) & 0x200) {
+            o->timer = o->work32;
         }
     }
 }
 
-void PufferfishRestoreScale(Obj *o, short a) {
-    if (o->unk30) {
-        if (o->unk30 >= 0x1000) {
-            o->unk30 -= a;
-            if (o->unk30 < 0x1000) {
-                o->unk30 = 0x1000;
+void PufferfishAnimate(Object *o, short a) {
+    o->animFrame += a;
+    if (o->animFrame >= 0x600) {
+        o->animFrame &= 0xFF;
+    }
+}
+
+void PufferfishTurnUpright(Object *o, short a) {
+    if (o->timer) {
+        if (o->timer & 0x200) {
+            o->timer += a;
+            if (!(o->timer & 0x200)) {
+                o->timer = 0;
             }
         } else {
-            o->unk30 += a;
-            if (o->unk30 >= 0x1000) {
-                o->unk30 = 0x1000;
+            o->timer -= a;
+            if (o->timer & 0x200) {
+                o->timer = 0;
+            }
+        }
+    }
+}
+
+void PufferfishRestoreScale(Object *o, short a) {
+    if (o->work30) {
+        if (o->work30 >= 0x1000) {
+            o->work30 -= a;
+            if (o->work30 < 0x1000) {
+                o->work30 = 0x1000;
+            }
+        } else {
+            o->work30 += a;
+            if (o->work30 >= 0x1000) {
+                o->work30 = 0x1000;
             }
         }
     }

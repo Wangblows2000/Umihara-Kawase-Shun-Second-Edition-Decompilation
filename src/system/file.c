@@ -1,89 +1,20 @@
 #include "common.h"
+#include "psyq/libcd.h"
+#include "psyq/libsnd.h"
+#include "psyq/libspu.h"
+#include "psyq/strings.h"
+#include "game/file.h"
+#include "game/main.h"
+#include "game/util.h"
 
-/* Globals defined by this TU (gp-relative here, absolute elsewhere) */
-RECT *gVramRects;           /* rect allocation buffer (0x1000 bytes) */
-short kVramPixelShift[4];
-short gFontTPage;
-short gFontClut;
 int gEnemyArchiveSector;
 int gLastFileSize;
 int gMapArchiveSector;
-RECT gClutAllocRect;            /* rect returned by ClutAlloc */
-short gWallPatternMode;
-short gVramRectCount;
-short gVramSearchMode;
-short gSpriteDefCount;
-unsigned short gVramSearchHeight;
-unsigned short gVramSearchWidth;
-
-extern unsigned char gHudGlyphs[][40];
-
-extern short gFileCacheStates[32];    /* loaded-file slot state: 0 free, 1 used, 2 release pending */
-extern void *gFileCacheBuffers[32];    /* loaded-file slot buffer */
-extern short gClutRowUsage[13];
-extern char kMapNamePrefix[];
-extern char kEnemyNamePrefix[];
-extern int gMapFileSizes[];
-extern int gEnemyFileSizes[];
-extern short gMapFileSectors[];
-extern short gEnemyFileSectors[];
-extern char *kBackgroundFileNames[];
-extern unsigned short kWallPatternModes[];
-
-typedef struct {
-    int unk0;
-    int unk4;
-    unsigned char unk8;
-} LoadHdr;
-
-typedef struct {
-    short idx;      /* TIM index in archive, <0 terminates */
-    short x, y;     /* VRAM image position */
-    short cx, cy;   /* VRAM CLUT position */
-} TexEnt;
-
-extern TexEnt *kBackgroundTimLists[];
-extern TexEnt kCommonTimList[];
-
-typedef struct {
-    char pad0[0x14];
-    unsigned char unk14;
-    unsigned char unk15;
-    unsigned char unk16;
-    unsigned char unk17;
-    int unk18;
-    int unk1C;
-    char pad20[8];
-} Obj28; /* 0x28 */
-
-extern Obj28 gStageDefs[64];
-extern char kFontFileName[];
-
-typedef struct {
-    int unk0;
-    int size;
-    int unk8[4];
-} LoadFile; /* 0x18 */
-
-extern LoadFile gLastFileInfo;
-extern unsigned char gSectorBuffer[];
-void *FileCacheReclaim(char *name);
-void *FileCacheAlloc(int size, char *name);
-LoadHdr *FileFind(LoadHdr *hdr, unsigned char *name);
-
-void *FileLoadPart(char *name, void *dest, int flag);
-void *FileLoad(char *name, void *dest);
-void FileRelease(void *p);
-void *DataUnpack(void *file, void *dest);
-void HeapFree(void *p);
-void *HeapAlloc(int size);
-short FileCacheEvict(void);
-void TimArchiveLoad(char *name, TexEnt *list);
 
 /* Loads a file from CD (cached copy first), retrying until it succeeds. */
 void *FileLoadPart(char *name, void *dest, int size)
 {
-    LoadFile hdr;
+    CdlFILE hdr;
     int pad[2];
     unsigned char res[8];
     void *buf;
@@ -102,7 +33,7 @@ void *FileLoadPart(char *name, void *dest, int size)
         retry = 29;
         do {
             do {
-                if (FileFind((LoadHdr *)&hdr, (unsigned char *)name) != NULL) {
+                if (FileFind((CdlFILE *)&hdr, (unsigned char *)name) != NULL) {
                     break;
                 }
             } while (--retry > 0);
@@ -112,7 +43,7 @@ void *FileLoadPart(char *name, void *dest, int size)
             }
             if (retry <= 0) break;
             if (size == 0) {
-                size = hdr.size;
+                size = ((int)hdr.size);
             }
             gLastFileSize = size;
             n = (size + 3) & ~3;
@@ -190,12 +121,10 @@ static inline int FileCacheEvictInline2(void)
     return 1;
 }
 
-short SsVabTransBodyPartly(void *buf, int size, short vab);
-short SsVabOpenHeadSticky(void *vh, int id, int spu);
 /* Loads a VAB body from CD into SPU RAM through a 128KB bounce buffer. */
 short SoundLoadVabBody(char *name, void *vh)
 {
-    LoadFile hdr;
+    CdlFILE hdr;
     int pad[2];
     unsigned char res[8];
     void *buf;
@@ -217,7 +146,7 @@ short SoundLoadVabBody(char *name, void *vh)
         spu = -1;
         retry = 29;
         do {
-            if (FileFind((LoadHdr *)&hdr, (unsigned char *)name) != NULL) {
+            if (FileFind((CdlFILE *)&hdr, (unsigned char *)name) != NULL) {
                 break;
             }
         } while (--retry > 0);
@@ -229,7 +158,7 @@ short SoundLoadVabBody(char *name, void *vh)
                 }
             }
             if (retry > 0) {
-                size = hdr.size;
+                size = ((int)hdr.size);
                 spu = SpuMalloc(size);
                 if (spu == -1) {
                     FatalError();
@@ -335,17 +264,17 @@ void FileRelease(void *p)
     }
 }
 
-LoadHdr *FileFind(LoadHdr *hdr, unsigned char *name)
+CdlFILE *FileFind(CdlFILE *hdr, unsigned char *name)
 {
     if (strncmp(name, kMapNamePrefix, 3) == 0) {
-        hdr->unk8 = 0;
-        hdr->unk4 = gMapFileSizes[name[3]];
+        hdr->name[0] = 0;
+        hdr->size = gMapFileSizes[name[3]];
         CdIntToPos(gMapArchiveSector + gMapFileSectors[name[3]], hdr);
     } else if (strncmp(name, kEnemyNamePrefix, 4) != 0) {
-        return (LoadHdr *)CdSearchFile(hdr, name);
+        return (CdlFILE *)CdSearchFile(hdr, name);
     } else {
-        hdr->unk8 = 0;
-        hdr->unk4 = gEnemyFileSizes[name[4]];
+        hdr->name[0] = 0;
+        hdr->size = gEnemyFileSizes[name[4]];
         CdIntToPos(gEnemyArchiveSector + gEnemyFileSectors[name[4]], hdr);
     }
     return hdr;

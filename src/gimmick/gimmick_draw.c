@@ -1,262 +1,16 @@
 #include "common.h"
-
-unsigned char *gMapShapes; /* map layer A (tile bytes), row stride gMapWidth */
-unsigned char *gMapAttrs; /* map layer B (collision?) */
-unsigned short gMapWidth; /* map row stride (tiles) */
-extern unsigned char kLiftTopTiles[];
-extern unsigned char kLiftBottomTiles[];
-extern unsigned char kTallLiftTopTiles[];
-extern unsigned char kTallLiftBottomTiles[];
-
-typedef struct {
-    short unk0;
-    unsigned short flags; /* 0x02, bit 15 used */
-    short unk4;
-    short unk6;
-    short unk8;
-    char padA[4];
-    short h[8];  /* 0x0E height in tiles (0 = unused slot) */
-    unsigned short x[8];  /* 0x1E tile x */
-    unsigned short ty[8]; /* 0x2E tile y */
-    unsigned short step[8]; /* 0x3E */
-    short y[8];  /* 0x4E */
-} MapObjs;
-
-typedef struct {
-    unsigned int tag_addr : 24;
-    unsigned int len : 8;
-    unsigned char r0, g0, b0, code;
-    short x0, y0;
-    unsigned char u0, v0;
-    unsigned short clut;
-    short w, h;
-} SPRT;
-
-typedef struct {
-    unsigned short x, y, w;
-    short pad6;
-    unsigned char u, pad9, v, padB;
-    short tpage;
-    short padE;
-} SprDef; /* 0x10 */
+#include "psyq/libgpu.h"
+#include "game/gimmick.h"
+#include "game/main.h"
+#include "game/map.h"
+#include "game/sprite.h"
+#include "game/util.h"
 
 int *gGimmickPrims; /* primitive buffer */
 short gGimmickPrimUsed; /* primitive buffer index (words) */
 short gDrawBufferIndex; /* current OT */
-extern SprDef gSpriteDefs[];
-extern OTBUF gOtLiftFront[];
 
-void SetSprt();
-void SetShadeTex();
-void SetSemiTrans();
-unsigned short GetClut();
-void AddPrim();
-void SetDrawMode();
-
-typedef struct {
-    short flags;
-    short unk2;
-    short unk4;
-    short unk6;
-    short unk8;
-    short unkA;
-    short unkC;
-    short unkE;
-    short unk10;
-    short n[8]; /* 0x12 */
-    short x[8]; /* 0x22 */
-    short y[8]; /* 0x32 */
-} Obj42;
-extern Obj42 gPistonsById[];
-
-typedef struct {
-    short flags;
-    short unk2;
-    short n[8];   /* 0x04 */
-    short x[8];   /* 0x14 */
-    short y[8];   /* 0x24 */
-    short top[8]; /* 0x34 */
-    short c0[8];  /* 0x44 */
-    short z[8];   /* 0x54 */
-    short c1[8];  /* 0x64 */
-    short c2[8];  /* 0x74 */
-    short c23[8]; /* 0x84 */
-    short c4[8];  /* 0x94 */
-} Obj164; /* 0xA4 */
-extern Obj164 gPegRowsById[];
-extern short gTileAttrMoveY[];
-short gMapHeight; /* map height */
-
-typedef struct {
-    short x, y;
-    short unk4;
-    short unk6;
-    short flags; /* 0x08 */
-    unsigned char unkA;
-    unsigned char id; /* 0x0B */
-    short unkC;
-    short unkE;
-} RopeSeg; /* 0x10 */
-
-typedef struct Player {
-    unsigned short flags;
-    char pad2[0x18];
-    short unk1A;
-    char pad1C[0x2C];
-    int unk48;
-    char pad4C[0x20];
-    short unk6C;
-    char pad6E[0x2A];
-    short unk98;
-    short unk9A;
-    char pad9C[8];
-    short unkA4;
-    RopeSeg seg[1]; /* 0xA6 */
-} Player;
-
-typedef struct {
-    short unk0;
-    short unk2;
-    short unk4;
-    short unk6;
-    short unk8;
-    short unkA;
-    short unkC;
-} Mover;
-
-extern Player gPlayer;
-extern short kSinTable[]; /* sine table */
-short MathAtan2(short dx, short dy);
-short RopeGetPullOnSurface(short id, Player *p);
-
-extern short gCameraCenterX[]; /* scroll x */
 extern short gCameraCenterY[]; /* scroll y */
-extern short gCameraXByDepth[]; /* camera x per zoom level */
-extern short gCameraYByDepth[]; /* camera y per zoom level */
-extern unsigned short gTileAttrFlags[];
-
-void LiftDrawFrontSprite(short x, short y, short idx, short dy, short h, int flags);
-void LiftDrawFrontWall(short, short, short, short, int);
-void LiftDrawSides(short, short, short, short, int);
-void LiftDrawSpikes(short, short, short, short);
-void LiftDrawClipped(short x, short y, short top, short hgt, short idx, short arg);
-void TallLiftStampTiles(short x, short y, int v, short h, short t);
-
-extern short gCameraX; /* camera x */
-extern short gCameraY; /* camera y */
-
-typedef struct {
-    short flags;
-    short unk2;
-    short unk4;
-    short unk6;
-    short unk8;
-    short unkA;
-    short unkC;
-    short n[8];  /* 0x0E */
-    short x[8];  /* 0x1E */
-    short y[8];  /* 0x2E */
-    short a[8];  /* 0x3E */
-    short b[8];  /* 0x4E */
-} Obj62; /* 0x5E */
-extern Obj62 gLoopLiftsById[];
-
-extern Obj164 gPegRows[];
-typedef struct {
-    short flags;
-    short unk2;
-    short unk4;
-    short unk6;
-    short pad8[3];
-    short n[8]; /* 0x0E */
-    short pad1E[32];
-} Obj5E; /* 0x5E */
-extern Obj5E gLoopLifts[];
-extern Obj42 gPistons[];
-extern Obj5E gLoadLifts[];
-extern Obj5E gTallLoadLifts[];
-extern short gTileAttrMoveX[];
-extern unsigned short gTileAttrSpeedAccum[];
-extern short gTileAttrBeltSpeed[];
-
-int *gTrapFile;
-int gActiveGimmickKinds;
-short gWaterPhase;
-short gWaterMode;
-short gWaterBaseLevel;
-short gWaterLevel;
-short gPrevWaterLevel;
-short gMapPixelHeight;
-SprDef *gWaterSprite;
-extern short gStageIndex;
-typedef struct {
-    short unk0;
-    short unk2;
-    short water; /* 0x04: level (bits 0-14), flag (bit 15) */
-    char pad6[0x22];
-} StageDef; /* 0x28 */
-extern StageDef gStageDefs[];
-void *FileLoad(char *name, void *dest);
-void FileRelease(void *);
-short SpriteSetLoad();
-
-static inline short GimmickGetSprite(short *tbl, short k)
-{
-    if (k != 0 && tbl[k] == -1) {
-        tbl[k] = SpriteSetLoad((char *)gTrapFile + gTrapFile[k]);
-    }
-    return tbl[k];
-}
-static inline short MapClearAttrColumn(short off, short y, short idx)
-{
-    short n;
-
-    for (n = 0; y + n < gMapHeight; n++) {
-        if (gMapShapes[off] != 0) {
-            break;
-        }
-        if (gMapAttrs[off] != idx) {
-            break;
-        }
-        gMapAttrs[off] = 0;
-        off += gMapWidth;
-    }
-    return n;
-}
-
-extern Obj62 gLoadLiftsById[];
-extern Obj62 gTallLoadLiftsById[];
-static inline short MapClearAttrRow(short off, short x, short idx)
-{
-    short n;
-
-    for (n = 0; x + n < (short)gMapWidth; n++) {
-        if (gMapShapes[off] != 0) {
-            break;
-        }
-        if (gMapAttrs[off] != idx) {
-            break;
-        }
-        gMapAttrs[off] = 0;
-        off++;
-    }
-    return n;
-}
-
-void PegRowUpdate(void *, short);
-void LoopLiftUpdate(MapObjs *, short);
-void FloorPistonUpdate(void *, short);
-void CeilingPistonUpdate(void *, short);
-void LoadLiftUpdate(void *, short, short);
-
-extern int gGimmickPrimBuffers[][0x600];
-void PegRowDraw(void *, short);
-void LoopLiftDraw(MapObjs *, short);
-void FloorPistonDraw(void *, short);
-void CeilingPistonDraw(void *, short);
-void LoadLiftDraw(void *, short, short);
-void TallLoadLiftDraw(void *, short, short);
-
 
 /* `semi` is always 0, so the first arm of its test never runs.
  * Evidence in the target: the 2nd AddPrim address is `addu a0,s1,a0` (base
@@ -286,11 +40,11 @@ void LiftDrawFrontSprite(short x, short y, short idx, short dy, short h, int fla
         SetShadeTex(&s, 1);
         SetSemiTrans(&s, semi);
         s.clut = GetClut(c << 4, 0x1E2);
-        s.x0 = x + gSpriteDefs[idx].x;
-        s.y0 = dy + (y + gSpriteDefs[idx].y);
+        s.x0 = x + ((unsigned short)gSpriteDefs[idx].x);
+        s.y0 = dy + (y + ((unsigned short)gSpriteDefs[idx].y));
         s.u0 = gSpriteDefs[idx].u;
         s.v0 = dy + gSpriteDefs[idx].v;
-        s.w = gSpriteDefs[idx].w;
+        s.w = ((unsigned short)gSpriteDefs[idx].w);
         s.h = h;
         d = (SPRT *)(gGimmickPrims + gGimmickPrimUsed);
         *d = s;
@@ -307,36 +61,6 @@ void LiftDrawFrontSprite(short x, short y, short idx, short dy, short h, int fla
         gGimmickPrimUsed += 3;
     }
 }
-
-typedef struct {
-    unsigned int tag;
-    unsigned char r0, g0, b0, code;
-    short x0, y0;
-    unsigned char u0, v0;
-    unsigned short clut;
-    short x1, y1;
-    unsigned char u1, v1;
-    unsigned short tpage;
-    short x2, y2;
-    unsigned char u2, v2;
-    unsigned short pad1;
-    short x3, y3;
-    unsigned char u3, v3;
-    unsigned short pad2;
-} POLY_FT4;
-
-typedef struct {
-    short x, y, w, h;
-    unsigned short u, v;
-    short tpage, clut;
-} SprDefS;
-
-extern OTBUF gOtGimmickCaps[];
-void SetPolyFT4(void *);
-
-extern short gWallPatternMode;
-extern OTBUF gOtLiftSpikes[];
-unsigned short GetTPage(int, int, int, int);
 
 /* `ot = gOtLiftFront` (a user variable set in the inner loop) is what keeps
  * loop.c from hoisting the base out of branch 1's outer loop; v = vy is the
@@ -468,8 +192,6 @@ void LiftDrawFrontWall(short x, short y, short w, short h, int flags)
     }
 }
 
-extern OTBUF gOtLiftSides[];
-
 /* Shaded side walls of a water block: up to four quads between the front face
  * and its 56/64 projection. ox/oy hold the camera origin, sx/sy the screen
  * origin. oy is reused as the texture offset of the vertical walls: the target
@@ -600,7 +322,6 @@ void LiftDrawSides(short x, short y, short w, short h, int flags)
     }
 }
 
-
 /* Water-surface strip: three 16px quads, alternating near/far edges. */
 void LiftDrawSpikes(short x, short y, short w, short k)
 {
@@ -684,8 +405,8 @@ void LiftDrawClipped(short x, short y, short top, short hgt, short idx, short ar
     short k;
     short dy;
 
-    n = gSpriteDefs[idx].pad6;
-    w = gSpriteDefs[idx].w;
+    n = gSpriteDefs[idx].h;
+    w = ((unsigned short)gSpriteDefs[idx].w);
     yy = y;
     if (y < top) {
         n -= top - y;
@@ -865,7 +586,7 @@ void PistonDrawCap(short x, short y, int ang, short idx, short shade)
     short y0, y2;
     short sx;
     short sy;
-    SprDefS *d;
+    SpriteDef *d;
     short s;
     short ny;
     short c;
@@ -878,11 +599,11 @@ void PistonDrawCap(short x, short y, int ang, short idx, short shade)
         SetPolyFT4(&p);
         SetShadeTex(&p, 0);
         SetSemiTrans(&p, 0);
-        d = (SprDefS *)&gSpriteDefs[idx];
+        d = (SpriteDef *)&gSpriteDefs[idx];
         p.r0 = shade;
         p.g0 = shade;
         p.b0 = shade;
-        p.clut = d->clut;
+        p.clut = ((short)d->clut);
         p.tpage = d->tpage;
         cu = d->u + d->w / 2;
         cv = d->v + d->h / 2;

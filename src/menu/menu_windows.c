@@ -1,132 +1,26 @@
 #include "common.h"
+#include "psyq/libgpu.h"
+#include "game/input.h"
+#include "game/menu.h"
+#include "game/replay.h"
+#include "game/save.h"
+#include "game/sound.h"
+#include "game/stage.h"
 
-short gDrawBufferIndex;
-short gPracticeLeftField;
-short gPracticeDrawModeCount;
-short gPracticeSpriteCount;
-short gPracticePathPos;
-short gPracticeField;
-extern short gPracticePath[0x100];
-extern short gPanelSlotFields[5];
-
-void PracticeDrawFieldTree();
-void PracticeDrawFieldInfo(short id);
-void PracticeDrawString(short x, short y, unsigned short *str);
-void PracticeDrawBackground();
-void MenuPutFrame(unsigned short *dst, short w, short h, int pal);
-void MenuPutString();
-extern unsigned char kTextReplayTitle[];
-extern unsigned char kTextReplayBack[];
-extern unsigned char kTextReplayPlay[];
-extern unsigned char kTextReplaySave[];
-extern unsigned char kTextReplayRename[];
-extern unsigned char kTextReplayDelete[];
-extern unsigned char kTextPauseTitle[];
-extern unsigned char kTextPauseBack[];
-extern unsigned char kTextPauseSave[];
-extern unsigned char kTextPauseRename[];
-extern unsigned char kTextPauseDelete[];
-extern unsigned char kTextPauseQuit[];
-extern unsigned char kTextPracticeTitle[];
-extern unsigned char kTextPracticeBack[];
-extern unsigned char kTextPracticePlay[];
-extern unsigned char kTextPracticeLoad[];
-extern unsigned char kTextPracticeSave[];
-extern unsigned char kTextPracticeEnd[];
-extern unsigned char kTextAbortTitle[];
-extern unsigned char kTextAbortBack[];
-extern unsigned char kTextAbortQuit[];
 short gMenuBlinkTimer;
 short gMenuMainCursor;
 
-typedef struct {
-    short v[5][3];
-} MenuPos;
-extern const MenuPos kPanelMaterials;
-extern const char kPracticeFileName[];
-
-typedef struct {
-    short v[3];
-    short unk8;
-    short unkA;
-} MenuSub;
-typedef struct {
-    short unk0;
-    MenuSub sub;
-    unsigned char padC[0xA00];
-    short unkA0C;
-    short padA0E;
-} MenuEntry; /* 0xA10 */
-MenuEntry *gPracticePanels;
-
-typedef struct {
-    unsigned int tag;
-    unsigned char r0, g0, b0, code;
-    short x0, y0;
-    unsigned char u0, v0;
-    unsigned short clut;
-    short w, h;
-} SPRT; /* 0x14 */
-SPRT **gPracticeSprites;
-typedef struct {
-    unsigned int tag;
-    unsigned int code[2];
-} DR_MODE; /* 0xC */
-DR_MODE **gPracticeDrawModes;
-typedef struct {
-    short x, y, z;
-} SVEC3; /* passed by value in an 8-byte arg slot */
-typedef struct {
-    unsigned int tag;
-    unsigned char r0, g0, b0, code;
-    short x0, y0;
-    unsigned char u0, v0;
-    unsigned short clut;
-    short x1, y1;
-    unsigned char u1, v1;
-    unsigned short tpage;
-    short x2, y2;
-    unsigned char u2, v2;
-    unsigned short pad1;
-    short x3, y3;
-    unsigned char u3, v3;
-    unsigned short pad2;
-} QUAD4; /* POLY_FT4 */
-unsigned short GetClut(int, int);
-unsigned short GetTPage(int, int, int, int);
-void SetDrawMode(DR_MODE *, int, int, int, RECT *);
-short gFontClut;
-extern char kDebugErrorText[];
-void SpriteInit(SPRT *p, short x, short y, int u, int v, short clut, int w, int h);
-void DebugPrintf(char *fmt, ...);
 unsigned int gPadPressed;
 short gMenuMainWindow;
 short gMenuReturnWindow;
 short gMenuMainSlide;
-void MenuSlideIn();
+
 short gMenuSubWindow;
 short gBufferListCursor;
 short gBufferListScroll;
-short ReplayListRowCount(void);
+
 short gCardListScroll;
-typedef struct {
-    short num;
-    unsigned char b2;
-    unsigned char pad3[3];
-    unsigned char b6, b7;
-    signed char b8, b9, b10;
-    unsigned char padB[9];
-    unsigned char b14, b15, b16;
-    unsigned char b17;
-    unsigned char pad18[0x10];
-} StageInfo; /* 0x28 */
-extern StageInfo gStageDefs[];
-extern unsigned short kTextFieldLabel[];
-extern unsigned short kTextTimeLabel[];
-extern unsigned short kTextRecordLabel[];
-extern unsigned short kTextTimeColon[];
-extern unsigned short kTextTimePoint[];
-short gFontTPage;
+
 short gCardListCursor;
 short gCardListShowBlocks;
 short gNameGridScroll;
@@ -134,42 +28,6 @@ short gNameEntryClosed;
 short gNameCursor;
 short gNameGridColumn;
 short gNameGridRow;
-extern unsigned char gNameEntryText[];
-extern unsigned char kNameGridChars[][14];
-short CardRefresh(void);
-short CardPoll(void);
-short CardGetFileCount(void);
-void DialogShowNoCard(void);
-void DialogShowCardBroken(void);
-void DialogShowCardFull(void);
-void DialogShowCardUnformatted(void);
-short ReplayListGetRow(short);
-void MenuSlideOut();
-void MenuBeginFrame();
-void MenuDraw();
-void SoundPlaySe();
-char *gPanelDigitBitmaps;
-unsigned char *gPanelPictures;
-char *gPanelTimData;
-void *FileLoad(char *name, void *dest);
-void FileRelease(void *p);
-void *DataUnpack(void *file, void *dest);
-void TimLoadPacked();
-void *memset(void *, int, int);
-
-short MathLength3D(short x, short y, short z);
-void PanelProjectQuad(SVEC3 a, SVEC3 b, SVEC3 c, SVEC3 d, QUAD4 *p);
-
-short gPracticeTransition;
-
-typedef struct {
-    short unk0;
-    short unk2;
-    short unk4;
-    short unk6;
-    unsigned char unk8[8];
-} Unk800B5190; /* 0x10 */
-Unk800B5190 *CardGetFileEntry(short i);
 
 DR_MODE **gMenuDrawModes;
 SPRT **gMenuSprites;
@@ -181,40 +39,8 @@ short gMenuBufferReplay;
 short gNameEntryBlocks;
 short gNameEntryResult;
 short gNameEntryArea;
-extern unsigned short kReplayMenuActions[];
-extern unsigned char kDefaultNamePrefix[];
-extern unsigned char gNameEntryOldText[];
-void MenuResetState(void);
-void SetDispMask(int);
-void MenuSlideOutMain(short);
-void DrawSync(int);
-short MenuSelectMainItem(short flag, short mode);
-short MenuSelectCardFile(short flag);
-short MenuSelectBufferReplay(short flag);
-short MenuEditReplayName(short flag);
-short DialogConfirmReplay(int a0);
-int ReplayCheckCard(void);
-short CardLoadReplay(short slot);
-void DialogShowFileBroken(void);
-void DialogShowLoadFailed(void);
-short *ReplayGetInfo(short);
-short DialogConfirmSaveReplay(int a0);
-int ReplaySaveWithDialogs(short arg);
-int DialogConfirmDelete(void);
-int ReplayDeleteFile(short a0);
-void DialogShowDeleteDone(void);
-void MenuSlideOutFileList(void);
-short DialogConfirmRename(int a0);
-int ReplayRenameFile(short a0);
-void DialogShowRenameDone(void);
-int DialogConfirmQuit(void);
-int DialogConfirmLoad(void);
-int GameDataLoadWithDialogs(void);
-int DialogConfirmSave(void);
-int GameDataSaveWithDialogs(void);
 
-
-short MenuRunMode(short mode, void (*cb)(void)) {
+int MenuRunMode(short mode, void (*cb)(void)) {
     DR_MODE dm[2][8];
     DR_MODE *dmp[2];
     SPRT sp[2][178];
@@ -462,15 +288,15 @@ short MenuRunMode(short mode, void (*cb)(void)) {
                             }
                             gNameEntryText[i] = ch;
                         }
-                        if (gStageDefs[*ReplayGetInfo(gMenuBufferReplay)].num >= 10) {
-                            gNameEntryText[i] = gStageDefs[*ReplayGetInfo(gMenuBufferReplay)].num / 10 + 0x10;
-                            gNameEntryText[i + 1] = gStageDefs[*ReplayGetInfo(gMenuBufferReplay)].num % 10 + 0x10;
+                        if (gStageDefs[*ReplayGetInfo(gMenuBufferReplay)].fieldNumber >= 10) {
+                            gNameEntryText[i] = gStageDefs[*ReplayGetInfo(gMenuBufferReplay)].fieldNumber / 10 + 0x10;
+                            gNameEntryText[i + 1] = gStageDefs[*ReplayGetInfo(gMenuBufferReplay)].fieldNumber % 10 + 0x10;
                         } else {
-                            gNameEntryText[i] = gStageDefs[*ReplayGetInfo(gMenuBufferReplay)].num + 0x10;
+                            gNameEntryText[i] = gStageDefs[*ReplayGetInfo(gMenuBufferReplay)].fieldNumber + 0x10;
                         }
                         gNameEntryBlocks = ReplayGetInfo(gMenuBufferReplay)[3];
                         gNameEntryResult = ReplayGetInfo(gMenuBufferReplay)[2];
-                        gNameEntryArea = gStageDefs[*ReplayGetInfo(gMenuBufferReplay)].b2;
+                        gNameEntryArea = gStageDefs[*ReplayGetInfo(gMenuBufferReplay)].area;
                         gMenuMainWindow = 2;
                         gMenuMainSlide = 0;
                         res = MenuEditReplayName(0);
@@ -569,7 +395,7 @@ short MenuRunMode(short mode, void (*cb)(void)) {
                 gMenuCardFile = sel - 2;
                 sub2 = 0;
                 for (;;) {
-                    Unk800B5190 *p;
+                    CardFileEntry *p;
                     short i;
 
                     gNameEntryClosed = 0;
@@ -579,7 +405,7 @@ short MenuRunMode(short mode, void (*cb)(void)) {
                     if (sub2 == 0) {
                         p = CardGetFileEntry(gMenuCardFile);
                         for (i = 0; i != 8; i++) {
-                            gNameEntryText[i] = p->unk8[i];
+                            gNameEntryText[i] = p->name[i];
                         }
                         gNameEntryText[8] = 0;
                         for (i = 0; i < 9; i++) {
@@ -587,9 +413,9 @@ short MenuRunMode(short mode, void (*cb)(void)) {
                         }
                         gNameEntryText[6] = 0x40;
                         gNameEntryText[7] = 0x40;
-                        gNameEntryBlocks = p->unk6;
-                        gNameEntryResult = p->unk4;
-                        gNameEntryArea = gStageDefs[p->unk0].b2;
+                        gNameEntryBlocks = p->blocks;
+                        gNameEntryResult = p->result;
+                        gNameEntryArea = gStageDefs[p->stage].area;
                         gMenuMainWindow = 2;
                         gMenuMainSlide = 0;
                         res = MenuEditReplayName(0);
@@ -896,21 +722,12 @@ short MenuSelectCardFile(short flag) {
     }
 }
 
-short CardGetFreeBlocks(void);
-extern unsigned char kTextCardTitle[];
-extern unsigned char kTextCardFreeBlocks[];
-extern unsigned char kTextCardBack[];
-extern unsigned char kTextCardDisplay[];
-extern unsigned char kTextCardByField[];
-extern unsigned char kTextCardByBlock[];
-extern unsigned char kTextCardEmptyRow[];
-
 void MenuBuildCardList(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
     short *row;
     short *p;
-    Unk800B5190 *r;
+    CardFileEntry *r;
     short v;
 
     for (i = 0; i != 8; i++) {
@@ -941,30 +758,30 @@ void MenuBuildCardList(short n, unsigned short *dst) {
             }
             r = CardGetFileEntry(gCardListScroll + i - 2);
             for (j = 0; j != 8; j++) {
-                if (r->unk8[j] == 0) {
+                if (r->name[j] == 0) {
                     break;
                 }
-                p[j] = r->unk8[j] | 0x100;
+                p[j] = r->name[j] | 0x100;
             }
             if (gCardListShowBlocks == 0) {
-                p[11] = (gStageDefs[r->unk0].num % 10 + 0x10) | 0x500;
-                if (gStageDefs[r->unk0].num >= 10) {
-                    p[10] = (gStageDefs[r->unk0].num / 10 + 0x10) | 0x500;
+                p[11] = (gStageDefs[r->stage].fieldNumber % 10 + 0x10) | 0x500;
+                if (gStageDefs[r->stage].fieldNumber >= 10) {
+                    p[10] = (gStageDefs[r->stage].fieldNumber / 10 + 0x10) | 0x500;
                 }
             } else {
-                p[11] = (r->unk6 % 10 + 0x10) | 0x500;
-                if (r->unk6 >= 10) {
-                    p[10] = (r->unk6 / 10 + 0x10) | 0x500;
+                p[11] = (r->blocks % 10 + 0x10) | 0x500;
+                if (r->blocks >= 10) {
+                    p[10] = (r->blocks / 10 + 0x10) | 0x500;
                 }
             }
-            if (r->unk4 == 0) {
-                p[12] = (gStageDefs[r->unk0].b2 + 0xD0) | 0x100;
+            if (r->result == 0) {
+                p[12] = (gStageDefs[r->stage].area + 0xD0) | 0x100;
             }
-            if (r->unk4 == 1) {
-                p[12] = (gStageDefs[r->unk0].b2 + 0xD0) | 0x200;
+            if (r->result == 1) {
+                p[12] = (gStageDefs[r->stage].area + 0xD0) | 0x200;
             }
-            if (r->unk4 == 2) {
-                p[12] = (gStageDefs[r->unk0].b2 + 0xD0) | 0x300;
+            if (r->result == 2) {
+                p[12] = (gStageDefs[r->stage].area + 0xD0) | 0x300;
             }
             break;
         }
@@ -998,12 +815,11 @@ void MenuBuildCardList(short n, unsigned short *dst) {
 }
 
 short gMenuCardFile;
-extern unsigned char kDialogPlayConfirm[][14];
 
 void DialogBuildPlayConfirm(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
-    Unk800B5190 *p;
+    CardFileEntry *p;
 
     for (i = 0; i != 8; i++) {
         for (j = 0; j != 16; j++) {
@@ -1018,27 +834,27 @@ void DialogBuildPlayConfirm(short n, unsigned short *dst) {
     buf[5][4] = 0x5D5;
     p = CardGetFileEntry(gMenuCardFile);
     for (i = 0; i != 8; i++) {
-        buf[3][i + 2] = p->unk8[i] | 0x100;
+        buf[3][i + 2] = p->name[i] | 0x100;
     }
     if (gCardListShowBlocks == 0) {
-        buf[3][13] = (gStageDefs[p->unk0].num % 10 + 0x10) | 0x500;
-        if (gStageDefs[p->unk0].num >= 10) {
-            buf[3][12] = (gStageDefs[p->unk0].num / 10 + 0x10) | 0x500;
+        buf[3][13] = (gStageDefs[p->stage].fieldNumber % 10 + 0x10) | 0x500;
+        if (gStageDefs[p->stage].fieldNumber >= 10) {
+            buf[3][12] = (gStageDefs[p->stage].fieldNumber / 10 + 0x10) | 0x500;
         }
     } else {
-        buf[3][13] = (p->unk6 % 10 + 0x10) | 0x500;
-        if (p->unk6 >= 10) {
-            buf[3][12] = (p->unk6 / 10 + 0x10) | 0x500;
+        buf[3][13] = (p->blocks % 10 + 0x10) | 0x500;
+        if (p->blocks >= 10) {
+            buf[3][12] = (p->blocks / 10 + 0x10) | 0x500;
         }
     }
-    if (p->unk4 == 0) {
-        buf[3][14] = (gStageDefs[p->unk0].b2 + 0xD0) | 0x100;
+    if (p->result == 0) {
+        buf[3][14] = (gStageDefs[p->stage].area + 0xD0) | 0x100;
     }
-    if (p->unk4 == 1) {
-        buf[3][14] = (gStageDefs[p->unk0].b2 + 0xD0) | 0x200;
+    if (p->result == 1) {
+        buf[3][14] = (gStageDefs[p->stage].area + 0xD0) | 0x200;
     }
-    if (p->unk4 == 2) {
-        buf[3][14] = (gStageDefs[p->unk0].b2 + 0xD0) | 0x300;
+    if (p->result == 2) {
+        buf[3][14] = (gStageDefs[p->stage].area + 0xD0) | 0x300;
     }
     MenuPutFrame(&buf[2][n], (8 - n) * 2, 5, 5);
     if (gMenuBlinkTimer & 8) {
@@ -1107,22 +923,13 @@ short MenuSelectBufferReplay(short flag) {
     }
 }
 
-short ReplayListCountValid(void);
-Unk800B5190 *ReplayListGetInfo(short i);
-extern unsigned char kTextBufferFld[];
-extern unsigned char kTextBufferTitle[];
-extern unsigned char kTextBufferCount[];
-extern unsigned char kTextBufferBack[];
-extern unsigned char kTextBufferEmptyRow[];
-extern unsigned char kTextBufferLostRow[];
-
 void MenuBuildBufferList(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
     short v;
     short r;
     short *p;
-    Unk800B5190 *e;
+    CardFileEntry *e;
 
     for (i = 0; i != 8; i++) {
         for (j = 0; j != 16; j++) {
@@ -1165,27 +972,27 @@ void MenuBuildBufferList(short n, unsigned short *dst) {
         default:
             e = ReplayListGetInfo(gBufferListScroll + i);
             MenuPutString(kTextBufferFld, p);
-            if (gStageDefs[e->unk0].num >= 10) {
-                p[3] = gStageDefs[e->unk0].num / 10 + 0x110;
-                p[4] = gStageDefs[e->unk0].num % 10 + 0x110;
+            if (gStageDefs[e->stage].fieldNumber >= 10) {
+                p[3] = gStageDefs[e->stage].fieldNumber / 10 + 0x110;
+                p[4] = gStageDefs[e->stage].fieldNumber % 10 + 0x110;
             } else {
-                p[3] = gStageDefs[e->unk0].num + 0x110;
+                p[3] = gStageDefs[e->stage].fieldNumber + 0x110;
             }
-            p[11] = e->unk6 % 100 % 10 + 0x510;
-            if (e->unk6 >= 10) {
-                p[10] = e->unk6 % 100 / 10 + 0x510;
+            p[11] = e->blocks % 100 % 10 + 0x510;
+            if (e->blocks >= 10) {
+                p[10] = e->blocks % 100 / 10 + 0x510;
             }
-            if (e->unk6 >= 100) {
-                p[9] = e->unk6 / 100 + 0x510;
+            if (e->blocks >= 100) {
+                p[9] = e->blocks / 100 + 0x510;
             }
-            if (e->unk4 == 0) {
-                p[12] = (gStageDefs[e->unk0].b2 + 0xD0) | 0x100;
+            if (e->result == 0) {
+                p[12] = (gStageDefs[e->stage].area + 0xD0) | 0x100;
             }
-            if (e->unk4 == 1) {
-                p[12] = (gStageDefs[e->unk0].b2 + 0xD0) | 0x200;
+            if (e->result == 1) {
+                p[12] = (gStageDefs[e->stage].area + 0xD0) | 0x200;
             }
-            if (e->unk4 == 2) {
-                p[12] = (gStageDefs[e->unk0].b2 + 0xD0) | 0x300;
+            if (e->result == 2) {
+                p[12] = (gStageDefs[e->stage].area + 0xD0) | 0x300;
             }
             break;
         }

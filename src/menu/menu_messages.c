@@ -1,22 +1,17 @@
 #include "common.h"
+#include "game/input.h"
+#include "game/menu.h"
+#include "game/replay.h"
+#include "game/save.h"
+#include "game/sound.h"
 
 short gMenuDialog;
 short gMenuDialogClosed;
-int gPadPressed;
+u_int gPadPressed;
 short gMenuMainSlide;
 short gMenuSubSlide;
 short gMenuMainWindow;
 short gMenuSubWindow;
-extern char gNameEntryText[];
-
-short CardPoll(void);
-short CardRefresh(void);
-short CardDeleteReplay(short);
-short CardRenameReplay(void *, short);
-short ReplayGetCount(void);
-short *ReplayGetInfo(short);
-void DialogShowReplayFailed(void);
-void DialogShowDeleteFailed(void);
 
 void DialogShowNoCard(void) {
     gMenuDialog = 3;
@@ -25,7 +20,7 @@ void DialogShowNoCard(void) {
     do {
         MenuBeginFrame();
         MenuDraw();
-    } while (!(gPadPressed & 0xC0));
+    } while (!(((int)gPadPressed) & 0xC0));
     DialogClose(7);
 }
 
@@ -36,7 +31,7 @@ void DialogShowCardBroken(void) {
     do {
         MenuBeginFrame();
         MenuDraw();
-    } while (!(gPadPressed & 0xC0));
+    } while (!(((int)gPadPressed) & 0xC0));
     DialogClose(7);
 }
 
@@ -47,7 +42,7 @@ void DialogShowCardFull(void) {
     do {
         MenuBeginFrame();
         MenuDraw();
-    } while (!(gPadPressed & 0xC0));
+    } while (!(((int)gPadPressed) & 0xC0));
     DialogClose(8);
 }
 
@@ -58,12 +53,12 @@ int DialogConfirmFormat(void) {
     do {
         MenuBeginFrame();
         MenuDraw();
-        if (gPadPressed & 0x80) {
+        if (((int)gPadPressed) & 0x80) {
             SoundPlaySe(0x14);
             DialogClose(8);
             return 0;
         }
-    } while (!(gPadPressed & 0x40));
+    } while (!(((int)gPadPressed) & 0x40));
     DialogClose(8);
     return -1;
 }
@@ -75,7 +70,7 @@ void DialogShowFormatDone(void) {
     do {
         MenuBeginFrame();
         MenuDraw();
-    } while (!(gPadPressed & 0xC0));
+    } while (!(((int)gPadPressed) & 0xC0));
     DialogClose(7);
 }
 
@@ -86,7 +81,7 @@ void DialogShowFormatFailed(void) {
     do {
         MenuBeginFrame();
         MenuDraw();
-    } while (!(gPadPressed & 0xC0));
+    } while (!(((int)gPadPressed) & 0xC0));
     DialogClose(8);
 }
 
@@ -97,7 +92,7 @@ void DialogShowCardUnformatted(void) {
     do {
         MenuBeginFrame();
         MenuDraw();
-    } while (!(gPadPressed & 0xC0));
+    } while (!(((int)gPadPressed) & 0xC0));
     DialogClose(8);
 }
 
@@ -110,12 +105,12 @@ short DialogConfirmReplay(int a0) {
     do {
         MenuBeginFrame();
         MenuDraw();
-        if (gPadPressed & 0x80) {
+        if (((int)gPadPressed) & 0x80) {
             SoundPlaySe(0x14);
             DialogClose(8);
             return 0;
         }
-    } while (!(gPadPressed & 0x40));
+    } while (!(((int)gPadPressed) & 0x40));
     DialogClose(8);
     return -1;
 }
@@ -137,7 +132,7 @@ void DialogShowReplayFailed(void) {
     do {
         MenuBeginFrame();
         MenuDraw();
-    } while (!(gPadPressed & 0xC0));
+    } while (!(((int)gPadPressed) & 0xC0));
     DialogClose(6);
 }
 
@@ -165,7 +160,7 @@ void DialogShowDeleteFailed(void) {
     do {
         MenuBeginFrame();
         MenuDraw();
-    } while (!(gPadPressed & 0xC0));
+    } while (!(((int)gPadPressed) & 0xC0));
     DialogClose(6);
 }
 
@@ -176,12 +171,12 @@ int DialogConfirmDelete(void) {
     do {
         MenuBeginFrame();
         MenuDraw();
-        if (gPadPressed & 0x800) {
+        if (((int)gPadPressed) & 0x800) {
             SoundPlaySe(0x14);
             DialogClose(8);
             return 0;
         }
-    } while (!(gPadPressed & 0x40));
+    } while (!(((int)gPadPressed) & 0x40));
     DialogClose(8);
     return -1;
 }
@@ -193,7 +188,7 @@ void DialogShowDeleteDone(void) {
     do {
         MenuBeginFrame();
         MenuDraw();
-    } while (!(gPadPressed & 0xC0));
+    } while (!(((int)gPadPressed) & 0xC0));
     DialogClose(4);
 }
 
@@ -204,12 +199,12 @@ int DialogConfirmQuit(void) {
     do {
         MenuBeginFrame();
         MenuDraw();
-        if (gPadPressed & 0x80) {
+        if (((int)gPadPressed) & 0x80) {
             SoundPlaySe(0x14);
             DialogClose(8);
             return 0;
         }
-    } while (!(gPadPressed & 0x40));
+    } while (!(((int)gPadPressed) & 0x40));
     DialogClose(8);
     return -1;
 }
@@ -221,12 +216,12 @@ int DialogConfirmLoad(void) {
     do {
         MenuBeginFrame();
         MenuDraw();
-        if (gPadPressed & 0x80) {
+        if (((int)gPadPressed) & 0x80) {
             SoundPlaySe(0x14);
             DialogClose(8);
             return 0;
         }
-    } while (!(gPadPressed & 0x40));
+    } while (!(((int)gPadPressed) & 0x40));
     DialogClose(8);
     return -1;
 }
@@ -238,12 +233,12 @@ int DialogConfirmSave(void) {
     do {
         MenuBeginFrame();
         MenuDraw();
-        if (gPadPressed & 0x80) {
+        if (((int)gPadPressed) & 0x80) {
             SoundPlaySe(0x14);
             DialogClose(8);
             return 0;
         }
-    } while (!(gPadPressed & 0x40));
+    } while (!(((int)gPadPressed) & 0x40));
     DialogClose(8);
     return -1;
 }

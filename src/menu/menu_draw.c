@@ -1,6 +1,14 @@
 #include "common.h"
+#include "psyq/libgpu.h"
+#include "game/file.h"
+#include "game/input.h"
+#include "game/main.h"
+#include "game/menu.h"
+#include "game/sound.h"
+#include "game/sprite.h"
+
 short gDrawBufferIndex;
-extern char kReplayMenuPictureFile[];
+
 unsigned int gPadPressed;
 short gMenuSubWindow;
 short gBufferListCursor;
@@ -14,41 +22,16 @@ short gNameCursor;
 short gMenuRepeatState;
 short gMenuRepeatTimer;
 short gBufferListScroll;
-extern unsigned char gNameEntryText[];
-extern short gDisplayBufferIndex;
+
 unsigned int gPadRaw;
 unsigned int gPadHeld;
 unsigned int gPadHeldCopy;
 short gMenuDrawModeCount;
 short gMenuSpriteCount;
 void (*gMenuDrawCallback)(void);
-short gFontClut;
-
-typedef struct {
-    unsigned int tag;
-    unsigned char r0, g0, b0, code;
-    short x0, y0;
-    unsigned char u0, v0;
-    unsigned short clut;
-    short w, h;
-} SPRT; /* 0x14 */
+u_short gFontClut;
 
 SPRT **gMenuSprites;
-
-extern unsigned char kTextReplayFailed[2][10];
-extern unsigned char kTextConfirmQuit[2][14];
-extern unsigned char kTextConfirmLoad[2][14];
-extern unsigned char kTextConfirmSave[2][14];
-void MenuPutFrame(unsigned short *dst, short w, short h, int pal);
-void SpriteInit(SPRT *p, short x, short y, unsigned char u, unsigned char v,
-                   short clut, short w, short h);
-
-void MenuDraw(void);
-void MenuBeginFrame(void);
-void DialogOpen(void);
-void DialogClose(short);
-void SoundPlaySe(short id);
-void MenuSlideOut(int, int);
 
 void DialogBuildReplayFailed(short n, unsigned short *dst) {
     short buf[8][16];
@@ -161,58 +144,12 @@ void DialogBuildConfirmSave(short n, unsigned short *dst) {
     }
 }
 
-typedef struct {
-    unsigned int tag;
-    unsigned int code[2];
-} DrMode12;
-DrMode12 **gMenuDrawModes;
-unsigned short GetClut();
-unsigned short GetTPage();
-void SetDrawMode();
-void SetTile();
-void SetSemiTrans();
+DR_MODE **gMenuDrawModes;
 
-typedef struct {
-    /* 0x00 */ unsigned int tag;
-    /* 0x04 */ unsigned char r0, g0, b0, code;
-    /* 0x08 */ short x0, y0;
-    /* 0x0C */ short w, h;
-} TILE16;
-extern TILE16 gMenuShadowTiles[];
 short gMenuMainWindow;
 short gMenuMainSlide;
 short gMenuSubSlide;
 short gFontTPage;
-
-void MenuBuildReplayMain(short n, short *dst);
-void MenuBuildCardList(short n, short *dst);
-void MenuBuildBufferList(short n, short *dst);
-void MenuBuildNameEntry(short n, short *dst);
-void MenuBuildReplayPause(short n, short *dst);
-void MenuBuildReplayAbort(short n, short *dst);
-void MenuBuildPracticeMain(short n, short *dst);
-void DialogBuildSaveConfirm(short n, short *dst);
-void DialogBuildSaveDone(short n, short *dst);
-void DialogBuildSaveFailed(short n, short *dst);
-void DialogBuildNoCard(short n, short *dst);
-void DialogBuildCardBroken(short n, short *dst);
-void DialogBuildCardFull(short n, short *dst);
-void DialogBuildFormatConfirm(short n, short *dst);
-void DialogBuildFormatDone(short n, short *dst);
-void DialogBuildFormatFailed(short n, short *dst);
-void DialogBuildPlayConfirm(short n, short *dst);
-void DialogBuildDeleteFailed(short n, short *dst);
-void DialogBuildDeleteConfirm(short n, short *dst);
-void DialogBuildDeleteDone(short n, short *dst);
-void DialogBuildLoadDone(short n, short *dst);
-void DialogBuildLoadFailed(short n, short *dst);
-void DialogBuildFileNotFound(short n, short *dst);
-void DialogBuildFileBroken(short n, short *dst);
-void DialogBuildRenameConfirm(short n, short *dst);
-void DialogBuildRenameFailed(short n, short *dst);
-void DialogBuildRenameDone(short n, short *dst);
-void DialogBuildCardUnformatted(short n, short *dst);
-void MenuDrawText(short x, short y, short *str);
 
 void MenuDraw(void) {
     short a[8][16];
@@ -454,7 +391,7 @@ void MenuDrawText(short x, short y, short *str) {
                 vv = v + h * (c / 16);
                 p = &gMenuSprites[gDrawBufferIndex][gMenuSpriteCount];
                 SpriteInit(p, x, y - h, u, vv,
-                              gFontClut + (((unsigned short)*str >> 8) & 0xF), w, h);
+                              ((short)gFontClut) + (((unsigned short)*str >> 8) & 0xF), w, h);
             }
             AddPrim(&gOrderingTables[gDrawBufferIndex].ot[79], &gMenuSprites[gDrawBufferIndex][gMenuSpriteCount]);
             gMenuSpriteCount++;

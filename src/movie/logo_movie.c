@@ -1,52 +1,14 @@
 #include "common.h"
-short gReplayInfo;
-short gReplayInfoLength;
-short gReplayInfoResult;
-short gReplayInfoBlocks;
-short ReplayGetIndex(short idx);
-char *gTvMovieRingBuffer;
-char *gTvMovieVlcBuffer0;
-char *gTvMovieVlcBuffer1;
-char *gTvMovieImageBuffer0;
-char *gTvMovieImageBuffer1;
-short gTvMovieLastVSync;
-void VSyncHandler(void);
-short gDisplayBufferIndex;
-short gFlipEnabled;
-unsigned int gPadRaw;
-short gDrawBufferIndex;
-void NameEntryDrawWithMovie(void);
+#include "psyq/libcd.h"
+#include "psyq/libetc.h"
+#include "psyq/libgpu.h"
+#include "psyq/libpress.h"
+#include "psyq/stdio.h"
+#include "game/input.h"
+#include "game/movie.h"
+
 int gLogoMovieDone;
-extern short gStageIndex;
-extern short gStageRunFlags;
 
-typedef struct {
-    unsigned short unk0;
-    unsigned short unk2;
-    unsigned short unk4;
-    unsigned short unk6;
-} SndEntry;
-
-extern SndEntry gReplayLoadBuffer[];
-extern SndEntry *kDemoReplays[];
-extern SndEntry *kLessonReplays[];
-
-typedef struct {
-    unsigned short id;
-    unsigned short type;
-    unsigned short secCount;
-    unsigned short nSectors;
-    unsigned int frameCount;
-    unsigned int frameSize;
-    unsigned short width;
-    unsigned short height;
-} StHEADER;
-unsigned short *gReplayData;
-unsigned short gReplayRepeatCount;
-unsigned short gReplayFirst;
-unsigned short gReplayPos;
-short gReplayRecordIndex;
-short gReplayState;
 int gLogoMovieRingBuffer;
 int gLogoMovieVlcBuffer0;
 int gLogoMovieVlcBuffer1;
@@ -54,89 +16,6 @@ int gLogoMovieImageBuffer0;
 int gLogoMovieImageBuffer1;
 int gLogoMovieWidth;
 int gLogoMovieHeight;
-extern unsigned short gReplayRing[];
-typedef struct {
-    int vlcbuf[2];  /* 0x00 */
-    int vlcid;      /* 0x08 */
-    int imgbuf[2];  /* 0x0C */
-    int imgid;      /* 0x14 */
-    RECT rect[2];   /* 0x18 */
-    int rectid;     /* 0x28 */
-    RECT slice;     /* 0x2C */
-    int isdone;     /* 0x34 */
-} Stream;
-
-extern Stream gLogoMovieDecoder;
-
-int LogoMovieReadFrame(Stream *s);
-void LogoMovieStartRead(int arg0);
-static inline short ReplayGetCountInline(void) {
-    unsigned short i = gReplayFirst;
-    int n = 0;
-
-    for (;;) {
-        if (gReplayRing[i] == 0xFFFF) {
-            if (!(gReplayRing[i + 3] & 0x8000)) {
-                n++;
-            }
-            return n;
-        }
-        i = gReplayRing[i];
-        n++;
-    }
-}
-
-static inline unsigned short ReplayRingGetInline(short i) {
-    if (i >= 0x1000) {
-        i -= 0x1000;
-    }
-    return gReplayRing[i];
-}
-
-static inline unsigned short ReplayRingNextInline(unsigned short i) {
-    return gReplayRing[i];
-}
-
-static inline unsigned short *ReplayRingAtInline(short x) {
-    int t;
-
-    while ((unsigned short)x >= 0x1000) {
-        t = x;
-        if (t >= 0) {
-            x = t - ((t >> 12) << 12);
-        } else {
-            x += 0x1000;
-        }
-    }
-    return &gReplayRing[x];
-}
-
-short ReplayAddRecord(void);
-
-static inline short ReplayRingAddInline(short a, short b) {
-    short r;
-
-    if (b >= 0) {
-        r = a + b;
-        if (r >= 0x1000) {
-            r -= 0x1000;
-        }
-    } else {
-        r = a + b;
-        if (r < 0) {
-            r += 0x1000;
-        }
-    }
-    return r;
-}
-
-void LogoMovieInitDecoder(Stream *s, short a1, short a2, short a3, short a4);
-void LogoMovieInitStream();
-void LogoMovieDecodeVlc(Stream *s);
-void LogoMovieWaitFrame();
-void LogoMovieDecodeCallback(void);
-extern unsigned int gMapAttrsAbove[2];
-
 
 int LogoMoviePlay(void) {
     DISPENV disp;
@@ -148,7 +27,7 @@ int LogoMoviePlay(void) {
     int buf3[0x780];
     int buf4[0x780];
     RECT rect;
-    Stream *s;
+    LogoMovieDecoder *s;
     short y;
     short i;
 
@@ -170,12 +49,12 @@ int LogoMoviePlay(void) {
     s = &gLogoMovieDecoder;
     gLogoMovieDone = 0;
     do {
-        DecDCTin(*(s->vlcbuf + s->vlcid), 2);
-        DecDCTout(*(s->imgbuf + s->imgid), s->slice.w * s->slice.h / 2);
+        DecDCTin(*(s->vlcBuffers + s->vlcIndex), 2);
+        DecDCTout(*(s->imageBuffers + s->imageIndex), s->slice.w * s->slice.h / 2);
         LogoMovieDecodeVlc(s);
         LogoMovieWaitFrame(s, 0);
         VSync(0);
-        y = (s->rectid == 0);
+        y = (s->rectIndex == 0);
         y *= 240;
         SetDefDispEnv(&disp, 0, y, 320, 240);
         SetDefDrawEnv(&draw, 0, y, 320, 240);
@@ -194,7 +73,7 @@ int LogoMoviePlay(void) {
     }
     for (i = 0; i < 60; i++) {
         VSync(0);
-        if (gMapAttrsAbove[1] & 0x800) {
+        if (((unsigned int)gPadRaw) & 0x800) {
             return 0;
         }
     }
@@ -205,22 +84,22 @@ void LogoMovieDecodeCallback(void) {
     RECT snap_rect;
     int id;
 
-    id = gLogoMovieDecoder.imgid;
+    id = gLogoMovieDecoder.imageIndex;
     snap_rect = gLogoMovieDecoder.slice;
-    gLogoMovieDecoder.imgid = gLogoMovieDecoder.imgid ? 0 : 1;
+    gLogoMovieDecoder.imageIndex = gLogoMovieDecoder.imageIndex ? 0 : 1;
     gLogoMovieDecoder.slice.x += gLogoMovieDecoder.slice.w;
-    if (gLogoMovieDecoder.slice.x < gLogoMovieDecoder.rect[gLogoMovieDecoder.rectid].x + gLogoMovieDecoder.rect[gLogoMovieDecoder.rectid].w) {
-        DecDCTout(gLogoMovieDecoder.imgbuf[gLogoMovieDecoder.imgid], gLogoMovieDecoder.slice.w * gLogoMovieDecoder.slice.h / 2);
+    if (gLogoMovieDecoder.slice.x < gLogoMovieDecoder.rects[gLogoMovieDecoder.rectIndex].x + gLogoMovieDecoder.rects[gLogoMovieDecoder.rectIndex].w) {
+        DecDCTout(gLogoMovieDecoder.imageBuffers[gLogoMovieDecoder.imageIndex], gLogoMovieDecoder.slice.w * gLogoMovieDecoder.slice.h / 2);
     } else {
-        gLogoMovieDecoder.isdone = 1;
-        gLogoMovieDecoder.rectid = gLogoMovieDecoder.rectid ? 0 : 1;
-        gLogoMovieDecoder.slice.x = gLogoMovieDecoder.rect[gLogoMovieDecoder.rectid].x;
-        gLogoMovieDecoder.slice.y = gLogoMovieDecoder.rect[gLogoMovieDecoder.rectid].y;
+        gLogoMovieDecoder.isDone = 1;
+        gLogoMovieDecoder.rectIndex = gLogoMovieDecoder.rectIndex ? 0 : 1;
+        gLogoMovieDecoder.slice.x = gLogoMovieDecoder.rects[gLogoMovieDecoder.rectIndex].x;
+        gLogoMovieDecoder.slice.y = gLogoMovieDecoder.rects[gLogoMovieDecoder.rectIndex].y;
     }
-    LoadImage(&snap_rect, gLogoMovieDecoder.imgbuf[id]);
+    LoadImage(&snap_rect, gLogoMovieDecoder.imageBuffers[id]);
 }
 
-int LogoMovieReadFrame(Stream *dec) {
+int LogoMovieReadFrame(LogoMovieDecoder *dec) {
     int addr;
     StHEADER *sector;
     int cnt = 0x800000;
@@ -231,7 +110,7 @@ int LogoMovieReadFrame(Stream *dec) {
             return 0;
         }
     }
-    if (sector->frameCount >= 0x2D) {
+    if (((unsigned int)sector->frameCount) >= 0x2D) {
         gLogoMovieDone = 1;
     }
     if (gLogoMovieWidth != sector->width || gLogoMovieHeight != sector->height) {
@@ -248,28 +127,28 @@ int LogoMovieReadFrame(Stream *dec) {
         gLogoMovieWidth = sector->width;
         gLogoMovieHeight = sector->height;
     }
-    dec->rect[0].w = dec->rect[1].w = gLogoMovieWidth;
-    dec->rect[0].h = dec->rect[1].h = gLogoMovieHeight;
+    dec->rects[0].w = dec->rects[1].w = gLogoMovieWidth;
+    dec->rects[0].h = dec->rects[1].h = gLogoMovieHeight;
     dec->slice.h = gLogoMovieHeight;
     return addr;
 }
 
-void LogoMovieInitDecoder(Stream *s, short a1, short a2, short a3, short a4) {
-    s->vlcid = 0;
-    s->imgid = 0;
-    s->rect[0].x = a1;
-    s->rect[0].y = a2;
-    s->rect[1].x = a3;
-    s->rectid = 0;
+void LogoMovieInitDecoder(LogoMovieDecoder *s, short a1, short a2, short a3, short a4) {
+    s->vlcIndex = 0;
+    s->imageIndex = 0;
+    s->rects[0].x = a1;
+    s->rects[0].y = a2;
+    s->rects[1].x = a3;
+    s->rectIndex = 0;
     s->slice.x = a1;
     s->slice.y = a2;
     s->slice.w = 0x10;
-    s->isdone = 0;
-    s->vlcbuf[0] = gLogoMovieVlcBuffer0;
-    s->vlcbuf[1] = gLogoMovieVlcBuffer1;
-    s->imgbuf[0] = gLogoMovieImageBuffer0;
-    s->imgbuf[1] = gLogoMovieImageBuffer1;
-    s->rect[1].y = a4;
+    s->isDone = 0;
+    s->vlcBuffers[0] = gLogoMovieVlcBuffer0;
+    s->vlcBuffers[1] = gLogoMovieVlcBuffer1;
+    s->imageBuffers[0] = gLogoMovieImageBuffer0;
+    s->imageBuffers[1] = gLogoMovieImageBuffer1;
+    s->rects[1].y = a4;
 }
 
 void LogoMovieInitStream(int arg0, int arg1) {
@@ -282,7 +161,7 @@ void LogoMovieInitStream(int arg0, int arg1) {
     LogoMovieStartRead(arg0);
 }
 
-void LogoMovieDecodeVlc(Stream *s) {
+void LogoMovieDecodeVlc(LogoMovieDecoder *s) {
     int i = 0x800000;
     int r;
 
@@ -291,24 +170,24 @@ void LogoMovieDecodeVlc(Stream *s) {
             return;
         }
     }
-    s->vlcid = s->vlcid == 0;
-    DecDCTvlc(r, s->vlcbuf[s->vlcid]);
+    s->vlcIndex = s->vlcIndex == 0;
+    DecDCTvlc(r, s->vlcBuffers[s->vlcIndex]);
     StFreeRing(r);
 }
 
-void LogoMovieWaitFrame(Stream *dec) {
+void LogoMovieWaitFrame(LogoMovieDecoder *dec) {
     volatile int cnt = 0x800000;
 
-    while (dec->isdone == 0) {
+    while (dec->isDone == 0) {
         if (--cnt == 0) {
             printf("time out in decoding !\n");
-            dec->isdone = 1;
-            dec->rectid = dec->rectid == 0;
-            dec->slice.x = dec->rect[dec->rectid].x;
-            dec->slice.y = dec->rect[dec->rectid].y;
+            dec->isDone = 1;
+            dec->rectIndex = dec->rectIndex == 0;
+            dec->slice.x = dec->rects[dec->rectIndex].x;
+            dec->slice.y = dec->rects[dec->rectIndex].y;
         }
     }
-    dec->isdone = 0;
+    dec->isDone = 0;
 }
 
 void LogoMovieStartRead(int arg0) {

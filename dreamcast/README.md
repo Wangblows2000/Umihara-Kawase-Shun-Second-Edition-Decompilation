@@ -208,11 +208,7 @@ The port makes and draws a picture in each vertical blank and never skips one. F
   whole number of refreshes (refresh rate / 60, rounded down). At 144 Hz that is 2, which is too fast for the game; then
   the sound sets the pace, in blocks of 23 ms (SDL sound). In a simulated 72 Hz display (144 / 2) every fifth picture
   stood twice as long as the others.
-- Full framebuffer emulation is not needed by the port and costs time on the host. Without it and with `Delay Frame
-  Swapping` on (the default), Flycast shows a picture at the switch of the address, and once more if its drawing ends
-  only after that: then a game with a picture in each blank falls to 30 Hz, and the sound breaks up. `GfxBlankBegin`
-  prevents this with the address register of the next drawing. Measured at a simulated 60 Hz display: 60 new pictures
-  in each second of 100 s with and without framebuffer emulation, and no gap in the sound after the start.
+- Full framebuffer emulation is not needed by the port and costs time on the host.
 
 ## Test
 

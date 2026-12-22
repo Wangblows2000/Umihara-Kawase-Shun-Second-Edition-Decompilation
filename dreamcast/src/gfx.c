@@ -317,22 +317,7 @@ static volatile int gFinishedAtBlank; /* and gScenesFinished */
 static volatile int gIsBuilding;      /* the lists are being made */
 static volatile int gCanRepeat;       /* the lists and their textures are still those of the last frame */
 
-/* Called in the interrupt of the vertical blank, after KallistiOS has switched to the new picture.
-   The register for the address of the next drawing then still has the address of the picture on the screen, until the
-   next scene begins. Without framebuffer emulation Flycast compares the two when it has drawn a scene, and if they are
-   equal it shows the picture at once, but it also does so at the switch. If its drawing is a little late, each picture
-   is shown twice, waits twice for the display, and the game runs at 30 Hz from then on. So the register gets its next
-   value here already. For the PVR this changes nothing: it reads the register when a scene begins. */
 void GfxBlankBegin(void) {
-    static uint32_t shown;
-    uint32_t now = PVR_GET(PVR_FB_ADDR);
-
-    if (now != shown) {
-        if (PVR_GET(PVR_RENDER_ADDR) == now) {
-            PVR_SET(PVR_RENDER_ADDR, shown);
-        }
-        shown = now;
-    }
     gSentAtBlank = gScenesSent;
     gFinishedAtBlank = gScenesFinished;
 }

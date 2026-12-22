@@ -12,12 +12,14 @@
 
    The original has triangle as a second jump button; Y takes its place because
    the controller has no select button. */
+#include <arch/timer.h>
 #include <dc/maple.h>
 #include <dc/maple/controller.h>
 
 #include "game/input.h"
 #include "platform_dc.h"
 
+#define ANSWER_TIMEOUT 3000 /* microseconds; longer only while a VMU is written */
 #define TRIGGER_PRESSED 64 /* of 255 */
 #define STICK_DOWN 64      /* of 127 */
 
@@ -32,6 +34,15 @@ static const ButtonMap kButtonMap[] = {
     {CONT_Y, PAD_SELECT},   {CONT_C, PAD_L2},           {CONT_Z, PAD_R2},           {CONT_D, PAD_SELECT},
 };
 
+/* KallistiOS asks the controllers at the start of each vertical blank. Their answer may come after the frame has been
+   sent to the PVR; without waiting for it the buttons would sometimes be those of the frame before. */
+static void AnswerWait(void) {
+    uint64_t start = timer_us_gettime64();
+
+    while (maple_dma_in_progress() && timer_us_gettime64() - start < ANSWER_TIMEOUT) {
+    }
+}
+
 /* Returns the PAD_* bits of the first controller; 0 without one. */
 unsigned long InputReadPad(void) {
     maple_device_t *device = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
@@ -42,6 +53,7 @@ unsigned long InputReadPad(void) {
     if (device == NULL) {
         return 0;
     }
+    AnswerWait();
     state = maple_dev_status(device);
     if (state == NULL) {
         return 0;

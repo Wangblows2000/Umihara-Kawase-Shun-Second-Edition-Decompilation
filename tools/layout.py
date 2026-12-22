@@ -21,5 +21,5 @@ nm = subprocess.run(["mips-linux-gnu-nm", "-n", os.path.join(ROOT, "build", "slp
 with open(os.path.join(ROOT, "ref", "syms.txt"), "w") as f:
     for line in nm.splitlines():
         p = line.split()
-        if len(p) == 3 and p[1].isupper() and re.fullmatch(r"[A-Za-z_]\w*", p[2]) and int(p[0], 16) >= 0x80000000:
+        if len(p) == 3 and p[1].isupper() and re.fullmatch(r"(?!D_8)[A-Za-z_]\w*", p[2]) and int(p[0], 16) >= 0x80000000:
             f.write(line + "\n")

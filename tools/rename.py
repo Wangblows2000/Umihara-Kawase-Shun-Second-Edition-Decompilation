@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEYWORDS = set("""auto break case char const continue default do double else enum extern float for goto if int
 long register return short signed sizeof static struct switch typedef union unsigned void volatile while asm inline
 typeof""".split())
-TABLES = ["funcs.txt", "tus.txt", "libs.txt", "undefined_syms_auto.txt", "undefined_funcs_auto.txt",
+TABLES = ["funcs.txt", "tus.txt", "libs.txt", "undefined_syms_auto.txt",
           "ref/syms.txt", "ref/text_full.s", "ref/rodata_full.s", "tools/mkld.py"]
 WORD = re.compile(r"[A-Za-z_]\w*")
 NOISE = re.compile(r'/\*.*?\*/|"(?:\\.|[^"\\\n])*"|//[^\n]*', re.S)
@@ -53,7 +53,7 @@ def addresses():
     for line in open("funcs.txt"):
         p = line.split()
         out[p[0]] = int(p[1], 16)
-    for f in ("undefined_syms_auto.txt", "undefined_funcs_auto.txt"):
+    for f in ("undefined_syms_auto.txt",):
         for line in open(f):
             g = re.match(r"\s*(\w+)\s*=\s*(0x[0-9A-Fa-f]+)", line)
             if g:

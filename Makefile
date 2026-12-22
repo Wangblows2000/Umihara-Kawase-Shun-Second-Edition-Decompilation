@@ -13,7 +13,7 @@ LD         := $(CROSS)ld
 PYTHON     := python3
 
 AS_FLAGS   := -EL -march=r3000 -mtune=r3000 -no-pad-sections -O1 -G0 -Iinclude
-LD_FLAGS   := -EL --no-check-sections -nostdlib -T $(LD_SCRIPT) -T undefined_syms_auto.txt -T undefined_funcs_auto.txt -Map $(BUILD)/$(BASENAME).map
+LD_FLAGS   := -EL --no-check-sections -nostdlib -T $(LD_SCRIPT) -T undefined_syms_auto.txt -Map $(BUILD)/$(BASENAME).map
 
 # hand-written objects that are not part of a C file (libs.txt kind s)
 LIB_S      := $(patsubst %,src/lib/%.s,$(shell awk '$$2 == "s" {print $$1}' libs.txt))

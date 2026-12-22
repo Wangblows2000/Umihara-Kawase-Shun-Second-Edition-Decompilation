@@ -20,28 +20,6 @@
     .end \label
 .endm
 
-# An alternative entry to a function.
-.macro alabel label, visibility=global
-    .\visibility \label
-    .type \label, @function
-    \label:
-        .aent \label
-.endm
-
-# A label referenced by an error handler table.
-.macro ehlabel label, visibility=global
-    .\visibility \label
-    \label:
-.endm
-
-
-# A label referenced by a jumptable.
-.macro jlabel label, visibility=global
-    .\visibility \label
-    \label:
-.endm
-
-
 # A data symbol.
 .macro dlabel label, visibility=global
     .\visibility \label
@@ -62,7 +40,5 @@
     .size \label\().NON_MATCHING, \size
     \label\().NON_MATCHING:
 .endm
-
-.include "gte_macros.inc"
 
 .endif

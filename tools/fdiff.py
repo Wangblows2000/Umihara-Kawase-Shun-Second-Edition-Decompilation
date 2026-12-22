@@ -42,12 +42,12 @@ def load_funcs():
 
 def syms_script(path):
     """All known symbols as PROVIDE()s so the candidate links in place."""
-    tables = ["ref/syms.txt", "funcs.txt", "undefined_syms_auto.txt", "undefined_funcs_auto.txt"]
+    tables = ["ref/syms.txt", "funcs.txt", "undefined_syms_auto.txt"]
     if os.path.exists(path) and os.path.getmtime(path) >= max(
             os.path.getmtime(os.path.join(ROOT, f)) for f in tables):
         return
     lines = []
-    for f in ("undefined_syms_auto.txt", "undefined_funcs_auto.txt", "symbol_addrs.txt"):
+    for f in ("undefined_syms_auto.txt", "symbol_addrs.txt"):
         p = os.path.join(ROOT, f)
         if not os.path.exists(p):
             continue

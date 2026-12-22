@@ -9,7 +9,6 @@ tools/gcc-2.8.1
 ref/fdiff_syms.ld
 scratch/
 reports/
-split.log
 # Written from your own executable by tools/extract.py
 /asm/
 ref/text_full.s

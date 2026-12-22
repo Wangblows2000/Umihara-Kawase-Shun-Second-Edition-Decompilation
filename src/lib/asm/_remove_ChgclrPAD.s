@@ -1,9 +1,10 @@
-# _remove_ChgclrPAD: clears 9 words in the kernel's ChangeClearPad handler
+# _remove_ChgclrPAD: clears 9 words of the kernel's pad driver, found through its
+# ChangeClearPad handler (handler + 0x62C)
 glabel _remove_ChgclrPAD
     .set at
     sw      $ra, _remove_ChgclrPAD_ra         # no stack frame: $ra goes to a global
     .set noat
-    jal     EnterCriticalSection           # EnterCriticalSection
+    jal     EnterCriticalSection
      nop
     bios_jal BIOS_B0, 0x57          # GetB0Table
     li      $t2, 9
@@ -16,9 +17,9 @@ glabel _remove_ChgclrPAD
     addiu   $t2, $t2, -1
     bnez    $t2, .Lchgclr_clear
      nop
-    jal     FlushCache           # FlushCache
+    jal     FlushCache
      nop
-    jal     ExitCriticalSection           # ExitCriticalSection
+    jal     ExitCriticalSection
      nop
     lw      $ra, _remove_ChgclrPAD_ra
     nop

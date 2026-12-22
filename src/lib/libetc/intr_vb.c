@@ -1,8 +1,8 @@
+/* libetc intr_vb.c: vertical blank interrupt */
+
 #include "lib.h"
 #include "libetc/libetc_int.h"
 #include "psyq/libetc.h"
-
-/* libetc intr_vb.c: vertical blank interrupt */
 
 extern void (*vsync_callbacks[8])(void);  /* 4: VSyncCallback */
 extern int Vcount;                        /* number of vertical blanks */
@@ -14,10 +14,10 @@ void memclr_vsync(int *p, int n);
 
 void *startIntrVSync(void)
 {
-    *vsync_RCNT1_mode = 0x100;
+    *vsync_RCNT1_mode = 0x100; /* counts horizontal blanks */
     Vcount = 0;
     memclr_vsync((int *)vsync_callbacks, 8);
-    InterruptCallback(0, trapIntrVSync);
+    InterruptCallback(INT_VBLANK, trapIntrVSync);
     return setIntrVSync;
 }
 

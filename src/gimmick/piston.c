@@ -1,167 +1,174 @@
+/* Pistons: round columns that come out of the floor or the ceiling, turning. */
+
 #include "common.h"
 #include "game/gimmick.h"
 #include "game/map.h"
 #include "game/stage.h"
 
-unsigned char *gMapShapes;
-unsigned char *gMapAttrs;
-
+/* Defined here: reached through $gp */
+u_char *gMapShapes;
+u_char *gMapAttrs;
 short gMapWidth;
 
-static inline short PistonStepInline(Piston *p)
-{
-    short d = 0;
-    short old;
+/* Inline copy of PistonStep (gimmick_util.c). */
+static inline short PistonStepInline(Piston *piston) {
+    short moved = 0;
+    short oldPos;
     short step;
 
-    p->speedAccum += p->speed;
-    if (p->speedAccum & 0xFF00) {
-        step = p->speedAccum >> 8;
-        old = p->pos;
-        p->speedAccum &= 0xFF;
-        if (p->pauseTimer) {
-            p->pauseTimer--;
+    piston->speedAccum += piston->speed;
+    if (piston->speedAccum & 0xFF00) {
+        step = piston->speedAccum >> 8;
+        oldPos = piston->pos;
+        piston->speedAccum &= 0xFF;
+        if (piston->pauseTimer) {
+            piston->pauseTimer--;
         } else {
-            p->pos += step;
-            if (p->pos < 0) {
-                p->pos = 0;
-                p->speed = -p->speed;
-                p->pauseTimer = p->pauseRetracted;
+            piston->pos += step;
+            if (piston->pos < 0) {
+                piston->pos = 0;
+                piston->speed = -piston->speed;
+                piston->pauseTimer = piston->pauseRetracted;
             }
-            if (p->pos >= p->stroke) {
-                p->pos = p->stroke - 1;
-                p->speed = -p->speed;
-                p->pauseTimer = p->pauseExtended;
+            if (piston->pos >= piston->stroke) {
+                piston->pos = piston->stroke - 1;
+                piston->speed = -piston->speed;
+                piston->pauseTimer = piston->pauseExtended;
             }
-            d = p->pos - old;
+            moved = piston->pos - oldPos;
         }
     }
-    return d;
+    return moved;
 }
 
-void FloorPistonUpdate(Piston *p, short n)
-{
-    static const u8 tbl[] = { 8, 7, 6, 5, 4, 3, 2, 1, 0 };
-    short d;
-    short h;
-    short r;
+/* Moves a piston that stands on the floor and rewrites, in every shaft, the row of tiles in which its upper end
+   moved; tiles that stay full or open are not touched. In a shaft that is shorter than the stroke
+   nothing comes out until the piston reaches its rows. */
+void FloorPistonUpdate(Piston *piston, short surface) {
+    static const u_char edgeShapes[] = { 8, 7, 6, 5, 4, 3, 2, 1, 0 };
+    short moved;
+    short distance;
+    short row;
     short i;
-    u8 a;
-    u8 b;
-    short idx;
-    u8 *q;
+    u_char shape;
+    u_char attr;
+    short tile;
+    u_char *dest;
 
-    d = PistonStepInline(p);
-    gTileAttrMoveY[n] = -d;
-    if (d == 0) {
+    moved = PistonStepInline(piston);
+    gTileAttrMoveY[surface] = -moved;
+    if (moved == 0) {
         return;
     }
-    h = p->stroke - p->pos;
-    if (d < 0) {
-        r = (h - 1) >> 3;
-        if (p->pos != 0) {
-            a = tbl[((h - 1) & 7) + 1];
+    distance = piston->stroke - piston->pos;
+    if (moved < 0) {
+        row = (distance - 1) >> 3;
+        if (piston->pos != 0) {
+            shape = edgeShapes[((distance - 1) & 7) + 1];
         } else {
-            a = 0;
+            shape = 0;
         }
     } else {
-        r = h >> 3;
-        a = tbl[h & 7];
+        row = distance >> 3;
+        shape = edgeShapes[distance & 7];
     }
-    b = 0;
-    if (a != 0) {
-        b = n;
+    attr = 0;
+    if (shape != 0) {
+        attr = surface;
     }
-    for (i = 0; i < 8; i++) {
-        if (p->height[i] != 0 && (u16)r < (u16)p->height[i]) {
-            idx = p->tileX[i] + (p->tileY[i] + r) * gMapWidth;
-            q = gMapShapes + idx;
-            q[0] = q[1] = q[2] = q[3] = q[4] = q[5] = a;
-            q = gMapAttrs + idx;
-            q[0] = q[1] = q[2] = q[3] = q[4] = q[5] = b;
+    for (i = 0; i < GIMMICK_SHAFT_MAX; i++) {
+        if (piston->height[i] != 0 && (u_short)row < (u_short)piston->height[i]) {
+            tile = piston->tileX[i] + (piston->tileY[i] + row) * gMapWidth;
+            dest = gMapShapes + tile;
+            dest[0] = dest[1] = dest[2] = dest[3] = dest[4] = dest[5] = shape;
+            dest = gMapAttrs + tile;
+            dest[0] = dest[1] = dest[2] = dest[3] = dest[4] = dest[5] = attr;
         }
     }
 }
 
-void CeilingPistonUpdate(Piston *p, short n)
-{
-    static const u8 tbl[] = { 8, 9, 10, 11, 12, 13, 14, 15, 0 };
-    short d;
-    short h;
-    short r;
+/* The same for a piston that hangs from the ceiling: rows from the lower end of the shaft, the shapes are filled from
+   above. */
+void CeilingPistonUpdate(Piston *piston, short surface) {
+    static const u_char edgeShapes[] = { 8, 9, 10, 11, 12, 13, 14, 15, 0 };
+    short moved;
+    short distance;
+    short row;
     short i;
-    u8 a;
-    u8 b;
-    short idx;
-    u8 *q;
+    u_char shape;
+    u_char attr;
+    short tile;
+    u_char *dest;
 
-    d = PistonStepInline(p);
-    gTileAttrMoveY[n] = d;
-    if (d == 0) {
+    moved = PistonStepInline(piston);
+    gTileAttrMoveY[surface] = moved;
+    if (moved == 0) {
         return;
     }
-    h = p->stroke - p->pos;
-    if (d < 0) {
-        r = (h - 1) >> 3;
-        if (p->pos != 0) {
-            a = tbl[((h - 1) & 7) + 1];
+    distance = piston->stroke - piston->pos;
+    if (moved < 0) {
+        row = (distance - 1) >> 3;
+        if (piston->pos != 0) {
+            shape = edgeShapes[((distance - 1) & 7) + 1];
         } else {
-            a = 0;
+            shape = 0;
         }
     } else {
-        r = h >> 3;
-        a = tbl[h & 7];
+        row = distance >> 3;
+        shape = edgeShapes[distance & 7];
     }
-    b = 0;
-    if (a != 0) {
-        b = n;
+    attr = 0;
+    if (shape != 0) {
+        attr = surface;
     }
-    for (i = 0; i < 8; i++) {
-        if (p->height[i] != 0 && (u16)r < (u16)p->height[i]) {
-            idx = p->tileX[i] + (p->tileY[i] + p->height[i] - 1 - r) * gMapWidth;
-            q = gMapShapes + idx;
-            q[0] = q[1] = q[2] = q[3] = q[4] = q[5] = a;
-            q = gMapAttrs + idx;
-            q[0] = q[1] = q[2] = q[3] = q[4] = q[5] = b;
+    for (i = 0; i < GIMMICK_SHAFT_MAX; i++) {
+        if (piston->height[i] != 0 && (u_short)row < (u_short)piston->height[i]) {
+            tile = piston->tileX[i] + (piston->tileY[i] + piston->height[i] - 1 - row) * gMapWidth;
+            dest = gMapShapes + tile;
+            dest[0] = dest[1] = dest[2] = dest[3] = dest[4] = dest[5] = shape;
+            dest = gMapAttrs + tile;
+            dest[0] = dest[1] = dest[2] = dest[3] = dest[4] = dest[5] = attr;
         }
     }
 }
 
-INCLUDE_RODATA("asm/nonmatchings/gimmick/piston", D_80010704);
+/* Tile shapes of the pegs (peg_row.c) by height, 0-16: [0] hanging, [1] standing. kPegLowerTiles and kPegUpperTiles
+   point into the rows: the tile at the root of the peg starts 8 entries later than the one at its tip.
+   Hanging: [0] lower tile, [8] upper tile; standing: [0] upper tile, [8] lower tile. */
+const u_char kPegTileShapes[2][28] = {
+    { 0, 0, 0, 0, 0, 0, 0, 0, 0, 15, 14, 13, 12, 11, 10, 9, 8, 8, 8, 8, 8, 8, 8, 8, 8 },
+    { 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8 },
+};
 
-extern short gCameraCenterY;
+extern short gCameraCenterY; /* as a scalar: another addressing form than in map.h */
 
-/* The shorts are scaled with `<< 3` and `<< 2`, not `* 8` and `* 4`: the target
- * loads them with lhu, which cc1 only does for the shift. In y the order
- * `- 1 - p->unk6` gives the target's x - (unk6 + 1); written as
- * `- p->unk6 - 1` the constant is added last. */
-void FloorPistonDraw(Piston *p, short s)
-{
+/* Draws a floor piston in all visible shafts: the cylinder, and the cap when the viewer looks down on it. */
+void FloorPistonDraw(Piston *piston, short surface) {
     short i;
     short x;
     short y;
-    short h;
-    short c;
-    u16 ty;
+    short height;
+    short angle;
+    short shaftY;
 
-    if (p->pos == 0) {
+    if (piston->pos == 0) {
         return;
     }
-    for (i = 0; i < 8; i++) {
-        if (p->height[i] != 0) {
-            ty = ((u16)p->tileY[i]) * 8;
-            y = ty + p->stroke - 1 - p->pos;
-            x = ((u16)p->tileX[i]) * 8;
-            if (gCameraX < x + 0x45 && x - 0x15 <= gCameraX + 0x140) {
-                h = p->height[i] << 3;
-                if (p->pos < p->stroke - h) {
+    for (i = 0; i < GIMMICK_SHAFT_MAX; i++) {
+        if (piston->height[i] != 0) {
+            shaftY = TILES_TO_PIXELS(piston->tileY[i]);
+            y = shaftY + piston->stroke - 1 - piston->pos;
+            x = TILES_TO_PIXELS(piston->tileX[i]);
+            if (gCameraX < x + PISTON_WIDTH + GIMMICK_MARGIN_X && x - GIMMICK_MARGIN_X <= gCameraX + SCREEN_WIDTH) {
+                height = TILES_TO_PIXELS(piston->height[i]);
+                if (piston->pos < piston->stroke - height) {
                     continue;
                 }
-                if (y + h + 0xF > gCameraY && y - 0xF <= gCameraY + 0xE0) {
-                    c = gStageFrameCount << 2;
-                    PistonDrawBody(x, y, ty + h - y, 0, c, s);
-                    if (gCameraYByDepth[0x20] < y) {
-                        PistonDrawCap(x, y, c, p->spriteIndex, 0x9D);
+                if (y + height + GIMMICK_MARGIN_Y > gCameraY && y - GIMMICK_MARGIN_Y <= gCameraY + SCREEN_HEIGHT) {
+                    angle = gStageFrameCount << 2;
+                    PistonDrawBody(x, y, shaftY + height - y, 0, angle, surface);
+                    if (gCameraYByDepth[DEPTH_FRONT] < y) {
+                        PistonDrawCap(x, y, angle, piston->spriteIndex, SHADE_FACE_UP);
                     }
                 }
             }
@@ -169,33 +176,33 @@ void FloorPistonDraw(Piston *p, short s)
     }
 }
 
-void CeilingPistonDraw(Piston *p, short s)
-{
+/* Draws a ceiling piston: the cylinder, which turns the other way, and the cap when the viewer looks up to it. */
+void CeilingPistonDraw(Piston *piston, short surface) {
     short i;
     short x;
     short y;
-    short h;
-    short c;
-    short ty;
+    short height;
+    short angle;
+    short shaftY;
 
-    if (p->pos == 0) {
+    if (piston->pos == 0) {
         return;
     }
-    for (i = 0; i < 8; i++) {
-        if (p->height[i] != 0) {
-            ty = ((u16)p->tileY[i]) * 8;
-            y = ty - (p->stroke - (p->height[i] << 3)) + p->pos;
-            x = ((u16)p->tileX[i]) * 8;
-            if (gCameraX < x + 0x45 && x - 0x15 <= gCameraX + 0x140) {
-                h = p->height[i] << 3;
-                if (p->pos < p->stroke - h) {
+    for (i = 0; i < GIMMICK_SHAFT_MAX; i++) {
+        if (piston->height[i] != 0) {
+            shaftY = TILES_TO_PIXELS(piston->tileY[i]);
+            y = shaftY - (piston->stroke - TILES_TO_PIXELS(piston->height[i])) + piston->pos;
+            x = TILES_TO_PIXELS(piston->tileX[i]);
+            if (gCameraX < x + PISTON_WIDTH + GIMMICK_MARGIN_X && x - GIMMICK_MARGIN_X <= gCameraX + SCREEN_WIDTH) {
+                height = TILES_TO_PIXELS(piston->height[i]);
+                if (piston->pos < piston->stroke - height) {
                     continue;
                 }
-                if (y + 0xF > gCameraY && ty - 0xF <= gCameraY + 0xE0) {
-                    c = -(gStageFrameCount << 2);
-                    PistonDrawBody(x, ty, y - ty, ty - y, c, s);
+                if (y + GIMMICK_MARGIN_Y > gCameraY && shaftY - GIMMICK_MARGIN_Y <= gCameraY + SCREEN_HEIGHT) {
+                    angle = -(gStageFrameCount << 2);
+                    PistonDrawBody(x, shaftY, y - shaftY, shaftY - y, angle, surface);
                     if (y < gCameraCenterY) {
-                        PistonDrawCap(x, y - 1, c, p->spriteIndex, 0x40);
+                        PistonDrawCap(x, y - 1, angle, piston->spriteIndex, SHADE_FACE_AWAY);
                     }
                 }
             }

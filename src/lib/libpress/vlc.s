@@ -1,5 +1,12 @@
 # libpress vlc.obj: Huffman decoder for MDEC bitstreams (.BS version 2 and 3)
 
+.include "macro.inc"
+
+.set noat
+.set noreorder
+
+.section .text, "ax"
+
 # Special codes in the decoded AC tables and in the output
 .set MDEC_EOB, 0xFE00               # end of block
 .set MDEC_ESC, 0x7C1F               # escape: the next 16 bits are a raw code

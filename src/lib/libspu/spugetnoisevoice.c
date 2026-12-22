@@ -1,9 +1,8 @@
-#include "lib.h"
+/* libspu spugetnoisevoice.c: voices with noise */
 
-long _SpuGetAnyVoice(long addr1, long addr2);
+#include "libspu/libspu_int.h"
 
-/* SpuGetNoiseVoice */
 long SpuGetNoiseVoice(void)
 {
-    return _SpuGetAnyVoice(0xCA, 0xCB);
+    return _SpuGetAnyVoice(SPU_REG_NOISE, SPU_REG_NOISE + 1);
 }

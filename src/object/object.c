@@ -1,3 +1,5 @@
+/* Objects: update loop with the contact test against the player, and the common
+   drawing of an object with the stars of a stunned one. */
 #include "common.h"
 #include "psyq/libgpu.h"
 #include "game/enemy.h"
@@ -10,224 +12,229 @@
 #include "game/stage.h"
 #include "game/util.h"
 
+/* Defined here: reached through $gp */
 short gDrawBufferIndex;
-
-extern short gCameraCenterY[];
-extern unsigned short gPlayerCatchProgress[];
-
+short gMapPixelHeight;
 SpriteDef *gStunStarSprites;
 
-SPRT *SpriteDrawShaded(void *ot, short x, short y, short shade, SpriteDef *d);
+/* Scalars, declared as arrays: the address must not count as small data */
+extern short gCameraCenterY[];
+extern short gPlayerCatchProgress[];
 
-/* The clamped amplitude is its own variable r: assigning b itself keeps the
- * incoming SI param pseudo live across b's HI copy (global conflict, b in a3).
- * Both arms clamp, as in the target. */
-void ObjectDrawStunStars(Object *o, short a, short b)
-{
-    short ang, j, i;
-    short dx, z, sx, sy;
-    short r;
+SPRT *SpriteDrawShaded(void *ot, short x, short y, short shade, SpriteDef *sprite);
 
-    if (a < 0) {
-        if (b < 0) {
-            r = -(b << 1);
-            if (r >= 0x18) {
-                r = 0x18;
+/* Draws three stars that circle over a stunned or hooked object (or the player).
+   offsetY: centre of the circle relative to y, nothing is drawn unless it is negative.
+   stunTimer: sets the radius, which grows while an object gets hooked (negative values)
+   and shrinks at the end of the stun. */
+void ObjectDrawStunStars(Object *o, short offsetY, short stunTimer) {
+    short angle, sprite, i;
+    short dx, depth, x, y;
+    short radius;
+
+    if (offsetY < 0) {
+        /* both branches limit the radius: needed for the code of the original */
+        if (stunTimer < 0) {
+            radius = -(stunTimer << 1);
+            if (radius >= 0x18) {
+                radius = 0x18;
             }
         } else {
-            r = b;
-            if (r >= 0x18) {
-                r = 0x18;
+            radius = stunTimer;
+            if (radius >= 0x18) {
+                radius = 0x18;
             }
         }
-        ang = (gStageFrameCount << 3) + ((o - gObjects) << 5);
-        j = (short)(gStageFrameCount >> 1) % 6;
+        angle = (gStageFrameCount << 3) + ((o - gObjects) << 5);
+        sprite = (short)(gStageFrameCount >> 1) % 6;
         for (i = 0; i < 3; i++) {
-            dx = kSinTable[ang & 0x3FF] * r / 1024;
-            z = kSinTable[(ang - 0x100) & 0x3FF] * r / 8192;
-            sx = ((o->x >> 8) + dx - gCameraCenterX[0]) * (z + 60) / 64 + 0xA0;
-            sy = ((o->y >> 8) + a - gCameraCenterY[0]) * (z + 60) / 64 + 0x70;
-            SpriteDrawShaded(&gOrderingTables[gDrawBufferIndex].ot[33 + z], sx, sy, (z << 4) + 0x80, &gStunStarSprites[j]);
-            j += 3;
-            while (j >= 6) {
-                j -= 6;
+            dx = ANGLE_VECTOR_X(angle) * radius / 1024;
+            depth = ANGLE_VECTOR_Y(angle) * radius / 8192;
+            x = ((o->x >> 8) + dx - gCameraCenterX[0]) * (depth + 60) / 64 + SCREEN_WIDTH / 2;
+            y = ((o->y >> 8) + offsetY - gCameraCenterY[0]) * (depth + 60) / 64 + SCREEN_HEIGHT / 2;
+            SpriteDrawShaded(&gOrderingTables[gDrawBufferIndex].ot[33 + depth], x, y,
+                (depth << 4) + SPRITE_SHADE_NORMAL, &gStunStarSprites[sprite]);
+            sprite += 3;
+            while (sprite >= 6) {
+                sprite -= 6;
             }
-            ang += 0x155;
+            angle += ANGLE_FULL / 3;
         }
     }
 }
 
-void ObjectDraw(Object *o, short pri)
-{
-    SpriteDef *p;
+/* Draws an object in entry otIndex of the ordering table: the current picture of its
+   animation or, while it is hooked or stunned, the stunned picture with stars. That
+   one blinks in the last 0x40 frames of the stun and is pinched while the object is caught. */
+void ObjectDraw(Object *o, short otIndex) {
+    SpriteDef *sprites;
     short x, y;
-    int cy;
+    int camY;
 
-    p = &gSpriteDefs[o->def->spriteBase];
-    x = ((o->x >> 8) - gCameraCenterX[0]) * 60 / 64 + 0xA0;
-    y = ((o->y >> 8) - (cy = gCameraCenterY[0] - 16)) * 60 / 64 + 0x62;
-    if (o->hookState != 0 && o->def->stunStarY != 1) {
-        if (o->def->stunStarY != 0) {
+    sprites = &gSpriteDefs[o->def->spriteBase];
+    x = OBJECT_SCREEN_X(o, gCameraCenterX[0]);
+    y = OBJECT_SCREEN_Y(o, gCameraCenterY[0], camY);
+    if (o->hookState != 0 && o->def->stunStarY != OBJ_STARS_NORMAL_PICTURE) {
+        if (o->def->stunStarY != OBJ_STARS_NONE) {
             ObjectDrawStunStars(o, o->def->stunStarY, o->hookState);
         }
-        if ((unsigned short)o->hookState >= 0x40 || (o->hookState & 8)) {
-            if (o->hookState != -0x20) {
-                SpriteDraw(&gOrderingTables[gDrawBufferIndex].ot[pri], x, y, o->flags, p);
+        /* unsigned: negative (hooked) states do not blink */
+        if ((u_short)o->hookState >= 0x40 || (o->hookState & 8)) {
+            if (o->hookState != HOOK_STATE_CAUGHT) {
+                SpriteDraw(&gOrderingTables[gDrawBufferIndex].ot[otIndex], x, y, o->flags, sprites);
             } else {
-                SpriteDrawPinched(&gOrderingTables[gDrawBufferIndex].ot[33], x, y, o->flags, p, (short)gPlayerCatchProgress[0] >> 5, 0x1000);
+                SpriteDrawPinched(&gOrderingTables[gDrawBufferIndex].ot[33], x, y, o->flags, sprites,
+                    gPlayerCatchProgress[0] >> 5, SPRITE_SCALE_ONE);
             }
         }
     } else {
-        SpriteDraw(&gOrderingTables[gDrawBufferIndex].ot[pri], x, y, o->flags, &p[(o->animFrame >> 8) + 1]);
+        SpriteDraw(&gOrderingTables[gDrawBufferIndex].ot[otIndex], x, y, o->flags, &sprites[(o->animFrame >> 8) + 1]);
     }
 }
 
-/* gPlayerCatchProgress is an array (not small data), so its address is split and the
- * `lui` gets its own register; s computed before the call gives the high
- * part a low LUID, so sched1 places it early. */
-void ObjectDrawUnmirrored(Object *o, short pri)
-{
-    SpriteDef *p;
+/* The same as ObjectDraw for a sprite that is not mirrored. */
+void ObjectDrawUnmirrored(Object *o, short otIndex) {
+    SpriteDef *sprites;
     short x, y;
-    int cy;
+    int camY;
 
-    p = &gSpriteDefs[o->def->spriteBase];
-    x = ((o->x >> 8) - gCameraCenterX[0]) * 60 / 64 + 0xA0;
-    y = ((o->y >> 8) - (cy = gCameraCenterY[0] - 16)) * 60 / 64 + 0x62;
-    if (o->hookState != 0 && o->def->stunStarY != 1) {
-        if (o->def->stunStarY != 0) {
+    sprites = &gSpriteDefs[o->def->spriteBase];
+    x = OBJECT_SCREEN_X(o, gCameraCenterX[0]);
+    y = OBJECT_SCREEN_Y(o, gCameraCenterY[0], camY);
+    if (o->hookState != 0 && o->def->stunStarY != OBJ_STARS_NORMAL_PICTURE) {
+        if (o->def->stunStarY != OBJ_STARS_NONE) {
             ObjectDrawStunStars(o, o->def->stunStarY, o->hookState);
         }
-        if ((unsigned short)o->hookState >= 0x40 || (o->hookState & 8)) {
-            if (o->hookState != -0x20) {
-                SpriteDrawShaded(&gOrderingTables[gDrawBufferIndex].ot[pri], x, y, 0x80, p);
+        if ((u_short)o->hookState >= 0x40 || (o->hookState & 8)) {
+            if (o->hookState != HOOK_STATE_CAUGHT) {
+                SpriteDrawShaded(&gOrderingTables[gDrawBufferIndex].ot[otIndex], x, y, SPRITE_SHADE_NORMAL,
+                    sprites);
             } else {
-                short s = (short)gPlayerCatchProgress[0] >> 5;
-                SpriteDrawPinched(&gOrderingTables[gDrawBufferIndex].ot[33], x, y, 0, p, s, 0x1000);
+                short pinch = gPlayerCatchProgress[0] >> 5;
+
+                SpriteDrawPinched(&gOrderingTables[gDrawBufferIndex].ot[33], x, y, 0, sprites, pinch,
+                    SPRITE_SCALE_ONE);
             }
         }
     } else {
-        SpriteDrawShaded(&gOrderingTables[gDrawBufferIndex].ot[pri], x, y, 0x80, &p[(o->animFrame >> 8) + 1]);
+        SpriteDrawShaded(&gOrderingTables[gDrawBufferIndex].ot[otIndex], x, y, SPRITE_SHADE_NORMAL,
+            &sprites[(o->animFrame >> 8) + 1]);
     }
 }
 
-short gMapPixelHeight;
+/* Frees the slot of an object that ended or fell below the map. The line is meant to let go of it, but the
+   test never matches (see ROPE_TARGET_OBJECT). The same as ObjectRemove. */
+static inline void ObjectRemoveInline(Object *o) {
+    Player *player = &gPlayer;
 
-/* Remove an actor that died or fell below the screen; lets go of the
- * player's hook when it is attached to this actor. */
-static inline void ObjectRemoveInline(Object *o)
-{
-    Player *p = &gPlayer;
-
-    if ((p->hookTarget & 0xF000) == 0x1000 && o == &gObjects[p->hookTarget]) {
-        p->ropeState &= 0x9FFF;
+    if ((player->hookTarget & 0xF000) == ROPE_TARGET_OBJECT && o == &gObjects[player->hookTarget]) {
+        player->ropeState &= ~(ROPE_HOOKED | ROPE_FLYING);
     }
     if (o->hookState != 0) {
-        SoundPlaySe(0xD);
+        SoundPlaySe(SE_STUN_STOP);
     }
     o->flags = 0;
     EnemyLoadRemove(o);
 }
 
-/* Actor update loop. ObjectRemoveInline is inlined twice and the copies are
- * cross-jumped; the extra gPlayer reference orders i/&gPlayer in s3/s2.
- * The player contact test is a one-trip do/while (0) with break as the early
- * exit. The target supports a loop there: t gets t0 ahead of the unk20 temp
- * (t1), and the delay slot of the 0x2000 test is filled from the callback
- * path, not from its branch target; with plain ifs and continue, or an inline
- * function, 11 or more insns differ. The extent of the block is inferred. */
-void ObjectUpdateAll(void)
-{
+/* One frame of all objects: the callback for the hook state, splash at the water
+   surface, removal below the map and contact with the player. Contact calls touchPlayer;
+   an object on the line is caught instead, once the line has no bend.
+   The loop ends when an object is removed: the ones after it miss this frame. */
+void ObjectUpdateAll(void) {
     short i;
     Object *o;
-    Player *pl;
-    int y;
-    short t;
+    Player *player;
+    int oldY;
+    short hookState;
     short w, h;
 
     PerchUpdatePlayerPoints();
-    for (i = 0; i < 0x10; i++) {
-        if (!(gObjects[i].flags & 0x8000)) {
+    for (i = 0; i < OBJECT_MAX; i++) {
+        if (!(gObjects[i].flags & OBJ_ACTIVE)) {
             continue;
         }
         o = &gObjects[i];
-        y = o->y;
+        oldY = o->y;
         if (o->hookState != 0) {
             if (o->hookState >= 0) {
                 if (--o->hookState == 0) {
-                    SoundPlaySe(0xD);
+                    SoundPlaySe(SE_STUN_STOP);
                 }
                 o->def->updateStunned(o);
-            } else if (o->hookState == -0x20) {
+            } else if (o->hookState == HOOK_STATE_CAUGHT) {
                 o->def->updateCaught(o, &gPlayer);
                 goto moved;
             } else {
-                if (o->hookState >= -0xF) {
-                    if (--o->hookState == -0x10 && !(o->flags & 0x4000) && (unsigned short)o->def->stunStarY >= 2) {
-                        SoundPlaySe(0xC);
+                if (o->hookState > HOOK_STATE_HELD) {
+                    if (--o->hookState == HOOK_STATE_HELD && !(o->flags & OBJ_NO_CATCH)
+                        && (u_short)o->def->stunStarY > OBJ_STARS_NORMAL_PICTURE) {
+                        SoundPlaySe(SE_STUN);
                     }
                 }
-                pl = &gPlayer;
-                if (pl->hookOffsetX != 0) {
-                    if (pl->hookOffsetX >= 0) {
-                        pl->hookOffsetX--;
+                /* the lure moves to the centre of the object */
+                player = &gPlayer;
+                if (player->hookOffsetX != 0) {
+                    if (player->hookOffsetX >= 0) {
+                        player->hookOffsetX--;
                     } else {
-                        pl->hookOffsetX++;
+                        player->hookOffsetX++;
                     }
                 }
-                if (pl->hookOffsetY != 0) {
-                    if (pl->hookOffsetY >= 0) {
-                        pl->hookOffsetY--;
+                if (player->hookOffsetY != 0) {
+                    if (player->hookOffsetY >= 0) {
+                        player->hookOffsetY--;
                     } else {
-                        pl->hookOffsetY++;
+                        player->hookOffsetY++;
                     }
                 }
-                pl->hookPullScale = 0x800;
-                o->def->updateHooked(o, pl);
+                player->hookPullScale = 0x800;
+                o->def->updateHooked(o, player);
             }
-        } else if (!(o->flags & 0x80)) {
+        } else if (!(o->flags & OBJ_NO_UPDATE)) {
             o->def->update(o);
         }
-        ObjectSplashByDef(o, y);
+        ObjectSplashByDef(o, oldY);
     moved:
-        if (!(o->flags & 0x8000)) {
+        if (!(o->flags & OBJ_ACTIVE)) {
             ObjectRemoveInline(o);
             return;
         }
-        o->pixelX = (o->x >> 8) - (o->flags & 1);
+        o->pixelX = (o->x >> 8) - (o->flags & OBJ_FACING_LEFT);
         o->pixelY = o->y >> 8;
-        if (o->pixelY >= gMapPixelHeight + 0xE0) {
+        if (o->pixelY >= gMapPixelHeight + SCREEN_HEIGHT) {
             ObjectRemoveInline(o);
             return;
         }
+        /* Contact with the player. A block that is left with break: with nested ifs or
+           continue the code differs from the original. */
         do {
-            t = o->hookState;
-            if (t > 0) {
+            hookState = o->hookState;
+            if (hookState > 0) {
                 break;
             }
-            pl = &gPlayer;
-            if (t < 0 && (pl->ropeNodeCount != 1 || pl->catchProgress != 0)) {
+            player = &gPlayer;
+            if (hookState < 0 && (player->ropeNodeCount != 1 || player->catchProgress != 0)) {
                 break;
             }
-            w = o->halfWidth + ((unsigned short)pl->halfWidth);
-            h = o->halfHeight + ((unsigned short)pl->halfHeight);
-            if ((unsigned short)(w + (o->pixelX - ((unsigned short)pl->pixelX))) > w * 2) {
+            w = o->halfWidth + player->halfWidth;
+            h = o->halfHeight + player->halfHeight;
+            if ((u_short)(w + (o->pixelX - player->pixelX)) > w * 2) {
                 break;
             }
-            if ((unsigned short)(h + (o->pixelY + o->boxOffsetY - (((unsigned short)pl->pixelY) + ((unsigned short)pl->boxOffsetY)))) > h * 2) {
+            if ((u_short)(h + (o->pixelY + o->boxOffsetY - (player->pixelY + player->boxOffsetY))) > h * 2) {
                 break;
             }
-            /* touching the player: run the callback, or knock out a stunned actor */
-            if (t == 0 || (o->flags & 0x4000)) {
-                if (!(o->flags & 0x2000)) {
-                    o->def->touchPlayer(o, pl);
+            if (hookState == 0 || (o->flags & OBJ_NO_CATCH)) {
+                if (!(o->flags & OBJ_NO_TOUCH)) {
+                    o->def->touchPlayer(o, player);
                 }
             } else {
-                pl->catchProgress = 0x200;
-                o->hookState = -0x20;
-                o->flags |= 0x1000;
-                pl->ropeState &= 0x7FFF;
-                SoundPlaySe(0x10);
+                player->catchProgress = 0x200;
+                o->hookState = HOOK_STATE_CAUGHT;
+                o->flags |= OBJ_NO_HOOK;
+                player->ropeState &= ~ROPE_OUT;
+                SoundPlaySe(SE_CATCH);
             }
         } while (0);
     }

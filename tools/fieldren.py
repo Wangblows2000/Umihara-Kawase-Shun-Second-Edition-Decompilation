@@ -105,10 +105,8 @@ def main(argv):
     paths = argv[1:] or sorted(glob.glob("src/**/*.c", recursive=True))
     edits = collections.defaultdict(dict)
     seen = set()
-    # the drafts in NON_MATCHING blocks count too
-    jobs = [(p, x) for p in paths for x in ([], ["-DNON_MATCHING"]) if not x or "NON_MATCHING" in open(p).read()]
-    for path, extra in jobs:
-        tree = ast(path, extra)
+    for path in paths:
+        tree = ast(path, [])
         w = Walk(tree)
         fields = {}
         have = collections.defaultdict(set)

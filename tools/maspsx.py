@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
-maspsx-lite: rewrite GCC 2.8.1 (-mgas) cc1 MIPS output so GNU as emits the
-same machine code PsyQ ASPSX produced for SLPS-02549.
+maspsx-lite: rewrite the MIPS output of cc1 (-mgas; GCC 2.8.1 for the game,
+2.7.2.3 with -G0 for the PsyQ libraries) so that GNU as emits the same machine
+code PsyQ ASPSX produced for SLPS-02549.
 
 ASPSX behaviours reproduced (each verified against the original binary):
   * gp-relative addressing ONLY for symbols defined in the same file with
@@ -9,8 +10,10 @@ ASPSX behaviours reproduced (each verified against the original binary):
     hints are ignored (small externs are addressed absolutely), which is
     why one global is %gp_rel in its own TU and %hi/%lo elsewhere.
   * `move a,b` -> `addu a,b,$0`
-  * `.rdata` -> `.section .rodata` (keeps INCLUDE_RODATA ordering)
+  * `.rdata` -> `.section .rodata` (constants stay in source order)
   * `div/divu/rem/remu` three-operand macros -> ASPSX trap-checked form
+  * load-delay nops around labels, nops after an expanded division and the
+    delay slots after a filled branch: see the functions below
 Usage: maspsx.py [-G N] file.s > out.s
 """
 import os
@@ -253,7 +256,7 @@ def pin_after_noreorder(lines):
     with an explicit nop. Checked on CdRead/CdReadBreak (libcd):
     `jal; addiu` block, `sw $0,36($16)`, `j` keeps `sw; j; nop`, while
     `li; sw; j` gets `li; j; sw`. All 4 lib sites of `br; slot; X; br2;
-    nop` with X movable follow this rule (also 800550DC after a beqz
+    nop` with X movable follow this rule (also _exeque after a beqz
     block); no other movable insn is left out of a slot in lib C code.
     maspsx's own div blocks do not count (ASPSX expanded those itself)."""
     out = []
@@ -324,7 +327,7 @@ def process(lines, gval=8, fill=False):
     if gval == 0 and not os.environ.get("MASPSX_LIBDIVNOP"):
         # Library ASPSX adds no nop after the div expansion's mflo/mfhi:
         # all 8 lib sites whose next insn reads the result have none
-        # (e.g. _spu_FsetRXXa 8005BC84 `mfhi $v0; beqz $v0`).
+        # (e.g. _spu_FsetRXXa `mfhi $v0; beqz $v0`).
         out = [l[:-len("#DIVMF")].rstrip() if l.endswith("#DIVMF") else l for l in out]
     else:
         out = div_mf_nops(out)

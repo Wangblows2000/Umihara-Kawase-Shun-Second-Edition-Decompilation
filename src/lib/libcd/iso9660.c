@@ -1,16 +1,16 @@
+/* libcd iso9660.c: CdSearchFile and its tables of directories and files */
+
 #include "lib.h"
 #include "libcd/libcd_int.h"
 #include "psyq/memory.h"
 #include "psyq/stdio.h"
 #include "psyq/strings.h"
 
-/* libcd iso9660.c: CdSearchFile */
-
 /* directory (path table) entry */
 typedef struct {
-    int id;        /* 0x00 */
-    int parent;    /* 0x04 */
-    int pos;       /* 0x08 */
+    int id;        /* 0x00 number, from 1 */
+    int parent;    /* 0x04 number of the parent, 0 = end of the table */
+    int pos;       /* 0x08 first sector */
     char name[32]; /* 0x0C */
 } CD_DIR;
 
@@ -19,25 +19,15 @@ typedef struct {
     char c[4];
 } B4;
 
-extern CdlFILE CD_file[64]; /* file cache of the current directory */
-extern CD_DIR CD_dir[128]; /* directories */
-extern u_char CD_sector_buf[2048]; /* sector buffer */
-extern int CD_cached_dir; /* cached directory */
-extern int CD_media_nopen; /* media change count at the last CD_newmedia */
+#define MAX_FILE 64 /* files of one directory */
+#define MAX_DIR 128
+#define MAX_LEVEL 8
 
-extern char str_path_level_error[]; /* "%s: path level (%d) error\n" */
-extern char str_dir_not_found[]; /* "%s: dir was not found\n" */
-extern char str_disc_error[]; /* "CdSearchFile: disc error\n" */
-extern char str_searching[]; /* "CdSearchFile: searching %s...\n" */
-extern char str_file_found[]; /* "%s:  found\n" */
-extern char str_file_not_found[]; /* "%s: not found\n" */
-extern char str_newmedia_PVD_error[]; /* "CD_newmedia: Read error in cd_read(PVD)\n" */
-extern char str_CD001[]; /* "CD001" */
-extern char str_newmedia_format_error[]; /* "CD_newmedia: Disc format error in cd_read(PVD)\n" */
-extern char str_newmedia_PT_error[]; /* "CD_newmedia: Read error (PT:%08x)\n" */
-extern char str_newmedia_searching[]; /* "CD_newmedia: sarching dir..\n" */
-extern char str_newmedia_dir[]; /* "\t%08x,%04x,%04x,%s\n" */
-extern char str_newmedia_found[]; /* "CD_newmedia: %d dir entries found\n" */
+extern CdlFILE CD_file[MAX_FILE];  /* files of the last directory */
+extern CD_DIR CD_dir[MAX_DIR];     /* directories */
+extern u_char CD_sector_buf[2048]; /* sector buffer */
+extern int CD_cached_dir;          /* number of the directory in CD_file, 0 = none */
+extern int CD_media_nopen;         /* CD_nopen at the last CD_newmedia */
 
 int _cmp(char *s1, char *s2);
 int CD_newmedia(void);
@@ -45,32 +35,8 @@ int CD_searchdir(int dir, char *name);
 int CD_cachefile(int dir);
 int cd_read(int sectors, int lba, u_long *buf);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd/iso9660", str_path_level_error);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd/iso9660", str_dir_not_found);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd/iso9660", str_disc_error);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd/iso9660", str_searching);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd/iso9660", str_file_found);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd/iso9660", str_file_not_found);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd/iso9660", str_newmedia_PVD_error);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd/iso9660", str_CD001);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd/iso9660", str_newmedia_format_error);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd/iso9660", str_newmedia_PT_error);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd/iso9660", str_newmedia_searching);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd/iso9660", str_newmedia_dir);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd/iso9660", str_newmedia_found);
-
+/* Finds the file with the full path name (such as \DIR\NAME.EXT;1) and fills in fp.
+   Returns 0 if there is none or the disc cannot be read. */
 CdlFILE *CdSearchFile(CdlFILE *fp, char *name)
 {
     char tmp[32];
@@ -87,7 +53,7 @@ CdlFILE *CdSearchFile(CdlFILE *fp, char *name)
     tmp[0] = 0;
     dir = 1;
     p = name;
-    for (i = 0; i < 8; i++) {
+    for (i = 0; i < MAX_LEVEL; i++) {
         q = tmp;
         while (*p != '\\') {
             if (*p == 0)
@@ -103,44 +69,47 @@ CdlFILE *CdSearchFile(CdlFILE *fp, char *name)
             break;
         }
     }
-    if (i >= 8) {
+    if (i >= MAX_LEVEL) {
         if (CD_debug > 0)
-            printf(str_path_level_error, name, i);
+            printf("%s: path level (%d) error\n", name, i);
         return 0;
     }
     if (tmp[0] == 0) {
         if (CD_debug > 0)
-            printf(str_dir_not_found, name);
+            printf("%s: dir was not found\n", name);
         return 0;
     }
     *q = 0;
     if (CD_cachefile(dir) == 0) {
         if (CD_debug > 0)
-            printf(str_disc_error);
+            printf("CdSearchFile: disc error\n");
         return 0;
     }
     if (CD_debug > 1)
-        printf(str_searching, tmp);
-    for (i = 0; i < 64; i++) {
+        printf("CdSearchFile: searching %s...\n", tmp);
+    for (i = 0; i < MAX_FILE; i++) {
         if (CD_file[i].name[0] == 0)
             break;
         if (_cmp(CD_file[i].name, tmp)) {
             if (CD_debug > 1)
-                printf(str_file_found, tmp);
+                printf("%s:  found\n", tmp);
             *fp = CD_file[i];
             return &CD_file[i];
         }
     }
     if (CD_debug > 0)
-        printf(str_file_not_found, tmp);
+        printf("%s: not found\n", tmp);
     return 0;
 }
 
+/* 1 if the file names are equal; compares only 12 characters */
 int _cmp(char *s1, char *s2)
 {
     return strncmp(s1, s2, 12) == 0;
 }
 
+/* Reads the volume descriptor (sector 16) and the path table into CD_dir.
+   Returns 1 or 0. */
 int CD_newmedia(void)
 {
     u_char *buf = CD_sector_buf;
@@ -150,22 +119,22 @@ int CD_newmedia(void)
 
     if ((n = cd_read(1, 16, (u_long *)buf)) != 1) {
         if (CD_debug > 0)
-            printf(str_newmedia_PVD_error);
+            printf("CD_newmedia: Read error in cd_read(PVD)\n");
         return 0;
     }
-    if (strncmp((char *)buf + 1, str_CD001, 5)) {
+    if (strncmp((char *)buf + 1, "CD001", 5)) {
         if (CD_debug > 0)
-            printf(str_newmedia_format_error);
+            printf("CD_newmedia: Disc format error in cd_read(PVD)\n");
         return 0;
     }
-    *(B4 *)&ptbl = *(B4 *)&buf[0x8C];
+    *(B4 *)&ptbl = *(B4 *)&buf[0x8C]; /* sector of the path table */
     if (cd_read(1, ptbl, (u_long *)buf) != n) {
         if (CD_debug > 0)
-            printf(str_newmedia_PT_error, ptbl);
+            printf("CD_newmedia: Read error (PT:%08x)\n", ptbl);
         return 0;
     }
     if (CD_debug > 1)
-        printf(str_newmedia_searching);
+        printf("CD_newmedia: sarching dir..\n");
     cp = buf;
     i = 0;
     while (cp < buf + 2048) {
@@ -178,24 +147,24 @@ int CD_newmedia(void)
         CD_dir[i].name[cp[0]] = 0;
         cp += cp[0] + 8 + (cp[0] & 1);
         if (CD_debug > 1)
-            printf(str_newmedia_dir, CD_dir[i].pos, CD_dir[i].id,
-                          CD_dir[i].parent, CD_dir[i].name);
-        if (++i >= 128)
+            printf("\t%08x,%04x,%04x,%s\n", CD_dir[i].pos, CD_dir[i].id, CD_dir[i].parent, CD_dir[i].name);
+        if (++i >= MAX_DIR)
             break;
     }
-    if (i < 128)
+    if (i < MAX_DIR)
         CD_dir[i].parent = 0;
     CD_cached_dir = 0;
     if (CD_debug > 1)
-        printf(str_newmedia_found, i);
+        printf("CD_newmedia: %d dir entries found\n", i);
     return 1;
 }
 
+/* number of the directory name in directory dir, or -1 */
 int CD_searchdir(int dir, char *name)
 {
     int i;
 
-    for (i = 0; i < 128; i++) {
+    for (i = 0; i < MAX_DIR; i++) {
         if (CD_dir[i].parent == 0)
             break;
         if (CD_dir[i].parent == dir && strcmp(name, CD_dir[i].name) == 0)
@@ -204,6 +173,8 @@ int CD_searchdir(int dir, char *name)
     return -1;
 }
 
+/* Reads the files of directory dir (only its first sector) into CD_file.
+   Returns 1, or -1 if the sector cannot be read; CdSearchFile tests for 0. */
 int CD_cachefile(int dir)
 {
     u_char *cp;
@@ -241,19 +212,20 @@ int CD_cachefile(int dir)
         }
         if (CD_debug > 1)
             printf("\t(%02x:%02x:%02x) %8d %s\n", CD_file[i].pos.minute, CD_file[i].pos.second,
-                          CD_file[i].pos.sector, CD_file[i].size, CD_file[i].name);
+                   CD_file[i].pos.sector, CD_file[i].size, CD_file[i].name);
         cp += cp[0];
-        if (++i >= 64)
+        if (++i >= MAX_FILE)
             break;
     }
     CD_cached_dir = dir;
-    if (i < 64)
+    if (i < MAX_FILE)
         CD_file[i].name[0] = 0;
     if (CD_debug > 1)
         printf("CD_cachefile: %d files found\n", i);
     return 1;
 }
 
+/* reads sectors and waits; 1 = ok */
 int cd_read(int sectors, int lba, u_long *buf)
 {
     CdlLOC p;

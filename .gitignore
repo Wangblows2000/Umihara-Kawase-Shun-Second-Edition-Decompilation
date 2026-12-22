@@ -7,7 +7,7 @@ tools/gcc-2.7.2
 tools/gcc-2.8.1
 ref/fdiff_syms.ld
 scratch/
-# Disassembly is regenerated from your own executable (tools/asm_pack.py unpack)
+# Written from your own executable by tools/extract.py
 /asm/
 ref/text_full.s
 ref/rodata_full.s

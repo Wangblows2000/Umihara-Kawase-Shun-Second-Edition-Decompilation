@@ -37,8 +37,9 @@ void *VSyncCallbacks(int ch, void (*func)());
 int GetIntrMask(void);
 int SetIntrMask(int mask);
 
-/* mode 0: wait for the next vertical blank, n > 1: wait n since the last call,
-   1: only the time since the last call, -1: number of vertical blanks */
+/* mode 0: wait for the next vertical blank, n > 1: until n blanks after the last
+   call that waited, 1: do not wait; the result is the time since that call in
+   horizontal blanks. -1: only returns the number of vertical blanks */
 int VSync(int mode);
 
 int SetVideoMode(int mode);

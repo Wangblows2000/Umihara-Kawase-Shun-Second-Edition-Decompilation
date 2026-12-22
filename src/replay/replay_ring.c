@@ -1,41 +1,32 @@
+/* Adds records to the ring buffer of the replays, see replay.c. */
 #include "common.h"
 #include "game/replay.h"
 #include "game/stage.h"
 
-u16 gReplayFirst;
-#define RB(e) (*({                                  \
-    short t = (e);                                  \
-    while ((u16)t >= 0x1000) {                      \
-        if (t >= 0) {                               \
-            t = t % 0x1000;                         \
-        } else {                                    \
-            t += 0x1000;                            \
-        }                                           \
-    }                                               \
-    &gReplayRing[t];                                 \
-}))
+u_short gReplayFirst; /* defined here: reached through $gp */
 
-short ReplayAddRecord(void)
-{
-    u16 idx = gReplayFirst;
-    u16 old;
+/* Finds the record to be written next and returns its place in the ring: the
+   last one if it is unused, else a new one linked behind it, for the current stage. */
+short ReplayAddRecord(void) {
+    u_short i = gReplayFirst;
+    u_short last;
 
     for (;;) {
-        if (gReplayRing[idx] == 0xFFFF) {
-            if (RB(idx + 3) & 0x8000) {
-                return idx;
+        if (gReplayRing[i] == REPLAY_LAST) {
+            if (*ReplayRingAtInline(i + REPLAY_FLAGS) & REPLAY_FLAG_UNUSED) {
+                return i;
             }
-            old = idx;
-            if ((idx += RB(idx + 1)) >= 0x1000) {
-                idx -= 0x1000;
+            last = i;
+            if ((i += *ReplayRingAtInline(i + REPLAY_LENGTH)) >= REPLAY_RING_SIZE) {
+                i -= REPLAY_RING_SIZE;
             }
-            RB(old) = idx;
-            RB(idx) = 0xFFFF;
-            RB(idx + 1) = 6;
-            RB(idx + 2) = gStageIndex;
-            RB(idx + 3) = ((unsigned short)gStageRunFlags) & 1;
-            return idx;
+            *ReplayRingAtInline(last) = i;
+            *ReplayRingAtInline(i) = REPLAY_LAST;
+            *ReplayRingAtInline(i + REPLAY_LENGTH) = REPLAY_NEW_LENGTH;
+            *ReplayRingAtInline(i + REPLAY_STAGE) = gStageIndex;
+            *ReplayRingAtInline(i + REPLAY_FLAGS) = gStageRunFlags & STAGE_RUN_LIFE_TAKEN;
+            return i;
         }
-        idx = RB(idx);
+        i = *ReplayRingAtInline(i);
     }
 }

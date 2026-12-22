@@ -1,30 +1,24 @@
-#include "lib.h"
+/* libsnd ssvabtransbodypartly.c: SsVabTransBodyPartly */
 
-extern u_char _svm_vab_used[]; /* _svm_vab_used */
-extern u_long _svm_vab_not_send_size;   /* _svm_vab_total_size */
-extern short _svm_vab_tid;    /* _svm_vab_tid */
-extern u_long _svm_vab_total[]; /* _svm_vab_size */
-extern u_long _svm_vab_start[]; /* _svm_vab_start */
+#include "libsnd/libsnd_int.h"
 
-void SpuSetTransferMode(long mode);
-u_long SpuSetTransferStartAddr(u_long addr);
-u_long SpuWritePartly(u_char *addr, u_long size);
-void _spu_setInTransfer(long mode);
+extern short _svm_vab_tid; /* VAB that is sent, -1 none */
 
-/* SsVabTransBodyPartly */
+/* Sends the next bufsize bytes of the waveforms to the sound memory. Returns the
+   VAB number after the last part, -2 if there is more, -1 on error. */
 short SsVabTransBodyPartly(u_char *addr, u_long bufsize, short vabid)
 {
     u_long size;
     short tid;
 
-    if ((u_short)vabid > 16 || _svm_vab_used[vabid] != 2) {
+    if ((u_short)vabid > SVM_VAB_MAX || _svm_vab_used[vabid] != 2) {
         _spu_setInTransfer(0);
         return -1;
     }
     if (_svm_vab_not_send_size == 0) {
         _svm_vab_not_send_size = _svm_vab_total[vabid];
         _svm_vab_tid = vabid;
-        SpuSetTransferMode(0);
+        SpuSetTransferMode(SpuTransByDMA);
         if (SpuSetTransferStartAddr(_svm_vab_start[vabid]) == 0) {
             _svm_vab_not_send_size = 0;
             _svm_vab_tid = -1;

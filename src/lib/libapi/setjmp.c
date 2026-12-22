@@ -1,3 +1,5 @@
+/* libapi setjmp.c: setjmp, longjmp */
+
 #include "lib.h"
 
-HANDWRITTEN_ASM(libapi_8005ABC4);
+HANDWRITTEN_ASM(setjmp);

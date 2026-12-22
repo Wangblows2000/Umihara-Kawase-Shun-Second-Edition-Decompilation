@@ -1,3 +1,5 @@
+/* Callbacks that many object types share, and the parts of which callbacks are
+   made: gravity, friction, walking, removal, splashes. */
 #include "common.h"
 #include "game/collision.h"
 #include "game/gimmick.h"
@@ -8,15 +10,21 @@
 #include "game/stage.h"
 #include "game/util.h"
 
+/* Sound of a splash: + ObjectDef.splashKind (1-3) */
+#define SPLASH_SOUND_BASE (SE_SPLASH_SMALL - 1)
+
+/* Defined here: reached through $gp */
 short gEnemyLoad;
 
+/* updateStunned of objects that cannot be stunned. */
 void ObjectIgnoreStun(Object *o) {
     o->hookState = 0;
-    if (!(o->flags & 0x80)) {
+    if (!(o->flags & OBJ_NO_UPDATE)) {
         o->def->update(o);
     }
 }
 
+/* updateStunned of most types: slides and falls until the stun is over. */
 void ObjectUpdateStunned(Object *o) {
     ObjectApplyFloorFriction(o);
     if (ObjectFallAndMove(o)) {
@@ -24,29 +32,33 @@ void ObjectUpdateStunned(Object *o) {
     }
 }
 
-void ObjectUpdateHooked(int a, int b) {
-    ObjectMoveHooked(a, b, (short)ObjectPullByRope(a, b));
+/* updateHooked of most types: the line pulls the object. */
+void ObjectUpdateHooked(Object *o, Player *player) {
+    ObjectMoveHooked(o, player, ObjectPullByRope(o, player));
 }
 
-void ObjectMoveHookedNoPull(int a, int b) {
-    ObjectMoveHooked(a, b, 0);
+/* Moves a hooked object by its own speed only; the player feels its full pull. */
+void ObjectMoveHookedNoPull(Object *o, Player *player) {
+    ObjectMoveHooked(o, player, 0);
 }
 
-void EnemyLoadAddType(short id) {
+/* Adds the weight of a type to gEnemyLoad when the stage spawns this type. Not called. */
+void EnemyLoadAddType(short type) {
     short i;
 
-    for (i = 0; i < 3; i++) {
-        if (gStageDefs[gStageIndex].enemyTypes[i] == id) {
+    for (i = 0; i < STAGE_ENEMY_TYPE_COUNT; i++) {
+        if (gStageDefs[gStageIndex].enemyTypes[i] == type) {
             gEnemyLoad += gStageDefs[gStageIndex].spawnWeights[i];
             return;
         }
     }
 }
 
+/* The same for the type of an object. Not called: the spawn functions have copies of it. */
 void EnemyLoadAdd(Object *o) {
     short i;
 
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < STAGE_ENEMY_TYPE_COUNT; i++) {
         if (gStageDefs[gStageIndex].enemyTypes[i] == o->type) {
             gEnemyLoad += gStageDefs[gStageIndex].spawnWeights[i];
             return;
@@ -54,16 +66,18 @@ void EnemyLoadAdd(Object *o) {
     }
 }
 
-void ObjectInitFromDef(Object *o, short idx) {
-    ObjectDef *def = &gObjectDefs[idx];
+/* Sets up an object of a type; flags and position stay as they are.
+   Not called: the spawn functions have copies of it. */
+void ObjectInitFromDef(Object *o, short type) {
+    ObjectDef *def = &gObjectDefs[type];
 
     o->vy = 0;
     o->vx = 0;
-    o->halfWidth = ((u16)def->halfWidth);
-    o->halfHeight = ((u16)def->halfHeight);
-    o->boxOffsetY = ((u16)def->boxOffsetY);
+    o->halfWidth = def->halfWidth;
+    o->halfHeight = def->halfHeight;
+    o->boxOffsetY = def->boxOffsetY;
     o->animFrame = 0;
-    o->type = idx;
+    o->type = type;
     o->def = def;
     o->hookState = 0;
     o->state = o->timer = o->work30 = o->work32 = 0;
@@ -72,8 +86,9 @@ void ObjectInitFromDef(Object *o, short idx) {
 void ObjectDrawNothing(void) {
 }
 
-void ObjectTouchKillPlayer(int a, int b) {
-    PlayerStartDeath(b, 0);
+/* touchPlayer of the deadly types. */
+void ObjectTouchKillPlayer(Object *o, Player *player) {
+    PlayerStartDeath(player, DEATH_BY_ENEMY);
 }
 
 void ObjectUpdateNothing(void) {
@@ -83,211 +98,225 @@ int ObjectInitNothing(void) {
     return 0;
 }
 
+/* On the ground: brings vx towards the speed of the floor (conveyor belt). On a
+   slippery floor the friction is weak and a slope accelerates the object. */
 void ObjectApplyFloorFriction(Object *o) {
-    int d;
-    int target;
+    int vx;
+    int beltSpeed;
     int step;
-    u16 f;
+    u16 attrFlags;
 
-    if (!(o->flags & 2)) {
+    if (!(o->flags & OBJ_ON_GROUND)) {
         return;
     }
-    f = gTileAttrFlags[o->floorAttr];
-    if (f & 1) {
-        if (!(f & 8)) {
-            d = o->vx + kSlipperySlopeAccel[(o->flags & 0xF00) >> 8];
-            if ((unsigned)(d + 0x500) <= 0xA00) {
-                o->vx = d;
+    attrFlags = gTileAttrFlags[o->floorAttr];
+    if (attrFlags & TILE_ATTR_SLIPPERY) {
+        if (!(attrFlags & 8)) { /* flag 8 is never set */
+            vx = o->vx + kSlipperySlopeAccel[(o->flags & OBJ_SLOPE_MASK) >> 8];
+            if (WITHIN(vx, 0x500)) {
+                o->vx = vx;
             }
         }
         step = 4;
     } else {
         step = 0x20;
     }
-    target = gTileAttrBeltSpeed[o->floorAttr];
-    d = o->vx - target;
-    if (d != 0) {
+    beltSpeed = gTileAttrBeltSpeed[o->floorAttr];
+    vx = o->vx - beltSpeed;
+    if (vx != 0) {
         if (o->vx > 0) {
-            d -= step;
-            if (d < 0) {
-                d = 0;
+            vx -= step;
+            if (vx < 0) {
+                vx = 0;
             }
         } else {
-            d += step;
-            if (d > 0) {
-                d = 0;
+            vx += step;
+            if (vx > 0) {
+                vx = 0;
             }
         }
-        o->vx = d + target;
+        o->vx = vx + beltSpeed;
     }
 }
 
-short ObjectWalkTurnAtEdge(Object *o, short a1, short a2, short a3) {
-    int r;
+/* Walks with the given speed and animation (step per frame, end of the cycle), falls
+   with gravity, turns at walls and at the edge of the floor. Returns 1 when the object is stuck. */
+short ObjectWalkTurnAtEdge(Object *o, short speed, short animStep, short animEnd) {
+    int hit;
 
-    if (o->flags & 2) {
-        o->animFrame += a2;
-        if (o->animFrame >= a3) {
+    if (o->flags & OBJ_ON_GROUND) {
+        o->animFrame += animStep;
+        if (o->animFrame >= animEnd) {
             o->animFrame &= 0xFF;
         }
-        if (o->flags & 1) {
-            o->vx = -a1;
+        if (o->flags & OBJ_FACING_LEFT) {
+            o->vx = -speed;
         } else {
-            o->vx = a1;
+            o->vx = speed;
         }
     }
-    o->vy += 0x48;
-    if (o->vy > 0x600) {
-        o->vy = 0x600;
+    o->vy += OBJECT_GRAVITY;
+    if (o->vy > OBJECT_MAX_SPEED) {
+        o->vy = OBJECT_MAX_SPEED;
     }
-    r = o->def->move(o);
-    if (r & 1) {
+    hit = o->def->move(o);
+    if (hit & HIT_STUCK) {
         return 1;
     }
-    if ((r & 0x8000) && o->vy >= 0) {
-        o->vy = 0x48;
-        o->flags |= 2;
+    if ((hit & HIT_FLOOR) && o->vy >= 0) {
+        o->vy = OBJECT_GRAVITY;
+        o->flags |= OBJ_ON_GROUND;
         o->y = (o->y & ~0xFF) | 0xC0;
-        if (r & 0x2000) {
-            o->flags &= ~1;
+        if (hit & HIT_WALL_LEFT) {
+            o->flags &= ~OBJ_FACING_LEFT;
         }
-        if (r & 0x1000) {
-            o->flags |= 1;
+        if (hit & HIT_WALL_RIGHT) {
+            o->flags |= OBJ_FACING_LEFT;
         }
+        /* edge: no floor below the front foot; work32: frames until the next test */
         if (o->work32) {
             o->work32--;
-        } else if (o->flags & 1) {
-            if (!MapTestPoint((short)((o->x >> 8) - 8), (short)((o->y >> 8) + 0x16))) {
+        } else if (o->flags & OBJ_FACING_LEFT) {
+            if (!MapTestPoint((o->x >> 8) - 8, (o->y >> 8) + 0x16)) {
                 o->work32 = 4;
-                o->flags &= ~1;
+                o->flags &= ~OBJ_FACING_LEFT;
             }
         } else {
-            if (!MapTestPoint((short)((o->x >> 8) + 7), (short)((o->y >> 8) + 0x16))) {
+            if (!MapTestPoint((o->x >> 8) + 7, (o->y >> 8) + 0x16)) {
                 o->work32 = 4;
-                o->flags |= 1;
+                o->flags |= OBJ_FACING_LEFT;
             }
         }
     } else {
-        o->flags &= ~2;
+        o->flags &= ~OBJ_ON_GROUND;
     }
-    if (r & 0x4000) {
+    if (hit & HIT_CEILING) {
         o->vy = 0;
     }
-    if (r & 0x3000) {
+    if (hit & HIT_WALLS) {
         o->vx = 0;
     }
     return 0;
 }
 
 void ObjectClampVelocity(Object *o) {
-    if (o->vx > 0x600) {
-        o->vx = 0x600;
+    if (o->vx > OBJECT_MAX_SPEED) {
+        o->vx = OBJECT_MAX_SPEED;
     }
-    if (o->vx < -0x600) {
-        o->vx = -0x600;
+    if (o->vx < -OBJECT_MAX_SPEED) {
+        o->vx = -OBJECT_MAX_SPEED;
     }
-    if (o->vy > 0x600) {
-        o->vy = 0x600;
+    if (o->vy > OBJECT_MAX_SPEED) {
+        o->vy = OBJECT_MAX_SPEED;
     }
-    if (o->vy < -0x600) {
-        o->vy = -0x600;
+    if (o->vy < -OBJECT_MAX_SPEED) {
+        o->vy = -OBJECT_MAX_SPEED;
     }
 }
 
+/* Gravity, then ObjectMoveAndLand. Returns 1 when the object is stuck. */
 short ObjectFallAndMove(Object *o) {
-    o->vy += 0x48;
-    if (o->vy > 0x600) {
-        o->vy = 0x600;
+    o->vy += OBJECT_GRAVITY;
+    if (o->vy > OBJECT_MAX_SPEED) {
+        o->vy = OBJECT_MAX_SPEED;
     }
     return ObjectMoveAndLand(o);
 }
 
+/* Moves by the speed, sets OBJ_ON_GROUND and stops at floor, ceiling and walls.
+   Returns 1 when the object is stuck. */
 short ObjectMoveAndLand(Object *o) {
-    int r = o->def->move(o);
+    int hit = o->def->move(o);
 
-    if (r & 1) {
+    if (hit & HIT_STUCK) {
         return 1;
     }
-    if ((r & 0x8000) && o->vy >= 0) {
-        o->vy = 0x48;
-        o->flags |= 2;
+    if ((hit & HIT_FLOOR) && o->vy >= 0) {
+        o->vy = OBJECT_GRAVITY;
+        o->flags |= OBJ_ON_GROUND;
         o->y |= 0xFF;
     } else {
-        o->flags &= ~2;
+        o->flags &= ~OBJ_ON_GROUND;
     }
-    if (r & 0x4000) {
+    if (hit & HIT_CEILING) {
         o->vy = 0;
     }
-    if (r & 0x3000) {
+    if (hit & HIT_WALLS) {
         o->vx = 0;
     }
     return 0;
 }
 
+/* Frees the slot without a puff: effects at the end of their animation, objects that
+   left the map. */
 void ObjectVanish(Object *o) {
     if (o->hookState) {
         o->hookState = 0;
-        SoundPlaySe(0xD);
+        SoundPlaySe(SE_STUN_STOP);
     }
     EnemyLoadRemove(o);
     o->flags = 0;
 }
 
+/* Turns the object into a puff of smoke in which nothing appears. The line is meant to let go of it, but the
+   test never matches (see ROPE_TARGET_OBJECT). */
 void ObjectKill(Object *o) {
     EnemyLoadRemove(o);
-    o->type = 6;
+    o->type = OBJ_TYPE_PUFF;
     o->def = &gObjectDefPuff;
-    o->flags = -0x5000;
+    o->flags = OBJ_ACTIVE | OBJ_NO_TOUCH | OBJ_NO_HOOK;
     o->animFrame = 0;
     o->work32 = 0;
     o->work30 = 0;
-    if ((gPlayer.hookTarget & 0xF000) == 0x1000 && o == &gObjects[gPlayer.hookTarget]) {
-        gPlayer.ropeState &= 0x9FFF;
+    if ((gPlayer.hookTarget & 0xF000) == ROPE_TARGET_OBJECT && o == &gObjects[gPlayer.hookTarget]) {
+        gPlayer.ropeState &= ~(ROPE_HOOKED | ROPE_FLYING);
     }
     if (o->hookState) {
         o->hookState = 0;
-        SoundPlaySe(0xD);
+        SoundPlaySe(SE_STUN_STOP);
     }
 }
 
-short ObjectWalkTurnAtWall(Object *o, short a1, short a2, short a3) {
-    int r;
+/* As ObjectWalkTurnAtEdge, but turns only at walls, walks off edges and plays its
+   animation also in the air. */
+short ObjectWalkTurnAtWall(Object *o, short speed, short animStep, short animEnd) {
+    int hit;
 
-    o->animFrame += a2;
-    if (o->animFrame >= a3) {
+    o->animFrame += animStep;
+    if (o->animFrame >= animEnd) {
         o->animFrame &= 0xFF;
     }
-    if (o->flags & 2) {
-        if (o->flags & 1) {
-            o->vx = -a1;
+    if (o->flags & OBJ_ON_GROUND) {
+        if (o->flags & OBJ_FACING_LEFT) {
+            o->vx = -speed;
         } else {
-            o->vx = a1;
+            o->vx = speed;
         }
     }
-    o->vy += 0x48;
-    if (o->vy > 0x600) {
-        o->vy = 0x600;
+    o->vy += OBJECT_GRAVITY;
+    if (o->vy > OBJECT_MAX_SPEED) {
+        o->vy = OBJECT_MAX_SPEED;
     }
-    r = o->def->move(o);
-    if (r & 1) {
+    hit = o->def->move(o);
+    if (hit & HIT_STUCK) {
         return 1;
     }
-    if ((r & 0x8000) && o->vy >= 0) {
-        o->flags |= 2;
-        o->vy = 0x48;
-        if (r & 0x2000) {
-            o->flags &= ~1;
+    if ((hit & HIT_FLOOR) && o->vy >= 0) {
+        o->flags |= OBJ_ON_GROUND;
+        o->vy = OBJECT_GRAVITY;
+        if (hit & HIT_WALL_LEFT) {
+            o->flags &= ~OBJ_FACING_LEFT;
         }
-        if (r & 0x1000) {
-            o->flags |= 1;
+        if (hit & HIT_WALL_RIGHT) {
+            o->flags |= OBJ_FACING_LEFT;
         }
     } else {
-        o->flags &= ~2;
+        o->flags &= ~OBJ_ON_GROUND;
     }
-    if (r & 0x4000) {
+    if (hit & HIT_CEILING) {
         o->vy = 0;
     }
-    if (r & 0x3000) {
+    if (hit & HIT_WALLS) {
         o->vx = 0;
     }
     return 0;
@@ -295,9 +324,9 @@ short ObjectWalkTurnAtWall(Object *o, short a1, short a2, short a3) {
 
 void ObjectFacePlayer(Object *o) {
     if (o->x >= gPlayer.x) {
-        o->flags |= 1;
+        o->flags |= OBJ_FACING_LEFT;
     } else {
-        o->flags &= ~1;
+        o->flags &= ~OBJ_FACING_LEFT;
     }
 }
 
@@ -305,27 +334,32 @@ short ObjectRandom(void) {
     return RandomNext();
 }
 
-short ObjectNoise(Object *o, int a1) {
-    return MathNestedSine((short)(((o - gObjects) * 16 + a1) * 16), kObjectNoiseParams);
+/* Smooth noise over the time, different for each slot of gObjects. */
+short ObjectNoise(Object *o, int time) {
+    return MathNestedSine(((o - gObjects) * 16 + time) * 16, kObjectNoiseParams);
 }
 
-void ObjectSplashAtWater(Object *o, int a1, int a2) {
-    if (!(((unsigned short)gStageFlags) & 0x100)) {
-        if ((((short)(o->y >> 8) - gWaterLevel) ^ ((short)(a1 >> 8) - gPrevWaterLevel)) & 0x8000) {
-            if (ObjectSpawn(o->x, o->y, (short)(a2 + 2), 0, 3)) {
-                SoundPlaySe((short)(a2 + 0x16));
+/* Starts a splash with its sound when the object crossed the water surface since the
+   last frame. oldY: Object.y before the move; splashKind: 1-3. Not in lesson replays. */
+void ObjectSplashAtWater(Object *o, int oldY, int splashKind) {
+    if (!(gStageFlags & STAGE_FLAG_LESSON)) {
+        /* the signs of both heights above the surface differ */
+        if ((((short)(o->y >> 8) - gWaterLevel) ^ ((short)(oldY >> 8) - gPrevWaterLevel)) & 0x8000) {
+            if (ObjectSpawn(o->x, o->y, OBJ_TYPE_SPLASH_FIRST + splashKind, 0, SPAWN_ATTACHED)) {
+                SoundPlaySe(SPLASH_SOUND_BASE + splashKind);
             }
         }
     }
 }
 
-void ObjectSplashByDef(Object *o, int a1) {
-    short v = o->def->splashKind;
+/* The same with the splash of the object type. */
+void ObjectSplashByDef(Object *o, int oldY) {
+    short splashKind = o->def->splashKind;
 
-    if (v && !(((unsigned short)gStageFlags) & 0x100)) {
-        if ((((short)(o->y >> 8) - gWaterLevel) ^ ((short)(a1 >> 8) - gPrevWaterLevel)) & 0x8000) {
-            if (ObjectSpawn(o->x, o->y, (short)(v + 2), 0, 3)) {
-                SoundPlaySe((short)(v + 0x16));
+    if (splashKind && !(gStageFlags & STAGE_FLAG_LESSON)) {
+        if ((((short)(o->y >> 8) - gWaterLevel) ^ ((short)(oldY >> 8) - gPrevWaterLevel)) & 0x8000) {
+            if (ObjectSpawn(o->x, o->y, OBJ_TYPE_SPLASH_FIRST + splashKind, 0, SPAWN_ATTACHED)) {
+                SoundPlaySe(SPLASH_SOUND_BASE + splashKind);
             }
         }
     }

@@ -2,8 +2,10 @@
 """
 Function-level matcher (asm-differ style).
 
-  fdiff.py FUNC SRC.c [--cc1 PATH] [--flags "..."] [-q]
+  fdiff.py FUNC SRC.c [-q] [--cc1 PATH] [--flags "..."] [--rodata ADDR] [--keep]
 
+SRC.c may be a copy outside src/ if it keeps the file name, and the name of its
+directory where two files have the same name (libapi/pad.c, libetc/pad.c).
 Compiles SRC.c through cpp | cc1 | maspsx | gas, links the object with
 every known symbol placed at its original address and FUNC at its original
 vram, then compares the bytes with the original executable and prints a

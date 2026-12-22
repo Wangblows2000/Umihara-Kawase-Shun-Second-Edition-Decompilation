@@ -1,19 +1,8 @@
+/* libsnd vm_progvol.c: volumes of programs and sequences, and more of the voice manager.
+   _SsVmGetProgVol, _SsVmSetProgPan, _SsVmGetProgPan, _SsVmGetSeqLVol and _SsVmGetSeqRVol
+   are not used in this program. */
+
 #include "libsnd/libsnd_int.h"
-
-typedef struct {
-    u_char tones;
-    u_char mvol;
-    u_char prior;
-    u_char mode;
-    u_char mpan;
-    u_char reserved0;
-    short attr;
-    u_long reserved1;
-    u_long reserved2;
-} ProgAtr;
-
-extern ProgAtr *_svm_pg; /* _svm_pg */
-long _SsVmVSetUp(short vab_id, short prog);
 
 short _SsVmSetProgVol(short vab_id, short prog, u_char mvol)
 {
@@ -23,8 +12,6 @@ short _SsVmSetProgVol(short vab_id, short prog, u_char mvol)
     _svm_pg[prog].mvol = mvol;
     return _svm_pg[prog].mvol;
 }
-
-long _SsVmVSetUp(short vab_id, short prog);
 
 short _SsVmGetProgVol(short vab_id, short prog)
 {
@@ -51,15 +38,8 @@ short _SsVmGetProgPan(short vab_id, short prog)
     return _svm_pg[prog].mpan;
 }
 
-extern char spuVmMaxVoice;             /* spuVmMaxVoice */
-extern unsigned int _snd_vmask;     /* _snd_vmask */
-extern u_char *_svm_vh;          /* _svm_vh */
-extern short _svm_stereo_mono;            /* _svm_stereo_mono */
-extern short _svm_sreg_buf[]; /* _svm_sreg_buf, 8 shorts per voice */
-extern u_char _svm_sreg_dirty[];         /* _svm_sreg_dirty */
-
-/* _SsVmSetSeqVol */
-short _SsVmSetSeqVol(short seq_sep_no, short voll, short volr)
+/* Sets the volume of a sequence and computes the volumes of its voices again; see _SsVmKeyOnNow */
+short _SsVmSetSeqVol(short seq_sep_no, u_short voll, u_short volr, short unused)
 {
     SEQ_STRUCT *score;
     short i;
@@ -77,10 +57,13 @@ short _SsVmSetSeqVol(short seq_sep_no, short voll, short volr)
         score->volr = 0x7F;
     }
     for (i = 0; i < spuVmMaxVoice; i++) {
-        if (!(_snd_vmask & (1 << i)) && _svm_voice[i].seq_sep_no == seq_sep_no && _svm_voice[i].vab_id == score->vab_id) {
+        if (!(_snd_vmask & (1 << i)) && _svm_voice[i].seq_sep_no == seq_sep_no
+            && _svm_voice[i].vab_id == score->vab_id) {
             _SsVmVSetUp(_svm_voice[i].vab_id, _svm_voice[i].prog);
-            tl = _svm_vh[0x18] * 0x3FFF * (_svm_voice[i].vol * (short)score->vol[_svm_voice[i].channel] / 127) / 16129;
-            tr = tl * _svm_pg[_svm_voice[i].pg].mvol * _svm_tn[_svm_voice[i].prog * 16 + _svm_voice[i].tone].vol / 16129;
+            tl = _svm_vh->mvol * 0x3FFF * (_svm_voice[i].vol * (short)score->vol[_svm_voice[i].channel] / 127)
+                 / (127 * 127);
+            tr = tl * _svm_pg[_svm_voice[i].fake_prog].mvol
+                 * _svm_tn[_svm_voice[i].prog * 16 + _svm_voice[i].tone].vol / (127 * 127);
             tl = tr * (u_short)score->voll / 127;
             tr = tr * (u_short)score->volr / 127;
             pan = _svm_tn[_svm_voice[i].prog * 16 + _svm_voice[i].tone].pan;
@@ -91,7 +74,7 @@ short _SsVmSetSeqVol(short seq_sep_no, short voll, short volr)
                 l = tl * (127 - pan) / 63;
                 r = tr;
             }
-            pan = _svm_pg[_svm_voice[i].pg].mpan;
+            pan = _svm_pg[_svm_voice[i].fake_prog].mpan;
             if (pan < 64) {
                 r = r * pan / 63;
             } else {
@@ -114,13 +97,12 @@ short _SsVmSetSeqVol(short seq_sep_no, short voll, short volr)
             r = r * r / 0x3FFF;
             _svm_sreg_buf[i * 8] = l;
             _svm_sreg_buf[i * 8 + 1] = r;
-            _svm_sreg_dirty[i] |= 3;
+            _svm_sreg_dirty[i] |= SVM_DIRTY_VOLL | SVM_DIRTY_VOLR;
         }
     }
     return seq_sep_no;
 }
 
-/* _SsVmGetSeqVol */
 short _SsVmGetSeqVol(short seq_sep_no, short *voll, short *volr)
 {
     SEQ_STRUCT *score = _ss_score[seq_sep_no & 0xFF];
@@ -132,7 +114,6 @@ short _SsVmGetSeqVol(short seq_sep_no, short *voll, short *volr)
     return _svm_cur.seq_sep_no;
 }
 
-/* _SsVmGetSeqLVol */
 short _SsVmGetSeqLVol(short seq_sep_no)
 {
     SEQ_STRUCT *score = _ss_score[seq_sep_no & 0xFF];
@@ -142,7 +123,6 @@ short _SsVmGetSeqLVol(short seq_sep_no)
     return score->voll;
 }
 
-/* _SsVmGetSeqRVol */
 short _SsVmGetSeqRVol(short seq_sep_no)
 {
     SEQ_STRUCT *score = _ss_score[seq_sep_no & 0xFF];
@@ -152,11 +132,6 @@ short _SsVmGetSeqRVol(short seq_sep_no)
     return score->volr;
 }
 
-extern char spuVmMaxVoice;             /* spuVmMaxVoice */
-extern unsigned int _snd_vmask;     /* _snd_vmask */
-void _SsVmKeyOffNow(int);
-
-/* _SsVmSeqKeyOff */
 void _SsVmSeqKeyOff(short seq_sep_no)
 {
     u_char i;
@@ -169,16 +144,17 @@ void _SsVmSeqKeyOff(short seq_sep_no)
     }
 }
 
-/* _SsVmSelectToneAndVag; the original reads only the low byte of vag (lbu) */
-u_char _SsVmSelectToneAndVag(u_char *vag_nums, u_char *tone_nums)
+/* Collects the tones of the current program with _svm_cur.note in their range; returns their number */
+u_char _SsVmSelectToneAndVag(u_char *tones, u_char *vags)
 {
     char i;
     u_char count = 0;
 
-    for (i = 0; i < _svm_cur.unk0; i++) {
-        if (_svm_tn[_svm_cur.prog * 16 + i].min <= _svm_cur.unk2 && _svm_cur.unk2 <= _svm_tn[_svm_cur.prog * 16 + i].max) {
-            tone_nums[count] = *(u_char *)&_svm_tn[_svm_cur.prog * 16 + i].vag;
-            vag_nums[count++] = i;
+    for (i = 0; i < _svm_cur.tones; i++) {
+        if (_svm_tn[_svm_cur.prog * 16 + i].min <= _svm_cur.note
+            && _svm_cur.note <= _svm_tn[_svm_cur.prog * 16 + i].max) {
+            vags[count] = _svm_tn[_svm_cur.prog * 16 + i].vag;
+            tones[count++] = i;
         }
     }
     return count;

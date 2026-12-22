@@ -1,3 +1,6 @@
+/* The logo movie XING119.STR at the start of the program: 16-bit pictures from
+   the MDEC, decoded into both frame buffers in turn. After the movie sample of
+   the PsyQ library; tv_movie.c has a second version of it. */
 #include "common.h"
 #include "psyq/libcd.h"
 #include "psyq/libetc.h"
@@ -5,59 +8,64 @@
 #include "psyq/libpress.h"
 #include "psyq/stdio.h"
 #include "game/input.h"
+#include "game/main.h"
 #include "game/movie.h"
 
-int gLogoMovieDone;
+#define LOGO_X 64
+#define LOGO_Y 20
+#define LOGO_LAST_FRAME 45
+#define LOGO_HOLD_FRAMES 60 /* the last picture stays */
 
-int gLogoMovieRingBuffer;
-int gLogoMovieVlcBuffer0;
-int gLogoMovieVlcBuffer1;
-int gLogoMovieImageBuffer0;
-int gLogoMovieImageBuffer1;
+/* Defined here: reached through $gp */
+int gLogoMovieDone;
+u_long *gLogoMovieRingBuffer;
+u_long *gLogoMovieVlcBuffer0;
+u_long *gLogoMovieVlcBuffer1;
+u_short *gLogoMovieImageBuffer0;
+u_short *gLogoMovieImageBuffer1;
 int gLogoMovieWidth;
 int gLogoMovieHeight;
 
+/* Plays the movie. Returns 1, or 0 when START was pressed at the end. */
 int LogoMoviePlay(void) {
     DISPENV disp;
     DRAWENV draw;
-    int fp[6];
-    int buf0[0x4000];
-    int buf1[0xA000];
-    int buf2[0xA000];
-    int buf3[0x780];
-    int buf4[0x780];
+    CdlFILE file;
+    u_long ringBuffer[0x4000];
+    u_long vlcBuffer0[0xA000];
+    u_long vlcBuffer1[0xA000];
+    u_long imageBuffer0[0x780];
+    u_long imageBuffer1[0x780];
     RECT rect;
-    LogoMovieDecoder *s;
+    LogoMovieDecoder *decoder;
     short y;
     short i;
 
-    gLogoMovieRingBuffer = (int)buf0;
-    gLogoMovieVlcBuffer0 = (int)buf1;
-    gLogoMovieVlcBuffer1 = (int)buf2;
-    gLogoMovieImageBuffer0 = (int)buf3;
-    gLogoMovieImageBuffer1 = (int)buf4;
-    while (CdSearchFile(fp, "\\XING119.STR;1") == 0) {
+    gLogoMovieRingBuffer = ringBuffer;
+    gLogoMovieVlcBuffer0 = vlcBuffer0;
+    gLogoMovieVlcBuffer1 = vlcBuffer1;
+    gLogoMovieImageBuffer0 = (u_short *)imageBuffer0;
+    gLogoMovieImageBuffer1 = (u_short *)imageBuffer1;
+    while (CdSearchFile(&file, "\\XING119.STR;1") == 0) {
     }
-    rect.x = 0;
-    rect.y = 0;
-    rect.w = 320;
-    rect.h = 480;
+    setRECT(&rect, 0, 0, SCREEN_WIDTH, DISPLAY_HEIGHT * 2);
     ClearImage(&rect, 0, 0, 0);
-    LogoMovieInitDecoder(&gLogoMovieDecoder, 0x40, 0x14, 0x40, 0x104);
-    LogoMovieInitStream(fp, LogoMovieDecodeCallback);
+    LogoMovieInitDecoder(&gLogoMovieDecoder, LOGO_X, LOGO_Y, LOGO_X, DISPLAY_HEIGHT + LOGO_Y);
+    LogoMovieInitStream(&file.pos, LogoMovieDecodeCallback);
     LogoMovieDecodeVlc(&gLogoMovieDecoder);
-    s = &gLogoMovieDecoder;
+    decoder = &gLogoMovieDecoder;
     gLogoMovieDone = 0;
     do {
-        DecDCTin(*(s->vlcBuffers + s->vlcIndex), 2);
-        DecDCTout(*(s->imageBuffers + s->imageIndex), s->slice.w * s->slice.h / 2);
-        LogoMovieDecodeVlc(s);
-        LogoMovieWaitFrame(s, 0);
+        /* sums instead of indices: the order of the operands is needed for the original code */
+        DecDCTin(*(decoder->vlcBuffers + decoder->vlcIndex), 2);
+        DecDCTout((u_long *)*(decoder->imageBuffers + decoder->imageIndex), decoder->slice.w * decoder->slice.h / 2);
+        LogoMovieDecodeVlc(decoder);
+        LogoMovieWaitFrame(decoder, 0);
         VSync(0);
-        y = (s->rectIndex == 0);
-        y *= 240;
-        SetDefDispEnv(&disp, 0, y, 320, 240);
-        SetDefDrawEnv(&draw, 0, y, 320, 240);
+        y = (decoder->rectIndex == 0); /* the picture that is complete */
+        y *= DISPLAY_HEIGHT;
+        SetDefDispEnv(&disp, 0, y, SCREEN_WIDTH, DISPLAY_HEIGHT);
+        SetDefDrawEnv(&draw, 0, y, SCREEN_WIDTH, DISPLAY_HEIGHT);
         draw.isbg = 0;
         PutDispEnv(&disp);
         PutDrawEnv(&draw);
@@ -65,134 +73,139 @@ int LogoMoviePlay(void) {
     } while (gLogoMovieDone != 1);
     DecDCToutCallback(0);
     StUnSetRing();
-    CdControlB(9, 0, 0);
-    if (gLogoMovieDone == 0) {
+    CdControlB(CdlPause, 0, 0);
+    if (gLogoMovieDone == 0) { /* never true after the loop */
         ResetGraph(0);
         VSync(10);
         return 0;
     }
-    for (i = 0; i < 60; i++) {
+    for (i = 0; i < LOGO_HOLD_FRAMES; i++) {
         VSync(0);
-        if (((unsigned int)gPadRaw) & 0x800) {
+        if (gPadRaw & PAD_START) {
             return 0;
         }
     }
     return 1;
 }
 
+/* Called when the MDEC has finished a slice: starts the next one, or changes to
+   the other frame buffer after the last one, and loads the slice into VRAM. */
 void LogoMovieDecodeCallback(void) {
-    RECT snap_rect;
-    int id;
+    RECT finishedSlice;
+    int finishedImage;
 
-    id = gLogoMovieDecoder.imageIndex;
-    snap_rect = gLogoMovieDecoder.slice;
+    finishedImage = gLogoMovieDecoder.imageIndex;
+    finishedSlice = gLogoMovieDecoder.slice;
     gLogoMovieDecoder.imageIndex = gLogoMovieDecoder.imageIndex ? 0 : 1;
     gLogoMovieDecoder.slice.x += gLogoMovieDecoder.slice.w;
-    if (gLogoMovieDecoder.slice.x < gLogoMovieDecoder.rects[gLogoMovieDecoder.rectIndex].x + gLogoMovieDecoder.rects[gLogoMovieDecoder.rectIndex].w) {
-        DecDCTout(gLogoMovieDecoder.imageBuffers[gLogoMovieDecoder.imageIndex], gLogoMovieDecoder.slice.w * gLogoMovieDecoder.slice.h / 2);
+    if (gLogoMovieDecoder.slice.x < gLogoMovieDecoder.rects[gLogoMovieDecoder.rectIndex].x
+                                        + gLogoMovieDecoder.rects[gLogoMovieDecoder.rectIndex].w) {
+        DecDCTout((u_long *)gLogoMovieDecoder.imageBuffers[gLogoMovieDecoder.imageIndex],
+                  gLogoMovieDecoder.slice.w * gLogoMovieDecoder.slice.h / 2);
     } else {
         gLogoMovieDecoder.isDone = 1;
         gLogoMovieDecoder.rectIndex = gLogoMovieDecoder.rectIndex ? 0 : 1;
         gLogoMovieDecoder.slice.x = gLogoMovieDecoder.rects[gLogoMovieDecoder.rectIndex].x;
         gLogoMovieDecoder.slice.y = gLogoMovieDecoder.rects[gLogoMovieDecoder.rectIndex].y;
     }
-    LoadImage(&snap_rect, gLogoMovieDecoder.imageBuffers[id]);
+    LoadImage(&finishedSlice, (u_long *)gLogoMovieDecoder.imageBuffers[finishedImage]);
 }
 
-int LogoMovieReadFrame(LogoMovieDecoder *dec) {
-    int addr;
-    StHEADER *sector;
-    int cnt = 0x800000;
+/* Takes the next frame from the stream and its size from the header; the screen
+   becomes white when the size changes. Returns the frame, 0 after a timeout. */
+u_long *LogoMovieReadFrame(LogoMovieDecoder *decoder) {
+    u_long *frame;
+    StHEADER *header;
+    int tries = MOVIE_TIMEOUT;
     RECT rect;
 
-    while (StGetNext(&addr, &sector)) {
-        if (--cnt == 0) {
+    while (StGetNext(&frame, (u_long **)&header)) {
+        if (--tries == 0) {
             return 0;
         }
     }
-    if (((unsigned int)sector->frameCount) >= 0x2D) {
+    if (header->frameCount >= LOGO_LAST_FRAME) {
         gLogoMovieDone = 1;
     }
-    if (gLogoMovieWidth != sector->width || gLogoMovieHeight != sector->height) {
-        rect.x = 0;
-        rect.y = 8;
-        rect.w = 320;
-        rect.h = 224;
+    if (gLogoMovieWidth != header->width || gLogoMovieHeight != header->height) {
+        setRECT(&rect, 0, SCREEN_TOP, SCREEN_WIDTH, SCREEN_HEIGHT);
         ClearImage(&rect, 0xFF, 0xFF, 0xFF);
-        rect.x = 0;
-        rect.y = 248;
-        rect.w = 320;
-        rect.h = 224;
+        setRECT(&rect, 0, DISPLAY_HEIGHT + SCREEN_TOP, SCREEN_WIDTH, SCREEN_HEIGHT);
         ClearImage(&rect, 0xFF, 0xFF, 0xFF);
-        gLogoMovieWidth = sector->width;
-        gLogoMovieHeight = sector->height;
+        gLogoMovieWidth = header->width;
+        gLogoMovieHeight = header->height;
     }
-    dec->rects[0].w = dec->rects[1].w = gLogoMovieWidth;
-    dec->rects[0].h = dec->rects[1].h = gLogoMovieHeight;
-    dec->slice.h = gLogoMovieHeight;
-    return addr;
+    decoder->rects[0].w = decoder->rects[1].w = gLogoMovieWidth;
+    decoder->rects[0].h = decoder->rects[1].h = gLogoMovieHeight;
+    decoder->slice.h = gLogoMovieHeight;
+    return frame;
 }
 
-void LogoMovieInitDecoder(LogoMovieDecoder *s, short a1, short a2, short a3, short a4) {
-    s->vlcIndex = 0;
-    s->imageIndex = 0;
-    s->rects[0].x = a1;
-    s->rects[0].y = a2;
-    s->rects[1].x = a3;
-    s->rectIndex = 0;
-    s->slice.x = a1;
-    s->slice.y = a2;
-    s->slice.w = 0x10;
-    s->isDone = 0;
-    s->vlcBuffers[0] = gLogoMovieVlcBuffer0;
-    s->vlcBuffers[1] = gLogoMovieVlcBuffer1;
-    s->imageBuffers[0] = gLogoMovieImageBuffer0;
-    s->imageBuffers[1] = gLogoMovieImageBuffer1;
-    s->rects[1].y = a4;
+/* (x0, y0) and (x1, y1): places of the picture in the two frame buffers */
+void LogoMovieInitDecoder(LogoMovieDecoder *decoder, short x0, short y0, short x1, short y1) {
+    decoder->vlcIndex = 0;
+    decoder->imageIndex = 0;
+    decoder->rects[0].x = x0;
+    decoder->rects[0].y = y0;
+    decoder->rects[1].x = x1;
+    decoder->rectIndex = 0;
+    decoder->slice.x = x0;
+    decoder->slice.y = y0;
+    decoder->slice.w = MOVIE_SLICE_WIDTH;
+    decoder->isDone = 0;
+    decoder->vlcBuffers[0] = gLogoMovieVlcBuffer0;
+    decoder->vlcBuffers[1] = gLogoMovieVlcBuffer1;
+    decoder->imageBuffers[0] = gLogoMovieImageBuffer0;
+    decoder->imageBuffers[1] = gLogoMovieImageBuffer1;
+    decoder->rects[1].y = y1;
 }
 
-void LogoMovieInitStream(int arg0, int arg1) {
+/* Prepares the MDEC and the ring buffer of the stream, then starts the CD. */
+void LogoMovieInitStream(CdlLOC *cdPos, void (*callback)(void)) {
     gLogoMovieHeight = 0;
     gLogoMovieWidth = 0;
     DecDCTReset(0);
-    DecDCToutCallback(arg1);
-    StSetRing(gLogoMovieRingBuffer, 0x20);
+    DecDCToutCallback(callback);
+    StSetRing(gLogoMovieRingBuffer, MOVIE_RING_SECTORS);
     StSetStream(0, 1, -1, 0, 0);
-    LogoMovieStartRead(arg0);
+    LogoMovieStartRead(cdPos);
 }
 
-void LogoMovieDecodeVlc(LogoMovieDecoder *s) {
-    int i = 0x800000;
-    int r;
+/* Reads the next frame and decodes its variable-length code into the other buffer. */
+void LogoMovieDecodeVlc(LogoMovieDecoder *decoder) {
+    int tries = MOVIE_TIMEOUT;
+    u_long *frame;
 
-    while ((r = LogoMovieReadFrame(s)) == 0) {
-        if (--i == 0) {
+    while ((frame = LogoMovieReadFrame(decoder)) == 0) {
+        if (--tries == 0) {
             return;
         }
     }
-    s->vlcIndex = s->vlcIndex == 0;
-    DecDCTvlc(r, s->vlcBuffers[s->vlcIndex]);
-    StFreeRing(r);
+    decoder->vlcIndex = decoder->vlcIndex == 0;
+    DecDCTvlc(frame, decoder->vlcBuffers[decoder->vlcIndex]);
+    StFreeRing(frame);
 }
 
-void LogoMovieWaitFrame(LogoMovieDecoder *dec) {
-    volatile int cnt = 0x800000;
+/* Waits until the picture is complete. After a timeout it goes on with the next one. */
+void LogoMovieWaitFrame(LogoMovieDecoder *decoder) {
+    volatile int tries = MOVIE_TIMEOUT;
 
-    while (dec->isDone == 0) {
-        if (--cnt == 0) {
+    while (decoder->isDone == 0) {
+        if (--tries == 0) {
             printf("time out in decoding !\n");
-            dec->isDone = 1;
-            dec->rectIndex = dec->rectIndex == 0;
-            dec->slice.x = dec->rects[dec->rectIndex].x;
-            dec->slice.y = dec->rects[dec->rectIndex].y;
+            decoder->isDone = 1;
+            decoder->rectIndex = decoder->rectIndex == 0;
+            decoder->slice.x = decoder->rects[decoder->rectIndex].x;
+            decoder->slice.y = decoder->rects[decoder->rectIndex].y;
         }
     }
-    dec->isDone = 0;
+    decoder->isDone = 0;
 }
 
-void LogoMovieStartRead(int arg0) {
+/* Starts the stream; repeats until the drive accepts it. */
+void LogoMovieStartRead(CdlLOC *cdPos) {
     do {
-        while (CdControl(2, arg0, 0) == 0) {
+        while (CdControl(CdlSetloc, (u_char *)cdPos, 0) == 0) {
         }
-    } while (CdRead2(0x1C0) == 0);
+    } while (CdRead2(CdlModeStream | CdlModeSpeed | CdlModeRT) == 0);
 }

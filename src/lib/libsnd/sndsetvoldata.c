@@ -1,42 +1,28 @@
+/* libsnd sndsetvoldata.c: _SsSndSetVolData, SsUtGetProgAtr */
+
 #include "libsnd/libsnd_int.h"
 
-/* _SsSndCrescendo */
+/* Volume change by vol in v_time ticks, unless the sequence is stopped */
 void _SsSndSetVolData(short sep_no, short seq_no, long vol, long v_time)
 {
     SEQ_STRUCT *score = &_ss_score[sep_no][seq_no];
     long flags = score->flags;
 
-    if (flags & 4) {
+    if (flags & SEQ_STOP) {
         return;
     }
-    if (flags & 0x100) {
+    if (flags & SEQ_UNK100) {
         return;
     }
     if ((short)vol != 0) {
-        score->unk48 = vol;
-        score->unk9C = v_time;
-        score->unkA0 = 0;
-        score->unk4A = 0;
+        score->fade_vol = vol;
+        score->fade_time = v_time;
+        score->fade_tick = 0;
+        score->fade_done = 0;
     }
 }
 
-typedef struct {
-    u_char tones;
-    u_char mvol;
-    u_char prior;
-    u_char mode;
-    u_char mpan;
-    u_char reserved0;
-    short attr;
-    u_long reserved1;
-    u_long reserved2;
-} ProgAtr;
-
-extern u_char _svm_vab_used[]; /* _svm_vab_used */
-extern ProgAtr *_svm_pg; /* _svm_pg */
-long _SsVmVSetUp(short vab_id, short prog);
-
-/* SsUtGetProgAtr */
+/* copies the attributes of a program; returns 0, or -1 if the VAB is not open */
 short SsUtGetProgAtr(short vab_id, short prog, ProgAtr *atr)
 {
     if (_svm_vab_used[vab_id] == 1) {

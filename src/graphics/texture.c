@@ -1,3 +1,6 @@
+/* Textures: loading of the font, the stage textures (TIM archives) and the sprite sets, and the allocation of
+   areas and palettes in VRAM for the sprites. */
+
 #include "common.h"
 #include "psyq/libgpu.h"
 #include "game/file.h"
@@ -6,49 +9,52 @@
 #include "game/stage.h"
 #include "game/util.h"
 
-RECT *gVramRects;           /* rect allocation buffer (0x1000 bytes) */
-short kVramPixelShift[4];
+/* Defined here: reached through $gp */
 short gFontTPage;
 u_short gFontClut;
-
-RECT gClutAllocRect;            /* rect returned by ClutAlloc */
 short gWallPatternMode;
+short gSpriteDefCount;
+RECT *gVramRects;
 short gVramRectCount;
 short gVramSearchMode;
-short gSpriteDefCount;
-unsigned short gVramSearchHeight;
-unsigned short gVramSearchWidth;
+u_short gVramSearchWidth;
+u_short gVramSearchHeight;
+RECT gClutAllocRect;
+short kVramPixelShift[4];
+short kPixelsPerVramUnit[4];
 
-INCLUDE_RODATA("asm/nonmatchings/graphics/texture", kFontFileName);
+/* A TIM file: magic number, flags (bit 3: has palettes), then the palettes and the pixels as blocks with a header of
+   12 bytes: size of the block (int), x, y, w, h (short). `block` below points to such a header. */
 
-void FontLoad(void)
-{
+/* Loads the font (palettes at (0, 0x1E0), picture at (0x140, 0)) and sets gFontTPage and gFontClut. Also clears the
+   records of all stages. */
+void FontLoad(void) {
     int *file;
     int *tim;
-    unsigned short *p;
-    RECT r;
+    u_short *block;
+    RECT rect;
     short i;
 
-    gFontTPage = GetTPage(0, 0, 0x140, 0);
-    gFontClut = GetClut(0, 0x1E0);
-    file = FileLoad(kFontFileName, 0);
-    tim = DataUnpack(file, 0);
+    gFontTPage = GetTPage(0, 0, FONT_X, 0);
+    gFontClut = GetClut(0, FONT_CLUT_Y);
+    file = FileLoad("\\U3FONT.BIN;1", NULL);
+    tim = DataUnpack(file, NULL);
     FileRelease(file);
-    p = (unsigned short *)(tim + 2);
-    r.x = 0;
-    r.y = 0x1E0;
-    r.w = 0x80;
-    r.h = 1;
-    LoadImage(&r, tim + 5);
-    p += tim[2] / 2;
-    r.x = 0x140;
-    r.y = 0;
-    r.w = p[4];
-    r.h = p[5];
-    LoadImage(&r, p + 6);
+    block = (u_short *)(tim + 2);
+    rect.x = 0;
+    rect.y = FONT_CLUT_Y;
+    rect.w = 0x80;
+    rect.h = 1;
+    LoadImage(&rect, tim + 5);
+    block += tim[2] / 2;
+    rect.x = FONT_X;
+    rect.y = 0;
+    rect.w = block[4];
+    rect.h = block[5];
+    LoadImage(&rect, block + 6);
     DrawSync(0);
     DataUnpackFree(tim);
-    for (i = 0; i < 64; i++) {
+    for (i = 0; i < STAGE_COUNT; i++) {
         gStageDefs[i].clearedExits = 0;
         gStageDefs[i].reserved1C = 0;
         gStageDefs[i].reserved18 = 0;
@@ -58,191 +64,197 @@ void FontLoad(void)
     }
 }
 
-void TimArchiveLoad(char *name, TimPlacement *list)
-{
+/* the strings that kBackgroundFileNames points to */
+const char kBackgroundFileNameText[4][12] = { "\\BG3.BIN;1", "\\BG2.BIN;1", "\\BG1.BIN;1", "\\BG0.BIN;1" };
+
+/* Loads an archive of packed TIM files (it starts with their offsets) and puts those in the list into VRAM. */
+void TimArchiveLoad(char *name, TimPlacement *list) {
     int *file;
     int *tim;
-    unsigned short *p;
-    RECT r;
+    u_short *block;
+    RECT rect;
     short i;
 
-    file = FileLoad(name, 0);
+    file = FileLoad(name, NULL);
     for (i = 0; list[i].index >= 0; i++) {
-        tim = DataUnpack((char *)file + file[list[i].index], 0);
-        p = (unsigned short *)(tim + 2);
-        if (((unsigned short *)tim)[2] & 8) {
-            r.x = list[i].clutX;
-            r.y = list[i].clutY;
-            r.w = p[4];
-            r.h = p[5];
-            LoadImage(&r, tim + 5);
-            p += tim[2] / 2;
+        tim = DataUnpack((char *)file + file[list[i].index], NULL);
+        block = (u_short *)(tim + 2);
+        if (((u_short *)tim)[2] & TIM_HAS_CLUT) {
+            rect.x = list[i].clutX;
+            rect.y = list[i].clutY;
+            rect.w = block[4];
+            rect.h = block[5];
+            LoadImage(&rect, tim + 5);
+            block += tim[2] / 2;
         }
-        r.x = list[i].x;
-        r.y = list[i].y;
-        r.w = p[4];
-        r.h = p[5];
-        LoadImage(&r, p + 6);
+        rect.x = list[i].x;
+        rect.y = list[i].y;
+        rect.w = block[4];
+        rect.h = block[5];
+        LoadImage(&rect, block + 6);
         DrawSync(0);
         DataUnpackFree(tim);
     }
     FileRelease(file);
 }
 
-short VramFitRightEdge(RECT *rc)
-{
-    short x, y, top;
-    short lo, hi;
-    short i, w;
+/* Looks for room for the wanted size (gVramSearch...) with the lower right corner at `corner`, moved to the left if
+   necessary. Returns the right edge that fits, 0 = no room. The area must end within 0x100 pixels
+   from the left edge of the texture page in which it starts. */
+short VramFitRightEdge(RECT *corner) {
+    short x, bottom, top;
+    short freeLeft, freeRight;
+    short i, left;
 
-    lo = 0x200;
-    hi = 0x400;
-    top = rc->y - gVramSearchHeight;
-    y = rc->y;
-    x = rc->x;
+    freeLeft = VRAM_ALLOC_LEFT;
+    freeRight = VRAM_ALLOC_RIGHT;
+    top = corner->y - gVramSearchHeight;
+    bottom = corner->y;
+    x = corner->x;
     for (i = 0; i < gVramRectCount; i++) {
-        if (gVramRects[i].y < y && top < gVramRects[i].y + gVramRects[i].h) {
+        if (gVramRects[i].y < bottom && top < gVramRects[i].y + gVramRects[i].h) {
             if (x < gVramRects[i].x + gVramRects[i].w) {
-                if (gVramRects[i].x < hi) {
-                    hi = gVramRects[i].x;
+                if (gVramRects[i].x < freeRight) {
+                    freeRight = gVramRects[i].x;
                 }
             } else {
-                if (lo < (short)(gVramRects[i].x + gVramRects[i].w)) {
-                    lo = gVramRects[i].x + gVramRects[i].w;
+                if (freeLeft < (short)(gVramRects[i].x + gVramRects[i].w)) {
+                    freeLeft = gVramRects[i].x + gVramRects[i].w;
                 }
             }
         }
     }
-    w = hi - gVramSearchWidth;
-    if ((hi - (w & 0xFFC0)) << kVramPixelShift[gVramSearchMode] >= 0x100) {
-        w = (hi & ~0x3F) - gVramSearchWidth;
+    left = freeRight - gVramSearchWidth;
+    if ((freeRight - (left & VRAM_PAGE_X_MASK)) << kVramPixelShift[gVramSearchMode] >= 0x100) {
+        left = (freeRight & ~0x3F) - gVramSearchWidth;
     }
-    if (w < lo) {
+    if (left < freeLeft) {
         return 0;
     }
-    rc->y = y;
-    return w + gVramSearchWidth;
+    corner->y = bottom;
+    return left + gVramSearchWidth;
 }
 
-short VramFitBottomEdge(RECT *rc)
-{
-    short x, y, left, top;
-    short lo, hi;
-    short i, w;
+/* The same, moved upwards: returns the bottom edge that fits, 0 = no room. corner->x may move to the left to a page
+   border. */
+short VramFitBottomEdge(RECT *corner) {
+    short right, bottom, left, top;
+    short freeTop, freeBottom;
+    short i, newTop;
 
-    left = rc->x - gVramSearchWidth;
-    x = rc->x;
-    top = rc->y - gVramSearchHeight;
-    y = rc->y;
-    if (((short)x - (left & 0xFFC0)) << kVramPixelShift[gVramSearchMode] > 0x100) {
-        x &= 0xFFC0;
-        left = x - gVramSearchWidth;
+    left = corner->x - gVramSearchWidth;
+    right = corner->x;
+    top = corner->y - gVramSearchHeight;
+    bottom = corner->y;
+    if ((right - (left & VRAM_PAGE_X_MASK)) << kVramPixelShift[gVramSearchMode] > 0x100) {
+        right &= VRAM_PAGE_X_MASK;
+        left = right - gVramSearchWidth;
     }
-    if ((top ^ y) & 0xFF00) {
-        y = gVramSearchHeight + (y & ~0xFF);
+    if ((top ^ bottom) & 0xFF00) {
+        bottom = gVramSearchHeight + (bottom & ~0xFF);
     }
-    lo = 0x100;
-    hi = 0x1FF;
+    freeTop = VRAM_ALLOC_TOP;
+    freeBottom = VRAM_ALLOC_BOTTOM;
     for (i = 0; i < gVramRectCount; i++) {
-        if (gVramRects[i].x < x && left < gVramRects[i].x + gVramRects[i].w) {
-            if (y < gVramRects[i].y + gVramRects[i].h) {
-                if (gVramRects[i].y < hi) {
-                    hi = gVramRects[i].y;
+        if (gVramRects[i].x < right && left < gVramRects[i].x + gVramRects[i].w) {
+            if (bottom < gVramRects[i].y + gVramRects[i].h) {
+                if (gVramRects[i].y < freeBottom) {
+                    freeBottom = gVramRects[i].y;
                 }
             } else {
-                if (lo < (short)(gVramRects[i].y + gVramRects[i].h)) {
-                    lo = gVramRects[i].y + gVramRects[i].h;
+                if (freeTop < (short)(gVramRects[i].y + gVramRects[i].h)) {
+                    freeTop = gVramRects[i].y + gVramRects[i].h;
                 }
             }
         }
     }
-    w = hi - gVramSearchHeight;
-    if (w < lo) {
+    newTop = freeBottom - gVramSearchHeight;
+    if (newTop < freeTop) {
         return 0;
     }
-    rc->x = x;
-    return w + gVramSearchHeight;
+    corner->x = right;
+    return newTop + gVramSearchHeight;
 }
 
-/* Finds a free VRAM area of w x h (w in pixels at the given depth mode). */
-RECT *VramAlloc(short w, short h, short mode)
-{
-    Vec2s pts[1025];
-    short flags[1025];
-    short n;
+/* Reserves a free area for w x h pixels (mode: depth) and returns it. Candidates for the lower right corner are the
+   corner of the whole area and those beside and below the reserved ones, tried from right to left. Stops the game
+   when there is no room. */
+RECT *VramAlloc(short w, short h, short mode) {
+    Vec2s corners[2 * VRAM_RECT_MAX + 1];
+    short below[2 * VRAM_RECT_MAX + 1]; /* 1 = corner below an area: may move up, else to the left */
+    short count;
     short x, y;
     short i, j, k;
-    RECT *r;
-    int s;
+    int shift;
 
     gVramSearchMode = mode;
-    s = kVramPixelShift[mode];
-    pts[0].x = 0x400;
-    pts[0].y = 0x1FF;
+    shift = kVramPixelShift[mode];
+    corners[0].x = VRAM_ALLOC_RIGHT;
+    corners[0].y = VRAM_ALLOC_BOTTOM;
     gVramSearchHeight = h;
-    flags[0] = 0;
-    gVramSearchWidth = (w + (1 << s) - 1) >> s;
-    n = 1;
+    below[0] = 0;
+    gVramSearchWidth = (w + (1 << shift) - 1) >> shift;
+    count = 1;
     x = y = 0;
     for (i = 0; i < gVramRectCount; i++) {
         x = gVramRects[i].x + gVramRects[i].w;
         y = gVramRects[i].y;
-        if (gVramRects[i].y - (short)gVramSearchHeight >= 0x100) {
-            for (j = 0; j < n; j++) {
-                if (pts[j].x < x) {
+        if (gVramRects[i].y - (short)gVramSearchHeight >= VRAM_ALLOC_TOP) {
+            for (j = 0; j < count; j++) {
+                if (corners[j].x < x) {
                     break;
                 }
-                if (x == pts[j].x && pts[j].y < y) {
+                if (x == corners[j].x && corners[j].y < y) {
                     break;
                 }
             }
-            for (k = n; k > j; k--) {
-                pts[k] = pts[k - 1];
-                flags[k] = flags[k - 1];
+            for (k = count; k > j; k--) {
+                corners[k] = corners[k - 1];
+                below[k] = below[k - 1];
             }
-            n++;
-            pts[j].x = x;
-            pts[j].y = y;
-            flags[j] = 0;
+            count++;
+            corners[j].x = x;
+            corners[j].y = y;
+            below[j] = 0;
         }
         y = gVramRects[i].y + gVramRects[i].h;
         x = gVramRects[i].x;
-        if (gVramRects[i].x - (short)gVramSearchWidth >= 0x200) {
-            for (j = 0; j < n; j++) {
-                if (pts[j].x < x) {
+        if (gVramRects[i].x - (short)gVramSearchWidth >= VRAM_ALLOC_LEFT) {
+            for (j = 0; j < count; j++) {
+                if (corners[j].x < x) {
                     break;
                 }
-                if (x == pts[j].x && pts[j].y < y) {
+                if (x == corners[j].x && corners[j].y < y) {
                     break;
                 }
             }
-            for (k = n; k > j; k--) {
-                pts[k] = pts[k - 1];
-                flags[k] = flags[k - 1];
+            for (k = count; k > j; k--) {
+                corners[k] = corners[k - 1];
+                below[k] = below[k - 1];
             }
-            n++;
-            pts[j].x = x;
-            pts[j].y = y;
-            flags[j] = 1;
+            count++;
+            corners[j].x = x;
+            corners[j].y = y;
+            below[j] = 1;
         }
     }
-    for (i = 0; i < n; i++) {
-        if (flags[i] == 0) {
-            x = VramFitRightEdge((RECT *)&pts[i]);
+    for (i = 0; i < count; i++) {
+        if (below[i] == 0) {
+            x = VramFitRightEdge((RECT *)&corners[i]);
             if (x != 0) {
-                y = pts[i].y;
+                y = corners[i].y;
                 break;
             }
         } else {
-            y = VramFitBottomEdge((RECT *)&pts[i]);
+            y = VramFitBottomEdge((RECT *)&corners[i]);
             if (y != 0) {
-                x = pts[i].x;
+                x = corners[i].x;
                 break;
             }
         }
     }
-    if (i < n) {
-        if (gVramRectCount >= 0x200) {
+    if (i < count) {
+        if (gVramRectCount >= VRAM_RECT_MAX) {
             FatalError();
             return NULL;
         }
@@ -257,27 +269,28 @@ RECT *VramAlloc(short w, short h, short mode)
     return NULL;
 }
 
-/* Allocates a 16px-granular slot in CLUT rows 0x1F2..0x1FE (bitmap gClutRowUsage). */
-RECT *ClutAlloc(short w)
-{
-    short k;
-    unsigned short mask;
-    unsigned short bits;
-    short i, j;
+/* Reserves room for a palette of w colors (in steps of 16, at most a row) and returns its place; it is valid until the
+   next call. Stops the game when there is no room. */
+RECT *ClutAlloc(short w) {
+    short blocks;
+    u_short mask;
+    u_short bits;
+    short row, x;
 
-    k = (w + 15) >> 4;
-    mask = ~(0xFFFF << k);
-    for (i = 12; i >= 0; i--) {
-        bits = gClutRowUsage[i];
+    blocks = (w + 15) >> 4;
+    mask = ~(0xFFFF << blocks);
+    for (row = CLUT_ALLOC_ROWS - 1; row >= 0; row--) {
+        bits = gClutRowUsage[row];
         if (bits == 0xFFFF) {
             continue;
         }
-        for (j = 0; j < 17 - k; j++) {
+        for (x = 0; x < 17 - blocks; x++) {
             if ((bits & mask) == 0) {
-                int jj = j;
-                gClutRowUsage[i] |= mask << jj;
-                gClutAllocRect.x = jj << 4;
-                gClutAllocRect.y = i + 0x1F2;
+                int block = x; /* a copy as int: needed for matching */
+
+                gClutRowUsage[row] |= mask << block;
+                gClutAllocRect.x = block << 4;
+                gClutAllocRect.y = row + CLUT_ALLOC_FIRST_ROW;
                 gClutAllocRect.w = w;
                 gClutAllocRect.h = 1;
                 return &gClutAllocRect;
@@ -289,29 +302,28 @@ RECT *ClutAlloc(short w)
     return NULL;
 }
 
-short kPixelsPerVramUnit[4];
-
-/* Uploads a sprite set (CLUTs + images) to VRAM, appends entries to gSpriteDefs.
- * Returns the index of the first new entry. x and w double as the colour count
- * of the current CLUT row and the maximum per row in the first loop. */
-short SpriteSetLoad(void *data)
-{
+/* Puts the palettes and pictures of a sprite set into VRAM and appends its sprites to gSpriteDefs. Returns the index of
+   the first one. All pictures use the last palette.
+   The set starts with the bits per pixel, the number of colors and the offset of the palettes (int), which is also the
+   end of the entries that follow, 12 bytes each: x, y (drawing offset), w, h, offset of the pixels (int; negative:
+   the low 16 bits name the entry with the same picture). */
+short SpriteSetLoad(void *data) {
     short count;
     short first;
     short clut;
     short mode;
     short i;
-    short *p;
-    short *q;
-    int ofs;
-    RECT *r;
-    SpriteDef *e;
+    short *set;
+    short *src;
+    int offset;
+    RECT *rect;
+    SpriteDef *sprite;
     short x, y, w, h;
 
     first = gSpriteDefCount;
-    p = data;
-    count = (*(short *)(p + 2) - 8) / 12;
-    switch (p[0]) {
+    set = data;
+    count = (*(short *)(set + 2) - 8) / 12;
+    switch (set[0]) {
     default:
         mode = 1;
         break;
@@ -327,95 +339,95 @@ short SpriteSetLoad(void *data)
         break;
     }
     clut = 0;
-    if (p[1] != 0) {
-        w = 1 << p[0];
-        q = (short *)((char *)p + *(int *)(p + 2));
-        for (i = p[1]; i > 0; i -= x) {
-            x = i;
+    if (set[1] != 0) {
+        w = 1 << set[0];
+        src = (short *)((char *)set + *(int *)(set + 2));
+        for (i = set[1]; i > 0; i -= x) {
+            x = i; /* colors in this row; w: at most */
             if (w < i) {
                 x = w;
             }
-            r = ClutAlloc(x);
-            LoadImage(r, q);
-            q += x;
-            clut = GetClut(r->x, r->y);
+            rect = ClutAlloc(x);
+            LoadImage(rect, src);
+            src += x;
+            clut = GetClut(rect->x, rect->y);
         }
     }
-    q = p + 4;
+    src = set + 4;
     for (i = 0; i < count; i++) {
-        x = *q++;
-        y = *q++;
-        w = *q++;
-        h = *q++;
-        ofs = *(int *)q;
-        q += 2;
-        if (ofs < 0) {
-            if (gSpriteDefCount >= 0x100) {
+        x = *src++;
+        y = *src++;
+        w = *src++;
+        h = *src++;
+        offset = *(int *)src;
+        src += 2;
+        if (offset < 0) {
+            if (gSpriteDefCount >= SPRITE_DEF_MAX) {
                 FatalError();
             }
-            gSpriteDefs[gSpriteDefCount] = gSpriteDefs[first + (unsigned short)ofs];
+            gSpriteDefs[gSpriteDefCount] = gSpriteDefs[first + (u_short)offset];
             gSpriteDefCount++;
         } else {
-            r = VramAlloc(w, h, mode);
-            LoadImage(r, (char *)p + ofs);
-            if (gSpriteDefCount >= 0x100) {
+            rect = VramAlloc(w, h, mode);
+            LoadImage(rect, (char *)set + offset);
+            if (gSpriteDefCount >= SPRITE_DEF_MAX) {
                 FatalError();
             }
-            e = &gSpriteDefs[gSpriteDefCount];
-            e->x = x;
-            e->y = y;
-            e->w = w;
-            e->h = h;
+            sprite = &gSpriteDefs[gSpriteDefCount];
+            sprite->x = x;
+            sprite->y = y;
+            sprite->w = w;
+            sprite->h = h;
             gSpriteDefCount++;
-            x = r->x;
-            y = r->y;
-            e->tpage = GetTPage(mode, 0, x & 0xFFC0, r->y & 0xFF00);
-            e->u = (x - (x & 0xFFC0)) * kPixelsPerVramUnit[mode];
-            e->v = y & 0xFF;
-            e->clut = clut;
+            x = rect->x;
+            y = rect->y;
+            sprite->tpage = GetTPage(mode, 0, x & VRAM_PAGE_X_MASK, rect->y & 0xFF00);
+            sprite->u = (x - (x & VRAM_PAGE_X_MASK)) * kPixelsPerVramUnit[mode];
+            sprite->v = y & 0xFF;
+            sprite->clut = clut;
         }
     }
     return first;
 }
 
-void BackgroundLoadTextures(short n)
-{
-    RECT r;
+/* Clears the right half of VRAM and loads the common textures and those of an area (0-3). */
+void BackgroundLoadTextures(short area) {
+    RECT rect;
 
-    r.x = 0x200;
-    r.y = 0;
-    r.w = 0x200;
-    r.h = 0x200;
-    ClearImage(&r, 0, 0, 0);
+    rect.x = 0x200;
+    rect.y = 0;
+    rect.w = 0x200;
+    rect.h = 0x200;
+    ClearImage(&rect, 0, 0, 0);
     TimArchiveLoad("\\BGS.BIN;1", kCommonTimList);
-    TimArchiveLoad(kBackgroundFileNames[n], kBackgroundTimLists[n]);
-    gWallPatternMode = kWallPatternModes[n];
+    TimArchiveLoad(kBackgroundFileNames[area], kBackgroundTimLists[area]);
+    gWallPatternMode = kWallPatternModes[area];
 }
 
-void SpriteDefsReset(void)
-{
+/* Forgets all sprites; at the start of a stage. */
+void SpriteDefsReset(void) {
     gSpriteDefCount = 0;
 }
 
-void VramAllocInit(void)
-{
+/* Allocates the list of areas if there is none, dropping cached files when the heap is full, and makes all free. */
+void VramAllocInit(void) {
     short i;
 
     if (gVramRects == NULL) {
-        while ((gVramRects = HeapAlloc(0x1000)) == NULL) {
+        while ((gVramRects = HeapAlloc(VRAM_RECT_MAX * sizeof(RECT))) == NULL) {
             if (FileCacheEvict() != 0) {
                 FatalError();
             }
         }
     }
     gVramRectCount = 0;
-    for (i = 0; i < 13; i++) {
+    for (i = 0; i < CLUT_ALLOC_ROWS; i++) {
         gClutRowUsage[i] = 0;
     }
 }
 
-void VramAllocFree(void)
-{
+/* Frees the list of areas, when the uploads are done. */
+void VramAllocFree(void) {
     DrawSync(0);
     if (gVramRects != NULL) {
         HeapFree(gVramRects);
@@ -423,6 +435,6 @@ void VramAllocFree(void)
     }
 }
 
-void StageInitStub(void)
-{
+/* Called at the start of the stage loop. */
+void StageInitStub(void) {
 }

@@ -1,240 +1,242 @@
+/* Lifts: collision tiles of the blocks, the loop lifts, and the load and movement of the load lifts.
+   The update of the load lifts is in load_lift.c. */
+
 #include "common.h"
 #include "game/gimmick.h"
 #include "game/map.h"
 #include "game/player.h"
 #include "game/util.h"
 
-unsigned char *gMapShapes; /* map layer A (tile bytes), row stride gMapWidth */
-unsigned char *gMapAttrs; /* map layer B (collision?) */
-short gMapWidth; /* map row stride (tiles) */
+/* Defined here: reached through $gp */
+u_char *gMapShapes;
+u_char *gMapAttrs;
+short gMapWidth;
 
-short MathAtan2(short dx, short dy);
+short MathAtan2(short x, short y); /* not in util.h: some files need another declaration */
 
-void LiftStampTiles(short x, short y, int v, short h, short t)
-{
+/* Writes a lift block (6 tiles wide, 0x18 pixels high: 3 or 4 rows) with its shapes and the number `surface` into
+   the collision layers. Rows outside of the shaft are left out. movesDown: 1 = the block moves down. */
+void LiftStampTiles(short tile, short pixelY, int surface, short shaftHeight, short movesDown) {
     int row;
-    short r;
-    unsigned char *p;
-    unsigned char *q;
+    short firstRow;
+    u_char *shape;
+    u_char *attr;
 
-    row = y >> 3;
-    x += ((unsigned short)gMapWidth) * row;
-    p = gMapShapes + x;
-    q = gMapAttrs + x;
-    r = row;
-    if (r >= h) {
+    row = pixelY >> 3;
+    tile += (short)row * gMapWidth;
+    shape = gMapShapes + tile;
+    attr = gMapAttrs + tile;
+    firstRow = row;
+    if (firstRow >= shaftHeight) {
         return;
     }
-    if (r >= 0) {
-        p[0] = p[1] = p[2] = p[3] = p[4] = p[5] = kLiftTopTiles[t + (y & 7)];
-        q[0] = q[1] = q[2] = q[3] = q[4] = q[5] = v;
+    if (firstRow >= 0) {
+        shape[0] = shape[1] = shape[2] = shape[3] = shape[4] = shape[5] = kLiftTopTiles[movesDown + (pixelY & 7)];
+        attr[0] = attr[1] = attr[2] = attr[3] = attr[4] = attr[5] = surface;
     }
-    p += (short)((unsigned short)gMapWidth);
-    q += (short)((unsigned short)gMapWidth);
-    if (row + 1 >= h) {
+    shape += gMapWidth;
+    attr += gMapWidth;
+    if (row + 1 >= shaftHeight) {
         return;
     }
     if (row + 1 >= 0) {
-        p[0] = p[1] = p[2] = p[3] = p[4] = p[5] = 8;
-        q[0] = q[1] = q[2] = q[3] = q[4] = q[5] = v;
+        shape[0] = shape[1] = shape[2] = shape[3] = shape[4] = shape[5] = TILE_SHAPE_FULL;
+        attr[0] = attr[1] = attr[2] = attr[3] = attr[4] = attr[5] = surface;
     }
-    p += (short)((unsigned short)gMapWidth);
-    q += (short)((unsigned short)gMapWidth);
-    if (row + 2 >= h) {
+    shape += gMapWidth;
+    attr += gMapWidth;
+    if (row + 2 >= shaftHeight) {
         return;
     }
     if (row + 2 >= 0) {
-        p[0] = p[1] = p[2] = p[3] = p[4] = p[5] = 8;
-        q[0] = q[1] = q[2] = q[3] = q[4] = q[5] = v;
+        shape[0] = shape[1] = shape[2] = shape[3] = shape[4] = shape[5] = TILE_SHAPE_FULL;
+        attr[0] = attr[1] = attr[2] = attr[3] = attr[4] = attr[5] = surface;
     }
-    p += (short)((unsigned short)gMapWidth);
-    q += (short)((unsigned short)gMapWidth);
-    if (row + 3 >= h) {
+    shape += gMapWidth;
+    attr += gMapWidth;
+    if (row + 3 >= shaftHeight) {
         return;
     }
     if (row + 3 >= 0) {
-        p[0] = p[1] = p[2] = p[3] = p[4] = p[5] = kLiftBottomTiles[t + (y & 7)];
-        if (kLiftBottomTiles[y & 7] != 0) {
-            q[0] = q[1] = q[2] = q[3] = q[4] = q[5] = v;
+        shape[0] = shape[1] = shape[2] = shape[3] = shape[4] = shape[5] = kLiftBottomTiles[movesDown + (pixelY & 7)];
+        if (kLiftBottomTiles[pixelY & 7] != 0) {
+            attr[0] = attr[1] = attr[2] = attr[3] = attr[4] = attr[5] = surface;
         }
     }
 }
 
-/* 4 insns differ: the original looks like a fully unrolled 4-iteration loop
- * (r = row + i); our cse uses r instead of row for row + 1. */
-void LiftClearTiles(short x, short y, short h, short unused)
-{
-    int row;
-    short r;
-    unsigned char *p;
-    unsigned char *q;
+/* Clears the 4 rows of tiles that a block at pixelY can touch. */
+void LiftClearTiles(short tile, short pixelY, short shaftHeight, short unused) {
+    int firstRow;
+    short row;
+    u_char *shape;
+    u_char *attr;
 
-    row = y >> 3;
-    x += ((unsigned short)gMapWidth) * row;
-    p = gMapShapes + x;
-    q = gMapAttrs + x;
-    r = row;
-    if (r >= h) {
+    firstRow = pixelY >> 3;
+    tile += (short)firstRow * gMapWidth;
+    shape = gMapShapes + tile;
+    attr = gMapAttrs + tile;
+    row = firstRow;
+    if (row >= shaftHeight) {
         return;
     }
-    if (r >= 0) {
-        p[0] = p[1] = p[2] = p[3] = p[4] = p[5] = 0;
-        q[0] = q[1] = q[2] = q[3] = q[4] = q[5] = 0;
+    if (row >= 0) {
+        shape[0] = shape[1] = shape[2] = shape[3] = shape[4] = shape[5] = 0;
+        attr[0] = attr[1] = attr[2] = attr[3] = attr[4] = attr[5] = 0;
     }
-    p += (short)((unsigned short)gMapWidth);
-    q += (short)((unsigned short)gMapWidth);
-    r = row + 1;
-    if (r >= h) {
+    shape += gMapWidth;
+    attr += gMapWidth;
+    row = firstRow + 1;
+    if (row >= shaftHeight) {
         return;
     }
-    if (r >= 0) {
-        p[0] = p[1] = p[2] = p[3] = p[4] = p[5] = 0;
-        q[0] = q[1] = q[2] = q[3] = q[4] = q[5] = 0;
+    if (row >= 0) {
+        shape[0] = shape[1] = shape[2] = shape[3] = shape[4] = shape[5] = 0;
+        attr[0] = attr[1] = attr[2] = attr[3] = attr[4] = attr[5] = 0;
     }
-    p += (short)((unsigned short)gMapWidth);
-    q += (short)((unsigned short)gMapWidth);
-    r = row + 2;
-    if (r >= h) {
+    shape += gMapWidth;
+    attr += gMapWidth;
+    row = firstRow + 2;
+    if (row >= shaftHeight) {
         return;
     }
-    if (r >= 0) {
-        p[0] = p[1] = p[2] = p[3] = p[4] = p[5] = 0;
-        q[0] = q[1] = q[2] = q[3] = q[4] = q[5] = 0;
+    if (row >= 0) {
+        shape[0] = shape[1] = shape[2] = shape[3] = shape[4] = shape[5] = 0;
+        attr[0] = attr[1] = attr[2] = attr[3] = attr[4] = attr[5] = 0;
     }
-    p += (short)((unsigned short)gMapWidth);
-    q += (short)((unsigned short)gMapWidth);
-    r = row + 3;
-    if (r >= h) {
+    shape += gMapWidth;
+    attr += gMapWidth;
+    row = firstRow + 3;
+    if (row >= shaftHeight) {
         return;
     }
-    if (r >= 0) {
-        p[0] = p[1] = p[2] = p[3] = p[4] = p[5] = 0;
-        q[0] = q[1] = q[2] = q[3] = q[4] = q[5] = 0;
+    if (row >= 0) {
+        shape[0] = shape[1] = shape[2] = shape[3] = shape[4] = shape[5] = 0;
+        attr[0] = attr[1] = attr[2] = attr[3] = attr[4] = attr[5] = 0;
     }
 }
 
-/* Logic/structure match; register allocation of y vs (y >> 3) is swapped
- * (orig: row in $a1, y copy in $t2), 13 insns differ. */
-void TallLiftStampTiles(short x, short y, int v, short h, short t)
-{
-    int row;
-    short r;
+/* LiftStampTiles for the tall block: 3 tiles wide, 0x30 pixels high. */
+void TallLiftStampTiles(short tile, short pixelY, int surface, short shaftHeight, short movesDown) {
+    int firstRow;
+    short row;
     short i;
-    unsigned char *p;
-    unsigned char *q;
+    u_char *shape;
+    u_char *attr;
 
-    row = y >> 3;
-    x += ((unsigned short)gMapWidth) * row;
-    p = gMapShapes + x;
-    q = gMapAttrs + x;
-    r = row;
-    if (r >= h) {
+    firstRow = pixelY >> 3;
+    tile += (short)firstRow * gMapWidth;
+    shape = gMapShapes + tile;
+    attr = gMapAttrs + tile;
+    row = firstRow;
+    if (row >= shaftHeight) {
         return;
     }
-    if (r >= 0) {
-        p[0] = p[1] = p[2] = kTallLiftTopTiles[t + (y & 7)];
-        q[0] = q[1] = q[2] = v;
+    if (row >= 0) {
+        shape[0] = shape[1] = shape[2] = kTallLiftTopTiles[movesDown + (pixelY & 7)];
+        attr[0] = attr[1] = attr[2] = surface;
     }
-    p += (short)((unsigned short)gMapWidth);
-    q += (short)((unsigned short)gMapWidth);
+    shape += gMapWidth;
+    attr += gMapWidth;
     for (i = 0; i < 5; i++) {
-        if (++r >= h) {
+        if (++row >= shaftHeight) {
             return;
         }
-        if (r >= 0) {
-            p[0] = p[1] = p[2] = 8;
-            q[0] = q[1] = q[2] = v;
+        if (row >= 0) {
+            shape[0] = shape[1] = shape[2] = TILE_SHAPE_FULL;
+            attr[0] = attr[1] = attr[2] = surface;
         }
-        p += (short)((unsigned short)gMapWidth);
-        q += (short)((unsigned short)gMapWidth);
+        shape += gMapWidth;
+        attr += gMapWidth;
     }
-    if (++r >= h) {
+    if (++row >= shaftHeight) {
         return;
     }
-    if (r >= 0) {
-        p[0] = p[1] = p[2] = kTallLiftBottomTiles[t + (y & 7)];
-        if (kTallLiftBottomTiles[y & 7] != 0) {
-            q[0] = q[1] = q[2] = v;
+    if (row >= 0) {
+        shape[0] = shape[1] = shape[2] = kTallLiftBottomTiles[movesDown + (pixelY & 7)];
+        if (kTallLiftBottomTiles[pixelY & 7] != 0) {
+            attr[0] = attr[1] = attr[2] = surface;
         }
     }
 }
 
-void LoopLiftUpdate(Lift *o, short id)
-{
+/* Moves the endless chains of a loop lift by at most one pixel and rewrites their tiles. The blocks of a shaft
+   repeat every `spacing` pixels; the first one starts a block height above the shaft. */
+void LoopLiftUpdate(Lift *lift, short surface) {
     short i;
-    short off;
-    short yy;
-    short h;
+    short tile;
+    short y;
+    short height;
 
-    if ((short)((unsigned short)o->speed) >= 0) {
-        o->speedAccum += ((unsigned short)o->speed);
-        if (o->speedAccum & 0xFF00) {
-            o->speedAccum &= 0xFF;
-            for (i = 0; i < 8; i++) {
-                if (o->height[i] != 0) {
-                    o->pos[i]--;
-                    if (o->pos[i] < 0) {
-                        o->pos[i] = ((unsigned short)o->spacing[i]) - 1;
+    if (lift->speed >= 0) {
+        lift->speedAccum += lift->speed;
+        if (lift->speedAccum & 0xFF00) {
+            lift->speedAccum &= 0xFF;
+            for (i = 0; i < GIMMICK_SHAFT_MAX; i++) {
+                if (lift->height[i] != 0) {
+                    lift->pos[i]--;
+                    if (lift->pos[i] < 0) {
+                        lift->pos[i] = lift->spacing[i] - 1;
                     }
-                    off = o->tileX[i] + o->tileY[i] * ((unsigned short)gMapWidth);
-                    h = o->height[i];
-                    for (yy = o->pos[i] - 0x18; yy < h * 8; yy += ((unsigned short)o->spacing[i])) {
-                        LiftStampTiles(off, yy, id, h, 0);
+                    tile = lift->tileX[i] + lift->tileY[i] * gMapWidth;
+                    height = lift->height[i];
+                    for (y = lift->pos[i] - LIFT_BLOCK_HEIGHT; y < height * 8; y += lift->spacing[i]) {
+                        LiftStampTiles(tile, y, surface, height, 0);
                     }
                 }
             }
-            gTileAttrMoveY[id] = -1;
+            gTileAttrMoveY[surface] = -1;
         } else {
-            gTileAttrMoveY[id] = 0;
+            gTileAttrMoveY[surface] = 0;
         }
     } else {
-        o->speedAccum -= ((unsigned short)o->speed);
-        if (o->speedAccum & 0xFF00) {
-            o->speedAccum &= 0xFF;
-            for (i = 0; i < 8; i++) {
-                if (o->height[i] != 0) {
-                    o->pos[i]++;
-                    if (o->pos[i] >= (short)((unsigned short)o->spacing[i])) {
-                        o->pos[i] = 0;
+        lift->speedAccum -= lift->speed;
+        if (lift->speedAccum & 0xFF00) {
+            lift->speedAccum &= 0xFF;
+            for (i = 0; i < GIMMICK_SHAFT_MAX; i++) {
+                if (lift->height[i] != 0) {
+                    lift->pos[i]++;
+                    if (lift->pos[i] >= lift->spacing[i]) {
+                        lift->pos[i] = 0;
                     }
-                    off = o->tileX[i] + o->tileY[i] * ((unsigned short)gMapWidth);
-                    h = o->height[i];
-                    for (yy = o->pos[i] - 0x18; yy < h * 8; yy += ((unsigned short)o->spacing[i])) {
-                        LiftStampTiles(off, yy, id, h, 1);
+                    tile = lift->tileX[i] + lift->tileY[i] * gMapWidth;
+                    height = lift->height[i];
+                    for (y = lift->pos[i] - LIFT_BLOCK_HEIGHT; y < height * 8; y += lift->spacing[i]) {
+                        LiftStampTiles(tile, y, surface, height, 1);
                     }
                 }
             }
-            gTileAttrMoveY[id] = 1;
+            gTileAttrMoveY[surface] = 1;
         } else {
-            gTileAttrMoveY[id] = 0;
+            gTileAttrMoveY[surface] = 0;
         }
     }
 }
 
-void LoopLiftDraw(Lift *o, short arg1)
-{
+/* Draws the blocks of a loop lift that are on the screen; one pixel lower while it moves down. */
+void LoopLiftDraw(Lift *lift, short surface) {
     short i;
-    short f;
-    short px;
-    short py;
-    short sy;
-    short hh;
-    short yy;
-    unsigned short h;
+    short movesDown;
+    short x;
+    short shaftY;
+    short y;
+    short shaftHeight;
+    short pos;
 
-    f = ((unsigned short)o->speed) >> 15;
-    for (i = 0; i < 8; i++) {
-        h = o->height[i];
-        if (o->height[i] != 0) {
-            px = o->tileX[i] * 8;
-            py = o->tileY[i] * 8;
-            if (gCameraX < px + 0x45 && !(px - 0x15 > gCameraX + 0x140)) {
-                yy = o->pos[i] + (short)(f - 0x18);
-                hh = h << 3;
-                for (; yy < hh + 0x10; yy += ((unsigned short)o->spacing[i])) {
-                    sy = py + yy;
-                    if (sy + 0x27 > gCameraY && !(sy - 0xF > gCameraY + 0xE0)) {
-                        LiftDrawClipped(px, sy, py, hh, o->spriteIndex, arg1);
+    movesDown = lift->speed < 0;
+    for (i = 0; i < GIMMICK_SHAFT_MAX; i++) {
+        if (lift->height[i] != 0) {
+            x = TILES_TO_PIXELS(lift->tileX[i]);
+            shaftY = TILES_TO_PIXELS(lift->tileY[i]);
+            if (gCameraX < x + LIFT_BLOCK_WIDTH + GIMMICK_MARGIN_X &&
+                x - GIMMICK_MARGIN_X <= gCameraX + SCREEN_WIDTH) {
+                pos = (short)(movesDown - LIFT_BLOCK_HEIGHT) + lift->pos[i];
+                shaftHeight = TILES_TO_PIXELS(lift->height[i]);
+                for (; pos < shaftHeight + 0x10; pos += lift->spacing[i]) {
+                    y = shaftY + pos;
+                    if (y + LIFT_BLOCK_HEIGHT + GIMMICK_MARGIN_Y > gCameraY &&
+                        y - GIMMICK_MARGIN_Y <= gCameraY + SCREEN_HEIGHT) {
+                        LiftDrawClipped(x, y, shaftY, shaftHeight, lift->spriteIndex, surface);
                     }
                 }
             }
@@ -242,45 +244,46 @@ void LoopLiftDraw(Lift *o, short arg1)
     }
 }
 
-short RopeGetPullOnSurface(short id, Player *p)
-{
+/* Vertical pull of the hooked line on a surface, positive = down: vertical part of the directions to the
+   neighbours of each line node that touches it, times how far the line is stretched (0-0x20 pixels). */
+short RopeGetPullOnSurface(short surface, Player *player) {
     int sum;
     short i;
-    RopeNode *r;
-    short a;
+    RopeNode *node;
+    short angle;
 
-    if ((p->ropeState & 0xC000) != 0xC000) {
+    if ((player->ropeState & (ROPE_OUT | ROPE_HOOKED)) != (ROPE_OUT | ROPE_HOOKED)) {
         return 0;
     }
     sum = 0;
-    r = p->ropeNodes;
-    for (i = 0; i <= p->ropeNodeCount; i++) {
-        if (r->tileAttr == id) {
+    node = player->ropeNodes;
+    for (i = 0; i <= player->ropeNodeCount; i++) {
+        if (node->tileAttr == surface) {
             if (i == 0) {
-                a = MathAtan2(r[1].x - r->x, r[1].y - r->y);
-                sum += kSinTable[(a - 0x100) & 0x3FF];
-                if (r->flags & 0x8000) {
-                    a = (r->flags & 0xFF) * 4;
-                    if (r->flags & 0x2000) {
-                        a -= 0x100;
+                angle = MathAtan2(node[1].x - node->x, node[1].y - node->y);
+                sum += kSinTable[(angle - ANGLE_QUARTER) & ANGLE_MASK];
+                if (node->flags & ROPE_NODE_WRAPPED) {
+                    angle = (node->flags & ROPE_NODE_ANGLE_MASK) * 4;
+                    if (node->flags & ROPE_NODE_SIDE) {
+                        angle -= ANGLE_QUARTER;
                     } else {
-                        a += 0x100;
+                        angle += ANGLE_QUARTER;
                     }
-                    sum += kSinTable[a & 0x3FF];
+                    sum += kSinTable[angle & ANGLE_MASK];
                 }
-            } else if (r->flags & 0x8000) {
-                a = MathAtan2(r[1].x - r->x, r[1].y - r->y);
-                sum += kSinTable[(a - 0x100) & 0x3FF];
-                a = MathAtan2(r[-1].x - r->x, r[-1].y - r->y);
-                sum += kSinTable[(a - 0x100) & 0x3FF];
+            } else if (node->flags & ROPE_NODE_WRAPPED) {
+                angle = MathAtan2(node[1].x - node->x, node[1].y - node->y);
+                sum += kSinTable[(angle - ANGLE_QUARTER) & ANGLE_MASK];
+                angle = MathAtan2(node[-1].x - node->x, node[-1].y - node->y);
+                sum += kSinTable[(angle - ANGLE_QUARTER) & ANGLE_MASK];
             }
         }
-        r++;
+        node++;
     }
     if (sum == 0) {
         return 0;
     }
-    i = p->ropeLength - p->ropeRestLength - 4;
+    i = player->ropeLength - player->ropeRestLength - 4; /* now the stretch */
     if (i < 0) {
         i = 0;
     }
@@ -290,125 +293,125 @@ short RopeGetPullOnSurface(short id, Player *p)
     return sum * i / 1024;
 }
 
-void LoadLiftApplyLoad(Lift *o, short id, short target)
-{
-    Player *p;
-    short a;
-    short d;
-    short s;
-    short ny;
-    RopeNode *r;
+/* Changes the speed of a load lift: weight and landing speed of the player when he stands or hangs on it, the
+   pull of the line, and 2 per frame back towards restSpeed. */
+void LoadLiftApplyLoad(Lift *lift, short surface, short restSpeed) {
+    Player *player;
+    short angle;
+    short stretch;
+    short sine;
+    RopeNode *node;
 
-    p = &gPlayer;
-    if (p->floorAttr == id && (((unsigned short)p->flags) & 0x1002)) {
-        o->speed += 8 + (p->prevVy >> 3);
-        if ((p->ropeState & 0xC000) == 0xC000) {
-            r = &p->ropeNodes[p->ropeNodeCount];
-            a = MathAtan2(r[0].x - r[1].x, r[0].y - r[1].y);
-            s = kSinTable[(a - 0x100) & 0x3FF];
-            d = p->ropeLength - p->ropeRestLength - 4;
-            if (d < 0) {
-                d = 0;
+    player = &gPlayer;
+    if (player->floorAttr == surface && (player->flags & (PLAYER_ON_LEDGE | PLAYER_ON_GROUND))) {
+        lift->speed += 8 + (player->prevVy >> 3);
+        if ((player->ropeState & (ROPE_OUT | ROPE_HOOKED)) == (ROPE_OUT | ROPE_HOOKED)) {
+            node = &player->ropeNodes[player->ropeNodeCount];
+            angle = MathAtan2(node[0].x - node[1].x, node[0].y - node[1].y);
+            sine = kSinTable[(angle - ANGLE_QUARTER) & ANGLE_MASK];
+            stretch = player->ropeLength - player->ropeRestLength - 4;
+            if (stretch < 0) {
+                stretch = 0;
             }
-            if (d >= 0x20) {
-                d = 0x20;
+            if (stretch >= 0x20) {
+                stretch = 0x20;
             }
-            o->speed += s * d / 1024;
+            lift->speed += sine * stretch / 1024;
         }
     }
-    o->speed += RopeGetPullOnSurface(id, p);
-    if (o->speed > target) {
-        o->speed -= 2;
-        if (o->speed < target) {
-            o->speed = target;
+    lift->speed += RopeGetPullOnSurface(surface, player);
+    if (lift->speed > restSpeed) {
+        lift->speed -= 2;
+        if (lift->speed < restSpeed) {
+            lift->speed = restSpeed;
         }
-    } else if (o->speed < target) {
-        o->speed += 2;
-        if (o->speed > target) {
-            o->speed = target;
+    } else if (lift->speed < restSpeed) {
+        lift->speed += 2;
+        if (lift->speed > restSpeed) {
+            lift->speed = restSpeed;
         }
     }
-    if (o->speed < -o->maxSpeed) {
-        o->speed = -o->maxSpeed;
+    if (lift->speed < -lift->maxSpeed) {
+        lift->speed = -lift->maxSpeed;
     }
-    if (o->speed > o->maxSpeed) {
-        o->speed = o->maxSpeed;
+    if (lift->speed > lift->maxSpeed) {
+        lift->speed = lift->maxSpeed;
     }
 }
 
-void LoadLiftMoveTiles(Lift *o, short v, short y, short y2, short clear, short yofs)
-{
+/* Puts the blocks of a load lift to newPos in all shafts and rewrites the tiles. The positions are those of the
+   lower edge. clear: not 0 = clear the tiles at oldPos first. */
+void LoadLiftMoveTiles(Lift *lift, short surface, short newPos, short oldPos, short clear, short blockHeight) {
     short i;
-    int f;
-    short yy;
-    short tx;
-    short h;
+    int travel;
+    short y;
+    short tile;
+    short height;
 
-    f = o->travel;
-    for (i = 0; i < 8; i++) {
-        if (o->height[i] == 0) {
+    travel = lift->travel;
+    for (i = 0; i < GIMMICK_SHAFT_MAX; i++) {
+        if (lift->height[i] == 0) {
             continue;
         }
-        o->pos[i] = y;
-        tx = o->tileX[i] + o->tileY[i] * ((unsigned short)gMapWidth);
-        h = o->height[i];
-        if (f != 0) {
+        lift->pos[i] = newPos;
+        tile = lift->tileX[i] + lift->tileY[i] * gMapWidth;
+        height = lift->height[i];
+        if (travel != 0) {
             if (clear) {
-                LiftClearTiles(tx, y2 - yofs, h, 0);
+                LiftClearTiles(tile, oldPos - blockHeight, height, 0);
             }
-            LiftStampTiles(tx, y - yofs, v, h, 0);
+            LiftStampTiles(tile, newPos - blockHeight, surface, height, 0);
         } else {
-            for (yy = y - yofs; yy < h * 8; yy += ((unsigned short)o->spacing[i])) {
+            for (y = newPos - blockHeight; y < height * 8; y += lift->spacing[i]) {
                 if (clear) {
-                    LiftClearTiles(tx, y2 + (yy - y), h, 0);
+                    LiftClearTiles(tile, oldPos + (y - newPos), height, 0);
                 }
-                LiftStampTiles(tx, yy, v, h, 0);
+                LiftStampTiles(tile, y, surface, height, 0);
             }
         }
     }
 }
 
-void TallLoadLiftMoveTiles(Lift *o, short v, short y, short y2, short clear, short yofs)
-{
+/* LoadLiftMoveTiles for the tall blocks; without the endless chains. */
+void TallLoadLiftMoveTiles(Lift *lift, short surface, short newPos, short oldPos, short clear, short blockHeight) {
     short i;
     short j;
-    short r;
-    int row;
-    short tx;
-    short h;
-    unsigned short w;
-    unsigned char *p;
-    unsigned char *q;
+    short row;
+    int firstRow;
+    short shaftTile;
+    short height;
+    u_char *shape;
+    u_char *attr;
 
-    for (i = 0; i < 8; i++) {
-        if (o->height[i] == 0) {
+    for (i = 0; i < GIMMICK_SHAFT_MAX; i++) {
+        if (lift->height[i] == 0) {
             continue;
         }
-        o->pos[i] = y;
-        tx = o->tileX[i] + o->tileY[i] * ((unsigned short)gMapWidth);
-        w = ((unsigned short)gMapWidth);
-        h = o->height[i];
+        lift->pos[i] = newPos;
+        shaftTile = lift->tileX[i] + lift->tileY[i] * gMapWidth;
+        height = lift->height[i];
         if (clear) {
-            short off;
+            short tile;
 
-            row = (short)(y2 - yofs) >> 3;
-            off = tx + w * row;
-            p = gMapShapes + off;
-            q = gMapAttrs + off;
-            r = row;
+            /* the same as TallLiftClearTiles (gimmick_util.c) */
+            firstRow = (short)(oldPos - blockHeight) >> 3;
+            tile = shaftTile + gMapWidth * (short)firstRow;
+            shape = gMapShapes + tile;
+            attr = gMapAttrs + tile;
+            row = firstRow;
             for (j = 0; j < 7; j++) {
-                if (r >= h) {
+                if (row >= height) {
                     break;
                 }
-                if (r >= 0) {
-                    p[0] = p[1] = p[2] = 0;
-                    q[0] = q[1] = q[2] = 0;
+                if (row >= 0) {
+                    shape[0] = shape[1] = shape[2] = 0;
+                    attr[0] = attr[1] = attr[2] = 0;
                 }
-                r++;
-                p += (short)((unsigned short)gMapWidth);
-                q += (short)((unsigned short)gMapWidth);
+                row++;
+                shape += gMapWidth;
+                attr += gMapWidth;
             }
         }
-        TallLiftStampTiles(tx, y - yofs, v, h, 0);
+        TallLiftStampTiles(shaftTile, newPos - blockHeight, surface, height, 0);
     }
 }

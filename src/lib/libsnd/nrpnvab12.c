@@ -1,13 +1,9 @@
+/* libsnd nrpnvab12.c: NRPN attribute 12: direction of the sustain rate, 1-63 up, 64-127 down.
+   Library bug: the other members of adsr are never set. */
+
 #include "libsnd/libsnd_int.h"
 
-/* _SsSetNrpnVabAttr12 */
-void _SsSetNrpnVabAttr12(vab_id, prog, tone, vagatr, fn, data)
-short vab_id;
-short prog;
-short tone;
-VagAtr vagatr;
-short fn;
-int data;
+void _SsSetNrpnVabAttr12(short vab_id, short prog, short tone, VagAtr vagatr, short fn, int data)
 {
     ADSR adsr;
 

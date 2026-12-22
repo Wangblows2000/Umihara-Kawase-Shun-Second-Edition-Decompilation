@@ -13,7 +13,7 @@ void MusicPlay(short song);
 /* (short speed); no parameters here because callers pass int values: */
 void MusicFadeOut();
 void MusicResetVolume(void);
-void MusicSetPauseVolume(short paused);
+void MusicSetPauseVolume(short isRunning); /* 0 = paused: quieter */
 
 #define MUSIC_NONE (-1)
 #define MUSIC_BUFFER_SIZE 0x8000
@@ -30,9 +30,9 @@ extern char gSeqAttrTable[]; /* work area of SsSetTableSize for one sequence */
 
 extern char *kMusicVabNames[];    /* [4] \MUSIC\UMIS_01.VB ... */
 extern char *kMusicSeqNames[];    /* [4] \MUSIC\UMIS_01.VQ ... */
-extern short kMusicReverbTypes[]; /* [4] */
+extern short kMusicReverbTypes[]; /* [4] SS_REV_TYPE_* */
 extern short kMusicReverbDepths[]; /* [4] */
-extern short kMusicFadeTimes[3];  /* ticks */
+extern short kMusicFadeTimes[3];  /* ticks: 360, 240, 120 */
 
 /* ---- Sound effects ---- */
 
@@ -56,6 +56,9 @@ void SoundStopAllSe(void);
 #define SE_CONFIRM 0x14
 #define SE_CURSOR 0x15
 #define SE_PAUSE 0x16
+#define SE_SPLASH_SMALL 0x17 /* splashes: 0x16 + ObjectDef.splashKind (1-3) */
+#define SE_SPLASH_MEDIUM 0x18
+#define SE_SPLASH_LARGE 0x19
 #define SE_SHOOT 0x1A        /* fish that spits */
 #define SE_BUCKET_THROW 0x1B /* buckets, legged barrel */
 #define SE_PUFF 0x1C         /* an object appears */
@@ -78,7 +81,6 @@ typedef struct {
 #define SE_FIRST_VOICE 22 /* SPU voice */
 
 extern SeEntry kSeTable[];
-extern char kSeFileName[];     /* "\\U3SE.BIN;1" */
 extern u_long gSeSampleAddrs[]; /* [24] place of each sample in the SPU memory */
 extern short gSeSampleCount;
 extern int gSeSpuBase, gSeSpuSize; /* SPU memory of the samples */
@@ -90,6 +92,9 @@ extern int gSoundUnused;       /* only set to 0 */
 /* ---- XA tracks from the CD ---- */
 
 void XaPlayTrack(short track);
+#define XA_NONE (-1) /* only stops */
+#define XA_GAME_OVER 0
+#define XA_RANKING 4 /* name entry of the ranking */
 void XaUpdateLoop(void);
 void XaStopLoopCheck(void);
 void XaRestart(void);
@@ -98,7 +103,7 @@ extern int gXaStartPos, gXaEndPos; /* sectors of the track */
 extern int gXaCurrentPos;    /* last known sector */
 extern short gXaPollTimer;   /* frame counter of the position check, -1 = off */
 extern char *kXaFileNames[]; /* [5] CM.XA (tracks 0-3), U3MUS.XA (track 4) */
-extern u_char kXaChannels[][2]; /* [5] channel, not used */
+extern u_char kXaChannels[][2]; /* [5] [0] = channel, [1] = 0, not used */
 extern int kXaLengths[];     /* [5] in sectors */
 
 #endif /* GAME_SOUND_H */

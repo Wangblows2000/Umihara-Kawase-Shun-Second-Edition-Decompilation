@@ -1,8 +1,10 @@
+/* Start of the memory card and the file names of the replays. */
 #include "common.h"
 #include "psyq/libapi.h"
 #include "psyq/strings.h"
 #include "game/save.h"
 
+/* Defined here: reached through $gp */
 short gCardInfoResult;
 short gCardState;
 short gCardFileCount;
@@ -17,16 +19,16 @@ int gCardHwEventTimeout;
 int gCardHwEventNew;
 short gCardJustFormatted;
 
-void CardInit(void)
-{
-    gCardSwEventDone = OpenEvent(0xF4000001, 4, 0x2000, 0);
-    gCardSwEventError = OpenEvent(0xF4000001, 0x8000, 0x2000, 0);
-    gCardSwEventTimeout = OpenEvent(0xF4000001, 0x100, 0x2000, 0);
-    gCardSwEventNew = OpenEvent(0xF4000001, 0x2000, 0x2000, 0);
-    gCardHwEventDone = OpenEvent(0xF0000011, 4, 0x2000, 0);
-    gCardHwEventError = OpenEvent(0xF0000011, 0x8000, 0x2000, 0);
-    gCardHwEventTimeout = OpenEvent(0xF0000011, 0x100, 0x2000, 0);
-    gCardHwEventNew = OpenEvent(0xF0000011, 0x2000, 0x2000, 0);
+/* Opens the events of the card, starts the card BIOS and clears the state. */
+void CardInit(void) {
+    gCardSwEventDone = OpenEvent(SwCARD, EvSpIOE, EvMdNOINTR, 0);
+    gCardSwEventError = OpenEvent(SwCARD, EvSpERROR, EvMdNOINTR, 0);
+    gCardSwEventTimeout = OpenEvent(SwCARD, EvSpTIMOUT, EvMdNOINTR, 0);
+    gCardSwEventNew = OpenEvent(SwCARD, EvSpNEW, EvMdNOINTR, 0);
+    gCardHwEventDone = OpenEvent(HwCARD, EvSpIOE, EvMdNOINTR, 0);
+    gCardHwEventError = OpenEvent(HwCARD, EvSpERROR, EvMdNOINTR, 0);
+    gCardHwEventTimeout = OpenEvent(HwCARD, EvSpTIMOUT, EvMdNOINTR, 0);
+    gCardHwEventNew = OpenEvent(HwCARD, EvSpNEW, EvMdNOINTR, 0);
     InitCARD(1);
     StartCARD();
     _bu_init();
@@ -41,71 +43,73 @@ void CardInit(void)
     gCardFileCount = 0;
     gCardRequestPending = 0;
     gCardInfoResult = 0;
-    gCardState = 0;
+    gCardState = CARD_READY;
     gCardJustFormatted = 0;
 }
 
-/* Memory card file name prefix; also used by the save code (code_8003B900) */
-const char kCardFilePrefix[] = "bu00:BISLPS-00643";
+const char kCardFilePrefix[] = "bu00:" CARD_FILE_ID;
 
-unsigned char *CardMakeFileName(unsigned char *src, short port)
-{
+/* Makes the path of a replay file from its name (codes of the game font).
+   escape other than 0 and -1: the wildcards '*' and '?' in the first six
+   characters become 'a' and '>', and two octal digits at the end mark their
+   places. Returns gCardFileName, or 0 for an empty name. */
+u_char *CardMakeFileName(u_char *name, short escape) {
     short i;
     short j;
-    unsigned char c;
+    u_char code;
     int k;
-    int mask;
+    int escapeMask;
 
     *(CardFilePrefix *)gCardFileName = *(CardFilePrefix *)kCardFilePrefix;
-    for (i = 0; i < 8; i++) {
-        c = src[i];
-        if (c == 0) {
+    for (i = 0; i < CARD_NAME_LENGTH; i++) {
+        code = name[i];
+        if (code == 0) {
             break;
         }
-        for (j = 0; j < 0x5F; j++) {
-            if (kAsciiToGameChar[j] == c) {
-                j += 0x20;
+        for (j = 0; j < CARD_CHAR_COUNT; j++) {
+            if (kAsciiToGameChar[j] == code) {
+                j += CARD_CHAR_FIRST;
                 goto found;
             }
         }
         j = 0;
     found:
-        gCardFileName[0x11 + i] = j;
+        gCardFileName[CARD_PREFIX_LENGTH + i] = j;
     }
-    for (; i < 8; i++) {
-        gCardFileName[0x11 + i] = 0;
+    for (; i < CARD_NAME_LENGTH; i++) {
+        gCardFileName[CARD_PREFIX_LENGTH + i] = 0;
     }
-    for (i = 7; i >= 0; i--) {
-        if (gCardFileName[0x11 + i] != ' ') {
+    for (i = CARD_NAME_LENGTH - 1; i >= 0; i--) {
+        if (gCardFileName[CARD_PREFIX_LENGTH + i] != ' ') {
             break;
         }
-        gCardFileName[0x11 + i] = 0;
+        gCardFileName[CARD_PREFIX_LENGTH + i] = 0;
     }
     if (strcmp(gCardFileName, kCardFilePrefix) == 0) {
         return 0;
     }
-    if ((unsigned short)(port + 1) >= 2) {
-        mask = 0;
-        for (k = 0; k < 6; k++) {
-            mask <<= 1;
-            if (gCardFileName[0x11 + k] == '*') {
-                gCardFileName[0x11 + k] = 'a';
-                mask |= 1;
+    if ((u_short)(escape + 1) >= 2) {
+        escapeMask = 0;
+        for (k = 0; k < CARD_ESCAPE_LENGTH; k++) {
+            escapeMask <<= 1;
+            if (gCardFileName[CARD_PREFIX_LENGTH + k] == '*') {
+                gCardFileName[CARD_PREFIX_LENGTH + k] = 'a';
+                escapeMask |= 1;
             }
-            if (gCardFileName[0x11 + k] == '?') {
-                gCardFileName[0x11 + k] = '>';
-                mask |= 1;
+            if (gCardFileName[CARD_PREFIX_LENGTH + k] == '?') {
+                gCardFileName[CARD_PREFIX_LENGTH + k] = '>';
+                escapeMask |= 1;
             }
         }
-        if (mask) {
-            for (k = 0; k < 6; k++) {
-                if (gCardFileName[0x11 + k] == 0) {
-                    gCardFileName[0x11 + k] = ' ';
+        if (escapeMask) {
+            for (k = 0; k < CARD_ESCAPE_LENGTH; k++) {
+                if (gCardFileName[CARD_PREFIX_LENGTH + k] == 0) {
+                    gCardFileName[CARD_PREFIX_LENGTH + k] = ' ';
                 }
             }
-            gCardFileName[0x17] = '0' + ((mask >> 3) & 7);
-            gCardFileName[0x18] = '0' + (mask & 7);
-            gCardFileName[0x19] = 0;
+            gCardFileName[CARD_PREFIX_LENGTH + 6] = '0' + ((escapeMask >> 3) & 7);
+            gCardFileName[CARD_PREFIX_LENGTH + 7] = '0' + (escapeMask & 7);
+            gCardFileName[CARD_PREFIX_LENGTH + 8] = 0;
         }
     }
     return gCardFileName;

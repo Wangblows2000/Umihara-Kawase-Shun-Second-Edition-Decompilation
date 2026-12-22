@@ -1,87 +1,73 @@
-#include "libsnd/libsnd_int.h"
+/* libsnd ssserialattr.c: SsSetSerialAttr, and SpuSetCommonAttr of libspu */
 
-typedef struct {
-    SpuVolume volume;
-    long reverb;
-    long mix;
-} SpuExtAttr;
+#include "libspu/libspu_int.h"
+#include "psyq/libsnd.h"
 
-typedef struct {
-    u_long mask;
-    SpuVolume mvol;
-    SpuVolume mvolmode;
-    SpuVolume mvolx;
-    SpuExtAttr cd;
-    SpuExtAttr ext;
-} SpuCommonAttr;
-
-void SpuSetCommonAttr(SpuCommonAttr *attr); /* SpuSetCommonAttr */
-
-/* SsSetSerialAttr */
+/* s_num: SS_SERIAL_A (CD) or SS_SERIAL_B (external input); attr: SS_MIX or SS_REV; mode: SS_SON or SS_SOFF */
 void SsSetSerialAttr(char s_num, char attr, char mode)
 {
     SpuCommonAttr c_attr;
 
-    if (s_num == 0) {
-        if (attr == 0) {
-            c_attr.mask = 0x200;
+    if (s_num == SS_SERIAL_A) {
+        if (attr == SS_MIX) {
+            c_attr.mask = SPU_COMMON_CDMIX;
             c_attr.cd.mix = mode;
         }
-        if (attr == 1) {
-            c_attr.mask = 0x100;
+        if (attr == SS_REV) {
+            c_attr.mask = SPU_COMMON_CDREV;
             c_attr.cd.reverb = mode;
         }
     }
-    if (s_num == 1) {
-        if (attr == 0) {
-            c_attr.mask = 0x2000;
+    if (s_num == SS_SERIAL_B) {
+        if (attr == SS_MIX) {
+            c_attr.mask = SPU_COMMON_EXTMIX;
             c_attr.ext.mix = mode;
         }
-        if (attr == 1) {
-            c_attr.mask = 0x1000;
+        if (attr == SS_REV) {
+            c_attr.mask = SPU_COMMON_EXTREV;
             c_attr.ext.reverb = mode;
         }
     }
     SpuSetCommonAttr(&c_attr);
 }
 
-
-/* SpuSetCommonAttr (switch jump tables jtbl_800115EC/jtbl_8001160C are in asm/lib/rodata.s) */
+/* Main volume, and the volumes, mixing and reverb of the CD and the external
+   input; attr->mask: SPU_COMMON_*, 0 = all */
 void SpuSetCommonAttr(SpuCommonAttr *attr)
 {
     short vol_l = 0;
     short vol_r = 0;
     u_long mask;
     int all;
-    long vmode;
+    long vmode; /* bits of the register for a volume sweep, 0 = fixed volume */
 
     mask = attr->mask;
     all = (mask == 0);
-    if (all || (mask & 1)) {
-        if (all || (mask & 4)) {
+    if (all || (mask & SPU_COMMON_MVOLL)) {
+        if (all || (mask & SPU_COMMON_MVOLMODEL)) {
             switch (attr->mvolmode.left) {
-            case 1:
+            case SPU_VOICE_LINEARIncN:
                 vmode = 0x8000;
                 break;
-            case 2:
+            case SPU_VOICE_LINEARIncR:
                 vmode = 0x9000;
                 break;
-            case 3:
+            case SPU_VOICE_LINEARDecN:
                 vmode = 0xA000;
                 break;
-            case 4:
+            case SPU_VOICE_LINEARDecR:
                 vmode = 0xB000;
                 break;
-            case 5:
+            case SPU_VOICE_EXPIncN:
                 vmode = 0xC000;
                 break;
-            case 6:
+            case SPU_VOICE_EXPIncR:
                 vmode = 0xD000;
                 break;
-            case 7:
+            case SPU_VOICE_EXPDec:
                 vmode = 0xE000;
                 break;
-            case 0:
+            case SPU_VOICE_DIRECT:
                 vol_l = attr->mvol.left;
                 vmode = 0;
                 break;
@@ -105,31 +91,31 @@ void SpuSetCommonAttr(SpuCommonAttr *attr)
         }
         _spu_RXX->mvolL = (vol_l & 0x7FFF) | vmode;
     }
-    if (all || (mask & 2)) {
-        if (all || (mask & 8)) {
+    if (all || (mask & SPU_COMMON_MVOLR)) {
+        if (all || (mask & SPU_COMMON_MVOLMODER)) {
             switch (attr->mvolmode.right) {
-            case 1:
+            case SPU_VOICE_LINEARIncN:
                 vmode = 0x8000;
                 break;
-            case 2:
+            case SPU_VOICE_LINEARIncR:
                 vmode = 0x9000;
                 break;
-            case 3:
+            case SPU_VOICE_LINEARDecN:
                 vmode = 0xA000;
                 break;
-            case 4:
+            case SPU_VOICE_LINEARDecR:
                 vmode = 0xB000;
                 break;
-            case 5:
+            case SPU_VOICE_EXPIncN:
                 vmode = 0xC000;
                 break;
-            case 6:
+            case SPU_VOICE_EXPIncR:
                 vmode = 0xD000;
                 break;
-            case 7:
+            case SPU_VOICE_EXPDec:
                 vmode = 0xE000;
                 break;
-            case 0:
+            case SPU_VOICE_DIRECT:
                 vol_r = attr->mvol.right;
                 vmode = 0;
                 break;
@@ -153,44 +139,44 @@ void SpuSetCommonAttr(SpuCommonAttr *attr)
         }
         _spu_RXX->mvolR = (vol_r & 0x7FFF) | vmode;
     }
-    if (all || (mask & 0x40)) {
+    if (all || (mask & SPU_COMMON_CDVOLL)) {
         _spu_RXX->cd_volL = attr->cd.volume.left;
     }
-    if (all || (mask & 0x80)) {
+    if (all || (mask & SPU_COMMON_CDVOLR)) {
         _spu_RXX->cd_volR = attr->cd.volume.right;
     }
-    if (all || (mask & 0x400)) {
+    if (all || (mask & SPU_COMMON_EXTVOLL)) {
         _spu_RXX->ex_volL = attr->ext.volume.left;
     }
-    if (all || (mask & 0x800)) {
+    if (all || (mask & SPU_COMMON_EXTVOLR)) {
         _spu_RXX->ex_volR = attr->ext.volume.right;
     }
-    if (all || (mask & 0x100)) {
+    if (all || (mask & SPU_COMMON_CDREV)) {
         if (attr->cd.reverb == 0) {
-            _spu_RXX->spucnt &= ~4;
+            _spu_RXX->spucnt &= ~SPU_CNT_CD_REV;
         } else {
-            _spu_RXX->spucnt |= 4;
+            _spu_RXX->spucnt |= SPU_CNT_CD_REV;
         }
     }
-    if (all || (mask & 0x200)) {
+    if (all || (mask & SPU_COMMON_CDMIX)) {
         if (attr->cd.mix == 0) {
-            _spu_RXX->spucnt &= ~1;
+            _spu_RXX->spucnt &= ~SPU_CNT_CD_MIX;
         } else {
-            _spu_RXX->spucnt |= 1;
+            _spu_RXX->spucnt |= SPU_CNT_CD_MIX;
         }
     }
-    if (all || (mask & 0x1000)) {
+    if (all || (mask & SPU_COMMON_EXTREV)) {
         if (attr->ext.reverb == 0) {
-            _spu_RXX->spucnt &= ~8;
+            _spu_RXX->spucnt &= ~SPU_CNT_EXT_REV;
         } else {
-            _spu_RXX->spucnt |= 8;
+            _spu_RXX->spucnt |= SPU_CNT_EXT_REV;
         }
     }
-    if (all || (mask & 0x2000)) {
+    if (all || (mask & SPU_COMMON_EXTMIX)) {
         if (attr->ext.mix == 0) {
-            _spu_RXX->spucnt &= ~2;
+            _spu_RXX->spucnt &= ~SPU_CNT_EXT_MIX;
         } else {
-            _spu_RXX->spucnt |= 2;
+            _spu_RXX->spucnt |= SPU_CNT_EXT_MIX;
         }
     }
 }

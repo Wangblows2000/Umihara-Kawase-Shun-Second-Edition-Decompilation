@@ -14,7 +14,7 @@ AS_FLAGS = ["-EL", "-march=r3000", "-mtune=r3000", "-no-pad-sections", "-O1", "-
 # PsyQ library objects (src/lib/): GCC 2.7.2, no gp, ASPSX fills the final
 # delay slot (as -O2) and pads each object's .text to 16 bytes (docs/LIBS.md).
 LIB_CC1 = os.environ.get("LIB_CC1") or os.path.join(ROOT, "tools", "gcc-2.7.2", "cc1")
-# No -fno-builtin: CD_cachefile inlines strcpy(name, ".") / ".." (docs/LIBS.md)
+# No -fno-builtin: CD_cachefile and CD_newmedia have inlined strcpy calls (docs/LIBS.md)
 LIB_CC1_FLAGS = "-quiet -O2 -G0 -mgas -mips1 -mcpu=3000 -g0 -w"
 if os.environ.get("LIBCSE") == "no":
     LIB_CC1_FLAGS += " -fno-rerun-cse-after-loop"
@@ -45,7 +45,8 @@ def is_lib(src):
 def profile(src):
     """(cc1, cc1 flags, as flags) for a source file."""
     if is_lib(src):
-        # LIBXFLAGS="libcd:-fno-strength-reduce,libspu:..." (experiments)
+        # LIBXFLAGS="bios.c:-fno-strength-reduce,sys.c:..." (experiments: extra
+        # cc1 flags by file name)
         extra = ""
         base = os.path.basename(src)
         for item in os.environ.get("LIBXFLAGS", "").split(","):

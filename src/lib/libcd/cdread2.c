@@ -1,10 +1,11 @@
+/* libcd cdread2.c: CdRead2 and the callback it installs */
+
 #include "lib.h"
 #include "libcd/libcd_int.h"
 
-/* libcd: CdRead2 and the callback it installs */
-
 void st_cd_ready(void);
 
+/* starts reading without retries; with CdlModeStream into the ring buffer */
 int CdRead2(long mode)
 {
     u_char param[4];

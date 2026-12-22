@@ -4,17 +4,27 @@
 /* Common header for PsyQ library objects (src/lib/). The public headers of the
    libraries are in psyq/, the private ones next to the sources (<lib>_int.h). */
 
-#define INCLUDE_ASM_USE_MACRO_INC 1
 #include "include_asm.h"
 
-typedef signed char s8;
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
-
 #include "psyq/types.h"
+
+/* bit of the channel control registers of the DMA (Dn_CHCR): start, and still running */
+#define DMA_BUSY 0x01000000
+
+/* interrupts: bits of I_STAT and I_MASK, first argument of InterruptCallback */
+#define INT_VBLANK 0
+#define INT_CDROM 2
+#define INT_DMA 3
+#define INT_RCNT0 4
+#define INT_RCNT1 5
+#define INT_RCNT2 6
+
+/* DMA channels, first argument of DMACallback */
+#define DMA_MDEC_IN 0
+#define DMA_MDEC_OUT 1
+#define DMA_GPU 2
+#define DMA_CDROM 3
+#define DMA_SPU 4
 
 #ifndef NULL
 #define NULL 0

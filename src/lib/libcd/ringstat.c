@@ -1,3 +1,5 @@
+/* libcd streaming: init_ring_status */
+
 #include "lib.h"
 #include "libcd/libcd_int.h"
 

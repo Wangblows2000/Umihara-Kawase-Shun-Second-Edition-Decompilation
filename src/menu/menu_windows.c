@@ -1,3 +1,5 @@
+/* The windows of the replay, pause and practice menus: the menu loop, the main windows, the lists of the replay
+   files on the memory card and of the replays in memory, and the entry of a replay name. */
 #include "common.h"
 #include "psyq/libgpu.h"
 #include "game/input.h"
@@ -7,20 +9,17 @@
 #include "game/sound.h"
 #include "game/stage.h"
 
+/* Defined here: reached through $gp */
 short gMenuBlinkTimer;
 short gMenuMainCursor;
-
-unsigned int gPadPressed;
+u_int gPadPressed;
 short gMenuMainWindow;
 short gMenuReturnWindow;
 short gMenuMainSlide;
-
 short gMenuSubWindow;
 short gBufferListCursor;
 short gBufferListScroll;
-
 short gCardListScroll;
-
 short gCardListCursor;
 short gCardListShowBlocks;
 short gNameGridScroll;
@@ -28,7 +27,6 @@ short gNameEntryClosed;
 short gNameCursor;
 short gNameGridColumn;
 short gNameGridRow;
-
 DR_MODE **gMenuDrawModes;
 SPRT **gMenuSprites;
 void (*gMenuDrawCallback)(void);
@@ -40,711 +38,704 @@ short gNameEntryBlocks;
 short gNameEntryResult;
 short gNameEntryArea;
 
-int MenuRunMode(short mode, void (*cb)(void)) {
-    DR_MODE dm[2][8];
-    DR_MODE *dmp[2];
-    SPRT sp[2][178];
-    SPRT *spp[2];
-    short r;
-    short k;
-    short state;
-    short sel;
-    short res;
-    short sub;
-    short sub2;
-    short sub3;
+/* Next step of MenuRunMode, in addition to MENU_ENTRY_* */
+#define ENTRY_LEAVE (-1)       /* main window: end the menu */
+#define ENTRY_LEAVE_SAVED (-2) /* practice menu: the same after saving */
+#define ENTRY_PLAY 1           /* card list: a replay is loaded, end the menu */
+#define ENTRY_FROM_NAME 3      /* card list: slide the name entry out */
+#define ENTRY_NAME_AGAIN 1     /* name entry: open it again without sliding */
+#define ENTRY_NAME_DONE (-2)   /* name entry: finished */
 
-    sel = 0;
-    dmp[0] = dm[0];
-    dmp[1] = dm[1];
-    gMenuDrawModes = dmp;
-    spp[0] = sp[0];
-    spp[1] = sp[1];
-    r = 0;
-    gMenuSprites = spp;
-    res = 0;
+/* Cursor of a list with MENU_LIST_ROWS visible rows: at the edge the list scrolls instead. */
+#define MENU_LIST_UP(cursor, scroll) \
+    do { \
+        if (cursor != 0) { \
+            SoundPlaySe(SE_CURSOR); \
+            cursor--; \
+            break; \
+        } \
+        if (scroll != 0) { \
+            SoundPlaySe(SE_CURSOR); \
+            scroll--; \
+        } \
+    } while (0)
+
+#define MENU_LIST_DOWN(cursor, scroll, canMove, canScroll) \
+    do { \
+        if (canMove) { \
+            SoundPlaySe(SE_CURSOR); \
+            cursor++; \
+            break; \
+        } \
+        if (canScroll) { \
+            SoundPlaySe(SE_CURSOR); \
+            scroll++; \
+        } \
+    } while (0)
+
+/* Runs a menu until the player leaves it. drawBackground is called in every frame and draws what is behind the
+   windows. Mode and result: MENU_MODE_*. The loop asks for an item of the main window, then runs its action;
+   the actions with a list return to `top` when the list is left. */
+int MenuRunMode(short mode, void (*drawBackground)(void)) {
+    DR_MODE drawModes[2][MENU_DRAW_MODE_MAX];
+    DR_MODE *drawModePtrs[2];
+    SPRT sprites[2][MENU_SPRITE_MAX];
+    SPRT *spritePtrs[2];
+    short bufferRow;
+    short entry;
+    short action;
+    short cardRow;
+    short nameResult;
+    short cardEntry;
+    short nameEntry;
+    short bufferEntry;
+
+    cardRow = 0;
+    drawModePtrs[0] = drawModes[0];
+    drawModePtrs[1] = drawModes[1];
+    gMenuDrawModes = drawModePtrs;
+    spritePtrs[0] = sprites[0];
+    spritePtrs[1] = sprites[1];
+    bufferRow = 0;
+    gMenuSprites = spritePtrs;
+    nameResult = 0;
     MenuResetState();
-    state = 0;
+    action = 0;
     gCardListShowBlocks = 0;
     SetDispMask(1);
-    k = 0;
-    gMenuDrawCallback = cb;
+    entry = MENU_ENTRY_SLIDE_IN;
+    gMenuDrawCallback = drawBackground;
     for (;;) {
     top:
         switch (mode) {
-        case 0:
-            if (k == 0) {
-                state = MenuSelectMainItem(0, 0);
+        case MENU_MODE_REPLAY:
+            if (entry == MENU_ENTRY_SLIDE_IN) {
+                action = MenuSelectMainItem(MENU_ENTRY_SLIDE_IN, MENU_MODE_REPLAY);
             } else {
-                gMenuMainWindow = 0;
-                state = MenuSelectMainItem(1, 0);
+                gMenuMainWindow = MENU_WIN_REPLAY;
+                action = MenuSelectMainItem(MENU_ENTRY_RETURN, MENU_MODE_REPLAY);
             }
-            if (state >= 0) {
-                state = kReplayMenuActions[state];
+            if (action >= 0) {
+                action = kReplayMenuActions[action];
             }
             break;
-        case 1:
-            switch (k) {
-            case 0:
-                state = MenuSelectMainItem(0, 1);
+        case MENU_MODE_PAUSE_GAME:
+            switch (entry) {
+            case MENU_ENTRY_SLIDE_IN:
+                action = MenuSelectMainItem(MENU_ENTRY_SLIDE_IN, MENU_MODE_PAUSE_GAME);
                 break;
-            case 1:
-                state = MenuSelectMainItem(1, 1);
+            case MENU_ENTRY_RETURN:
+                action = MenuSelectMainItem(MENU_ENTRY_RETURN, MENU_MODE_PAUSE_GAME);
                 break;
-            case 2:
-                state = MenuSelectMainItem(2, 1);
+            case MENU_ENTRY_STAY:
+                action = MenuSelectMainItem(MENU_ENTRY_STAY, MENU_MODE_PAUSE_GAME);
                 break;
-            case -1:
-                MenuSlideOutMain(1);
+            case ENTRY_LEAVE:
+                MenuSlideOutMain(MENU_MODE_PAUSE_GAME);
                 MenuBeginFrame();
                 DrawSync(0);
                 return -1;
             }
-            switch (state) {
+            switch (action) { /* items of MenuBuildReplayPause */
             case 1:
-                state = 2;
+                action = MENU_ACT_SAVE;
                 break;
             case 2:
-                state = 4;
+                action = MENU_ACT_RENAME;
                 break;
             case 3:
-                state = 3;
+                action = MENU_ACT_DELETE;
                 break;
             case 4:
-                state = 5;
+                action = MENU_ACT_QUIT;
                 break;
             }
             break;
-        case 2:
-            switch (k) {
-            case 0:
-                state = MenuSelectMainItem(0, 2);
+        case MENU_MODE_PAUSE_REPLAY:
+            switch (entry) {
+            case MENU_ENTRY_SLIDE_IN:
+                action = MenuSelectMainItem(MENU_ENTRY_SLIDE_IN, MENU_MODE_PAUSE_REPLAY);
                 break;
-            case 1:
-                state = MenuSelectMainItem(1, 2);
+            case MENU_ENTRY_RETURN:
+                action = MenuSelectMainItem(MENU_ENTRY_RETURN, MENU_MODE_PAUSE_REPLAY);
                 break;
-            case 2:
-                state = MenuSelectMainItem(2, 2);
+            case MENU_ENTRY_STAY:
+                action = MenuSelectMainItem(MENU_ENTRY_STAY, MENU_MODE_PAUSE_REPLAY);
                 break;
-            case -1:
-                MenuSlideOutMain(2);
+            case ENTRY_LEAVE:
+                MenuSlideOutMain(MENU_MODE_PAUSE_REPLAY);
                 MenuBeginFrame();
                 DrawSync(0);
                 return -1;
             }
-            if (state == 1) {
-                state = 5;
+            if (action == 1) { /* item "quit" of MenuBuildReplayAbort */
+                action = MENU_ACT_QUIT;
             }
             break;
-        case 3:
-            switch (k) {
-            case 0:
-                state = MenuSelectMainItem(0, 3);
+        case MENU_MODE_PRACTICE:
+            switch (entry) {
+            case MENU_ENTRY_SLIDE_IN:
+                action = MenuSelectMainItem(MENU_ENTRY_SLIDE_IN, MENU_MODE_PRACTICE);
                 break;
-            case 2:
-                state = MenuSelectMainItem(2, 3);
+            case MENU_ENTRY_STAY:
+                action = MenuSelectMainItem(MENU_ENTRY_STAY, MENU_MODE_PRACTICE);
                 break;
-            case -1:
-                MenuSlideOutMain(3);
+            case ENTRY_LEAVE:
+                MenuSlideOutMain(MENU_MODE_PRACTICE);
                 MenuBeginFrame();
                 DrawSync(0);
-                return 2;
-            case -2:
-                MenuSlideOutMain(3);
+                return MENU_PRACTICE_LOADED;
+            case ENTRY_LEAVE_SAVED:
+                MenuSlideOutMain(MENU_MODE_PRACTICE);
                 MenuBeginFrame();
                 DrawSync(0);
-                return 3;
+                return MENU_PRACTICE_SAVED;
             }
-            switch (state) {
+            switch (action) { /* items of MenuBuildPracticeMain */
             case -1:
                 MenuSlideOutMain(mode);
                 MenuBeginFrame();
                 DrawSync(0);
-                return -1;
+                return MENU_PRACTICE_CANCEL;
             case 0:
                 MenuSlideOutMain(mode);
                 MenuBeginFrame();
                 DrawSync(0);
-                return 0;
+                return MENU_PRACTICE_BACK;
             case 1:
                 MenuSlideOutMain(mode);
                 MenuBeginFrame();
                 DrawSync(0);
-                return 1;
+                return MENU_PRACTICE_PLAY;
             case 2:
-                state = 6;
+                action = MENU_ACT_LOAD_DATA;
                 break;
             case 3:
-                state = 7;
+                action = MENU_ACT_SAVE_DATA;
                 break;
             case 4:
                 MenuSlideOutMain(mode);
                 MenuBeginFrame();
                 DrawSync(0);
-                return 4;
+                return MENU_PRACTICE_END;
             }
             break;
         }
-        k = 0;
-        switch (state) {
+        entry = MENU_ENTRY_SLIDE_IN;
+        switch (action) {
         case -1:
             MenuSlideOutMain(mode);
             MenuBeginFrame();
             DrawSync(0);
             return 0;
-        case 0:
+        case MENU_ACT_BACK:
             MenuSlideOutMain(mode);
             MenuBeginFrame();
             DrawSync(0);
             return 0;
-        case 1:
-            sub = 0;
+        case MENU_ACT_PLAY:
+            cardEntry = MENU_ENTRY_SLIDE_IN;
             gCardListCursor = 0;
             gCardListScroll = 0;
             for (;;) {
-                switch (sub) {
-                case 0:
-                    sel = MenuSelectCardFile(0);
+                switch (cardEntry) {
+                case MENU_ENTRY_SLIDE_IN:
+                    cardRow = MenuSelectCardFile(MENU_ENTRY_SLIDE_IN);
                     break;
-                case 1:
+                case ENTRY_PLAY:
                     MenuSlideOutFileList();
                     MenuBeginFrame();
                     DrawSync(0);
                     return 1;
-                case 2:
-                    sel = MenuSelectCardFile(2);
+                case MENU_ENTRY_STAY:
+                    cardRow = MenuSelectCardFile(MENU_ENTRY_STAY);
                     break;
                 }
-                if (sel == -1 || sel == 0) {
-                    gMenuReturnWindow = k = 1;
+                if (cardRow == -1 || cardRow == CARD_LIST_BACK) {
+                    gMenuReturnWindow = entry = MENU_ENTRY_RETURN; /* = MENU_WIN_CARD_LIST */
                     goto top;
                 }
-                gMenuCardFile = sel - 2;
+                gMenuCardFile = cardRow - CARD_LIST_FIRST_FILE;
                 if (DialogConfirmReplay(0) == -1) {
-                    sub = 2;
+                    cardEntry = MENU_ENTRY_STAY;
                     continue;
                 }
                 if ((short)ReplayCheckCard() == -1) {
-                    gMenuDialog = -1;
-                    sub = 2;
+                    gMenuDialog = MENU_DLG_NONE;
+                    cardEntry = MENU_ENTRY_STAY;
                     continue;
                 }
                 switch (CardLoadReplay(gMenuCardFile)) {
-                case 0:
+                case CARD_LOAD_OK:
                     gMenuPlayedFile = gMenuCardFile;
-                    sub = 1;
+                    cardEntry = ENTRY_PLAY;
                     break;
-                case 4:
+                case CARD_LOAD_BAD_DATA:
                     DialogShowFileBroken();
-                    sub = 2;
+                    cardEntry = MENU_ENTRY_STAY;
                     break;
                 default:
                     DialogShowLoadFailed();
-                    sub = 2;
+                    cardEntry = MENU_ENTRY_STAY;
                     break;
                 }
             }
-        case 2:
-            sub3 = 0;
+        case MENU_ACT_SAVE:
+            bufferEntry = MENU_ENTRY_SLIDE_IN;
             gBufferListCursor = 0;
             gBufferListScroll = 0;
             for (;;) {
-                if (sub3 == 0) {
-                    r = MenuSelectBufferReplay(0);
+                if (bufferEntry == MENU_ENTRY_SLIDE_IN) {
+                    bufferRow = MenuSelectBufferReplay(MENU_ENTRY_SLIDE_IN);
                 }
-                if (sub3 == 1) {
-                    gMenuMainWindow = 2;
+                if (bufferEntry == MENU_ENTRY_RETURN) {
+                    gMenuMainWindow = MENU_WIN_BUFFER_LIST;
                     gMenuMainSlide = 0;
-                    r = MenuSelectBufferReplay(1);
+                    bufferRow = MenuSelectBufferReplay(MENU_ENTRY_RETURN);
                 }
-                if (r == -1) {
-                    gMenuReturnWindow = 2;
-                    k = 1;
+                if (bufferRow == -1) {
+                    gMenuReturnWindow = MENU_WIN_BUFFER_LIST;
+                    entry = MENU_ENTRY_RETURN;
                     goto top;
                 }
-                if (r == 0) {
-                    gMenuReturnWindow = 2;
-                    k = 1;
+                if (bufferRow == 0) {
+                    gMenuReturnWindow = MENU_WIN_BUFFER_LIST;
+                    entry = MENU_ENTRY_RETURN;
                     goto top;
                 }
-                sub2 = 0;
+                nameEntry = MENU_ENTRY_SLIDE_IN;
                 gMenuBufferReplay = gBufferListCursor + gBufferListScroll - 1;
                 for (;;) {
                     short i;
 
                     gNameEntryClosed = 0;
-                    if (sub2 == -2) {
+                    if (nameEntry == ENTRY_NAME_DONE) {
                         break;
                     }
-                    if (sub2 == 0) {
-                        for (i = 0; i != 8; i++) {
-                            gNameEntryText[i] = 0x40;
+                    if (nameEntry == MENU_ENTRY_SLIDE_IN) { /* proposal: "FLD" and the field number */
+                        for (i = 0; i != CARD_NAME_LENGTH; i++) {
+                            gNameEntryText[i] = MENU_CHR_BLANK;
                         }
-                        gNameEntryText[8] = 0;
+                        gNameEntryText[MENU_NAME_TEXT_LENGTH] = 0;
                         for (i = 0;; i++) {
-                            unsigned char ch;
+                            u_char ch;
                             if ((ch = kDefaultNamePrefix[i]) == 0) {
                                 break;
                             }
                             gNameEntryText[i] = ch;
                         }
                         if (gStageDefs[*ReplayGetInfo(gMenuBufferReplay)].fieldNumber >= 10) {
-                            gNameEntryText[i] = gStageDefs[*ReplayGetInfo(gMenuBufferReplay)].fieldNumber / 10 + 0x10;
-                            gNameEntryText[i + 1] = gStageDefs[*ReplayGetInfo(gMenuBufferReplay)].fieldNumber % 10 + 0x10;
+                            gNameEntryText[i] =
+                                gStageDefs[*ReplayGetInfo(gMenuBufferReplay)].fieldNumber / 10 + TEXT_DIGIT;
+                            gNameEntryText[i + 1] =
+                                gStageDefs[*ReplayGetInfo(gMenuBufferReplay)].fieldNumber % 10 + TEXT_DIGIT;
                         } else {
-                            gNameEntryText[i] = gStageDefs[*ReplayGetInfo(gMenuBufferReplay)].fieldNumber + 0x10;
+                            gNameEntryText[i] = gStageDefs[*ReplayGetInfo(gMenuBufferReplay)].fieldNumber + TEXT_DIGIT;
                         }
-                        gNameEntryBlocks = ReplayGetInfo(gMenuBufferReplay)[3];
-                        gNameEntryResult = ReplayGetInfo(gMenuBufferReplay)[2];
+                        gNameEntryBlocks = ReplayGetInfo(gMenuBufferReplay)[REPLAY_INFO_BLOCKS];
+                        gNameEntryResult = ReplayGetInfo(gMenuBufferReplay)[REPLAY_INFO_RESULT];
                         gNameEntryArea = gStageDefs[*ReplayGetInfo(gMenuBufferReplay)].area;
-                        gMenuMainWindow = 2;
+                        gMenuMainWindow = MENU_WIN_BUFFER_LIST;
                         gMenuMainSlide = 0;
-                        res = MenuEditReplayName(0);
+                        nameResult = MenuEditReplayName(MENU_ENTRY_SLIDE_IN);
                     }
-                    if (sub2 == 1) {
-                        gMenuMainWindow = 3;
+                    if (nameEntry == ENTRY_NAME_AGAIN) {
+                        gMenuMainWindow = MENU_WIN_NAME_ENTRY;
                         gMenuMainSlide = 0;
-                        res = MenuEditReplayName(2);
+                        nameResult = MenuEditReplayName(MENU_ENTRY_STAY);
                     }
-                    if (res == -1) {
-                        gMenuReturnWindow = 3;
-                        sub3 = 1;
+                    if (nameResult == -1) {
+                        gMenuReturnWindow = MENU_WIN_NAME_ENTRY;
+                        bufferEntry = MENU_ENTRY_RETURN;
                         break;
                     }
-                    if (res == 0) {
+                    if (nameResult == 0) {
                         i = DialogConfirmSaveReplay(0);
                         if (i == 0) {
                             if ((short)ReplaySaveWithDialogs(gMenuBufferReplay) == 0) {
-                                gMenuDialog = -1;
-                                sub2 = -2;
-                                sub3 = 1;
+                                gMenuDialog = MENU_DLG_NONE;
+                                nameEntry = ENTRY_NAME_DONE;
+                                bufferEntry = MENU_ENTRY_RETURN;
                             } else {
-                                gMenuDialog = -1;
-                                sub2 = 1;
+                                gMenuDialog = MENU_DLG_NONE;
+                                nameEntry = ENTRY_NAME_AGAIN;
                             }
                         }
                         if (i == -1) {
-                            gMenuDialog = -1;
-                            sub2 = 1;
+                            gMenuDialog = MENU_DLG_NONE;
+                            nameEntry = ENTRY_NAME_AGAIN;
                         }
                     }
                 }
             }
-        case 3:
-            sub = 0;
+        case MENU_ACT_DELETE:
+            cardEntry = MENU_ENTRY_SLIDE_IN;
             gCardListCursor = 0;
             gCardListScroll = 0;
             for (;;) {
-                switch (sub) {
-                case 0:
-                    sel = MenuSelectCardFile(0);
+                switch (cardEntry) {
+                case MENU_ENTRY_SLIDE_IN:
+                    cardRow = MenuSelectCardFile(MENU_ENTRY_SLIDE_IN);
                     break;
-                case 1:
+                case ENTRY_PLAY: /* never set here */
                     MenuSlideOutFileList();
                     MenuBeginFrame();
                     DrawSync(0);
                     return 1;
-                case 2:
-                    sel = MenuSelectCardFile(2);
+                case MENU_ENTRY_STAY:
+                    cardRow = MenuSelectCardFile(MENU_ENTRY_STAY);
                     break;
                 }
-                if (sel == -1 || sel == 0) {
-                    gMenuReturnWindow = k = 1;
+                if (cardRow == -1 || cardRow == CARD_LIST_BACK) {
+                    gMenuReturnWindow = entry = MENU_ENTRY_RETURN; /* = MENU_WIN_CARD_LIST */
                     goto top;
                 }
-                gMenuCardFile = sel - 2;
+                gMenuCardFile = cardRow - CARD_LIST_FIRST_FILE;
                 if ((short)DialogConfirmDelete() == -1) {
-                    sub = 2;
+                    cardEntry = MENU_ENTRY_STAY;
                     continue;
                 }
                 if ((short)ReplayDeleteFile(gMenuCardFile) == -1) {
-                    gMenuDialog = -1;
-                    sub = 2;
+                    gMenuDialog = MENU_DLG_NONE;
+                    cardEntry = MENU_ENTRY_STAY;
                     continue;
                 }
                 DialogShowDeleteDone();
-                sub = 2;
+                cardEntry = MENU_ENTRY_STAY;
             }
-        case 4:
-            sub = 0;
+        case MENU_ACT_RENAME:
+            cardEntry = MENU_ENTRY_SLIDE_IN;
             gCardListCursor = 0;
             gCardListScroll = 0;
             for (;;) {
-                switch (sub) {
-                case 0:
-                    sel = MenuSelectCardFile(0);
+                switch (cardEntry) {
+                case MENU_ENTRY_SLIDE_IN:
+                    cardRow = MenuSelectCardFile(MENU_ENTRY_SLIDE_IN);
                     break;
-                case 2:
-                    sel = MenuSelectCardFile(2);
+                case MENU_ENTRY_STAY: /* never set here */
+                    cardRow = MenuSelectCardFile(MENU_ENTRY_STAY);
                     break;
-                case 3:
-                    gMenuMainWindow = 1;
+                case ENTRY_FROM_NAME:
+                    gMenuMainWindow = MENU_WIN_CARD_LIST;
                     gMenuMainSlide = 0;
-                    sel = MenuSelectCardFile(1);
+                    cardRow = MenuSelectCardFile(MENU_ENTRY_RETURN);
                     break;
-                case 1:
+                case ENTRY_PLAY: /* never set here */
                     MenuSlideOutFileList();
                     MenuBeginFrame();
                     DrawSync(0);
                     return 1;
                 }
-                if (sel == -1 || sel == 0) {
-                    gMenuReturnWindow = k = 1;
+                if (cardRow == -1 || cardRow == CARD_LIST_BACK) {
+                    gMenuReturnWindow = entry = MENU_ENTRY_RETURN; /* = MENU_WIN_CARD_LIST */
                     goto top;
                 }
-                gMenuCardFile = sel - 2;
-                sub2 = 0;
+                gMenuCardFile = cardRow - CARD_LIST_FIRST_FILE;
+                nameEntry = MENU_ENTRY_SLIDE_IN;
                 for (;;) {
-                    CardFileEntry *p;
+                    CardFileEntry *file;
                     short i;
 
                     gNameEntryClosed = 0;
-                    if (sub2 == -2) {
+                    if (nameEntry == ENTRY_NAME_DONE) {
                         break;
                     }
-                    if (sub2 == 0) {
-                        p = CardGetFileEntry(gMenuCardFile);
-                        for (i = 0; i != 8; i++) {
-                            gNameEntryText[i] = p->name[i];
+                    if (nameEntry == MENU_ENTRY_SLIDE_IN) {
+                        file = CardGetFileEntry(gMenuCardFile);
+                        for (i = 0; i != CARD_NAME_LENGTH; i++) {
+                            gNameEntryText[i] = file->name[i];
                         }
-                        gNameEntryText[8] = 0;
-                        for (i = 0; i < 9; i++) {
+                        gNameEntryText[MENU_NAME_TEXT_LENGTH] = 0;
+                        for (i = 0; i < MENU_NAME_TEXT_LENGTH + 1; i++) {
                             gNameEntryOldText[i] = gNameEntryText[i];
                         }
-                        gNameEntryText[6] = 0x40;
-                        gNameEntryText[7] = 0x40;
-                        gNameEntryBlocks = p->blocks;
-                        gNameEntryResult = p->result;
-                        gNameEntryArea = gStageDefs[p->stage].area;
-                        gMenuMainWindow = 2;
+                        gNameEntryText[MENU_NAME_LENGTH] = MENU_CHR_BLANK;
+                        gNameEntryText[MENU_NAME_LENGTH + 1] = MENU_CHR_BLANK;
+                        gNameEntryBlocks = file->blocks;
+                        gNameEntryResult = file->result;
+                        gNameEntryArea = gStageDefs[file->stage].area;
+                        /* the wrong list: the name entry slides over the buffer list instead of the card list */
+                        gMenuMainWindow = MENU_WIN_BUFFER_LIST;
                         gMenuMainSlide = 0;
-                        res = MenuEditReplayName(0);
+                        nameResult = MenuEditReplayName(MENU_ENTRY_SLIDE_IN);
                     }
-                    if (sub2 == 1) {
-                        gMenuMainWindow = 3;
+                    if (nameEntry == ENTRY_NAME_AGAIN) {
+                        gMenuMainWindow = MENU_WIN_NAME_ENTRY;
                         gMenuMainSlide = 0;
-                        res = MenuEditReplayName(2);
+                        nameResult = MenuEditReplayName(MENU_ENTRY_STAY);
                     }
-                    if (res == -1) {
-                        gMenuReturnWindow = sub = 3;
+                    if (nameResult == -1) {
+                        gMenuReturnWindow = cardEntry = ENTRY_FROM_NAME; /* = MENU_WIN_NAME_ENTRY */
                         break;
                     }
-                    if (res == 0) {
+                    if (nameResult == 0) {
                         i = DialogConfirmRename(0);
                         if (i == 0) {
                             if (ReplayRenameFile(gMenuCardFile) == 0) {
                                 DialogShowRenameDone();
-                                sub2 = -2;
-                                gMenuDialog = -1;
-                                gMenuReturnWindow = sub = 3;
+                                nameEntry = ENTRY_NAME_DONE;
+                                gMenuDialog = MENU_DLG_NONE;
+                                gMenuReturnWindow = cardEntry = ENTRY_FROM_NAME; /* = MENU_WIN_NAME_ENTRY */
                             } else {
-                                gMenuDialog = -1;
-                                sub2 = 1;
+                                gMenuDialog = MENU_DLG_NONE;
+                                nameEntry = ENTRY_NAME_AGAIN;
                             }
                         }
                         if (i == -1) {
-                            gMenuDialog = -1;
-                            sub2 = 1;
+                            gMenuDialog = MENU_DLG_NONE;
+                            nameEntry = ENTRY_NAME_AGAIN;
                         }
                     }
                 }
             }
-        case 5:
+        case MENU_ACT_QUIT:
             if ((short)DialogConfirmQuit() == -1) {
-                k = 2;
+                entry = MENU_ENTRY_STAY;
             } else {
-                k = -1;
+                entry = ENTRY_LEAVE;
             }
             break;
-        case 6:
+        case MENU_ACT_LOAD_DATA:
             if ((short)DialogConfirmLoad() != 0 || (short)GameDataLoadWithDialogs() != 0) {
-                k = 2;
+                entry = MENU_ENTRY_STAY;
             } else {
-                k = -1;
+                entry = ENTRY_LEAVE;
             }
             break;
-        case 7:
+        case MENU_ACT_SAVE_DATA:
             if ((short)DialogConfirmSave() != 0 || (short)GameDataSaveWithDialogs() != 0) {
-                k = 2;
+                entry = MENU_ENTRY_STAY;
             } else {
-                k = -2;
+                entry = ENTRY_LEAVE_SAVED;
             }
             break;
         }
     }
 }
 
-short MenuSelectMainItem(short flag, short mode) {
-    short max;
+/* Lets the player choose an item of the main window of a mode. entry and result: see menu.h. */
+short MenuSelectMainItem(short entry, short mode) {
+    short lastItem;
 
-    max = 0;
+    lastItem = 0;
     switch (mode) {
-    case 0:
-        gMenuMainWindow = 0;
-        max = 4;
-        if (flag == 0) {
-            MenuSlideIn(0, 0);
+    case MENU_MODE_REPLAY:
+        gMenuMainWindow = MENU_WIN_REPLAY;
+        lastItem = 4;
+        if (entry == MENU_ENTRY_SLIDE_IN) {
+            MenuSlideIn(MENU_WIN_REPLAY, 0);
         }
         break;
-    case 1:
-        max = 4;
-        gMenuMainWindow = 4;
-        if (flag == 0) {
-            MenuSlideIn(4, 0);
+    case MENU_MODE_PAUSE_GAME:
+        lastItem = 4;
+        gMenuMainWindow = MENU_WIN_PAUSE;
+        if (entry == MENU_ENTRY_SLIDE_IN) {
+            MenuSlideIn(MENU_WIN_PAUSE, 0);
         }
         break;
-    case 2:
-        gMenuMainWindow = 5;
-        max = 1;
-        if (flag == 0) {
-            MenuSlideIn(5, 0);
+    case MENU_MODE_PAUSE_REPLAY:
+        gMenuMainWindow = MENU_WIN_ABORT;
+        lastItem = 1;
+        if (entry == MENU_ENTRY_SLIDE_IN) {
+            MenuSlideIn(MENU_WIN_ABORT, 0);
         }
         break;
-    case 3:
-        gMenuMainWindow = 6;
-        max = 4;
-        if (flag == 0) {
-            MenuSlideIn(6, 0);
+    case MENU_MODE_PRACTICE:
+        gMenuMainWindow = MENU_WIN_PRACTICE;
+        lastItem = 4;
+        if (entry == MENU_ENTRY_SLIDE_IN) {
+            MenuSlideIn(MENU_WIN_PRACTICE, 0);
         }
         break;
     }
-    if (flag == 1) {
+    if (entry == MENU_ENTRY_RETURN) {
         MenuSlideOut(gMenuReturnWindow, 1);
     }
     gMenuMainSlide = 0;
     do {
         MenuBeginFrame();
-        if (((gPadPressed >> 12) & 1) & (gMenuMainCursor != 0)) {
-            SoundPlaySe(0x15);
+        if (((gPadPressed & PAD_UP) != 0) & (gMenuMainCursor != 0)) {
+            SoundPlaySe(SE_CURSOR);
             gMenuMainCursor--;
         }
-        if (((gPadPressed >> 14) & 1) & (gMenuMainCursor < max)) {
-            SoundPlaySe(0x15);
+        if (((gPadPressed & PAD_DOWN) != 0) & (gMenuMainCursor < lastItem)) {
+            SoundPlaySe(SE_CURSOR);
             gMenuMainCursor++;
         }
         MenuDraw();
-        if (gPadPressed & 0x80) {
-            SoundPlaySe(0x14);
+        if (gPadPressed & PAD_CONFIRM) {
+            SoundPlaySe(SE_CONFIRM);
             return gMenuMainCursor;
         }
-    } while (!(gPadPressed & 0x40));
+    } while (!(gPadPressed & PAD_CANCEL));
     return -1;
 }
 
-void MenuBuildReplayMain(short n, unsigned short *dst) {
-    short buf[8][16];
-    short i, y, x;
+/* Window texts. A window that slides is written from row hiddenRows of the screen map on, so only its upper
+   rows are copied. The cursor blinks. */
 
-    for (y = 0; y != 8; y++) {
-        for (x = 0; x != 16; x++) {
-            buf[y][x] = 0;
-        }
+void MenuBuildReplayMain(short hiddenRows, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
+    short i, j;
+
+    MENU_MAP_FILL(map, i, j, MENU_CELL_EMPTY);
+    MenuPutFrame(&map[1][0], MENU_MAP_WIDTH, 7, MENU_CLUT_TEXT);
+    MenuPutString(kTextReplayTitle, &map[1][1]);
+    MenuPutString(kTextReplayBack, &map[2][2]);
+    MenuPutString(kTextReplayPlay, &map[3][2]);
+    MenuPutString(kTextReplaySave, &map[4][2]);
+    MenuPutString(kTextReplayRename, &map[5][2]);
+    MenuPutString(kTextReplayDelete, &map[6][2]);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[gMenuMainCursor + 2][1] = MENU_CHR_CURSOR | TEXT_CLUT(MENU_CLUT_TEXT);
     }
-    MenuPutFrame(&buf[1][0], 16, 7, 1);
-    MenuPutString(kTextReplayTitle, &buf[1][1]);
-    MenuPutString(kTextReplayBack, &buf[2][2]);
-    MenuPutString(kTextReplayPlay, &buf[3][2]);
-    MenuPutString(kTextReplaySave, &buf[4][2]);
-    MenuPutString(kTextReplayRename, &buf[5][2]);
-    MenuPutString(kTextReplayDelete, &buf[6][2]);
-    if (gMenuBlinkTimer & 8) {
-        buf[gMenuMainCursor + 2][1] = 0x1CA;
-    }
-    i = y;
-    for (y = 0; y != i - n; y++) {
-        for (x = 0; x != 16; x++) {
-            *dst++ = buf[y][x];
-        }
-    }
+    MENU_MAP_COPY_WINDOW(dst, map, i, j, hiddenRows);
 }
 
-void MenuBuildReplayPause(short n, unsigned short *dst) {
-    short buf[8][16];
-    short i, y, x;
+void MenuBuildReplayPause(short hiddenRows, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
+    short i, j;
 
-    for (y = 0; y != 8; y++) {
-        for (x = 0; x != 16; x++) {
-            buf[y][x] = 0;
-        }
+    MENU_MAP_FILL(map, i, j, MENU_CELL_EMPTY);
+    MenuPutFrame(&map[1][0], MENU_MAP_WIDTH, 7, MENU_CLUT_TEXT);
+    MenuPutString(kTextPauseTitle, &map[1][1]);
+    MenuPutString(kTextPauseBack, &map[2][2]);
+    MenuPutString(kTextPauseSave, &map[3][2]);
+    MenuPutString(kTextPauseRename, &map[4][2]);
+    MenuPutString(kTextPauseDelete, &map[5][2]);
+    MenuPutString(kTextPauseQuit, &map[6][2]);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[gMenuMainCursor + 2][1] = MENU_CHR_CURSOR | TEXT_CLUT(MENU_CLUT_TEXT);
     }
-    MenuPutFrame(&buf[1][0], 16, 7, 1);
-    MenuPutString(kTextPauseTitle, &buf[1][1]);
-    MenuPutString(kTextPauseBack, &buf[2][2]);
-    MenuPutString(kTextPauseSave, &buf[3][2]);
-    MenuPutString(kTextPauseRename, &buf[4][2]);
-    MenuPutString(kTextPauseDelete, &buf[5][2]);
-    MenuPutString(kTextPauseQuit, &buf[6][2]);
-    if (gMenuBlinkTimer & 8) {
-        buf[gMenuMainCursor + 2][1] = 0x1CA;
-    }
-    i = y;
-    for (y = 0; y != i - n; y++) {
-        for (x = 0; x != 16; x++) {
-            *dst++ = buf[y][x];
-        }
-    }
+    MENU_MAP_COPY_WINDOW(dst, map, i, j, hiddenRows);
 }
 
-void MenuBuildReplayAbort(short n, unsigned short *dst) {
-    short buf[8][16];
-    short i, y, x;
+void MenuBuildReplayAbort(short hiddenRows, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
+    short i, j;
 
-    for (y = 0; y != 8; y++) {
-        for (x = 0; x != 16; x++) {
-            buf[y][x] = 0;
-        }
+    MENU_MAP_FILL(map, i, j, MENU_CELL_EMPTY);
+    MenuPutFrame(&map[2][0], MENU_MAP_WIDTH, 4, MENU_CLUT_TEXT);
+    MenuPutString(kTextAbortTitle, &map[2][1]);
+    MenuPutString(kTextAbortBack, &map[3][2]);
+    MenuPutString(kTextAbortQuit, &map[4][2]);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[gMenuMainCursor + 3][1] = MENU_CHR_CURSOR | TEXT_CLUT(MENU_CLUT_TEXT);
     }
-    MenuPutFrame(&buf[2][0], 16, 4, 1);
-    MenuPutString(kTextAbortTitle, &buf[2][1]);
-    MenuPutString(kTextAbortBack, &buf[3][2]);
-    MenuPutString(kTextAbortQuit, &buf[4][2]);
-    if (gMenuBlinkTimer & 8) {
-        buf[gMenuMainCursor + 3][1] = 0x1CA;
-    }
-    i = y;
-    for (y = 0; y != i - n; y++) {
-        for (x = 0; x != 16; x++) {
-            *dst++ = buf[y][x];
-        }
-    }
+    MENU_MAP_COPY_WINDOW(dst, map, i, j, hiddenRows);
 }
 
-void MenuBuildPracticeMain(short n, unsigned short *dst) {
-    short buf[8][16];
-    short i, y, x;
+void MenuBuildPracticeMain(short hiddenRows, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
+    short i, j;
 
-    for (y = 0; y != 8; y++) {
-        for (x = 0; x != 16; x++) {
-            buf[y][x] = 0;
-        }
+    MENU_MAP_FILL(map, i, j, MENU_CELL_EMPTY);
+    MenuPutFrame(&map[1][0], MENU_MAP_WIDTH, 7, MENU_CLUT_TEXT);
+    MenuPutString(kTextPracticeTitle, &map[1][1]);
+    MenuPutString(kTextPracticeBack, &map[2][2]);
+    MenuPutString(kTextPracticePlay, &map[3][2]);
+    MenuPutString(kTextPracticeLoad, &map[4][2]);
+    MenuPutString(kTextPracticeSave, &map[5][2]);
+    MenuPutString(kTextPracticeEnd, &map[6][2]);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[gMenuMainCursor + 2][1] = MENU_CHR_CURSOR | TEXT_CLUT(MENU_CLUT_TEXT);
     }
-    MenuPutFrame(&buf[1][0], 16, 7, 1);
-    MenuPutString(kTextPracticeTitle, &buf[1][1]);
-    MenuPutString(kTextPracticeBack, &buf[2][2]);
-    MenuPutString(kTextPracticePlay, &buf[3][2]);
-    MenuPutString(kTextPracticeLoad, &buf[4][2]);
-    MenuPutString(kTextPracticeSave, &buf[5][2]);
-    MenuPutString(kTextPracticeEnd, &buf[6][2]);
-    if (gMenuBlinkTimer & 8) {
-        buf[gMenuMainCursor + 2][1] = 0x1CA;
-    }
-    i = y;
-    for (y = 0; y != i - n; y++) {
-        for (x = 0; x != 16; x++) {
-            *dst++ = buf[y][x];
-        }
-    }
+    MENU_MAP_COPY_WINDOW(dst, map, i, j, hiddenRows);
 }
 
-short MenuSelectCardFile(short flag) {
-    short cur;
-    short r;
-    short prev;
-    int s;
-    short chg;
+/* Lets the player choose a file on the memory card; the row CARD_LIST_DISPLAY switches between field number and
+   size. Shows a message when the card is inserted or removed; the first pass always counts as a change.
+   Result: row (CARD_LIST_*) or -1. */
+short MenuSelectCardFile(short entry) {
+    short present;
+    short state;
+    short wasPresent;
+    int row;
+    short changed;
 
-    if (flag == 0) {
-        MenuSlideIn(1, 1);
-        gMenuSubWindow = -1;
+    if (entry == MENU_ENTRY_SLIDE_IN) {
+        MenuSlideIn(MENU_WIN_CARD_LIST, 1);
+        gMenuSubWindow = MENU_WIN_NONE;
     }
-    if (flag == 1) {
+    if (entry == MENU_ENTRY_RETURN) {
         MenuSlideOut(gMenuReturnWindow, 1);
     }
-    prev = CardRefresh() == 1;
-    gMenuMainWindow = 1;
+    wasPresent = CardRefresh() == CARD_NONE; /* the opposite, so that the first pass sees a change */
+    gMenuMainWindow = MENU_WIN_CARD_LIST;
     gMenuMainSlide = 0;
     for (;;) {
-        r = CardPoll();
-        cur = r != 1;
-        chg = cur ^ prev;
-        prev = cur;
-        if (chg) {
-            switch (r) {
-            case 1:
+        state = CardPoll();
+        present = state != CARD_NONE;
+        changed = present ^ wasPresent;
+        wasPresent = present;
+        if (changed) {
+            switch (state) {
+            case CARD_NONE:
                 DialogShowNoCard();
                 break;
-            case 2:
+            case CARD_ERROR:
                 DialogShowCardBroken();
                 break;
-            case 3:
+            case 3: /* not a CARD_* state */
                 DialogShowCardFull();
                 break;
-            case 4:
+            case CARD_UNFORMATTED:
                 DialogShowCardUnformatted();
                 break;
             }
         }
         MenuBeginFrame();
-        gMenuMainWindow = 1;
+        gMenuMainWindow = MENU_WIN_CARD_LIST;
         gMenuMainSlide = 0;
         MenuDraw();
-        if (gPadPressed & 0x1000) {
-            do {
-                if (gCardListCursor != 0) {
-                    SoundPlaySe(0x15);
-                    gCardListCursor--;
-                    break;
-                }
-                if (gCardListScroll != 0) {
-                    SoundPlaySe(0x15);
-                    gCardListScroll--;
-                }
-            } while (0);
+        if (gPadPressed & PAD_UP) {
+            MENU_LIST_UP(gCardListCursor, gCardListScroll);
         }
-        if (gPadPressed & 0x4000) {
-            do {
-                if ((gCardListCursor < 4) & (gCardListCursor < CardGetFileCount() + 1)) {
-                    SoundPlaySe(0x15);
-                    gCardListCursor++;
-                    break;
-                }
-                if ((gCardListCursor == 4) & (gCardListScroll + gCardListCursor < CardGetFileCount() + 1)) {
-                    SoundPlaySe(0x15);
-                    gCardListScroll++;
-                }
-            } while (0);
+        if (gPadPressed & PAD_DOWN) {
+            MENU_LIST_DOWN(gCardListCursor, gCardListScroll,
+                           (gCardListCursor < MENU_LIST_ROWS - 1) &
+                               (gCardListCursor < CardGetFileCount() + CARD_LIST_FIRST_FILE - 1),
+                           (gCardListCursor == MENU_LIST_ROWS - 1) &
+                               (gCardListScroll + gCardListCursor < CardGetFileCount() + CARD_LIST_FIRST_FILE - 1));
         }
-        if (gPadPressed & 0x80) {
-            s = gCardListCursor + gCardListScroll;
-            if (s != 1) {
-                if (s < CardGetFileCount() + 2) {
-                    SoundPlaySe(0x14);
+        if (gPadPressed & PAD_CONFIRM) {
+            row = gCardListCursor + gCardListScroll;
+            if (row != CARD_LIST_DISPLAY) {
+                if (row < CardGetFileCount() + CARD_LIST_FIRST_FILE) {
+                    SoundPlaySe(SE_CONFIRM);
                     return gCardListCursor + gCardListScroll;
                 }
             } else {
-                SoundPlaySe(0x15);
+                SoundPlaySe(SE_CURSOR);
                 gCardListShowBlocks = (gCardListShowBlocks + 1) & 1;
             }
         }
-        if (gPadPressed & 0x40) {
+        if (gPadPressed & PAD_CANCEL) {
             return -1;
         }
     }
 }
 
-void MenuBuildCardList(short n, unsigned short *dst) {
-    short buf[8][16];
+/* List of the replay files: free blocks (dashes: unknown), then "back", the display row and the files. */
+void MenuBuildCardList(short hiddenRows, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
     short *row;
-    short *p;
-    CardFileEntry *r;
-    short v;
+    short *cells;
+    CardFileEntry *file;
+    short freeBlocks;
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = 0;
-        }
-    }
-    MenuPutFrame(&buf[0][0], 16, 8, 1);
-    for (i = 0; i != 5; i++) {
-        row = buf[i + 2];
-        p = &row[2];
+    MENU_MAP_FILL(map, i, j, MENU_CELL_EMPTY);
+    MenuPutFrame(&map[0][0], MENU_MAP_WIDTH, 8, MENU_CLUT_TEXT);
+    for (i = 0; i != MENU_LIST_ROWS; i++) {
+        row = map[i + 2];
+        cells = &row[2];
         switch (gCardListScroll + i) {
-        case 0:
-            MenuPutString(kTextCardBack, p);
+        case CARD_LIST_BACK:
+            MenuPutString(kTextCardBack, cells);
             break;
-        case 1:
-            MenuPutString(kTextCardDisplay, p);
+        case CARD_LIST_DISPLAY:
+            MenuPutString(kTextCardDisplay, cells);
             if (gCardListShowBlocks == 0) {
                 MenuPutString(kTextCardByField, &row[9]);
             } else {
@@ -752,340 +743,238 @@ void MenuBuildCardList(short n, unsigned short *dst) {
             }
             break;
         default:
-            if (gCardListScroll + i >= CardGetFileCount() + 2) {
-                MenuPutString(kTextCardEmptyRow, p);
+            if (gCardListScroll + i >= CardGetFileCount() + CARD_LIST_FIRST_FILE) {
+                MenuPutString(kTextCardEmptyRow, cells);
                 break;
             }
-            r = CardGetFileEntry(gCardListScroll + i - 2);
-            for (j = 0; j != 8; j++) {
-                if (r->name[j] == 0) {
+            file = CardGetFileEntry(gCardListScroll + i - CARD_LIST_FIRST_FILE);
+            for (j = 0; j != CARD_NAME_LENGTH; j++) {
+                if (file->name[j] == 0) {
                     break;
                 }
-                p[j] = r->name[j] | 0x100;
+                cells[j] = file->name[j] | TEXT_CLUT(MENU_CLUT_TEXT);
             }
-            if (gCardListShowBlocks == 0) {
-                p[11] = (gStageDefs[r->stage].fieldNumber % 10 + 0x10) | 0x500;
-                if (gStageDefs[r->stage].fieldNumber >= 10) {
-                    p[10] = (gStageDefs[r->stage].fieldNumber / 10 + 0x10) | 0x500;
-                }
-            } else {
-                p[11] = (r->blocks % 10 + 0x10) | 0x500;
-                if (r->blocks >= 10) {
-                    p[10] = (r->blocks / 10 + 0x10) | 0x500;
-                }
-            }
-            if (r->result == 0) {
-                p[12] = (gStageDefs[r->stage].area + 0xD0) | 0x100;
-            }
-            if (r->result == 1) {
-                p[12] = (gStageDefs[r->stage].area + 0xD0) | 0x200;
-            }
-            if (r->result == 2) {
-                p[12] = (gStageDefs[r->stage].area + 0xD0) | 0x300;
-            }
+            MENU_PUT_FILE_INFO(cells, 10, file);
             break;
         }
     }
-    MenuPutString(kTextCardTitle, &buf[0][1]);
-    MenuPutString(kTextCardFreeBlocks, &buf[1][2]);
-    v = CardGetFreeBlocks();
-    if (v >= 0) {
-        buf[1][13] = (v % 10 + 0x10) | 0x500;
-        if (v >= 10) {
-            buf[1][12] = (v / 10 + 0x10) | 0x500;
+    MenuPutString(kTextCardTitle, &map[0][1]);
+    MenuPutString(kTextCardFreeBlocks, &map[1][2]);
+    freeBlocks = CardGetFreeBlocks();
+    if (freeBlocks >= 0) {
+        map[1][13] = (freeBlocks % 10 + TEXT_DIGIT) | TEXT_CLUT(MENU_CLUT_BOX);
+        if (freeBlocks >= 10) {
+            map[1][12] = (freeBlocks / 10 + TEXT_DIGIT) | TEXT_CLUT(MENU_CLUT_BOX);
         }
     } else {
-        buf[1][13] = 0x550;
-        buf[1][12] = 0x550;
+        map[1][13] = TEXT_DASH | TEXT_CLUT(MENU_CLUT_BOX);
+        map[1][12] = TEXT_DASH | TEXT_CLUT(MENU_CLUT_BOX);
     }
-    if (gMenuBlinkTimer & 8) {
-        buf[gCardListCursor + 2][1] = 0x1CA;
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[gCardListCursor + 2][1] = MENU_CHR_CURSOR | TEXT_CLUT(MENU_CLUT_TEXT);
     }
     if (gCardListScroll > 0) {
-        buf[1][1] = 0x1C8;
+        map[1][1] = MENU_CHR_ARROW_UP | TEXT_CLUT(MENU_CLUT_TEXT);
     }
-    if (gCardListScroll + 5 < CardGetFileCount() + 2) {
-        buf[7][1] = 0x1C9;
+    if (gCardListScroll + MENU_LIST_ROWS < CardGetFileCount() + CARD_LIST_FIRST_FILE) {
+        map[7][1] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_TEXT);
     }
-    for (i = 0; i != 8 - n; i++) {
-        for (j = 0; j != 16; j++) {
-            *dst++ = buf[i][j];
-        }
-    }
+    MENU_MAP_COPY_WINDOW(dst, map, i, j, hiddenRows);
 }
 
-short gMenuCardFile;
-
-void DialogBuildPlayConfirm(short n, unsigned short *dst) {
-    short buf[8][16];
+/* Message box "play the replay", with name, field number or size and area icon of the selected file. */
+void DialogBuildPlayConfirm(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
-    CardFileEntry *p;
+    CardFileEntry *file;
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 4, 1, kDialogPlayConfirm, 2, 14);
+    map[5][4] = MENU_CHR_CANCEL_BUTTON | TEXT_CLUT(MENU_CLUT_BOX);
+    file = CardGetFileEntry(gMenuCardFile);
+    for (i = 0; i != CARD_NAME_LENGTH; i++) {
+        map[3][i + 2] = file->name[i] | TEXT_CLUT(MENU_CLUT_TEXT);
     }
-    for (i = 0; i != 2; i++) {
-        for (j = 0; j != 14; j++) {
-            buf[i + 4][j + 1] = kDialogPlayConfirm[i][j] | 0x100;
-        }
+    MENU_PUT_FILE_INFO(map[3], 12, file);
+    MenuPutFrame(&map[2][closed], (8 - closed) * 2, 5, MENU_CLUT_BOX);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[6][14] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_BOX);
     }
-    buf[5][4] = 0x5D5;
-    p = CardGetFileEntry(gMenuCardFile);
-    for (i = 0; i != 8; i++) {
-        buf[3][i + 2] = p->name[i] | 0x100;
-    }
-    if (gCardListShowBlocks == 0) {
-        buf[3][13] = (gStageDefs[p->stage].fieldNumber % 10 + 0x10) | 0x500;
-        if (gStageDefs[p->stage].fieldNumber >= 10) {
-            buf[3][12] = (gStageDefs[p->stage].fieldNumber / 10 + 0x10) | 0x500;
-        }
-    } else {
-        buf[3][13] = (p->blocks % 10 + 0x10) | 0x500;
-        if (p->blocks >= 10) {
-            buf[3][12] = (p->blocks / 10 + 0x10) | 0x500;
-        }
-    }
-    if (p->result == 0) {
-        buf[3][14] = (gStageDefs[p->stage].area + 0xD0) | 0x100;
-    }
-    if (p->result == 1) {
-        buf[3][14] = (gStageDefs[p->stage].area + 0xD0) | 0x200;
-    }
-    if (p->result == 2) {
-        buf[3][14] = (gStageDefs[p->stage].area + 0xD0) | 0x300;
-    }
-    MenuPutFrame(&buf[2][n], (8 - n) * 2, 5, 5);
-    if (gMenuBlinkTimer & 8) {
-        buf[6][14] = 0x5C9;
-    }
-    dst += n + 32;
-    for (i = 2; i != 7; i++) {
-        for (j = n; j != (8 - n) * 2 + n; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (8 - n) * 2 - 16;
-    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 2, 5, 0, 8);
 }
 
-short MenuSelectBufferReplay(short flag) {
-    short a;
-    short b;
+/* Lets the player choose a replay in memory. Result: row (0 = "back", then the newest replay) or -1. */
+short MenuSelectBufferReplay(short entry) {
+    short shown;
+    short chosen;
 
-    if (flag == 0) {
-        MenuSlideIn(2, 1);
-        gMenuSubWindow = -1;
+    if (entry == MENU_ENTRY_SLIDE_IN) {
+        MenuSlideIn(MENU_WIN_BUFFER_LIST, 1);
+        gMenuSubWindow = MENU_WIN_NONE;
     }
-    if (flag == 1) {
+    if (entry == MENU_ENTRY_RETURN) {
         MenuSlideOut(gMenuReturnWindow, 1);
     }
     for (;;) {
         MenuBeginFrame();
-        if (gPadPressed & 0x1000) {
-            do {
-                if (gBufferListCursor != 0) {
-                    SoundPlaySe(0x15);
-                    gBufferListCursor--;
-                    break;
-                }
-                if (gBufferListScroll != 0) {
-                    SoundPlaySe(0x15);
-                    gBufferListScroll--;
-                }
-            } while (0);
+        if (gPadPressed & PAD_UP) {
+            MENU_LIST_UP(gBufferListCursor, gBufferListScroll);
         }
-        if (gPadPressed & 0x4000) {
-            do {
-                if ((gBufferListCursor < 4) & (gBufferListCursor < ReplayListRowCount() - 1)) {
-                    SoundPlaySe(0x15);
-                    gBufferListCursor++;
-                    break;
-                }
-                if ((gBufferListCursor == 4) & (gBufferListScroll + gBufferListCursor < ReplayListRowCount() - 1)) {
-                    SoundPlaySe(0x15);
-                    gBufferListScroll++;
-                }
-            } while (0);
+        if (gPadPressed & PAD_DOWN) {
+            MENU_LIST_DOWN(gBufferListCursor, gBufferListScroll,
+                           (gBufferListCursor < MENU_LIST_ROWS - 1) & (gBufferListCursor < ReplayListRowCount() - 1),
+                           (gBufferListCursor == MENU_LIST_ROWS - 1) &
+                               (gBufferListScroll + gBufferListCursor < ReplayListRowCount() - 1));
         }
-        gMenuMainWindow = 2;
+        gMenuMainWindow = MENU_WIN_BUFFER_LIST;
         gMenuMainSlide = 0;
         MenuDraw();
-        a = ReplayListGetRow(gBufferListCursor + gBufferListScroll);
-        b = ReplayListGetRow(gBufferListCursor + gBufferListScroll);
-        if (((gPadPressed >> 7) & 1) & (a != -1) & (b != -2)) {
-            SoundPlaySe(0x14);
+        shown = ReplayListGetRow(gBufferListCursor + gBufferListScroll);
+        chosen = ReplayListGetRow(gBufferListCursor + gBufferListScroll);
+        if (((gPadPressed & PAD_CONFIRM) != 0) & (shown != REPLAY_LIST_LOST) & (chosen != REPLAY_LIST_EMPTY)) {
+            SoundPlaySe(SE_CONFIRM);
             return gBufferListCursor + gBufferListScroll;
         }
-        if (gPadPressed & 0x40) {
+        if (gPadPressed & PAD_CANCEL) {
             return -1;
         }
     }
 }
 
-void MenuBuildBufferList(short n, unsigned short *dst) {
-    short buf[8][16];
+/* List of the replays in memory: number of replays, then "back" and the replays. */
+void MenuBuildBufferList(short hiddenRows, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
-    short v;
-    short r;
-    short *p;
-    CardFileEntry *e;
+    short count;
+    short rest;
+    short *cells;
+    CardFileEntry *info; /* ReplayListGetInfo gives four shorts in the same order as CardFileEntry */
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = 0;
-        }
+    MENU_MAP_FILL(map, i, j, MENU_CELL_EMPTY);
+    MenuPutFrame(&map[0][0], MENU_MAP_WIDTH, 8, MENU_CLUT_TEXT);
+    MenuPutString(kTextBufferTitle, &map[0][1]);
+    MenuPutString(kTextBufferCount, &map[1][2]);
+    count = ReplayListCountValid();
+    rest = count % 100;
+    map[1][13] = rest % 10 + (TEXT_DIGIT | TEXT_CLUT(MENU_CLUT_BOX));
+    if (count >= 10) {
+        map[1][12] = rest / 10 + (TEXT_DIGIT | TEXT_CLUT(MENU_CLUT_BOX));
     }
-    MenuPutFrame(&buf[0][0], 16, 8, 1);
-    MenuPutString(kTextBufferTitle, &buf[0][1]);
-    MenuPutString(kTextBufferCount, &buf[1][2]);
-    v = ReplayListCountValid();
-    r = v % 100;
-    buf[1][13] = r % 10 + 0x510;
-    if (v >= 10) {
-        buf[1][12] = r / 10 + 0x510;
+    if (count >= 100) {
+        map[1][11] = count / 100 + (TEXT_DIGIT | TEXT_CLUT(MENU_CLUT_BOX));
     }
-    if (v >= 100) {
-        buf[1][11] = v / 100 + 0x510;
-    }
-    if (gMenuBlinkTimer & 8) {
-        buf[gBufferListCursor + 2][1] = 0x1CA;
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[gBufferListCursor + 2][1] = MENU_CHR_CURSOR | TEXT_CLUT(MENU_CLUT_TEXT);
     }
     if (gBufferListScroll > 0) {
-        buf[1][1] = 0x1C8;
+        map[1][1] = MENU_CHR_ARROW_UP | TEXT_CLUT(MENU_CLUT_TEXT);
     }
-    if (gBufferListScroll + 5 < ReplayListRowCount()) {
-        buf[7][1] = 0x1C9;
+    if (gBufferListScroll + MENU_LIST_ROWS < ReplayListRowCount()) {
+        map[7][1] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_TEXT);
     }
-    for (i = 0; i != 5; i++) {
-        p = &buf[i + 2][2];
+    for (i = 0; i != MENU_LIST_ROWS; i++) {
+        cells = &map[i + 2][2];
         switch (ReplayListGetRow(gBufferListScroll + i)) {
-        case -3:
-            MenuPutString(kTextBufferBack, p);
+        case REPLAY_LIST_BACK:
+            MenuPutString(kTextBufferBack, cells);
             break;
-        case -2:
-            MenuPutString(kTextBufferEmptyRow, p);
+        case REPLAY_LIST_EMPTY:
+            MenuPutString(kTextBufferEmptyRow, cells);
             break;
-        case -1:
-            MenuPutString(kTextBufferLostRow, p);
+        case REPLAY_LIST_LOST:
+            MenuPutString(kTextBufferLostRow, cells);
             break;
         default:
-            e = ReplayListGetInfo(gBufferListScroll + i);
-            MenuPutString(kTextBufferFld, p);
-            if (gStageDefs[e->stage].fieldNumber >= 10) {
-                p[3] = gStageDefs[e->stage].fieldNumber / 10 + 0x110;
-                p[4] = gStageDefs[e->stage].fieldNumber % 10 + 0x110;
+            info = ReplayListGetInfo(gBufferListScroll + i);
+            MenuPutString(kTextBufferFld, cells);
+            if (gStageDefs[info->stage].fieldNumber >= 10) {
+                cells[3] = gStageDefs[info->stage].fieldNumber / 10 + (TEXT_DIGIT | TEXT_CLUT(MENU_CLUT_TEXT));
+                cells[4] = gStageDefs[info->stage].fieldNumber % 10 + (TEXT_DIGIT | TEXT_CLUT(MENU_CLUT_TEXT));
             } else {
-                p[3] = gStageDefs[e->stage].fieldNumber + 0x110;
+                cells[3] = gStageDefs[info->stage].fieldNumber + (TEXT_DIGIT | TEXT_CLUT(MENU_CLUT_TEXT));
             }
-            p[11] = e->blocks % 100 % 10 + 0x510;
-            if (e->blocks >= 10) {
-                p[10] = e->blocks % 100 / 10 + 0x510;
+            cells[11] = info->blocks % 100 % 10 + (TEXT_DIGIT | TEXT_CLUT(MENU_CLUT_BOX));
+            if (info->blocks >= 10) {
+                cells[10] = info->blocks % 100 / 10 + (TEXT_DIGIT | TEXT_CLUT(MENU_CLUT_BOX));
             }
-            if (e->blocks >= 100) {
-                p[9] = e->blocks / 100 + 0x510;
+            if (info->blocks >= 100) {
+                cells[9] = info->blocks / 100 + (TEXT_DIGIT | TEXT_CLUT(MENU_CLUT_BOX));
             }
-            if (e->result == 0) {
-                p[12] = (gStageDefs[e->stage].area + 0xD0) | 0x100;
-            }
-            if (e->result == 1) {
-                p[12] = (gStageDefs[e->stage].area + 0xD0) | 0x200;
-            }
-            if (e->result == 2) {
-                p[12] = (gStageDefs[e->stage].area + 0xD0) | 0x300;
-            }
+            MENU_PUT_AREA_ICON(cells[12], gStageDefs[info->stage].area, info->result);
             break;
         }
     }
-    for (i = 0; i != 8 - n; i++) {
-        for (j = 0; j != 16; j++) {
-            *dst++ = buf[i][j];
-        }
-    }
+    MENU_MAP_COPY_WINDOW(dst, map, i, j, hiddenRows);
 }
 
-short MenuEditReplayName(short flag) {
+/* Lets the player write a name into gNameEntryText with a grid of characters. The cursor starts on "end".
+   Result: 0 = "end" chosen, -1 = cancel. */
+short MenuEditReplayName(short entry) {
     gNameCursor = 0;
-    gNameGridColumn = 13;
+    gNameGridColumn = NAME_GRID_END;
     gNameGridRow = 0;
     gNameGridScroll = 0;
-    if (flag == 0) {
-        MenuSlideIn(3, 1);
-        gMenuSubWindow = -1;
+    if (entry == MENU_ENTRY_SLIDE_IN) {
+        MenuSlideIn(MENU_WIN_NAME_ENTRY, 1);
+        gMenuSubWindow = MENU_WIN_NONE;
     }
-    if (flag == 1) {
+    if (entry == MENU_ENTRY_RETURN) {
         MenuSlideOut(gMenuReturnWindow, 1);
     }
     do {
         MenuBeginFrame();
-        if (gPadPressed & 0x80) {
-            if ((gNameGridRow == 0) & (gNameGridScroll == 0) & (gNameGridColumn >= 11 && gNameGridColumn <= 13)) {
-                if (gNameGridColumn == 13) {
-                    SoundPlaySe(0x14);
+        if (gPadPressed & PAD_CONFIRM) {
+            if ((gNameGridRow == 0) & (gNameGridScroll == 0) &
+                (gNameGridColumn >= NAME_GRID_LEFT && gNameGridColumn <= NAME_GRID_END)) {
+                if (gNameGridColumn == NAME_GRID_END) {
+                    SoundPlaySe(SE_CONFIRM);
                     gNameEntryClosed = 1;
                     return 0;
                 }
-                if ((gNameGridColumn == 11) & (gNameCursor != 0)) {
-                    SoundPlaySe(0x14);
+                if ((gNameGridColumn == NAME_GRID_LEFT) & (gNameCursor != 0)) {
+                    SoundPlaySe(SE_CONFIRM);
                     gNameCursor--;
                 }
-                if ((gNameGridColumn == 12) & (gNameCursor < 5)) {
-                    SoundPlaySe(0x14);
+                if ((gNameGridColumn == NAME_GRID_RIGHT) & (gNameCursor < MENU_NAME_LENGTH - 1)) {
+                    SoundPlaySe(SE_CONFIRM);
                     gNameCursor++;
                 }
             } else {
                 gNameEntryText[gNameCursor] = kNameGridChars[gNameGridScroll + gNameGridRow][gNameGridColumn];
-                SoundPlaySe(0x14);
-                if (gNameCursor < 5) {
+                SoundPlaySe(SE_CONFIRM);
+                if (gNameCursor < MENU_NAME_LENGTH - 1) {
                     gNameCursor++;
                 }
             }
         }
-        if (gPadPressed & 0x1000) {
-            do {
-                if (gNameGridRow != 0) {
-                    SoundPlaySe(0x15);
-                    gNameGridRow--;
-                    break;
-                }
-                if (gNameGridScroll != 0) {
-                    SoundPlaySe(0x15);
-                    gNameGridScroll--;
-                }
-            } while (0);
+        if (gPadPressed & PAD_UP) {
+            MENU_LIST_UP(gNameGridRow, gNameGridScroll);
         }
-        if (gPadPressed & 0x4000) {
-            do {
-                if (gNameGridRow < 4) {
-                    SoundPlaySe(0x15);
-                    gNameGridRow++;
-                    break;
-                }
-                if ((gNameGridRow == 4) & (gNameGridScroll < 3)) {
-                    SoundPlaySe(0x15);
-                    gNameGridScroll++;
-                }
-            } while (0);
+        if (gPadPressed & PAD_DOWN) {
+            MENU_LIST_DOWN(gNameGridRow, gNameGridScroll,
+                           gNameGridRow < NAME_GRID_VISIBLE_ROWS - 1,
+                           (gNameGridRow == NAME_GRID_VISIBLE_ROWS - 1) &
+                               (gNameGridScroll < NAME_GRID_ROWS - NAME_GRID_VISIBLE_ROWS));
         }
-        if (gPadPressed & 0x2000) {
-            SoundPlaySe(0x15);
-            if (gNameGridColumn < 13) {
+        if (gPadPressed & PAD_RIGHT) {
+            SoundPlaySe(SE_CURSOR);
+            if (gNameGridColumn < NAME_GRID_COLUMNS - 1) {
                 gNameGridColumn++;
             } else {
                 gNameGridColumn = 0;
             }
         }
-        if (gPadPressed & 0x8000) {
-            SoundPlaySe(0x15);
+        if (gPadPressed & PAD_LEFT) {
+            SoundPlaySe(SE_CURSOR);
             if (gNameGridColumn != 0) {
                 gNameGridColumn--;
             } else {
-                gNameGridColumn = 13;
+                gNameGridColumn = NAME_GRID_COLUMNS - 1;
             }
         }
-        gMenuMainWindow = 3;
+        gMenuMainWindow = MENU_WIN_NAME_ENTRY;
         gMenuMainSlide = 0;
         MenuDraw();
-    } while (!(gPadPressed & 0x40));
+    } while (!(gPadPressed & PAD_CANCEL));
     return -1;
 }

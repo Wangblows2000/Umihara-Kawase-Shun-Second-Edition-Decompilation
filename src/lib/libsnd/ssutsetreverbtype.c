@@ -1,10 +1,8 @@
+/* libsnd ssutsetreverbtype.c: SsUtSetReverbType, SsUtGetReverbType */
+
 #include "libsnd/libsnd_int.h"
 
-extern SpuReverbAttr _svm_rattr;
-void SpuSetReverbModeParam(SpuReverbAttr *attr);
-long SpuSetReverb(long on_off); /* SpuSetReverb */
-
-/* SsUtSetReverbType */
+/* type: SS_REV_TYPE_*; negative: also clears the work area. Returns the type, or -1. */
 short SsUtSetReverbType(short type)
 {
     int flag;
@@ -16,15 +14,15 @@ short SsUtSetReverbType(short type)
         flag = 1;
         t = -type;
     }
-    if ((u_short)t < 10) {
-        _svm_rattr.mask = 1;
+    if ((u_short)t < SPU_REV_MODE_MAX) {
+        _svm_rattr.mask = SPU_REV_MODE;
         if (flag) {
-            _svm_rattr.mode = (short)(t | 0x100);
+            _svm_rattr.mode = (short)(t | SPU_REV_MODE_CLEAR_WA);
         } else {
             _svm_rattr.mode = t;
         }
-        if (t == 0) {
-            SpuSetReverb(0);
+        if (t == SS_REV_TYPE_OFF) {
+            SpuSetReverb(SPU_OFF);
         }
         SpuSetReverbModeParam(&_svm_rattr);
         return t;
@@ -32,9 +30,6 @@ short SsUtSetReverbType(short type)
     return -1;
 }
 
-extern SpuReverbAttr _svm_rattr;
-
-/* SsUtGetReverbType */
 short SsUtGetReverbType(void)
 {
     return _svm_rattr.mode;

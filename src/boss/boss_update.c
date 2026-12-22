@@ -1,3 +1,5 @@
+/* Bosses: tadpole with its eggs and frogs, exit ladder, legged barrel, squid swarm and
+   pufferfish. Also the list of the perch points and small helpers of the birds. */
 #include "common.h"
 #include "psyq/libgpu.h"
 #include "game/collision.h"
@@ -12,33 +14,59 @@
 #include "game/stage.h"
 #include "game/util.h"
 
-/* object type descriptor (0x3C bytes) */
-
+/* Defined here: reached through $gp */
 short gPerchPointCount;
-short gDrawBufferIndex;           /* current buffer index */
+short gDrawBufferIndex;
+short gMapWidth;
+u8 *gMapShapes;
+u8 *gMapAttrs;
+short gMapPixelWidth;
+short gMapPixelHeight;
 
+/* A scalar, declared as array: the address must not count as small data */
 extern short gCameraCenterY[];
+extern short gPlayerCatchProgress;
 
-int MathAtan2(int dx, int dy);
+/* These differ from the definitions (short parameters or results): the code of the
+   original has no conversion at the calls. */
+int MathAtan2(int x, int y);
+short MathLength2D(int x, int y);
+int ObjectRandom(void);
+int MapTestBox4(); /* (short x, short y) */
 
-/* ordering-table slot of the current buffer; as an inline helper the
- * symbol+slot offset stays unfolded (lui/addiu sym; addiu pri*4) */
-static inline unsigned int *OtSlotCurrent(short pri) {
-    return &gOrderingTables[gDrawBufferIndex].ot[pri];
+/* Entry of the ordering table being built. A function, not a macro: the code differs otherwise. */
+static inline u_long *OtSlotCurrent(short index) {
+    return &gOrderingTables[gDrawBufferIndex].ot[index];
 }
 
-int ObjectRandom(void);
+/* Moves v towards `target` by at most `step`; step first, then limit */
+#define APPROACH(v, target, step)   \
+    if ((v) >= (target)) {          \
+        (v) -= (step);              \
+        if ((v) < (target)) {       \
+            (v) = (target);         \
+        }                           \
+    } else {                        \
+        (v) += (step);              \
+        if ((v) >= (target)) {      \
+            (v) = (target);         \
+        }                           \
+    }
 
-short gMapWidth;           /* map width */
-unsigned char *gMapShapes;  /* collision map */
-unsigned char *gMapAttrs;
+/* The same towards 0, with a test for 0 first */
+#define APPROACH_ZERO(v, step)      \
+    if ((v) != 0) {                 \
+        APPROACH(v, 0, step);       \
+    }
 
+/* The same as DropFishUpdateStunned. Not used. */
 void DropFishUpdateStunnedUnused(Object *o) {
     o->timer = 0;
     o->work32 = 0;
     ObjectUpdateStunned(o);
 }
 
+/* Start of a stage: only the three points that follow the player. */
 void PerchResetPoints(void) {
     short i;
 
@@ -51,133 +79,184 @@ void PerchResetPoints(void) {
     }
 }
 
-short PerchAddPoint(short a, short b, short c, short d) {
-    if (gPerchPointCount >= 0x20) {
+/* Returns the index of the new point, 1 when the list is full.
+   Not called: the init callbacks of the birds have copies of it. */
+short PerchAddPoint(short x, short y, short depth, short flags) {
+    if (gPerchPointCount >= PERCH_POINT_MAX) {
         return 1;
     }
-    gPerchPoints[gPerchPointCount].x = a;
-    gPerchPoints[gPerchPointCount].y = b;
-    gPerchPoints[gPerchPointCount].depth = c;
-    gPerchPoints[gPerchPointCount].flags = d;
+    gPerchPoints[gPerchPointCount].x = x;
+    gPerchPoints[gPerchPointCount].y = y;
+    gPerchPoints[gPerchPointCount].depth = depth;
+    gPerchPoints[gPerchPointCount].flags = flags;
     gPerchPointCount++;
     return gPerchPointCount - 1;
 }
 
+/* BIRD_FLAP with a random vertical speed (work30) for 90-153 frames.
+   Not called: BirdUpdate has copies of it. */
 void BirdStartFlapping(Object *o) {
     o->work30 = (ObjectRandom() & 0x1FF) - 0x100;
-    o->timer = (ObjectRandom() & 0x3F) + 0x5A;
-    o->state = (o->state & ~7) | 1;
+    o->timer = (ObjectRandom() & 0x3F) + 90;
+    o->state = (o->state & ~BIRD_ACTION_MASK) | BIRD_FLAP;
 }
 
+/* Brings the depth (work32) of a bird one step towards the play plane. Not called. */
 void BirdStepDepthToZero(Object *o) {
-    int v = o->work32;
+    int depth = o->work32;
 
-    if (v != 0) {
-        if (v >= 0) {
-            v--;
+    if (depth != 0) {
+        if (depth >= 0) {
+            depth--;
         } else {
-            v++;
+            depth++;
         }
-        o->work32 = v;
+        o->work32 = depth;
     }
 }
 
+/* While it spits eggs the tadpole would turn red with work30 above 0x20, but work30 is
+   only 4 then: the colour stays neutral. */
 void TadpoleDraw(Object *o) {
-    SpriteDef *p;
+    SpriteDef *sprites;
     short x, y;
-    unsigned char *prim;
-    short v;
-    int cy;
+    POLY_FT4 *poly;
+    short red;
+    int camY;
 
-    p = &gSpriteDefs[o->def->spriteBase];
-    x = ((o->x >> 8) - gCameraCenterX[0]) * 60 / 64 + 0xA0;
-    y = ((o->y >> 8) - (cy = gCameraCenterY[0] - 16)) * 60 / 64 + 0x62;
-    prim = SpriteDraw(OtSlotCurrent(32), x, y, ((unsigned short)o->flags), &p[(o->animFrame >> 8) + 1]);
-    if (prim != 0 && (o->state & 7) == 2) {
-        v = o->work30 - 0x20;
-        if (v < 0) {
-            v = 0;
+    sprites = &gSpriteDefs[o->def->spriteBase];
+    x = OBJECT_SCREEN_X(o, gCameraCenterX[0]);
+    y = OBJECT_SCREEN_Y(o, gCameraCenterY[0], camY);
+    poly = SpriteDraw(OtSlotCurrent(32), x, y, o->flags, &sprites[(o->animFrame >> 8) + 1]);
+    if (poly != 0 && (o->state & 7) == TADPOLE_SPIT_EGGS) {
+        red = o->work30 - 0x20;
+        if (red < 0) {
+            red = 0;
         }
-        SetShadeTex(prim, 0);
-        prim[4] = v - 0x80;
-        prim[5] = -0x80 - v / 2;
-        prim[6] = -0x80 - v;
+        SetShadeTex(poly, 0);
+        poly->r0 = SPRITE_SHADE_NORMAL + red;
+        poly->g0 = SPRITE_SHADE_NORMAL - red / 2;
+        poly->b0 = SPRITE_SHADE_NORMAL - red;
     }
 }
 
-INCLUDE_RODATA("asm/nonmatchings/boss/boss_update", kLadderTilePattern);
+/* LadderPattern.kinds and the rows of the ladder that is drawn */
+#define LADDER_ROW_TOP 1
+#define LADDER_ROW_MIDDLE 2
+#define LADDER_ROW_END 3
+#define LADDER_ROW_ODD 4           /* + for every second row */
+#define LADDER_ROW_BELOW_TERRAIN 8 /* + when the tile above it is solid */
 
-/* same as ObjectNoGroundAhead (code_8002F20C), inlined here */
+#define LADDER_PATTERN_ROWS 24
+
+/* Rows of the ladder strip in the texture. It stands here, before the first switch, because
+   of the order of the constants in the original. */
+const LadderPattern kLadderTilePattern = { {
+    1, 6, 10, 6, 2, 6, 2, 6, 2, 7, 3, 0, 0, 5, 10, 14, 9, 14, 10, 15, 11, 0, 0, 13,
+} };
+
+/* Returns 1 if there is no ground dx tiles in front of the object: the same as ObjectNoGroundAhead */
 static inline int ObjectNoGroundAheadInline(Object *o, short dx) {
-    int x; short col; short idx; x = o->x >> 11; if (((unsigned short)o->flags) & 1) col = x - dx; else col = x + dx; if ((u16)col < (u16)gMapWidth) { idx = col + ((o->y >> 11) + 8) * gMapWidth; for (col = 0; col < 8; col++) { if (gMapShapes[idx]) break; idx -= (u16)gMapWidth; } if (col < 8) goto found; } return 1; found: return 0;
+    int x;
+    short n; /* column, then loop counter */
+    short index;
+
+    x = o->x >> 11;
+    if (o->flags & OBJ_FACING_LEFT) {
+        n = x - dx;
+    } else {
+        n = x + dx;
+    }
+    if ((u16)n < (u16)gMapWidth) {
+        index = n + ((o->y >> 11) + 8) * gMapWidth;
+        for (n = 0; n < 8; n++) {
+            if (gMapShapes[index]) {
+                break;
+            }
+            index -= gMapWidth;
+        }
+        if (n < 8) {
+            goto found;
+        }
+    }
+    return 1;
+found:
+    return 0;
 }
 
-void TadpoleUpdateCommon(Object *o, short mode) {
-    char *pl;
-    u16 flags;
-    int vy;
-    u16 v;
+/* Tadpole. Each phase: it hops towards its side, spits eggs after a few hops (not in phase 0),
+   backs off and turns at a floor tile FLOOR_ATTR_BOSS, charges to the edge of the floor and turns again.
+   After the charge of the last phase it leaps off the floor: then it counts as defeated.
+   timer and work30 depend on the action. isPair: 0 or 1, selects the last phase. */
+void TadpoleUpdateCommon(Object *o, short isPair) {
+    Player *player;
+    u16 oldFlags;
+    int oldVy;
+    u16 speed;
 
-    pl = (char *)&gPlayer;
-    flags = ((unsigned short)o->flags);
-    vy = o->vy;
-    switch (o->state & 0xF) {
-    case 0:
-    case 4:
+    player = &gPlayer;
+    oldFlags = o->flags;
+    oldVy = o->vy;
+    switch (o->state & TADPOLE_ACTION_MASK) {
+    case TADPOLE_WAIT:
+    case TADPOLE_CHARGE_WAIT:
         o->vx = 0;
-        if (((unsigned short)o->flags) & 2) {
+        if (o->flags & OBJ_ON_GROUND) {
             if (--o->timer <= 0) {
                 o->timer = 0;
                 o->work30 = 0;
                 o->state++;
             }
         }
-        o->animFrame = 0x600;
+        o->animFrame = ANIM_FRAME(6);
         break;
-    case 1:
-        if (((unsigned short)o->flags) & 2) {
-            if (o->timer == 0 && ++o->work30 >= 4 && (o->state & 0xF0)) {
-                o->flags ^= 2;
-                o->state = (o->state & 0xFFF0) | 2;
+    case TADPOLE_HOP:
+        /* work30: number of hops */
+        if (o->flags & OBJ_ON_GROUND) {
+            if (o->timer == 0 && ++o->work30 >= 4 && (o->state & TADPOLE_PHASE_MASK)) {
+                o->flags ^= OBJ_ON_GROUND;
+                o->state = (o->state & ~TADPOLE_ACTION_MASK) | TADPOLE_SPIT_EGGS;
                 o->timer = kTadpoleSpitFrames[(o->state >> 4) & 0xF];
                 break;
             }
-            if (++o->timer >= 0x1E) {
-                if (o->floorAttr == 5) {
+            if (++o->timer >= 30) {
+                if (o->floorAttr == FLOOR_ATTR_BOSS) {
                     o->timer = 0;
                     o->work30 = 0;
-                    o->state = (o->state & 0xFFF0) | 3;
+                    o->state = (o->state & ~TADPOLE_ACTION_MASK) | TADPOLE_BACK_OFF;
                     break;
                 }
-                o->vx = (((unsigned short)o->flags) & 1) ? -0x180 : 0x180;
+                o->vx = (o->flags & OBJ_FACING_LEFT) ? -0x180 : 0x180;
                 o->vy = -0x800;
                 o->timer = 6;
             } else {
                 o->vx = 0;
             }
-            o->animFrame = 0x600;
+            o->animFrame = ANIM_FRAME(6);
         } else if (o->timer != 0) {
             o->timer--;
-            o->animFrame = 0x700;
+            o->animFrame = ANIM_FRAME(7);
         } else {
-            o->animFrame = 0x800;
+            o->animFrame = ANIM_FRAME(8);
         }
         break;
-    case 2:
+    case TADPOLE_SPIT_EGGS:
         o->vx = 0;
         if (--o->timer == 0) {
-            o->timer = 0x3C;
-            o->state &= 0xFFF0;
+            o->timer = 60;
+            o->state &= ~TADPOLE_ACTION_MASK;
             break;
         }
         if ((o->timer & 0x1F) == 0) {
-            if (ObjectSpawnChild(o->x, o->y, o->type + 1, (((unsigned short)o->flags) ^ 1) & 1)) {
-                SoundPlaySe(0x1D);
+            /* flags: the egg flies backwards */
+            if (ObjectSpawnChild(o->x, o->y, o->type + 1, (o->flags ^ OBJ_FACING_LEFT) & OBJ_FACING_LEFT)) {
+                SoundPlaySe(SE_EGG_SPIT);
             }
         }
-        o->animFrame = (o->timer & 8) ? 0x900 : 0xA00;
+        o->animFrame = (o->timer & 8) ? ANIM_FRAME(9) : ANIM_FRAME(10);
         break;
-    case 3:
+    case TADPOLE_BACK_OFF:
+        /* work30: 0 stands, 1 goes on, 2 goes back; then it turns and the next phase begins */
         switch (o->work30) {
         case 0:
         default:
@@ -189,195 +268,190 @@ void TadpoleUpdateCommon(Object *o, short mode) {
             }
             break;
         case 1:
-            o->vx = (((unsigned short)o->flags) & 1) ? -0x180 : 0x180;
-            if (++o->timer >= 0x14) {
+            o->vx = (o->flags & OBJ_FACING_LEFT) ? -0x180 : 0x180;
+            if (++o->timer >= 20) {
                 o->timer = 0;
                 o->work30++;
             }
             o->animFrame += 0x20;
-            if (o->animFrame >= 0x600) {
+            if (o->animFrame >= ANIM_FRAME(6)) {
                 o->animFrame &= 0xFF;
             }
             break;
         case 2:
-            o->vx = (((unsigned short)o->flags) & 1) ? 0x180 : -0x180;
-            if (++o->timer >= 0x14) {
-                o->timer = 0x5A;
-                o->animFrame = 0x600;
-                o->state = (o->state & 0xFFF0) | 4;
-                o->flags ^= 1;
-                o->state += 0x10;
+            o->vx = (o->flags & OBJ_FACING_LEFT) ? 0x180 : -0x180;
+            if (++o->timer >= 20) {
+                o->timer = 90;
+                o->animFrame = ANIM_FRAME(6);
+                o->state = (o->state & ~TADPOLE_ACTION_MASK) | TADPOLE_CHARGE_WAIT;
+                o->flags ^= OBJ_FACING_LEFT;
+                o->state += TADPOLE_PHASE_STEP;
                 break;
             }
             o->animFrame -= 0x20;
             if (o->animFrame < 0) {
-                o->animFrame = (o->animFrame & 0xFF) | 0x500;
+                o->animFrame = (o->animFrame & 0xFF) | ANIM_FRAME(5);
             }
             break;
         }
         break;
-    case 5:
-        { int s; v = kTadpoleChargeSpeed[(unsigned char)o->state >> 4]; if (((unsigned short)o->flags) & 1) s = -(short)v; else s = (short)v; o->vx = s; }
+    case TADPOLE_CHARGE:
+        {
+            int vx;
+
+            speed = kTadpoleChargeSpeed[(u8)o->state >> 4];
+            if (o->flags & OBJ_FACING_LEFT) {
+                vx = -(short)speed;
+            } else {
+                vx = (short)speed;
+            }
+            o->vx = vx;
+        }
         if (ObjectNoGroundAheadInline(o, 4)) {
-            if ((o->state & 0xF0) >= kTadpoleLastPhase[mode]) {
-                o->state = (o->state & 0xFFF0) | 7;
-                o->timer = 0x1E;
+            if ((o->state & TADPOLE_PHASE_MASK) >= kTadpoleLastPhase[isPair]) {
+                o->state = (o->state & ~TADPOLE_ACTION_MASK) | TADPOLE_LEAVE;
+                o->timer = 30;
             } else {
                 o->state++;
-                o->timer = 0x78;
+                o->timer = 120;
             }
         }
-        o->animFrame += (short)kTadpoleChargeSpeed[(unsigned char)o->state >> 4] >> 3;
-        if (o->animFrame >= 0x600) {
+        o->animFrame += (short)kTadpoleChargeSpeed[(u8)o->state >> 4] >> 3;
+        if (o->animFrame >= ANIM_FRAME(6)) {
             o->animFrame &= 0xFF;
         }
         break;
-    case 6:
+    case TADPOLE_TURN:
         o->vx = 0;
         if (--o->timer == 0) {
             o->timer = 0;
             o->work30 = 0;
-            o->flags ^= 1;
-            o->state = (o->state & 0xFFF0) | 1;
+            o->flags ^= OBJ_FACING_LEFT;
+            o->state = (o->state & ~TADPOLE_ACTION_MASK) | TADPOLE_HOP;
         }
-        o->animFrame = 0x600;
+        o->animFrame = ANIM_FRAME(6);
         break;
-    case 7:
-        if (((unsigned short)o->flags) & 2) {
+    case TADPOLE_LEAVE:
+        if (o->flags & OBJ_ON_GROUND) {
             o->vx = 0;
             if (--o->timer == 0) {
-                o->vx = (((unsigned short)o->flags) & 1) ? -0x200 : 0x200;
+                o->vx = (o->flags & OBJ_FACING_LEFT) ? -0x200 : 0x200;
                 o->vy = -0x800;
-                PlayerAddScore(pl, o->def->score);
+                PlayerAddScore(player, o->def->score);
                 o->timer = 6;
                 gBossDefeated++;
             }
-            o->animFrame = 0x600;
+            o->animFrame = ANIM_FRAME(6);
         } else if (o->timer != 0) {
             o->timer--;
-            o->animFrame = 0x700;
+            o->animFrame = ANIM_FRAME(7);
         } else {
-            o->animFrame = 0x800;
+            o->animFrame = ANIM_FRAME(8);
         }
         break;
     }
     ObjectFallAndMove(o);
-    if ((((unsigned short)o->flags) & 2) && !(flags & 2) && vy >= 0x200) {
-        SoundPlaySe(0x1F);
+    if ((o->flags & OBJ_ON_GROUND) && !(oldFlags & OBJ_ON_GROUND) && oldVy >= 0x200) {
+        SoundPlaySe(SE_TADPOLE_LAND);
     }
 }
 
+/* Egg of the tadpole and the frog that comes out of it.
+   Egg (state FROG_EGG + frames): bounces on the floor a few times, then hatches; in water it
+   goes on sinking. Frog: hops and croaks on land, swims at the surface of water (timer:
+   frames of the swimming stroke), ends after 30 seconds (work30). */
 void FrogUpdate(Object *o) {
-    int y;
+    int oldY;
     int vy;
-    int d;
-    int r;
-    short t;
-    u16 st;
+    int n;
+    int random;
+    short time;
+    u16 state;
 
-    st = o->state;
-    if (o->state & 0x8000) {
-        if (o->state < -0x7FF0) {
-            o->animFrame = (-0x7FF1 - st) * 32 + 0x100;
-            if (o->vx != 0) {
-                if (o->vx >= 0) {
-                    o->vx -= 16;
-                    if (o->vx < 0) {
-                        o->vx = 0;
-                    }
-                } else {
-                    o->vx += 16;
-                    if (o->vx >= 0) {
-                        o->vx = 0;
-                    }
-                }
-            }
+    state = o->state;
+    if (o->state & FROG_EGG_FLAG) {
+        if (o->state < FROG_EGG + FROG_HATCH_FRAMES) {
+            o->animFrame = (FROG_EGG + FROG_HATCH_FRAMES - 1 - state) * 32 + ANIM_FRAME(1);
+            APPROACH_ZERO(o->vx, 16);
             if (--o->state == 0x7FFF) {
+                /* out of the egg */
                 o->state = 0x40;
                 o->timer = 0;
                 o->work30 = 0;
-                o->flags &= ~0x1000;
+                o->flags &= ~OBJ_NO_HOOK;
             }
         } else {
             o->animFrame = 0;
             if ((o->y >> 8) >= gWaterLevel) {
-                o->state = -0x7FE0;
-            } else if (((unsigned short)o->flags) & 2) {
-                if (--o->state >= -0x7FF0) {
-                    t = o->state + 0x7FF0;
-                    o->vy = -(t << 6) - 0x100;
+                o->state = FROG_EGG + 0x20;
+            } else if (o->flags & OBJ_ON_GROUND) {
+                if (--o->state >= FROG_EGG + FROG_HATCH_FRAMES) {
+                    /* the bounces get lower */
+                    time = o->state - (FROG_EGG + FROG_HATCH_FRAMES);
+                    o->vy = -(time << 6) - 0x100;
                 } else {
                     o->vx = 0;
                 }
             }
         }
     } else {
-        if (++o->work30 > 0x708) {
+        if (++o->work30 > 1800) {
             ObjectKill(o);
             return;
         }
-        y = o->y;
+        oldY = o->y;
         vy = o->vy;
-        if (!(((unsigned short)o->flags) & 2)) {
-            if ((y >> 8) >= gWaterLevel) {
-                d = y - (gWaterLevel << 8) - 0x1800;
-                if (d >= 0x800) {
-                    d = 0x800;
+        if (!(o->flags & OBJ_ON_GROUND)) {
+            if ((oldY >> 8) >= gWaterLevel) {
+                /* floats 24 pixels below the surface */
+                n = oldY - PIXELS(gWaterLevel) - PIXELS(24);
+                if (n >= PIXELS(8)) {
+                    n = PIXELS(8);
                 }
-                if (d < -0x1000) {
-                    d = -0x1000;
+                if (n < -PIXELS(16)) {
+                    n = -PIXELS(16);
                 }
-                o->vy = vy - (d >> 6);
+                o->vy = vy - (n >> 6);
                 if (o->vy >= -0x400 && o->vy < -0x200) {
                     o->vy = -0x200;
                 }
                 if (o->vy > 0x200) {
                     o->vy = 0x200;
                 }
+                /* lowest point: a stroke, sometimes to the other side */
                 if (vy >= 0) {
                     if (o->vy < 0) {
                         if (o->vx == 0 || (u16)ObjectRandom() < 0x3000) {
-                            o->flags ^= 1;
+                            o->flags ^= OBJ_FACING_LEFT;
                         }
-                        o->vx = (((unsigned short)o->flags) & 1) ? -0x200 : 0x200;
-                        o->timer = 0x14;
+                        o->vx = (o->flags & OBJ_FACING_LEFT) ? -0x200 : 0x200;
+                        o->timer = 20;
                     }
                 }
+                /* highest point: sometimes a jump out of the water */
                 if (vy < 0) {
                     if (o->vy >= 0 && (u16)ObjectRandom() < 0x6000) {
                         o->vy = -0x480;
                     }
                 }
-                if (o->vx != 0) {
-                    if (o->vx >= 0) {
-                        o->vx -= 4;
-                        if (o->vx < 0) {
-                            o->vx = 0;
-                        }
-                    } else {
-                        o->vx += 4;
-                        if (o->vx >= 0) {
-                            o->vx = 0;
-                        }
-                    }
-                }
+                APPROACH_ZERO(o->vx, 4);
                 if (o->timer != 0) {
                     o->timer--;
-                    o->animFrame = 0xA00;
+                    o->animFrame = ANIM_FRAME(10);
                 } else {
-                    o->animFrame = 0x900;
+                    o->animFrame = ANIM_FRAME(9);
                 }
                 if (ObjectMoveAndLand(o)) {
                     ObjectKill(o);
                     return;
                 }
             } else {
-                o->animFrame = 0x700;
+                o->animFrame = ANIM_FRAME(7);
                 if (o->vy < -0xFF) {
-                    o->animFrame = 0x600;
+                    o->animFrame = ANIM_FRAME(6);
                 }
                 if (o->vy >= 0x100) {
-                    o->animFrame = 0x800;
+                    o->animFrame = ANIM_FRAME(8);
                 }
                 if (ObjectFallAndMove(o)) {
                     ObjectKill(o);
@@ -385,32 +459,33 @@ void FrogUpdate(Object *o) {
                 }
             }
             if (o->vy > 0x200) {
-                ObjectSplashAtWater(o, y, 2);
+                ObjectSplashAtWater(o, oldY, OBJ_TYPE_SPLASH_MEDIUM - OBJ_TYPE_SPLASH_FIRST);
             }
             return;
         }
+        /* on land; state: frames until the next hop, it croaks every 32 frames */
         if (--o->state >= 0) {
             o->vy = 0;
             o->vx = 0;
-            d = o->state & 0x1F;
-            if (d >= 0x10) {
-                if (d == 0x1F) {
-                    SoundPlaySe(0x1E);
+            n = o->state & 0x1F;
+            if (n >= 0x10) {
+                if (n == 0x1F) {
+                    SoundPlaySe(SE_FROG_CROAK);
                 }
-                o->animFrame = (o->state & 4) ? 0x400 : 0x500;
+                o->animFrame = (o->state & 4) ? ANIM_FRAME(4) : ANIM_FRAME(5);
             } else {
-                o->animFrame = 0x300;
+                o->animFrame = ANIM_FRAME(3);
             }
         } else {
-            r = ObjectRandom();
-            t = ((u16)r >= 0x4000) ? 0x10 : 0x60;
-            o->state = t;
-            if ((r & 0xFF) < 0x40) {
-                o->flags ^= 1;
+            random = ObjectRandom();
+            time = ((u16)random >= 0x4000) ? 0x10 : 0x60;
+            o->state = time;
+            if ((random & 0xFF) < 0x40) {
+                o->flags ^= OBJ_FACING_LEFT;
             }
-            o->vx = (((unsigned short)o->flags) & 1) ? -0x180 : 0x180;
+            o->vx = (o->flags & OBJ_FACING_LEFT) ? -0x180 : 0x180;
             o->vy = -0x500;
-            o->animFrame = 0x600;
+            o->animFrame = ANIM_FRAME(6);
         }
     }
     if (ObjectFallAndMove(o)) {
@@ -418,545 +493,554 @@ void FrogUpdate(Object *o) {
     }
 }
 
-void ExitLadderDraw(Object *o) {
-    short cols[8];
-    LadderPattern tbl;
-    short idx, n, y8;
-    short i, k, j, m, l, start;
-    short bl, len, best;
-    short sy, h;
-    short x;
-    SPRT *s;
+/* Takes the next `size` shorts of the packet buffer. The sum is written with integers and the
+   buffer index in `packet`, because the code of the original adds in this order. */
+#define ALLOC_LADDER_PACKET(packet, size)                         \
+    {                                                             \
+        int start = (int)&gSpritePackets[0][gSpritePacketPos];    \
+                                                                  \
+        packet = (SPRT *)(int)gDrawBufferIndex;                   \
+        packet = (SPRT *)((int)packet << 10);                     \
+        packet = (SPRT *)((int)packet + start);                   \
+    }                                                             \
+    gSpritePacketPos = gSpritePacketPos + (size)
 
-    tbl = kLadderTilePattern;
-    idx = (o->y >> 11) * gMapWidth + (o->x >> 11) - 1;
-    n = o->state >> 3;
-    if (n != 0) {
-        n++;
+/* Draws the unrolled part of the ladder, one row for each 8 pixels of the map (7.5 on the
+   screen). Rows behind terrain are left out. The texture shows a strip of 24 rows (pattern):
+   in blocks of 8 rows the longest parts of the ladder that occur in the strip are drawn as one sprite. */
+void ExitLadderDraw(Object *o) {
+    short rows[8]; /* LADDER_ROW_*, 0 = behind terrain */
+    LadderPattern pattern;
+    short tile, rowCount, pixelY;
+    short i, k, j, m, l, start;
+    short bestLength, step, best;
+    short y, h;
+    short x;
+    SPRT *sprite;
+
+    pattern = kLadderTilePattern;
+    tile = (o->y >> 11) * gMapWidth + (o->x >> 11) - 1;
+    rowCount = o->state >> 3;
+    if (rowCount != 0) {
+        rowCount++;
     }
-    x = ((o->x >> 8) - gCameraCenterX[0]) * 60 / 64 + 0x96;
-    y8 = o->y >> 8;
-    if ((u16)(x + 0x20) >= 0x160) {
+    x = OBJECT_SCREEN_X(o, gCameraCenterX[0]) - 10;
+    pixelY = o->y >> 8;
+    if ((u16)(x + 0x20) >= SCREEN_WIDTH + 0x20) {
         return;
     }
     i = 0;
-    while (n != 0) {
+    while (rowCount != 0) {
+        /* kinds of the next 8 rows */
         start = i;
-        for (k = 0; k < 8 && i < n; k++, i++, idx += gMapWidth) {
-            cols[k] = 2;
-            if (i == n - 1) {
-                cols[k] = 3;
+        for (k = 0; k < 8 && i < rowCount; k++, i++, tile += gMapWidth) {
+            rows[k] = LADDER_ROW_MIDDLE;
+            if (i == rowCount - 1) {
+                rows[k] = LADDER_ROW_END;
             }
             if (i == 0) {
-                cols[k] = 1;
+                rows[k] = LADDER_ROW_TOP;
             }
-            cols[k] |= (i & 1) << 2;
-            if (gMapShapes[idx - gMapWidth]) {
-                cols[k] |= 8;
+            rows[k] |= (i & 1) << 2;
+            if (gMapShapes[tile - gMapWidth]) {
+                rows[k] |= LADDER_ROW_BELOW_TERRAIN;
             }
-            if (gMapShapes[idx]) {
-                cols[k] = 0;
+            if (gMapShapes[tile]) {
+                rows[k] = 0;
             }
         }
-        for (j = 0; j < k; j += len) {
-            bl = 0;
+        for (j = 0; j < k; j += step) {
+            /* longest match of the rows from j on; a hidden row matches everything */
+            bestLength = 0;
             best = 0;
-            for (m = 0; m < 24; m++) {
-                if (cols[j] == 0 || cols[j] == tbl.kinds[m]) {
-                    for (l = 1; m + l < 24 && start + l < n; l++) {
-                        if (cols[j + l] == 0) {
+            for (m = 0; m < LADDER_PATTERN_ROWS; m++) {
+                if (rows[j] == 0 || rows[j] == pattern.kinds[m]) {
+                    for (l = 1; m + l < LADDER_PATTERN_ROWS && start + l < rowCount; l++) {
+                        if (rows[j + l] == 0) {
                             l++;
                             break;
                         }
-                        if (cols[j + l] != tbl.kinds[m + l]) {
+                        if (rows[j + l] != pattern.kinds[m + l]) {
                             break;
                         }
                     }
-                    if (start + j + l < n && l >= 2) {
+                    /* an even number of rows, unless it is the end: a row is 7.5 pixels high */
+                    if (start + j + l < rowCount && l >= 2) {
                         l &= ~1;
                     }
-                    if (bl < l) {
-                        bl = l;
+                    if (bestLength < l) {
+                        bestLength = l;
                         best = m;
                     }
                 }
             }
-            len = bl;
-            if (len != 0) {
-                if (cols[j] == 0) {
+            step = bestLength;
+            if (step != 0) {
+                if (rows[j] == 0) {
                     j++;
-                    bl--;
+                    bestLength--;
                 }
-                if (bl != 0 && cols[j + bl - 1] == 0) {
-                    bl--;
+                if (bestLength != 0 && rows[j + bestLength - 1] == 0) {
+                    bestLength--;
                 }
             }
-            sy = (y8 - gCameraCenterY[0]) * 60 / 64 + (short)((start + j) * 15 / 2 + 0x70);
-            if (bl != 0) {
-                h = (bl * 15 + 1) / 2;
-                if (sy + h >= 0 && sy < 0xE0) {
-                    if ((unsigned)(gSpritePacketPos + 10) <= 0x200) {
-                        {
-                            int p = (int)&gSpritePackets[0][gSpritePacketPos];
-                            s = (SPRT *)(int)gDrawBufferIndex;
-                            s = (SPRT *)((int)s << 10);
-                            s = (SPRT *)((int)s + p);
-                        }
-                        gSpritePacketPos = gSpritePacketPos + 10;
-                        SetSprt(s);
-                        SetShadeTex(s, 1);
-                        SetSemiTrans(s, 0);
-                        s->x0 = x;
-                        s->y0 = sy;
-                        s->w = 0x14;
-                        s->h = h;
-                        s->u0 = 0x66;
-                        s->v0 = best * 15 / 2;
-                        s->clut = GetClut(0xB0, 0x1E2);
-                        AddPrim(&gOrderingTables[gDrawBufferIndex].ot[32], s);
+            y = (pixelY - gCameraCenterY[0]) * 60 / 64 + (short)((start + j) * 15 / 2 + SCREEN_HEIGHT / 2);
+            if (bestLength != 0) {
+                h = (bestLength * 15 + 1) / 2;
+                if (y + h >= 0 && y < SCREEN_HEIGHT) {
+                    if ((u32)(gSpritePacketPos + 10) <= SPRITE_PACKET_SIZE) {
+                        ALLOC_LADDER_PACKET(sprite, 10);
+                        SetSprt(sprite);
+                        SetShadeTex(sprite, 1);
+                        SetSemiTrans(sprite, 0);
+                        sprite->x0 = x;
+                        sprite->y0 = y;
+                        sprite->w = 20;
+                        sprite->h = h;
+                        sprite->u0 = 102;
+                        sprite->v0 = best * 15 / 2;
+                        sprite->clut = GetClut(176, MAP_CLUT_Y);
+                        AddPrim(&gOrderingTables[gDrawBufferIndex].ot[32], sprite);
                     }
                 }
             }
-            if (len == 0) {
+            if (step == 0) {
                 return;
             }
         }
-        if (i >= n) {
+        if (i >= rowCount) {
             break;
         }
     }
-    {
-        if ((unsigned)(gSpritePacketPos + 6) <= 0x200) {
-            {
-                int p = (int)&gSpritePackets[0][gSpritePacketPos];
-                s = (SPRT *)(int)gDrawBufferIndex;
-                s = (SPRT *)((int)s << 10);
-                s = (SPRT *)((int)s + p);
-            }
-            gSpritePacketPos = gSpritePacketPos + 6;
-            SetDrawMode(s, 0, 0, GetTPage(0, 0, 0x240, 0), 0);
-            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[32], s);
-        }
+    /* added last, so that it comes before the sprites */
+    if ((u32)(gSpritePacketPos + 6) <= SPRITE_PACKET_SIZE) {
+        ALLOC_LADDER_PACKET(sprite, 6);
+        SetDrawMode((DR_MODE *)sprite, 0, 0, GetTPage(0, 0, 576, 0), 0);
+        AddPrim(&gOrderingTables[gDrawBufferIndex].ot[32], sprite);
     }
 }
 
+/* When the boss is defeated the ladder unrolls by a pixel per frame up to work30; each open
+   tile pair that it reaches becomes a ladder in the map, with a puff. */
 void ExitLadderUpdate(Object *o) {
-    short t;
-    short idx;
+    short row;
+    short index;
 
     if (gBossDefeated != 0 && o->state < o->work30) {
         o->state++;
         if ((o->state & 7) == 7) {
-            t = o->state >> 3;
-            idx = ((o->y >> 11) + t) * gMapWidth + (o->x >> 11) - 1;
-            if (gMapShapes[idx] == 0 && gMapShapes[idx + 1] == 0) {
-                gMapAttrs[idx] = 1;
-                gMapAttrs[idx + 1] = 0;
-                ObjectSpawnInPuff(o->x, o->y + ((t + 1) << 11), 0);
+            row = o->state >> 3;
+            index = ((o->y >> 11) + row) * gMapWidth + (o->x >> 11) - 1;
+            if (gMapShapes[index] == 0 && gMapShapes[index + 1] == 0) {
+                gMapAttrs[index] = MAP_MARK_LADDER;
+                gMapAttrs[index + 1] = 0;
+                ObjectSpawnInPuff(o->x, o->y + ((row + 1) << 11), 0);
             }
         }
     }
 }
 
-/* the walk-cycle tail is duplicated in every state of the original
- * (only the final unk1C store is cross-jumped), so it is a macro */
-#define WALK_ANIM(o)                                        \
-    if (!((o)->work30 & 0xF)) {                              \
-        (o)->animFrame = 0xF00;                                 \
-    } else {                                                \
-        if ((o)->vx > 0) {                                \
-            (o)->flags &= ~1;                                \
-        }                                                   \
-        if ((o)->vx < 0) {                                \
-            (o)->flags |= 1;                                 \
-        }                                                   \
-        (o)->animFrame += 0x30;                                 \
-        if ((o)->animFrame < 0x900) {                           \
-            (o)->animFrame = ((o)->animFrame & 0xFF) | 0xE00;       \
-        }                                                   \
-        if ((o)->animFrame >= 0xF00) {                          \
-            (o)->animFrame = ((o)->animFrame & 0xFF) | 0x900;       \
-        }                                                   \
+/* Next walking picture, facing the way it moves: the same as LeggedBarrelAnimateWalk */
+static inline void LeggedBarrelAnimateWalkInline(Object *o) {
+    if (o->vx > 0) {
+        o->flags &= ~OBJ_FACING_LEFT;
+    }
+    if (o->vx < 0) {
+        o->flags |= OBJ_FACING_LEFT;
+    }
+    o->animFrame += 0x30;
+    if (o->animFrame < ANIM_FRAME(9)) {
+        o->animFrame = (o->animFrame & 0xFF) | ANIM_FRAME(14);
+    }
+    if (o->animFrame >= ANIM_FRAME(15)) {
+        o->animFrame = (o->animFrame & 0xFF) | ANIM_FRAME(9);
+    }
+}
+
+/* Picture while it walks or hops */
+#define BARREL_WALK_PICTURE(o)                     \
+    if (!((o)->work30 & BARREL_AIR_COUNT_MASK)) {  \
+        (o)->animFrame = ANIM_FRAME(15);           \
+    } else {                                       \
+        LeggedBarrelAnimateWalkInline(o);          \
     }
 
-#define FRICTION(o, d)                                      \
-    if ((o)->vx >= 0) {                                   \
-        (o)->vx -= (d);                                   \
-        if ((o)->vx < 0) {                                \
-            (o)->vx = 0;                                  \
-        }                                                   \
-    } else {                                                \
-        (o)->vx += (d);                                   \
-        if ((o)->vx >= 0) {                               \
-            (o)->vx = 0;                                  \
-        }                                                   \
+/* Picture of a jump on the spot */
+#define BARREL_JUMP_PICTURE(o)                     \
+    if ((o)->work30 & BARREL_AIR_COUNT_MASK) {     \
+        (o)->animFrame = ANIM_FRAME(8);            \
+    } else {                                       \
+        (o)->animFrame = ANIM_FRAME(15);           \
     }
 
-#define APPROACH(o, lim)                                    \
-    if ((o)->vx >= (lim)) {                               \
-        (o)->vx -= 0x60;                                  \
-        if ((o)->vx < (lim)) {                            \
-            (o)->vx = (lim);                              \
-        }                                                   \
-    } else {                                                \
-        (o)->vx += 0x60;                                  \
-        if ((o)->vx >= (lim)) {                           \
-            (o)->vx = (lim);                              \
-        }                                                   \
-    }
-
+/* Legged barrel: performs kLeggedBarrelScript, a list of pairs (BARREL_* action, frames).
+   state: index of the current pair, timer: frames left (0 at the end of the list: stays there), work30:
+   BARREL_AIR_*. Only sets speed and picture; the caller moves the object. */
 void LeggedBarrelRunScript(Object *o) {
-    short st;
-    short i;
-    int lim;
+    short action;
+    short index;
+    int speed; /* a variable: with the number in its place the code differs */
 
-    if (((unsigned short)o->flags) & 2) {
-        o->work30 = (o->work30 & 0xFFF0) + 7;
-    } else if (o->work30 & 0xF) {
+    if (o->flags & OBJ_ON_GROUND) {
+        o->work30 = (o->work30 & ~BARREL_AIR_COUNT_MASK) + BARREL_AIR_FRAMES;
+    } else if (o->work30 & BARREL_AIR_COUNT_MASK) {
         o->work30--;
     }
-    i = o->state;
+    index = o->state;
     if (o->timer > 0 && --o->timer == 0) {
-        o->state = (i += 2);
-        o->timer = kLeggedBarrelScript[i + 1];
+        o->state = (index += 2);
+        o->timer = kLeggedBarrelScript[index + 1];
     }
-    st = kLeggedBarrelScript[i];
-    if (st < 4 || st == 15) {
-        if (((unsigned short)o->flags) & 2) {
-            FRICTION(o, 0x40);
+    action = kLeggedBarrelScript[index];
+    if (action < BARREL_WALK_LEFT || action == BARREL_SQUAT_UNTIL_CLEAR) {
+        if (o->flags & OBJ_ON_GROUND) {
+            APPROACH(o->vx, 0, 0x40);
         }
-        if (o->work30 & 0xF) {
-            switch (st) {
-            case 0:
+        if (o->work30 & BARREL_AIR_COUNT_MASK) {
+            switch (action) {
+            case BARREL_IDLE:
             default:
                 o->animFrame = 0;
                 break;
-            case 1:
+            case BARREL_STAND_UP:
                 o->animFrame += 0x40;
-                if (o->animFrame < 0x500) {
-                    o->animFrame = 0x500;
+                if (o->animFrame < ANIM_FRAME(5)) {
+                    o->animFrame = ANIM_FRAME(5);
                 }
-                if (o->animFrame > 0x800) {
-                    o->animFrame = 0x800;
+                if (o->animFrame > ANIM_FRAME(8)) {
+                    o->animFrame = ANIM_FRAME(8);
                 }
                 break;
-            case 15:
+            case BARREL_SQUAT_UNTIL_CLEAR:
+                /* until the fish are gone */
                 if (gEnemyLoad != 0 && o->timer < 4) {
                     o->timer = 4;
                 }
                 /* fallthrough */
-            case 2:
+            case BARREL_SQUAT:
                 o->animFrame -= 0x40;
-                if (o->animFrame < 0x500) {
+                if (o->animFrame < ANIM_FRAME(5)) {
                     o->animFrame = 0;
                 }
-                if (o->animFrame > 0x800) {
-                    o->animFrame = 0x800;
+                if (o->animFrame > ANIM_FRAME(8)) {
+                    o->animFrame = ANIM_FRAME(8);
                 }
                 break;
-            case 3:
+            case BARREL_THROW_FISH:
                 o->animFrame += 0x30;
-                if (o->animFrame < 0x100) {
-                    o->animFrame = (o->animFrame & 0xFF) | 0x400;
+                if (o->animFrame < ANIM_FRAME(1)) {
+                    o->animFrame = (o->animFrame & 0xFF) | ANIM_FRAME(4);
                 }
-                if (o->animFrame >= 0x500) {
-                    o->animFrame = (o->animFrame & 0xFF) | 0x100;
+                if (o->animFrame >= ANIM_FRAME(5)) {
+                    o->animFrame = (o->animFrame & 0xFF) | ANIM_FRAME(1);
                 }
                 if ((o->timer & 0x1F) == 0x10) {
-                    if (ObjectSpawnChild(o->x, o->y, 9, 0)) {
-                        SoundPlaySe(0x1B);
+                    if (ObjectSpawnChild(o->x, o->y, OBJ_TYPE_BLUE_FISH, 0)) {
+                        SoundPlaySe(SE_BUCKET_THROW);
                     }
                 }
                 break;
             }
         } else {
-            o->animFrame = 0xF00;
+            o->animFrame = ANIM_FRAME(15);
         }
-    } else if (st == 4) {
-        if (((unsigned short)o->flags) & 2) {
-            lim = -0x200;
-            APPROACH(o, lim);
+    } else if (action == BARREL_WALK_LEFT) {
+        if (o->flags & OBJ_ON_GROUND) {
+            speed = -0x200;
+            APPROACH(o->vx, speed, 0x60);
         }
-        WALK_ANIM(o);
-    } else if (st == 5) {
-        if (((unsigned short)o->flags) & 2) {
-            lim = 0x200;
-            APPROACH(o, lim);
+        BARREL_WALK_PICTURE(o);
+    } else if (action == BARREL_WALK_RIGHT) {
+        if (o->flags & OBJ_ON_GROUND) {
+            speed = 0x200;
+            APPROACH(o->vx, speed, 0x60);
         }
-        WALK_ANIM(o);
-    } else if (st == 6) {
-        if (((unsigned short)o->flags) & 2) {
+        BARREL_WALK_PICTURE(o);
+    } else if (action == BARREL_HOP_LEFT_LOW) {
+        if (o->flags & OBJ_ON_GROUND) {
             o->vx = -0x200;
             o->vy = -0x400;
         }
-        WALK_ANIM(o);
-    } else if (st == 7) {
-        if (((unsigned short)o->flags) & 2) {
+        BARREL_WALK_PICTURE(o);
+    } else if (action == BARREL_HOP_RIGHT_LOW) {
+        if (o->flags & OBJ_ON_GROUND) {
             o->vx = 0x200;
             o->vy = -0x400;
         }
-        WALK_ANIM(o);
-    } else if (st == 8) {
-        if (((unsigned short)o->flags) & 2) {
+        BARREL_WALK_PICTURE(o);
+    } else if (action == BARREL_HOP_LEFT_MID) {
+        if (o->flags & OBJ_ON_GROUND) {
             o->vx = -0x200;
             o->vy = -0x600;
         }
-        WALK_ANIM(o);
-    } else if (st == 9) {
-        if (((unsigned short)o->flags) & 2) {
+        BARREL_WALK_PICTURE(o);
+    } else if (action == BARREL_HOP_RIGHT_MID) {
+        if (o->flags & OBJ_ON_GROUND) {
             o->vx = 0x200;
             o->vy = -0x600;
         }
-        WALK_ANIM(o);
-    } else if (st == 10) {
-        if (((unsigned short)o->flags) & 2) {
+        BARREL_WALK_PICTURE(o);
+    } else if (action == BARREL_HOP_LEFT_HIGH) {
+        if (o->flags & OBJ_ON_GROUND) {
             o->vx = -0x100;
             o->vy = -0x800;
-            o->work30 |= 0x8000;
+            o->work30 |= BARREL_HIGH_JUMP;
         }
-        WALK_ANIM(o);
-    } else if (st == 11) {
-        if (((unsigned short)o->flags) & 2) {
+        BARREL_WALK_PICTURE(o);
+    } else if (action == BARREL_HOP_RIGHT_HIGH) {
+        if (o->flags & OBJ_ON_GROUND) {
             o->vx = 0x100;
             o->vy = -0x800;
-            o->work30 |= 0x8000;
+            o->work30 |= BARREL_HIGH_JUMP;
         }
-        WALK_ANIM(o);
-    } else if (st == 12) {
-        if (((unsigned short)o->flags) & 2) {
+        BARREL_WALK_PICTURE(o);
+    } else if (action == BARREL_JUMP_LOW) {
+        if (o->flags & OBJ_ON_GROUND) {
             o->vy = -0x400;
         } else {
-            FRICTION(o, 0x10);
+            APPROACH(o->vx, 0, 0x10);
         }
-        if (o->work30 & 0xF) {
-            o->animFrame = 0x800;
-        } else {
-            o->animFrame = 0xF00;
-        }
-    } else if (st == 13) {
-        if (((unsigned short)o->flags) & 2) {
+        BARREL_JUMP_PICTURE(o);
+    } else if (action == BARREL_JUMP_MID) {
+        if (o->flags & OBJ_ON_GROUND) {
             o->vy = -0x600;
         } else {
-            FRICTION(o, 0x10);
+            APPROACH(o->vx, 0, 0x10);
         }
-        if (o->work30 & 0xF) {
-            o->animFrame = 0x800;
-        } else {
-            o->animFrame = 0xF00;
-        }
-    } else if (st == 14) {
-        if (((unsigned short)o->flags) & 2) {
+        BARREL_JUMP_PICTURE(o);
+    } else if (action == BARREL_JUMP_HIGH) {
+        if (o->flags & OBJ_ON_GROUND) {
             o->vy = -0x800;
-            o->work30 |= 0x8000;
+            o->work30 |= BARREL_HIGH_JUMP;
         } else {
-            FRICTION(o, 0x10);
+            APPROACH(o->vx, 0, 0x10);
         }
-        if (o->work30 & 0xF) {
-            o->animFrame = 0x800;
-        } else {
-            o->animFrame = 0xF00;
-        }
+        BARREL_JUMP_PICTURE(o);
     }
     if (o->vy >= 0) {
-        o->work30 &= 0x7FFF;
+        o->work30 &= ~BARREL_HIGH_JUMP;
     }
-    o->vy = (o->work30 & 0x8000) ? o->vy + 0x24 : o->vy + 0x48;
-    if (o->vy > 0x600) {
-        o->vy = 0x600;
+    o->vy = (o->work30 & BARREL_HIGH_JUMP) ? o->vy + OBJECT_GRAVITY / 2 : o->vy + OBJECT_GRAVITY;
+    if (o->vy > OBJECT_MAX_SPEED) {
+        o->vy = OBJECT_MAX_SPEED;
     }
 }
 
-short gMapPixelWidth;
-short gMapPixelHeight;
-/* (short x, short y); no prototype in scope here: the target's calls pass the
- * ints without the sign extension a prototype would give */
-int MapTestBox4();
+/* o is a squid of the swarm, or a puff in which something appears */
+#define IS_SQUID_OF(o, swarm) \
+    (((o)->type == OBJ_TYPE_PUFF && (o)->work32 != 0) || (o)->type == (swarm)->type + 1)
 
+/* Invisible object that sends the squids: waits until the player stands on a floor tile
+   FLOOR_ATTR_BOSS, then sends three waves of six squids (SQUID_WAVE_*). A wave starts when no
+   enemy is left; after the third the boss counts as defeated.
+   timer: frames until the next squid; work30: slot of the leader, whose position the swarm
+   takes over where it is free (own slot: no leader). */
 void SquidSwarmUpdate(Object *o) {
-    Object *p;
-    Object *e;
-    Object *q;
-    short kind;
+    Object *squid;
+    Object *other;
+    Object *next;
+    short wave;
     short i;
     int best;
     int x, y;
 
-    kind = o->state & 0xF000;
-    switch (kind) {
-    case -0x1000:
-        if (gPlayerGroundType[0] == 5 || gPlayerGroundType[0] == 6) {
-            o->state &= 0xFFF;
+    wave = o->state & SQUID_WAVE_MASK;
+    switch (wave) {
+    case (short)SQUID_WAVE_WAITING:
+        if (gPlayerGroundType[0] == FLOOR_ATTR_BOSS || gPlayerGroundType[0] == FLOOR_ATTR_BOSS_2) {
+            o->state &= SQUID_COUNT_MASK;
         }
         return;
-    case 0:
-    case 0x1000:
-    case 0x2000:
+    case SQUID_WAVE_LEADER_TURNS_TO_PLAYER:
+    case SQUID_WAVE_LEADER_CIRCLES:
+    case SQUID_WAVE_INDEPENDENT:
         break;
     default:
         return;
     }
-    if ((o->state & 0xFFF) < 6) {
+    if ((o->state & SQUID_COUNT_MASK) < SQUIDS_PER_WAVE) {
         if (--o->timer == 0) {
-            o->timer = 0x14;
-            p = ObjectSpawnInPuff(o->x, o->y, (o->type + 1) | 0x8000);
-            if (p != 0) {
-                SoundPlaySe(0x1C);
-                switch (kind) {
-                case 0:
-                case 0x1000:
-                    if ((o->state & 0xFFF) == 0) {
-                        gSquidTurnHistory[0] = p->timer;
-                        o->work30 = p - gObjects;
+            o->timer = 20;
+            squid = ObjectSpawnInPuff(o->x, o->y, (o->type + 1) | 0x8000);
+            if (squid != 0) {
+                SoundPlaySe(SE_PUFF);
+                switch (wave) {
+                case SQUID_WAVE_LEADER_TURNS_TO_PLAYER:
+                case SQUID_WAVE_LEADER_CIRCLES:
+                    /* all start in the direction of the first one */
+                    if ((o->state & SQUID_COUNT_MASK) == 0) {
+                        gSquidTurnHistory[0] = squid->timer;
+                        o->work30 = squid - gObjects;
                     } else {
-                        p->timer = gSquidTurnHistory[0];
+                        squid->timer = gSquidTurnHistory[0];
                     }
                     break;
-                case 0x2000:
-                    p->timer += 0xE0 + (o->state & 0xFFF) * 0xC0;
+                case SQUID_WAVE_INDEPENDENT:
+                    squid->timer += 0xE0 + (o->state & SQUID_COUNT_MASK) * 0xC0;
                     o->work30 = o - gObjects;
                     break;
                 }
-                p->state = (kind | 1) | (o->state << 8);
+                squid->state = (wave | 1) | (o->state << 8);
             }
             o->state++;
-            if ((o->state & 0xFFF) < 6) {
-                o->timer = 0x14;
+            if ((o->state & SQUID_COUNT_MASK) < SQUIDS_PER_WAVE) {
+                o->timer = 20;
             } else {
-                o->state |= 0xFFF;
+                o->state |= SQUID_COUNT_MASK;
             }
         }
     }
     if (o->work30 < 0) {
         return;
     }
-    p = &gObjects[o->work30];
-    if (p != o) {
-        if (!(((short)((unsigned short)p->flags) & 0x8000) && ((p->type == 6 && p->work32 != 0) || p->type == o->type + 1)
-              && (p->state & 0xFF00) == kind && p->hookState == 0)) {
-            best = 0x1000;
-            q = p;
-            for (i = 0; i < 16; i++) {
-                e = &gObjects[i];
-                if (((short)((unsigned short)e->flags) & 0x8000) && ((e->type == 6 && e->work32 != 0) || e->type == o->type + 1)
-                    && (e->state & 0xF000) == kind && e->hookState == 0 && (e->state & 0xF00) < best) {
-                    best = e->state & 0xF00;
-                    q = e;
+    squid = &gObjects[o->work30];
+    if (squid != o) {
+        if (!(((short)squid->flags & OBJ_ACTIVE) && IS_SQUID_OF(squid, o)
+              && (squid->state & (SQUID_WAVE_MASK | SQUID_NUMBER_MASK)) == wave && squid->hookState == 0)) {
+            /* the leader is gone or stunned: the one with the lowest number takes its place */
+            best = 0x1000; /* larger than any SQUID_NUMBER_MASK value */
+            next = squid;
+            for (i = 0; i < OBJECT_MAX; i++) {
+                other = &gObjects[i];
+                if (((short)other->flags & OBJ_ACTIVE) && IS_SQUID_OF(other, o)
+                    && (other->state & SQUID_WAVE_MASK) == wave && other->hookState == 0
+                    && (other->state & SQUID_NUMBER_MASK) < best) {
+                    best = other->state & SQUID_NUMBER_MASK;
+                    next = other;
                 }
             }
             if (best < 0x1000) {
-                q->state &= 0xF0FF;
-                o->work30 = q - gObjects;
+                next->state &= ~SQUID_NUMBER_MASK;
+                o->work30 = next - gObjects;
             }
-        } else if ((o->state & 0xFFF) >= 6) {
-            x = p->x >> 8;
+        } else if ((o->state & SQUID_COUNT_MASK) >= SQUIDS_PER_WAVE) {
+            x = squid->x >> 8;
             if (x >= 8 && x < gMapPixelWidth - 8) {
-                y = p->y >> 8;
+                y = squid->y >> 8;
                 if (y >= 8 && y < gMapPixelHeight - 8 && !MapTestBox4(x, y)) {
-                    o->x = p->x;
-                    o->y = p->y;
+                    o->x = squid->x;
+                    o->y = squid->y;
                 }
             }
         }
     }
     if (gEnemyLoad == 0) {
-        if (kind >= 0x2000) {
+        if (wave >= SQUID_WAVE_INDEPENDENT) {
             PlayerAddScore(&gPlayer, o->def->score);
             gBossDefeated++;
             ObjectVanish(o);
         } else {
-            o->timer = 0xF0;
+            o->timer = 240;
             o->work30 = -1;
-            o->state = (o->state + 0x1000) & 0xF000;
+            o->state = (o->state + SQUID_WAVE_STEP) & SQUID_WAVE_MASK;
         }
     }
 }
 
-extern unsigned short gPlayerCatchProgress;
+#define SQUID_SCALE (SPRITE_SCALE_ONE * 3 / 4)
 
-/* `pri` must be a variable: its REG_EQUIV constant is rematerialised
- * (li 0x20; sll; sra) in the join block, folded in the fallthrough one. */
+/* As ObjectDraw at 3/4 of the size, turned into the direction in which it swims. */
 void SquidDraw(Object *o) {
-    SpriteDef *p;
+    SpriteDef *sprites;
     short x, y;
-    int cy;
-    short pri;
+    int camY;
+    short otIndex; /* a constant, but with the number at its uses the code differs */
 
-    pri = 0x20;
-    p = &gSpriteDefs[o->def->spriteBase];
-    x = ((o->x >> 8) - gCameraCenterX[0]) * 60 / 64 + 0xA0;
-    y = ((o->y >> 8) - (cy = gCameraCenterY[0] - 16)) * 60 / 64 + 0x62;
-    if (o->hookState != 0 && o->def->stunStarY != 1) {
-        if (o->def->stunStarY != 0) {
+    otIndex = 0x20;
+    sprites = &gSpriteDefs[o->def->spriteBase];
+    x = OBJECT_SCREEN_X(o, gCameraCenterX[0]);
+    y = OBJECT_SCREEN_Y(o, gCameraCenterY[0], camY);
+    if (o->hookState != 0 && o->def->stunStarY != OBJ_STARS_NORMAL_PICTURE) {
+        if (o->def->stunStarY != OBJ_STARS_NONE) {
             ObjectDrawStunStars(o, o->def->stunStarY, o->hookState);
         }
-        if ((unsigned short)o->hookState >= 0x40 || (o->hookState & 8)) {
-            if (o->hookState != -0x20) {
-                SpriteDrawRotatedScaled(&gOrderingTables[gDrawBufferIndex].ot[pri], x, y, ((unsigned short)o->flags), p, 0, 0xC00);
+        if ((u_short)o->hookState >= 0x40 || (o->hookState & 8)) {
+            if (o->hookState != HOOK_STATE_CAUGHT) {
+                SpriteDrawRotatedScaled(&gOrderingTables[gDrawBufferIndex].ot[otIndex], x, y, o->flags, sprites,
+                    0, SQUID_SCALE);
             } else {
-                SpriteDrawPinched(&gOrderingTables[gDrawBufferIndex].ot[33], x, y, ((unsigned short)o->flags), p, (short)gPlayerCatchProgress >> 5, 0xC00);
+                SpriteDrawPinched(&gOrderingTables[gDrawBufferIndex].ot[33], x, y, o->flags, sprites,
+                    gPlayerCatchProgress >> 5, SQUID_SCALE);
             }
         }
     } else {
-        SpriteDrawRotatedScaled(&gOrderingTables[gDrawBufferIndex].ot[pri], x, y, ((unsigned short)o->flags), &p[(o->animFrame >> 8) + 1], MathAtan2(o->vx, o->vy), 0xC00);
+        SpriteDrawRotatedScaled(&gOrderingTables[gDrawBufferIndex].ot[otIndex], x, y, o->flags,
+            &sprites[(o->animFrame >> 8) + 1], MathAtan2(o->vx, o->vy), SQUID_SCALE);
     }
 }
 
-short MathLength2D(int vx, int vy);
+/* SquidTurnToTarget with 12 per frame */
+#define SQUID_TURN_TO_TARGET(o, side)                           \
+    if ((o)->work32 != (o)->timer) {                            \
+        side = ((o)->work32 - (o)->timer) & ANGLE_HALF;         \
+        if (side) {                                             \
+            (o)->timer -= 12;                                   \
+        } else {                                                \
+            (o)->timer += 12;                                   \
+        }                                                       \
+        if ((side ^ ((o)->work32 - (o)->timer)) & ANGLE_HALF) { \
+            (o)->timer = (o)->work32;                           \
+        }                                                       \
+    }
 
+/* Direction from the object to the player */
+#define ANGLE_TO_PLAYER(o, player) MathAtan2(((player)->x - (o)->x) >> 8, ((player)->y - (o)->y) >> 8)
+
+/* Squid: swims in strokes through terrain; there the line cannot hook it.
+   timer: direction. work30: phase of the stroke, 0 to 0x47F, + 14 per frame: it glides, from
+   0x80 on it speeds up, from 0x1C0 on it slows down.
+   work32: chosen at the start of each stroke: the direction to turn to (wave
+   SQUID_WAVE_LEADER_TURNS_TO_PLAYER) or the turn per frame, 8 or -8, towards the player. In the
+   first two waves the leader stores it in gSquidTurnHistory and the others use the stored values. */
 void SquidUpdate(Object *o) {
-    short kind;
-    short sp;
-    short c;
-    short s;
-    short d;
-    Object *pl;
+    short wave;
+    short speed;
+    short swimX;
+    short swimY;
+    short side;
+    Player *player;
 
-    kind = o->state & 0xF000;
-    switch (kind) {
-    case 0:
-    case 0x1000:
-    case 0x2000:
+    wave = o->state & SQUID_WAVE_MASK;
+    switch (wave) {
+    case SQUID_WAVE_LEADER_TURNS_TO_PLAYER:
+    case SQUID_WAVE_LEADER_CIRCLES:
+    case SQUID_WAVE_INDEPENDENT:
         if (o->work30 == 0) {
-            switch (kind) {
-            case 0:
-                if (o->state & 0xF00) {
-                    o->work32 = gSquidTurnHistory[o->state & 0x3F];
+            switch (wave) {
+            case SQUID_WAVE_LEADER_TURNS_TO_PLAYER:
+                if (o->state & SQUID_NUMBER_MASK) {
+                    o->work32 = gSquidTurnHistory[o->state & SQUID_HISTORY_MASK];
                 } else {
-                    pl = (Object *)&gPlayer;
-                    gSquidTurnHistory[o->state & 0x3F] = o->work32 = MathAtan2(
-                        (pl->x - o->x) >> 8,
-                        (pl->y - o->y) >> 8);
+                    player = &gPlayer;
+                    gSquidTurnHistory[o->state & SQUID_HISTORY_MASK] = o->work32 = ANGLE_TO_PLAYER(o, player);
                 }
-                if ((o->state & 0x3F) < 0x1F) {
+                if ((o->state & SQUID_HISTORY_MASK) < 0x1F) {
                     o->state++;
                 } else {
-                    o->state &= 0xFFC0;
+                    o->state &= ~SQUID_HISTORY_MASK;
                 }
                 break;
-            case 0x1000:
-                if (o->state & 0xF00) {
-                    o->work32 = gSquidTurnHistory[o->state & 0x3F];
+            case SQUID_WAVE_LEADER_CIRCLES:
+                if (o->state & SQUID_NUMBER_MASK) {
+                    o->work32 = gSquidTurnHistory[o->state & SQUID_HISTORY_MASK];
                 } else {
-                    pl = (Object *)&gPlayer;
-                    gSquidTurnHistory[o->state & 0x3F] = o->work32 = ((o->timer - MathAtan2(
-                        (pl->x - o->x) >> 8,
-                        (pl->y - o->y) >> 8)) & 0x200) ? 8 : -8;
+                    player = &gPlayer;
+                    gSquidTurnHistory[o->state & SQUID_HISTORY_MASK] = o->work32 =
+                        ((o->timer - ANGLE_TO_PLAYER(o, player)) & ANGLE_HALF) ? 8 : -8;
                 }
-                if ((o->state & 0x3F) < 0x1F) {
+                if ((o->state & SQUID_HISTORY_MASK) < 0x1F) {
                     o->state++;
                 } else {
-                    o->state &= 0xFFC0;
+                    o->state &= ~SQUID_HISTORY_MASK;
                 }
                 break;
-            case 0x2000:
-                pl = (Object *)&gPlayer;
-                o->work32 = ((o->timer - MathAtan2(
-                    (pl->x - o->x) >> 8,
-                    (pl->y - o->y) >> 8)) & 0x200) ? 8 : -8;
+            case SQUID_WAVE_INDEPENDENT:
+                player = &gPlayer;
+                o->work32 = ((o->timer - ANGLE_TO_PLAYER(o, player)) & ANGLE_HALF) ? 8 : -8;
                 break;
             }
         }
-        o->work30 += 0xE;
+        o->work30 += 14;
         if (o->work30 >= 0x480) {
             o->work30 = 0;
         }
@@ -965,60 +1049,40 @@ void SquidUpdate(Object *o) {
             o->vx = o->vx * 15 / 16;
             o->vy = o->vy * 15 / 16;
         } else {
-            if (o->work30 < 0x8E) {
-                SoundPlaySe(0x20);
+            if (o->work30 < 0x80 + 14) {
+                SoundPlaySe(SE_SQUID_SWIM);
             }
             o->animFrame = kSquidSwimFrames[(o->work30 - 0x80) * 18 / 1024];
             if (o->work30 < 0x1C0) {
-                c = kSinTable[o->timer & 0x3FF] * 5 / 8;
-                s = kSinTable[(o->timer - 0x100) & 0x3FF] * 5 / 8;
-                o->vx = c - (o->vx - c) / 16;
-                o->vy = s - (o->vy - s) / 16;
-                switch (kind) {
-                case 0:
-                    if (o->work32 != o->timer) {
-                        d = (o->work32 - o->timer) & 0x200;
-                        if (d) {
-                            o->timer -= 12;
-                        } else {
-                            o->timer += 12;
-                        }
-                        if ((d ^ (o->work32 - o->timer)) & 0x200) {
-                            o->timer = o->work32;
-                        }
-                    }
+                swimX = ANGLE_VECTOR_X(o->timer) * 5 / 8;
+                swimY = ANGLE_VECTOR_Y(o->timer) * 5 / 8;
+                o->vx = swimX - (o->vx - swimX) / 16;
+                o->vy = swimY - (o->vy - swimY) / 16;
+                switch (wave) {
+                case SQUID_WAVE_LEADER_TURNS_TO_PLAYER:
+                    SQUID_TURN_TO_TARGET(o, side);
                     break;
-                case 0x1000:
-                case 0x2000:
+                case SQUID_WAVE_LEADER_CIRCLES:
+                case SQUID_WAVE_INDEPENDENT:
                     o->timer += o->work32;
                     break;
                 }
             } else {
-                sp = MathLength2D(o->vx, o->vy) - 2;
-                if (sp < 0) {
-                    sp = 0;
+                speed = MathLength2D(o->vx, o->vy) - 2;
+                if (speed < 0) {
+                    speed = 0;
                 }
-                c = kSinTable[o->timer & 0x3FF] * sp / 1024;
-                s = kSinTable[(o->timer - 0x100) & 0x3FF] * sp / 1024;
-                o->vx += (c - o->vx) / 16;
-                o->vy += (s - o->vy) / 16;
-                switch (kind) {
-                case 0:
-                    if (o->work32 != o->timer) {
-                        d = (o->work32 - o->timer) & 0x200;
-                        if (d) {
-                            o->timer -= 12;
-                        } else {
-                            o->timer += 12;
-                        }
-                        if ((d ^ (o->work32 - o->timer)) & 0x200) {
-                            o->timer = o->work32;
-                        }
-                    }
+                swimX = ANGLE_VECTOR_X(o->timer) * speed / 1024;
+                swimY = ANGLE_VECTOR_Y(o->timer) * speed / 1024;
+                o->vx += (swimX - o->vx) / 16;
+                o->vy += (swimY - o->vy) / 16;
+                switch (wave) {
+                case SQUID_WAVE_LEADER_TURNS_TO_PLAYER:
+                    SQUID_TURN_TO_TARGET(o, side);
                     break;
-                case 0x1000:
-                case 0x2000:
-                    o->timer += o->work32 * sp / 1024;
+                case SQUID_WAVE_LEADER_CIRCLES:
+                case SQUID_WAVE_INDEPENDENT:
+                    o->timer += o->work32 * speed / 1024;
                     break;
                 }
             }
@@ -1028,176 +1092,178 @@ void SquidUpdate(Object *o) {
         break;
     }
     if (MapTestBox4(o->x >> 8, o->y >> 8)) {
-        o->flags |= 0x1000;
+        o->flags |= OBJ_NO_HOOK;
     } else {
-        o->flags &= ~0x1000;
+        o->flags &= ~OBJ_NO_HOOK;
     }
 }
 
+/* The boards hang on the door, in the layer of DEPTH_BACK. */
 void DoorBoardsDraw(Object *o) {
-    SpriteDef *p;
+    SpriteDef *sprites;
     short x, y;
 
-    p = &gSpriteDefs[o->def->spriteBase];
-    x = (o->x >> 8) * 56 / 64 - gDoorLayerScrollX[0] + 0xA0;
-    y = (o->y >> 8) * 56 / 64 - gDoorLayerScrollY[0] + 0x70;
-    SpriteDraw(OtSlotCurrent(29), x, y, ((unsigned short)o->flags), &p[(o->animFrame >> 8) + 1]);
+    sprites = &gSpriteDefs[o->def->spriteBase];
+    x = (o->x >> 8) * (DEPTH_BACK + 0x20) / 64 - gDoorLayerScrollX[0] + SCREEN_WIDTH / 2;
+    y = (o->y >> 8) * (DEPTH_BACK + 0x20) / 64 - gDoorLayerScrollY[0] + SCREEN_HEIGHT / 2;
+    SpriteDraw(OtSlotCurrent(OT_MAP_BACK + 1), x, y, o->flags, &sprites[(o->animFrame >> 8) + 1]);
 }
 
+/* Rotated (timer) and scaled (work30); redder with each hit it has taken. */
 void PufferfishDraw(Object *o) {
-    SpriteDef *p;
+    SpriteDef *sprites;
     short x, y;
-    unsigned char *prim;
-    short v;
-    int cy;
+    POLY_FT4 *poly;
+    short hits;
+    int camY;
 
-    p = &gSpriteDefs[o->def->spriteBase];
-    x = ((o->x >> 8) - gCameraCenterX[0]) * 60 / 64 + 0xA0;
-    y = ((o->y >> 8) - (cy = gCameraCenterY[0] - 16)) * 60 / 64 + 0x62;
-    prim = SpriteDrawRotatedScaled(OtSlotCurrent(32), x, y, ((unsigned short)o->flags), &p[(o->animFrame >> 8) + 1], o->timer, o->work30);
-    v = 16 - (unsigned char)((unsigned short)o->state >> 4);
-    SetShadeTex(prim, 0);
-    prim[4] = v - 0x80;
-    prim[5] = -0x80 - v * 2;
-    prim[6] = -0x80 - v * 2;
+    sprites = &gSpriteDefs[o->def->spriteBase];
+    x = OBJECT_SCREEN_X(o, gCameraCenterX[0]);
+    y = OBJECT_SCREEN_Y(o, gCameraCenterY[0], camY);
+    poly = SpriteDrawRotatedScaled(OtSlotCurrent(32), x, y, o->flags, &sprites[(o->animFrame >> 8) + 1],
+        o->timer, o->work30);
+    hits = 16 - (u8)((u_short)o->state >> 4);
+    SetShadeTex(poly, 0);
+    poly->r0 = SPRITE_SHADE_NORMAL + hits;
+    poly->g0 = SPRITE_SHADE_NORMAL - hits * 2;
+    poly->b0 = SPRITE_SHADE_NORMAL - hits * 2;
 }
 
-void PufferfishUpdateHooked(Object *o, Player *r) {
-    int s;
-    RopeNode *q;
+/* Vertical speed with which the pufferfish floats up and down in place; it keeps 48
+   pixels away from terrain above and below */
+#define PUFFER_GET_FLOAT_SPEED(o, speed)                                 \
+    speed = kSinTable[(gStageFrameCount << 3) & (ANGLE_MASK & ~7)] / 16; \
+    if (MapTestPoint((o)->x >> 8, ((o)->y >> 8) - 48)) {                 \
+        speed += 16;                                                     \
+    }                                                                    \
+    if (MapTestPoint((o)->x >> 8, ((o)->y >> 8) + 48)) {                 \
+        speed -= 16;                                                     \
+    }
+
+/* On the line: the tension blows it up (work30: scale, to 1.5). work32: direction
+   along the line away from the player, in which it flies off when the line lets go
+   (PufferfishUpdateReleased). */
+void PufferfishUpdateHooked(Object *o, Player *player) {
+    int n; /* tension, then vertical speed */
+    RopeNode *node;
 
     o->animFrame += 0x40;
-    if (o->animFrame >= 0x600) {
+    if (o->animFrame >= ANIM_FRAME(6)) {
         o->animFrame &= 0xFF;
     }
-    o->timer = kSinTable[(gStageFrameCount << 3) & 0x3F8] / 16;
-    s = r->ropeLength - r->ropeRestLength;
-    if (((unsigned short)r->flags) & 2) {
-        s >>= 2;
+    o->timer = kSinTable[(gStageFrameCount << 3) & (ANGLE_MASK & ~7)] / 16;
+    n = player->ropeLength - player->ropeRestLength;
+    if (player->flags & PLAYER_ON_GROUND) {
+        n >>= 2;
     }
-    s -= 8;
-    if (s < 0) {
-        s = 0;
+    n -= 8;
+    if (n < 0) {
+        n = 0;
     }
-    o->work30 += s * 4 - 4;
-    if (o->work30 < 0x1000) {
-        o->work30 = 0x1000;
+    o->work30 += n * 4 - 4;
+    if (o->work30 < PUFFER_SCALE_NORMAL) {
+        o->work30 = PUFFER_SCALE_NORMAL;
     }
-    if (o->work30 >= 0x1800) {
-        o->work30 = 0x1800;
+    if (o->work30 >= PUFFER_SCALE_NORMAL * 3 / 2) {
+        o->work30 = PUFFER_SCALE_NORMAL * 3 / 2;
     }
-    s = kSinTable[(gStageFrameCount << 3) & 0x3F8] / 16;
-    if (MapTestPoint(o->x >> 8, (o->y >> 8) - 0x30)) {
-        s += 16;
-    }
-    if (MapTestPoint(o->x >> 8, (o->y >> 8) + 0x30)) {
-        s -= 16;
-    }
-    if (o->vy >= s) {
-        o->vy -= 16;
-        if (o->vy < s) {
-            o->vy = s;
-        }
-    } else {
-        o->vy += 16;
-        if (o->vy >= s) {
-            o->vy = s;
-        }
-    }
-    if (o->vx >= 0) {
-        o->vx -= 16;
-        if (o->vx < 0) {
-            o->vx = 0;
-        }
-    } else {
-        o->vx += 16;
-        if (o->vx >= 0) {
-            o->vx = 0;
-        }
-    }
-    ObjectMoveHookedNoPull(o, r);
-    q = r->ropeNodeCount != 1 ? &r->ropeNodes[1] : &r->ropeNodes[0];
-    o->work32 = MathAtan2(q[0].x - q[1].x, q[0].y - q[1].y);
-    o->state |= 0x4000;
+    PUFFER_GET_FLOAT_SPEED(o, n);
+    APPROACH(o->vy, n, 16);
+    APPROACH(o->vx, 0, 16);
+    ObjectMoveHookedNoPull(o, player);
+    node = player->ropeNodeCount != 1 ? &player->ropeNodes[1] : &player->ropeNodes[0];
+    o->work32 = MathAtan2(node[0].x - node[1].x, node[0].y - node[1].y);
+    o->state |= PUFFER_ON_LINE;
 }
 
+/* The pufferfish hit terrain: takes one hit off. Returns 1 for the last one: it gives its
+   points, counts as defeated and flies off (PUFFER_DEFEATED, 180 frames). */
 short PufferfishTakeHit(Object *o) {
-    short a;
+    short angle;
 
-    SoundPlaySe(0x22);
-    if ((o->state & 0x3F0) == 0) {
+    SoundPlaySe(SE_PUFFER_BOUNCE);
+    if ((o->state & PUFFER_HITS_MASK) == 0) {
         return 0;
     }
-    o->state -= 0x10;
-    if ((o->state & 0x3F0) != 0) {
+    o->state -= PUFFER_HIT;
+    if ((o->state & PUFFER_HITS_MASK) != 0) {
         return 0;
     }
     PlayerAddScore(&gPlayer, o->def->score);
-    o->work32 = 0xB4;
+    o->work32 = 180;
     gBossDefeated++;
-    o->state |= 0xF;
-    a = MathAtan2(o->vx, o->vy);
-    o->vx = kSinTable[a & 0x3FF] * 2;
-    o->vy = kSinTable[(a - 0x100) & 0x3FF] * 2;
-    SoundPlaySe(0x21);
-    o->flags |= 0x3000;
+    o->state |= PUFFER_DEFEATED;
+    angle = MathAtan2(o->vx, o->vy);
+    o->vx = ANGLE_VECTOR_X(angle) * 2;
+    o->vy = ANGLE_VECTOR_Y(angle) * 2;
+    SoundPlaySe(SE_PUFFER_LAUNCH);
+    o->flags |= OBJ_NO_HOOK | OBJ_NO_TOUCH;
     return 1;
 }
 
-void PufferfishUpdateReleased(Object *o) {
-    short f;
-    int r;
-    short s;
+/* Bounces off the terrain, off a line 16 pixels above the map and off the water surface
+   (from above); hit: result of the move. Sets `bounced` to 1. */
+#define PUFFER_BOUNCE(o, hit, bounced)                                                      \
+    if (((o)->y < -PIXELS(16) && (o)->vy < 0)                                               \
+        || (PIXELS(gWaterLevel) < (o)->y && (o)->vy > 0)) {                                 \
+        bounced = 1;                                                                        \
+        (o)->vy = -(o)->vy;                                                                 \
+    } else if (hit & (HIT_FLOOR | HIT_CEILING)) {                                           \
+        bounced = 1;                                                                        \
+        (o)->vy = -(o)->vy;                                                                 \
+    }                                                                                       \
+    if (hit & HIT_WALLS) {                                                                  \
+        bounced = 1;                                                                        \
+        (o)->vx = -(o)->vx;                                                                 \
+    }
 
-    if (o->state & 0x4000) {
-        s = o->work30 >> 3;
-        if (s >= 0x220) {
-            o->vx = kSinTable[o->work32 & 0x3FF] * s >> 8;
-            o->vy = kSinTable[(o->work32 - 0x100) & 0x3FF] * s >> 8;
-            SoundPlaySe(0x21);
-            o->work32 = 0xB4;
-            o->state = (o->state & 0xBFF0) | 4;
+/* updateStunned, after the line let go: a pufferfish that was blown up enough flies off and
+   shrinks, and takes a hit at each bounce; otherwise it goes on as before. */
+void PufferfishUpdateReleased(Object *o) {
+    short bounced;
+    int hit;
+    short speed;
+
+    if (o->state & PUFFER_ON_LINE) {
+        /* first frame */
+        speed = o->work30 >> 3;
+        if (speed >= 0x220) {
+            o->vx = ANGLE_VECTOR_X(o->work32) * speed >> 8;
+            o->vy = ANGLE_VECTOR_Y(o->work32) * speed >> 8;
+            SoundPlaySe(SE_PUFFER_LAUNCH);
+            o->work32 = 180;
+            o->state = (o->state & (~(PUFFER_ON_LINE | PUFFER_ACTION_MASK))) | PUFFER_AIM;
         } else {
             o->hookState = 0;
-            if (!(((unsigned short)o->flags) & 0x80)) {
+            if (!(o->flags & OBJ_NO_UPDATE)) {
                 o->def->update(o);
             }
             o->work32 = -1;
-            o->state &= 0xBFF0;
+            o->state &= ~(PUFFER_ON_LINE | PUFFER_ACTION_MASK);
         }
     }
     o->work30 -= 8;
-    if (o->work30 < 0x400) {
-        o->work30 = 0x400;
+    if (o->work30 < PUFFER_SCALE_NORMAL / 4) {
+        o->work30 = PUFFER_SCALE_NORMAL / 4;
         if (o->hookState >= 5) {
             o->hookState -= 2;
         }
     }
     o->vx = o->vx * 127 / 128;
     o->vy = o->vy * 127 / 128;
-    r = CollideMove16x32(o);
-    if (r & 1) {
+    hit = CollideMove16x32((Player *)o);
+    if (hit & HIT_STUCK) {
         ObjectKill(o);
         return;
     }
-    f = 0;
-    if ((o->y < -0x1000 && o->vy < 0) || ((gWaterLevel << 8) < o->y && o->vy > 0)) {
-        f = 1;
-        o->vy = -o->vy;
-    } else if (r & 0xC000) {
-        f = 1;
-        o->vy = -o->vy;
-    }
-    if (r & 0x3000) {
-        f = 1;
-        o->vx = -o->vx;
-    }
-    if (f) {
+    bounced = 0;
+    PUFFER_BOUNCE(o, hit, bounced);
+    if (bounced) {
         if (o->vx >= -0x40 && o->vx < 0x40) {
             if (o->vx < 0) {
-                o->flags ^= 1;
+                o->flags ^= OBJ_FACING_LEFT;
             } else {
-                o->flags &= ~1;
+                o->flags &= ~OBJ_FACING_LEFT;
             }
         }
         if (PufferfishTakeHit(o)) {
@@ -1206,84 +1272,51 @@ void PufferfishUpdateReleased(Object *o) {
     }
 }
 
-#define TOWARD(v, t, d)                                     \
-    if ((v) >= (t)) {                                       \
-        (v) -= (d);                                         \
-        if ((v) < (t)) {                                    \
-            (v) = (t);                                      \
-        }                                                   \
-    } else {                                                \
-        (v) += (d);                                         \
-        if ((v) >= (t)) {                                   \
-            (v) = (t);                                      \
-        }                                                   \
+/* Turns the pufferfish upright by `step`: the same as PufferfishTurnUpright */
+#define PUFFER_TURN_UPRIGHT(o, step)          \
+    if ((o)->timer != 0) {                    \
+        if ((o)->timer & ANGLE_HALF) {        \
+            (o)->timer += (step);             \
+            if (!((o)->timer & ANGLE_HALF)) { \
+                (o)->timer = 0;               \
+            }                                 \
+        } else {                              \
+            (o)->timer -= (step);             \
+            if ((o)->timer & ANGLE_HALF) {    \
+                (o)->timer = 0;               \
+            }                                 \
+        }                                     \
     }
 
-#define TOWARD0(v, d)                                       \
-    if ((v) >= 0) {                                         \
-        (v) -= (d);                                         \
-        if ((v) < 0) {                                      \
-            (v) = 0;                                        \
-        }                                                   \
-    } else {                                                \
-        (v) += (d);                                         \
-        if ((v) >= 0) {                                     \
-            (v) = 0;                                        \
-        }                                                   \
+/* PufferfishRestoreScale with 8 per frame */
+#define PUFFER_RESTORE_SCALE(o)                        \
+    if ((o)->work30 != 0) {                            \
+        APPROACH((o)->work30, PUFFER_SCALE_NORMAL, 8); \
     }
 
-#define TURN0(o, d)                                         \
-    if ((o)->timer != 0) {                                  \
-        if ((o)->timer & 0x200) {                           \
-            (o)->timer += (d);                              \
-            if (!((o)->timer & 0x200)) {                    \
-                (o)->timer = 0;                             \
-            }                                               \
-        } else {                                            \
-            (o)->timer -= (d);                              \
-            if ((o)->timer & 0x200) {                       \
-                (o)->timer = 0;                             \
-            }                                               \
-        }                                                   \
+/* Next picture: the same as PufferfishAnimate */
+#define PUFFER_ANIMATE(o, step)                      \
+    (o)->animFrame += (step);                        \
+    if ((o)->animFrame >= ANIM_FRAME(6)) {           \
+        (o)->animFrame &= 0xFF;                      \
     }
 
-#define SCALE1000(o)                                        \
-    if ((o)->work30 != 0) {                                  \
-        if ((o)->work30 >= 0x1000) {                         \
-            (o)->work30 -= 8;                                \
-            if ((o)->work30 < 0x1000) {                      \
-                (o)->work30 = 0x1000;                        \
-            }                                               \
-        } else {                                            \
-            (o)->work30 += 8;                                \
-            if ((o)->work30 >= 0x1000) {                     \
-                (o)->work30 = 0x1000;                        \
-            }                                               \
-        }                                                   \
-    }
-
-#define BOB(o, s)                                           \
-    s = kSinTable[(gStageFrameCount << 3) & 0x3F8] / 16;         \
-    if (MapTestPoint((o)->x >> 8, ((o)->y >> 8) - 0x30)) { \
-        s += 16;                                            \
-    }                                                       \
-    if (MapTestPoint((o)->x >> 8, ((o)->y >> 8) + 0x30)) { \
-        s -= 16;                                            \
-    }
-
+/* Pufferfish, not hooked. Drifts forward; at a wall it turns, or pauses and then rises and
+   sinks for 6 seconds. After a launch by the line (PUFFER_AIM) it turns to the player and rams him.
+   timer: rotation; work30: scale; work32: frames left in the action. Returns 1 when it ends. */
 short PufferfishUpdateStates(Object *o) {
-    int s;
-    int r;
-    int v;
-    int w;
-    short a;
-    short t;
-    Object *pl;
+    int speed;
+    int hit;
+    int vy;
+    int nextAction; /* only assigned: needed for the code of the original, like `flags` in PUFFER_AIM */
+    short n; /* angle, or whether it bounced */
+    Player *player;
 
-    if ((o->state & 0xF) == 0xF) {
-        o->timer = a = o->timer + 0x40;
-        o->vx -= kSinTable[a & 0x3FF] >> 4;
-        o->vy -= kSinTable[(a - 0x100) & 0x3FF] >> 4;
+    if ((o->state & PUFFER_ACTION_MASK) == PUFFER_DEFEATED) {
+        /* flies in circles and shrinks */
+        o->timer = n = o->timer + 0x40;
+        o->vx -= ANGLE_VECTOR_X(n) >> 4;
+        o->vy -= ANGLE_VECTOR_Y(n) >> 4;
         o->work30 = o->work30 * 63 / 64;
         if (o->work30 <= 0x100) {
             o->work30 = 0x100;
@@ -1295,193 +1328,173 @@ short PufferfishUpdateStates(Object *o) {
         o->y += o->vy;
         return 0;
     }
-    switch (o->state & 0xF) {
-    case 0:
-        o->animFrame += 0x40;
-        if (o->animFrame >= 0x600) {
-            o->animFrame &= 0xFF;
+    switch (o->state & PUFFER_ACTION_MASK) {
+    case PUFFER_DRIFT:
+        PUFFER_ANIMATE(o, 0x40);
+        PUFFER_TURN_UPRIGHT(o, 4);
+        PUFFER_RESTORE_SCALE(o);
+        PUFFER_GET_FLOAT_SPEED(o, speed);
+        APPROACH(o->vy, speed, 16);
+        speed = 0x80;
+        if (o->flags & OBJ_FACING_LEFT) {
+            speed = -0x80;
         }
-        TURN0(o, 4);
-        SCALE1000(o);
-        BOB(o, s);
-        TOWARD(o->vy, s, 16);
-        s = 0x80;
-        if (((unsigned short)o->flags) & 1) {
-            s = -0x80;
-        }
-        TOWARD(o->vx, s, 16);
-        r = ObjectMoveBox16x32(o);
-        if (r & 1) {
+        APPROACH(o->vx, speed, 16);
+        hit = ObjectMoveBox16x32(o);
+        if (hit & HIT_STUCK) {
             return 1;
         }
-        if (r & 0x3000) {
+        if (hit & HIT_WALLS) {
             o->vx = 0;
         }
-        if (((unsigned short)o->flags) & 1) {
-            if (MapTestPoint((o->x >> 8) - 0x40, o->y >> 8)) {
-                r |= 0x2000;
+        /* a wall 64 pixels ahead counts too */
+        if (o->flags & OBJ_FACING_LEFT) {
+            if (MapTestPoint((o->x >> 8) - 64, o->y >> 8)) {
+                hit |= HIT_WALL_LEFT;
             }
         } else {
-            if (MapTestPoint((o->x >> 8) + 0x40, o->y >> 8)) {
-                r |= 0x1000;
+            if (MapTestPoint((o->x >> 8) + 64, o->y >> 8)) {
+                hit |= HIT_WALL_RIGHT;
             }
         }
         if (o->work32 != 0) {
             o->work32--;
         }
-        if (!(r & 0x3000)) {
+        if (!(hit & HIT_WALLS)) {
             return 0;
         }
         if (o->work32 != 0) {
             o->work32 = 0;
-            o->flags ^= 1;
+            o->flags ^= OBJ_FACING_LEFT;
         } else {
-            r = ObjectRandom();
-            o->work32 = 0x3C;
-            o->state = (o->state & 0xDFF0) | (w = (r & 0x2000) | 1);
+            hit = ObjectRandom();
+            o->work32 = 60;
+            o->state = (o->state & (~(PUFFER_SINKS | PUFFER_ACTION_MASK)))
+                | (nextAction = (hit & PUFFER_SINKS) | PUFFER_PAUSE); /* random direction for PUFFER_RISE_SINK */
         }
         break;
-    case 1:
-        o->animFrame += 0x40;
-        if (o->animFrame >= 0x600) {
-            o->animFrame &= 0xFF;
-        }
-        TURN0(o, 4);
-        SCALE1000(o);
-        BOB(o, s);
-        TOWARD(o->vy, s, 16);
-        v = o->vy;
-        if (v >= s) {
-            o->vy = v - 4;
-            if (o->vy < s) {
-                o->vy = s;
+    case PUFFER_PAUSE:
+        PUFFER_ANIMATE(o, 0x40);
+        PUFFER_TURN_UPRIGHT(o, 4);
+        PUFFER_RESTORE_SCALE(o);
+        PUFFER_GET_FLOAT_SPEED(o, speed);
+        APPROACH(o->vy, speed, 16);
+        vy = o->vy;
+        if (vy >= speed) {
+            o->vy = vy - 4;
+            if (o->vy < speed) {
+                o->vy = speed;
             }
         } else {
-            o->vy = v + 4;
-            if (o->vy >= s) {
-                o->vy = s;
+            o->vy = vy + 4;
+            if (o->vy >= speed) {
+                o->vy = speed;
             }
         }
-        if (ObjectMoveBox16x32(o) & 1) {
+        if (ObjectMoveBox16x32(o) & HIT_STUCK) {
             return 1;
         }
         if (--o->work32 < 0) {
-            o->work32 = 0x168;
+            o->work32 = 360;
             o->state++;
         }
         break;
-    case 2:
-        o->animFrame += 0x40;
-        if (o->animFrame >= 0x600) {
-            o->animFrame &= 0xFF;
+    case PUFFER_RISE_SINK:
+        PUFFER_ANIMATE(o, 0x40);
+        PUFFER_TURN_UPRIGHT(o, 4);
+        PUFFER_RESTORE_SCALE(o);
+        speed = -0x80;
+        if (o->state & PUFFER_SINKS) {
+            speed = 0x80;
         }
-        TURN0(o, 4);
-        SCALE1000(o);
-        s = -0x80;
-        if (o->state & 0x2000) {
-            s = 0x80;
-        }
-        TOWARD(o->vy, s, 4);
-        TOWARD0(o->vx, 8);
-        r = ObjectMoveBox16x32(o);
-        if (r & 1) {
+        APPROACH(o->vy, speed, 4);
+        APPROACH(o->vx, 0, 8);
+        hit = ObjectMoveBox16x32(o);
+        if (hit & HIT_STUCK) {
             return 1;
         }
-        if (r & 0x3000) {
+        if (hit & HIT_WALLS) {
             o->vx = 0;
         }
-        if (o->state & 0x2000) {
-            if ((gWaterLevel << 8) < o->y || MapTestPoint(o->x >> 8, (o->y >> 8) + 0x30) || (r & 0x8000)) {
-                o->state &= ~0x2000;
+        if (o->state & PUFFER_SINKS) {
+            if (PIXELS(gWaterLevel) < o->y || MapTestPoint(o->x >> 8, (o->y >> 8) + 48) || (hit & HIT_FLOOR)) {
+                o->state &= ~PUFFER_SINKS;
             }
         } else {
-            if (o->y < -0x1000 || MapTestPoint(o->x >> 8, (o->y >> 8) - 0x30) || (r & 0x4000)) {
-                o->state |= 0x2000;
+            if (o->y < -PIXELS(16) || MapTestPoint(o->x >> 8, (o->y >> 8) - 48) || (hit & HIT_CEILING)) {
+                o->state |= PUFFER_SINKS;
             }
         }
         if (--o->work32 < 0) {
-            o->work32 = 0x3C;
-            o->state &= 0xFFF0;
+            o->work32 = 60;
+            o->state &= ~PUFFER_ACTION_MASK;
         }
         break;
-    case 4:
-        o->animFrame += 0x80;
-        if (o->animFrame >= 0x600) {
-            o->animFrame &= 0xFF;
-        }
-        if (o->work32 > 0x3C) {
-            TURN0(o, 6);
-            SCALE1000(o);
+    case PUFFER_AIM:
+        PUFFER_ANIMATE(o, 0x80);
+        if (o->work32 > 60) {
+            PUFFER_TURN_UPRIGHT(o, 6);
+            PUFFER_RESTORE_SCALE(o);
         } else {
-            pl = (Object *)&gPlayer;
-            a = MathAtan2((pl->x - o->x) >> 8, (pl->y - o->y) >> 8);
-            if (o->work32 == 0x3C) {
-                int f = ((short)((unsigned short)o->flags) & 0xFFFE) | ((unsigned short)a >> 9 & 1);
-                o->flags = f;
+            /* turns its front to the player, 8 per frame */
+            player = &gPlayer;
+            n = ANGLE_TO_PLAYER(o, player);
+            if (o->work32 == 60) {
+                int flags = (o->flags & (0xFFFF & ~OBJ_FACING_LEFT)) | ((u_short)n >> 9 & OBJ_FACING_LEFT);
+
+                o->flags = flags;
             }
-            a = a + ((((unsigned short)o->flags) & 1) ? 0x100 : -0x100);
-            if (o->timer != a) {
-                if ((o->timer - a) & 0x200) {
+            n = n + ((o->flags & OBJ_FACING_LEFT) ? ANGLE_QUARTER : -ANGLE_QUARTER);
+            if (o->timer != n) {
+                if ((o->timer - n) & ANGLE_HALF) {
                     o->timer += 8;
-                    if (!((o->timer - a) & 0x200)) {
-                        o->timer = a;
+                    if (!((o->timer - n) & ANGLE_HALF)) {
+                        o->timer = n;
                     }
                 } else {
                     o->timer -= 8;
-                    if ((o->timer - a) & 0x200) {
-                        o->timer = a;
+                    if ((o->timer - n) & ANGLE_HALF) {
+                        o->timer = n;
                     }
                 }
             }
         }
-        BOB(o, s);
-        TOWARD(o->vy, s, 16);
-        TOWARD0(o->vx, 8);
-        if (ObjectMoveBox16x32(o) & 1) {
+        PUFFER_GET_FLOAT_SPEED(o, speed);
+        APPROACH(o->vy, speed, 16);
+        APPROACH(o->vx, 0, 8);
+        if (ObjectMoveBox16x32(o) & HIT_STUCK) {
             return 1;
         }
         if (--o->work32 != 0) {
             return 0;
         }
-        o->work32 = 0xF0;
+        o->work32 = 240;
         o->state++;
-        a = o->timer + ((((unsigned short)o->flags) & 1) ? -0x100 : 0x100);
-        o->vx = kSinTable[a & 0x3FF] * 2;
-        o->vy = kSinTable[(a - 0x100) & 0x3FF] * 2;
+        n = o->timer + ((o->flags & OBJ_FACING_LEFT) ? -ANGLE_QUARTER : ANGLE_QUARTER);
+        o->vx = ANGLE_VECTOR_X(n) * 2;
+        o->vy = ANGLE_VECTOR_Y(n) * 2;
         break;
-    case 5:
-        o->animFrame += 0x80;
-        if (o->animFrame >= 0x600) {
-            o->animFrame &= 0xFF;
-        }
-        if (o->work32 >= 0x3C) {
+    case PUFFER_RAM:
+        PUFFER_ANIMATE(o, 0x80);
+        if (o->work32 >= 60) {
             o->vx = o->vx * 127 / 128;
             o->vy = o->vy * 127 / 128;
         } else {
-            TURN0(o, 6);
-            SCALE1000(o);
+            PUFFER_TURN_UPRIGHT(o, 6);
+            PUFFER_RESTORE_SCALE(o);
             o->vx = o->vx * 7 / 8;
             o->vy = o->vy * 7 / 8;
         }
-        r = CollideMove16x32(o);
-        if (r & 1) {
+        hit = CollideMove16x32((Player *)o);
+        if (hit & HIT_STUCK) {
             return 1;
         }
-        a = 0;
-        if ((o->y < -0x1000 && o->vy < 0) || ((gWaterLevel << 8) < o->y && o->vy > 0)) {
-            a = 1;
-            o->vy = -o->vy;
-        } else if (r & 0xC000) {
-            a = 1;
-            o->vy = -o->vy;
-        }
-        if (r & 0x3000) {
-            a = 1;
-            o->vx = -o->vx;
-        }
-        if (a) {
-            if (o->work32 > 0x3C) {
-                o->work32 = 0x3C;
+        n = 0;
+        PUFFER_BOUNCE(o, hit, n);
+        if (n) {
+            /* only the first bounce is a hit */
+            if (o->work32 > 60) {
+                o->work32 = 60;
                 if (PufferfishTakeHit(o)) {
                     return 0;
                 }
@@ -1491,17 +1504,18 @@ short PufferfishUpdateStates(Object *o) {
             return 0;
         }
         o->work32 = -1;
-        o->state &= 0xFFF0;
+        o->state &= ~PUFFER_ACTION_MASK;
         break;
     }
     return 0;
 }
 
-int TadpoleInit(Object *o, short a1) {
-    if (a1 == 0) {
-        ObjectDefMarkNeeded((short)(o->type + 1));
-        o->timer = 0x5A;
-        o->y -= 0x4000;
+/* The tadpole comes from 64 pixels above its marker. */
+int TadpoleInit(Object *o, short from) {
+    if (from == SPAWN_FROM_MAP) {
+        ObjectDefMarkNeeded(o->type + 1);
+        o->timer = 90;
+        o->y -= PIXELS(64);
     }
     return 0;
 }
@@ -1514,16 +1528,17 @@ void TadpoleUpdatePair(Object *o) {
     TadpoleUpdateCommon(o, 1);
 }
 
+/* An egg that flies out of the tadpole. */
 int FrogInit(Object *o) {
-    short v = (ObjectRandom() & 0xFF) + 0x10;
-    int r;
+    short speed = (ObjectRandom() & 0xFF) + 0x10;
+    int vx;
 
-    if (((unsigned short)o->flags) & 1) {
-        r = -v;
+    if (o->flags & OBJ_FACING_LEFT) {
+        vx = -speed;
     } else {
-        r = v;
+        vx = speed;
     }
-    o->vx = r;
-    o->state = 0x8014;
+    o->vx = vx;
+    o->state = FROG_EGG + 0x14;
     return 0;
 }

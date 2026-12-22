@@ -1,3 +1,5 @@
+/* libc bcopy: copies n bytes from s to d; returns s */
+
 #include "lib.h"
 #include "psyq/memory.h"
 

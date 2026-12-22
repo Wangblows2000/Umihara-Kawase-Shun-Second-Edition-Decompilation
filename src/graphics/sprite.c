@@ -1,3 +1,6 @@
+/* Drawing of object sprites: normal, turned, scaled, distorted and shaded, as packets in gSpritePackets.
+   Also the loading of the sprite sets that the object types of a stage need. */
+
 #include "common.h"
 #include "psyq/libgpu.h"
 #include "game/file.h"
@@ -7,422 +10,420 @@
 #include "game/stage.h"
 #include "game/util.h"
 
+/* Defined here: reached through $gp */
 short gSpritePacketPos;
 short gDrawBufferIndex;
-
 SpriteDef *gStunStarSprites;
-
-int gEnemyFileName;             /* file name "TEKI_?" */
+int gEnemyFileName;
 char gEnemyFileIndex;
 short gEnemyLoad;
 
-static inline short ObjectLoadSpriteSet(short *tbl, short idx)
-{
-    void *h;
+/* Returns the first sprite of a set of U3TEKI.BIN and loads it the first time (ObjectLoadSpriteFile, inline).
+   cache: first sprite of each set, -1 = not loaded. */
+static inline short ObjectLoadSpriteSet(short *cache, short setIndex) {
+    void *data;
 
-    if (idx != 0 && tbl[idx] == -1) {
-        gEnemyFileIndex = idx;
-        h = FileLoad((char *)&gEnemyFileName, 0);
-        tbl[idx] = SpriteSetLoad(h);
-        FileRelease(h);
+    if (setIndex != 0 && cache[setIndex] == -1) {
+        gEnemyFileIndex = setIndex;
+        data = FileLoad((char *)&gEnemyFileName, NULL);
+        cache[setIndex] = SpriteSetLoad(data);
+        FileRelease(data);
     }
     EnemySpawnReset();
-    return tbl[idx];
+    return cache[setIndex];
 }
 
-static inline void ObjectAddPopulation(Object *o)
-{
-    short j;
+/* Adds an object to gEnemyLoad if its type is one of those that appear again and again (EnemyLoadAdd, inline). */
+static inline void ObjectAddPopulation(Object *obj) {
+    short i;
 
-    for (j = 0; j < 3; j++) {
-        if (o->type == gStageDefs[gStageIndex].enemyTypes[j]) {
-            gEnemyLoad += gStageDefs[gStageIndex].spawnWeights[j];
+    for (i = 0; i < STAGE_ENEMY_TYPE_COUNT; i++) {
+        if (obj->type == gStageDefs[gStageIndex].enemyTypes[i]) {
+            gEnemyLoad += gStageDefs[gStageIndex].spawnWeights[i];
             return;
         }
     }
 }
 
-void ObjectLoadGraphics(void)
-{
-    short tbl[0x100];
+/* Loads the sprite sets of all object types that the stage needs: those already marked, the ones that every stage
+   uses, their splashes and the types that appear again and again. Then counts the enemies that are there. */
+void ObjectLoadGraphics(void) {
+    short cache[0x100];
     short i, j, k;
 
-    ObjectDefMarkNeeded(1);
-    ObjectDefMarkNeeded(6);
-    ObjectDefMarkNeeded(4);
-    for (i = 0; i < 0x30; i++) {
-        if ((gObjectDefs[i].loadFlags & 0x8000) && gObjectDefs[i].splashKind != 0) {
-            ObjectDefMarkNeeded(gObjectDefs[i].splashKind + 2);
+    ObjectDefMarkNeeded(OBJ_TYPE_STUN_STARS);
+    ObjectDefMarkNeeded(OBJ_TYPE_PUFF);
+    ObjectDefMarkNeeded(OBJ_TYPE_SPLASH_MEDIUM);
+    for (i = 0; i < OBJECT_DEF_COUNT; i++) {
+        if ((gObjectDefs[i].loadFlags & OBJ_DEF_NEEDED) && gObjectDefs[i].splashKind != 0) {
+            ObjectDefMarkNeeded(gObjectDefs[i].splashKind + OBJ_TYPE_SPLASH_FIRST);
         }
     }
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < STAGE_ENEMY_TYPE_COUNT; i++) {
         if ((j = gStageDefs[gStageIndex].enemyTypes[i]) != 0) {
             ObjectDefMarkNeeded(j);
         }
     }
     for (i = 0; i < 0x100; i++) {
-        tbl[i] = -1;
+        cache[i] = -1;
     }
-    for (i = 0x2F; i >= 0; i--) {
-        if ((gObjectDefs[i].loadFlags & 0x8000) && (k = gObjectDefs[i].spriteFile) >= 0) {
-            gObjectDefs[i].spriteBase = ObjectLoadSpriteSet(tbl, k);
+    for (i = OBJECT_DEF_COUNT - 1; i >= 0; i--) {
+        if ((gObjectDefs[i].loadFlags & OBJ_DEF_NEEDED) && (k = gObjectDefs[i].spriteFile) >= 0) {
+            gObjectDefs[i].spriteBase = ObjectLoadSpriteSet(cache, k);
         }
     }
     DrawSync(0);
-    gStunStarSprites = &gSpriteDefs[gObjectDefs[1].spriteBase];
+    gStunStarSprites = &gSpriteDefs[gObjectDefs[OBJ_TYPE_STUN_STARS].spriteBase];
     gEnemyLoad = 0;
-    for (i = 0; i < 0x10; i++) {
-        if (gObjects[i].flags & 0x8000) {
+    for (i = 0; i < OBJECT_MAX; i++) {
+        if (gObjects[i].flags & OBJ_ACTIVE) {
             ObjectAddPopulation(&gObjects[i]);
         }
     }
 }
 
-/* 36 insns differ: regalloc only (d / sx / sy / w swap callee-saved regs). */
-void *SpriteDraw(void *ot, short x, short y, short flags, SpriteDef *d)
-{
-    POLY_FT4 *p;
-    short sx, sy, w, h;
-    short idx;
+#define SPRITE_PRIM_SIZE(type) (sizeof(type) / sizeof(short)) /* in shorts, as gSpritePacketPos */
 
-    w = d->w;
-    h = d->h;
-    sy = d->y + y;
-    if (sy + d->h < 0 || sy >= 0xE0) {
-        return 0;
+/* Draws a sprite at the screen position (x, y). */
+void *SpriteDraw(void *ot, short x, short y, short flags, SpriteDef *sprite) {
+    POLY_FT4 *poly;
+    short left, top, w, h;
+    short pos;
+
+    w = sprite->w;
+    h = sprite->h;
+    top = sprite->y + y;
+    if (top + sprite->h < 0 || top >= SCREEN_HEIGHT) {
+        return NULL;
     }
-    if (flags & 1) {
-        sx = x + d->x;
-        if (sx + w < 0 || sx >= 0x140) {
-            return 0;
+    if (flags & SPRITE_FACING_LEFT) {
+        left = x + sprite->x;
+        if (left + w < 0 || left >= SCREEN_WIDTH) {
+            return NULL;
         }
     } else {
-        sx = x - d->x;
-        if (sx < 0 || sx - w >= 0x140) {
-            return 0;
+        left = x - sprite->x;
+        if (left < 0 || left - w >= SCREEN_WIDTH) {
+            return NULL;
         }
     }
-    idx = gSpritePacketPos;
-    if ((unsigned)(idx + 0x14) > 0x200) {
-        return 0;
+    pos = gSpritePacketPos;
+    if (pos + SPRITE_PRIM_SIZE(POLY_FT4) > SPRITE_PACKET_SIZE) {
+        return NULL;
     }
-    gSpritePacketPos = idx + 0x14;
-    p = (POLY_FT4 *)&gSpritePackets[gDrawBufferIndex][idx];
-    SetPolyFT4(p);
-    SetShadeTex(p, 1);
-    SetSemiTrans(p, 0);
-    if (flags & 1) {
-        p->x0 = sx;
-        p->y0 = sy;
-        p->x1 = sx + w - 1;
-        p->y1 = sy;
-        p->x2 = sx;
-        p->y2 = sy + h - 1;
-        p->x3 = sx + w - 1;
-        p->y3 = sy + h - 1;
-        p->u0 = d->u;
-        p->v0 = d->v;
-        p->u1 = d->u + w - 1;
-        p->v1 = d->v;
-        p->u2 = d->u;
-        p->v2 = d->v + h - 1;
-        p->u3 = d->u + w - 1;
-        p->v3 = d->v + h - 1;
+    gSpritePacketPos = pos + SPRITE_PRIM_SIZE(POLY_FT4);
+    poly = (POLY_FT4 *)&gSpritePackets[gDrawBufferIndex][pos];
+    SetPolyFT4(poly);
+    SetShadeTex(poly, 1);
+    SetSemiTrans(poly, 0);
+    if (flags & SPRITE_FACING_LEFT) {
+        poly->x0 = left;
+        poly->y0 = top;
+        poly->x1 = left + w - 1;
+        poly->y1 = top;
+        poly->x2 = left;
+        poly->y2 = top + h - 1;
+        poly->x3 = left + w - 1;
+        poly->y3 = top + h - 1;
+        poly->u0 = sprite->u;
+        poly->v0 = sprite->v;
+        poly->u1 = sprite->u + w - 1;
+        poly->v1 = sprite->v;
+        poly->u2 = sprite->u;
+        poly->v2 = sprite->v + h - 1;
+        poly->u3 = sprite->u + w - 1;
+        poly->v3 = sprite->v + h - 1;
     } else {
-        p->x0 = sx;
-        p->y0 = sy;
-        p->x1 = sx - w + 1;
-        p->y1 = sy;
-        p->x2 = sx;
-        p->y2 = sy + h - 1;
-        p->x3 = sx - w + 1;
-        p->y3 = sy + h - 1;
-        p->u0 = d->u;
-        p->v0 = d->v;
-        p->u1 = d->u + w - 1;
-        p->v1 = d->v;
-        p->u2 = d->u;
-        p->v2 = d->v + h - 1;
-        p->u3 = d->u + w - 1;
-        p->v3 = d->v + h - 1;
+        poly->x0 = left;
+        poly->y0 = top;
+        poly->x1 = left - w + 1;
+        poly->y1 = top;
+        poly->x2 = left;
+        poly->y2 = top + h - 1;
+        poly->x3 = left - w + 1;
+        poly->y3 = top + h - 1;
+        poly->u0 = sprite->u;
+        poly->v0 = sprite->v;
+        poly->u1 = sprite->u + w - 1;
+        poly->v1 = sprite->v;
+        poly->u2 = sprite->u;
+        poly->v2 = sprite->v + h - 1;
+        poly->u3 = sprite->u + w - 1;
+        poly->v3 = sprite->v + h - 1;
     }
-    p->tpage = d->tpage;
-    p->clut = d->clut;
-    AddPrim(ot, p);
-    return p;
+    poly->tpage = sprite->tpage;
+    poly->clut = sprite->clut;
+    AddPrim(ot, poly);
+    return poly;
 }
 
-/* Rotated (by 90 degree steps) sprite */
-void *SpriteDrawQuarterTurn(ot, x, y, flags, d, rot)
+/* Draws a sprite turned by quarters * 90 degrees around (x, y), clockwise. */
+void *SpriteDrawQuarterTurn(ot, x, y, flags, sprite, quarters)
     void *ot;
     short x;
     short y;
     short flags;
-    SpriteDef *d;
-    short rot;
+    SpriteDef *sprite;
+    short quarters;
 {
-    POLY_FT4 *p;
+    POLY_FT4 *poly;
     short w, h;
-    short idx;
-    short x0, y0, x1, y1;
-    short ax, bx, cx, dx;
+    short pos;
+    short left, top, right, bottom;
+    short dx0, dx1, dx2, dx3;
 
-    h = d->h;
-    w = d->w;
-    if ((unsigned short)(y + 0x20) >= 0x120) {
-        return 0;
+    h = sprite->h;
+    w = sprite->w;
+    if (y < -0x20 || y >= SCREEN_HEIGHT + 0x20) {
+        return NULL;
     }
-    if ((unsigned short)(x + 0x20) >= 0x180) {
-        return 0;
+    if (x < -0x20 || x >= SCREEN_WIDTH + 0x20) {
+        return NULL;
     }
-    idx = gSpritePacketPos;
-    if ((unsigned)(idx + 0x14) > 0x200) {
-        return 0;
+    pos = gSpritePacketPos;
+    if (pos + SPRITE_PRIM_SIZE(POLY_FT4) > SPRITE_PACKET_SIZE) {
+        return NULL;
     }
-    gSpritePacketPos = idx + 0x14;
-    p = (POLY_FT4 *)&gSpritePackets[gDrawBufferIndex][idx];
-    SetPolyFT4(p);
-    SetShadeTex(p, 1);
-    SetSemiTrans(p, 0);
-    p->u0 = d->u;
-    p->v0 = d->v;
-    p->u1 = d->u + w - 1;
-    p->v1 = d->v;
-    p->u2 = d->u;
-    p->v2 = d->v + h - 1;
-    p->u3 = d->u + w - 1;
-    p->v3 = d->v + h - 1;
-    x0 = d->x;
-    y0 = d->y;
-    ax = cx = x0;
-    x1 = x0 + w - 1;
-    bx = dx = x1;
-    y1 = y0 + h - 1;
-    if (!(flags & 1)) {
-        ax = cx = -x0;
-        bx = dx = -x1;
+    gSpritePacketPos = pos + SPRITE_PRIM_SIZE(POLY_FT4);
+    poly = (POLY_FT4 *)&gSpritePackets[gDrawBufferIndex][pos];
+    SetPolyFT4(poly);
+    SetShadeTex(poly, 1);
+    SetSemiTrans(poly, 0);
+    poly->u0 = sprite->u;
+    poly->v0 = sprite->v;
+    poly->u1 = sprite->u + w - 1;
+    poly->v1 = sprite->v;
+    poly->u2 = sprite->u;
+    poly->v2 = sprite->v + h - 1;
+    poly->u3 = sprite->u + w - 1;
+    poly->v3 = sprite->v + h - 1;
+    left = sprite->x;
+    top = sprite->y;
+    dx0 = dx2 = left;
+    right = left + w - 1;
+    dx1 = dx3 = right;
+    bottom = top + h - 1;
+    if (!(flags & SPRITE_FACING_LEFT)) {
+        dx0 = dx2 = -left;
+        dx1 = dx3 = -right;
     }
-    switch (rot) {
+    switch (quarters) {
     case 0:
-        p->x0 = x + ax;
-        p->y0 = y + y0;
-        p->x1 = x + bx;
-        p->y1 = y + y0;
-        p->x2 = x + cx;
-        p->y2 = y + y1;
-        p->x3 = x + dx;
-        p->y3 = y + y1;
+        poly->x0 = x + dx0;
+        poly->y0 = y + top;
+        poly->x1 = x + dx1;
+        poly->y1 = y + top;
+        poly->x2 = x + dx2;
+        poly->y2 = y + bottom;
+        poly->x3 = x + dx3;
+        poly->y3 = y + bottom;
         break;
     case 1:
-        p->x0 = x - y0;
-        p->y0 = y + ax;
-        p->x1 = x - y0;
-        p->y1 = y + bx;
-        p->x2 = x - y1;
-        p->y2 = y + cx;
-        p->x3 = x - y1;
-        p->y3 = y + dx;
+        poly->x0 = x - top;
+        poly->y0 = y + dx0;
+        poly->x1 = x - top;
+        poly->y1 = y + dx1;
+        poly->x2 = x - bottom;
+        poly->y2 = y + dx2;
+        poly->x3 = x - bottom;
+        poly->y3 = y + dx3;
         break;
     case 2:
-        p->x0 = x - ax;
-        p->y0 = y - y0;
-        p->x1 = x - bx;
-        p->y1 = y - y0;
-        p->x2 = x - cx;
-        p->y2 = y - y1;
-        p->x3 = x - dx;
-        p->y3 = y - y1;
+        poly->x0 = x - dx0;
+        poly->y0 = y - top;
+        poly->x1 = x - dx1;
+        poly->y1 = y - top;
+        poly->x2 = x - dx2;
+        poly->y2 = y - bottom;
+        poly->x3 = x - dx3;
+        poly->y3 = y - bottom;
         break;
     case 3:
-        p->x0 = x + y0;
-        p->y0 = y - ax;
-        p->x1 = x + y0;
-        p->y1 = y - bx;
-        p->x2 = x + y1;
-        p->y2 = y - cx;
-        p->x3 = x + y1;
-        p->y3 = y - dx;
+        poly->x0 = x + top;
+        poly->y0 = y - dx0;
+        poly->x1 = x + top;
+        poly->y1 = y - dx1;
+        poly->x2 = x + bottom;
+        poly->y2 = y - dx2;
+        poly->x3 = x + bottom;
+        poly->y3 = y - dx3;
         break;
     }
-    p->tpage = d->tpage;
-    p->clut = d->clut;
-    AddPrim(ot, p);
-    return p;
+    poly->tpage = sprite->tpage;
+    poly->clut = sprite->clut;
+    AddPrim(ot, poly);
+    return poly;
 }
 
-/* Sprite rotated by an arbitrary angle (0..0x3FF) */
-void *SpriteDrawRotated(void *ot, short x, short y, short flags, SpriteDef *d, short ang)
-{
-    POLY_FT4 *p;
+/* Draws a sprite turned by an angle around (x, y). Not called. */
+void *SpriteDrawRotated(void *ot, short x, short y, short flags, SpriteDef *sprite, short angle) {
+    POLY_FT4 *poly;
     short w, h;
-    short idx;
-    short x0, y0, x1, y1;
-    short ax, bx, cx, dx;
-    short c, s;
+    short pos;
+    short left, top, right, bottom;
+    short dx0, dx1, dx2, dx3;
+    short cosine, sine;
 
-    h = d->h;
-    w = d->w;
-    if ((unsigned short)(y + 0x40) >= 0x160) {
-        return 0;
+    h = sprite->h;
+    w = sprite->w;
+    if (y < -0x40 || y >= SCREEN_HEIGHT + 0x40) {
+        return NULL;
     }
-    if ((unsigned short)(x + 0x40) >= 0x1C0) {
-        return 0;
+    if (x < -0x40 || x >= SCREEN_WIDTH + 0x40) {
+        return NULL;
     }
-    idx = gSpritePacketPos;
-    if ((unsigned)(idx + 0x14) > 0x200) {
-        return 0;
+    pos = gSpritePacketPos;
+    if (pos + SPRITE_PRIM_SIZE(POLY_FT4) > SPRITE_PACKET_SIZE) {
+        return NULL;
     }
-    gSpritePacketPos = idx + 0x14;
-    p = (POLY_FT4 *)&gSpritePackets[gDrawBufferIndex][idx];
-    SetPolyFT4(p);
-    SetShadeTex(p, 1);
-    SetSemiTrans(p, 0);
-    p->u0 = d->u;
-    p->v0 = d->v;
-    p->u1 = d->u + w - 1;
-    p->v1 = d->v;
-    p->u2 = d->u;
-    p->v2 = d->v + h - 1;
-    p->u3 = d->u + w - 1;
-    p->v3 = d->v + h - 1;
-    x0 = d->x;
-    y0 = d->y;
-    ax = cx = x0;
-    x1 = x0 + w - 1;
-    bx = dx = x1;
-    y1 = y0 + h - 1;
-    if (!(flags & 1)) {
-        ax = cx = -x0;
-        bx = dx = -x1;
+    gSpritePacketPos = pos + SPRITE_PRIM_SIZE(POLY_FT4);
+    poly = (POLY_FT4 *)&gSpritePackets[gDrawBufferIndex][pos];
+    SetPolyFT4(poly);
+    SetShadeTex(poly, 1);
+    SetSemiTrans(poly, 0);
+    poly->u0 = sprite->u;
+    poly->v0 = sprite->v;
+    poly->u1 = sprite->u + w - 1;
+    poly->v1 = sprite->v;
+    poly->u2 = sprite->u;
+    poly->v2 = sprite->v + h - 1;
+    poly->u3 = sprite->u + w - 1;
+    poly->v3 = sprite->v + h - 1;
+    left = sprite->x;
+    top = sprite->y;
+    dx0 = dx2 = left;
+    right = left + w - 1;
+    dx1 = dx3 = right;
+    bottom = top + h - 1;
+    if (!(flags & SPRITE_FACING_LEFT)) {
+        dx0 = dx2 = -left;
+        dx1 = dx3 = -right;
     }
-    c = kSinTable[(ang + 0x100) & 0x3FF];
-    s = kSinTable[ang & 0x3FF];
-    p->x0 = x + (c * ax - s * y0) / 1024;
-    p->y0 = y + (c * y0 + s * ax) / 1024;
-    p->x1 = x + (c * bx - s * y0) / 1024;
-    p->y1 = y + (c * y0 + s * bx) / 1024;
-    p->x2 = x + (c * cx - s * y1) / 1024;
-    p->y2 = y + (c * y1 + s * cx) / 1024;
-    p->x3 = x + (c * dx - s * y1) / 1024;
-    p->y3 = y + (c * y1 + s * dx) / 1024;
-    p->tpage = d->tpage;
-    p->clut = d->clut;
-    AddPrim(ot, p);
-    return p;
+    cosine = kSinTable[(angle + ANGLE_QUARTER) & ANGLE_MASK];
+    sine = kSinTable[angle & ANGLE_MASK];
+    poly->x0 = x + (cosine * dx0 - sine * top) / 1024;
+    poly->y0 = y + (cosine * top + sine * dx0) / 1024;
+    poly->x1 = x + (cosine * dx1 - sine * top) / 1024;
+    poly->y1 = y + (cosine * top + sine * dx1) / 1024;
+    poly->x2 = x + (cosine * dx2 - sine * bottom) / 1024;
+    poly->y2 = y + (cosine * bottom + sine * dx2) / 1024;
+    poly->x3 = x + (cosine * dx3 - sine * bottom) / 1024;
+    poly->y3 = y + (cosine * bottom + sine * dx3) / 1024;
+    poly->tpage = sprite->tpage;
+    poly->clut = sprite->clut;
+    AddPrim(ot, poly);
+    return poly;
 }
 
-/* Sprite rotated by an arbitrary angle and scaled (sc/4096) */
-void *SpriteDrawRotatedScaled(void *ot, short x, short y, short flags, SpriteDef *d, short ang, short sc)
-{
-    POLY_FT4 *p;
+/* Draws a sprite turned by an angle around (x, y) and scaled. */
+void *SpriteDrawRotatedScaled(void *ot, short x, short y, short flags, SpriteDef *sprite, short angle, short scale) {
+    POLY_FT4 *poly;
     short w, h;
-    short idx;
-    short x0, y0, x1, y1;
-    short ax, bx, cx, dx;
-    short c, s;
+    short pos;
+    short left, top, right, bottom;
+    short dx0, dx1, dx2, dx3;
+    short cosine, sine;
 
-    h = d->h;
-    w = d->w;
-    if ((unsigned short)(y + 0x40) >= 0x160) {
-        return 0;
+    h = sprite->h;
+    w = sprite->w;
+    if (y < -0x40 || y >= SCREEN_HEIGHT + 0x40) {
+        return NULL;
     }
-    if ((unsigned short)(x + 0x40) >= 0x1C0) {
-        return 0;
+    if (x < -0x40 || x >= SCREEN_WIDTH + 0x40) {
+        return NULL;
     }
-    idx = gSpritePacketPos;
-    if ((unsigned)(idx + 0x14) > 0x200) {
-        return 0;
+    pos = gSpritePacketPos;
+    if (pos + SPRITE_PRIM_SIZE(POLY_FT4) > SPRITE_PACKET_SIZE) {
+        return NULL;
     }
-    gSpritePacketPos = idx + 0x14;
-    p = (POLY_FT4 *)&gSpritePackets[gDrawBufferIndex][idx];
-    SetPolyFT4(p);
-    SetShadeTex(p, 1);
-    SetSemiTrans(p, 0);
-    p->u0 = d->u;
-    p->v0 = d->v;
-    p->u1 = d->u + w - 1;
-    p->v1 = d->v;
-    p->u2 = d->u;
-    p->v2 = d->v + h - 1;
-    p->u3 = d->u + w - 1;
-    p->v3 = d->v + h - 1;
-    x0 = d->x * sc / 4096;
-    ax = cx = x0;
-    x1 = x0 + w * sc / 4096 - 1;
-    bx = dx = x1;
-    y0 = d->y * sc / 4096;
-    y1 = y0 + h * sc / 4096 - 1;
-    if (!(flags & 1)) {
-        ax = cx = -x0;
-        bx = dx = -x1;
+    gSpritePacketPos = pos + SPRITE_PRIM_SIZE(POLY_FT4);
+    poly = (POLY_FT4 *)&gSpritePackets[gDrawBufferIndex][pos];
+    SetPolyFT4(poly);
+    SetShadeTex(poly, 1);
+    SetSemiTrans(poly, 0);
+    poly->u0 = sprite->u;
+    poly->v0 = sprite->v;
+    poly->u1 = sprite->u + w - 1;
+    poly->v1 = sprite->v;
+    poly->u2 = sprite->u;
+    poly->v2 = sprite->v + h - 1;
+    poly->u3 = sprite->u + w - 1;
+    poly->v3 = sprite->v + h - 1;
+    left = sprite->x * scale / SPRITE_SCALE_ONE;
+    dx0 = dx2 = left;
+    right = left + w * scale / SPRITE_SCALE_ONE - 1;
+    dx1 = dx3 = right;
+    top = sprite->y * scale / SPRITE_SCALE_ONE;
+    bottom = top + h * scale / SPRITE_SCALE_ONE - 1;
+    if (!(flags & SPRITE_FACING_LEFT)) {
+        dx0 = dx2 = -left;
+        dx1 = dx3 = -right;
     }
-    c = kSinTable[(ang + 0x100) & 0x3FF];
-    s = kSinTable[ang & 0x3FF];
-    p->x0 = x + (c * ax - s * y0) / 1024;
-    p->y0 = y + (c * y0 + s * ax) / 1024;
-    p->x1 = x + (c * bx - s * y0) / 1024;
-    p->y1 = y + (c * y0 + s * bx) / 1024;
-    p->x2 = x + (c * cx - s * y1) / 1024;
-    p->y2 = y + (c * y1 + s * cx) / 1024;
-    p->x3 = x + (c * dx - s * y1) / 1024;
-    p->y3 = y + (c * y1 + s * dx) / 1024;
-    p->tpage = d->tpage;
-    p->clut = d->clut;
-    AddPrim(ot, p);
-    return p;
+    cosine = kSinTable[(angle + ANGLE_QUARTER) & ANGLE_MASK];
+    sine = kSinTable[angle & ANGLE_MASK];
+    poly->x0 = x + (cosine * dx0 - sine * top) / 1024;
+    poly->y0 = y + (cosine * top + sine * dx0) / 1024;
+    poly->x1 = x + (cosine * dx1 - sine * top) / 1024;
+    poly->y1 = y + (cosine * top + sine * dx1) / 1024;
+    poly->x2 = x + (cosine * dx2 - sine * bottom) / 1024;
+    poly->y2 = y + (cosine * bottom + sine * dx2) / 1024;
+    poly->x3 = x + (cosine * dx3 - sine * bottom) / 1024;
+    poly->y3 = y + (cosine * bottom + sine * dx3) / 1024;
+    poly->tpage = sprite->tpage;
+    poly->clut = sprite->clut;
+    AddPrim(ot, poly);
+    return poly;
 }
 
-/* Trapezoid-distorted, scaled sprite: top edge scaled by (a+8)/16, bottom by 2a/16,
- * both by sc/4096. d is the stack parameter itself (its memory equivalence doubles
- * its live length, which places it after x0 in global alloc), and the x offsets and
- * the vertex x share one variable. u1 is adjusted in both arms; the copies are
- * cross-jumped into the join block. */
-void *SpriteDrawPinched(void *ot, short x, short y, short flags, SpriteDef *d, short a, short sc)
-{
-    POLY_FT4 *p;
-    short sx, sy, w, h;
-    short ta, ba;
+/* Draws a scaled sprite as a trapezoid: the upper edge has (pinch + 8) / 16 of the width, the lower one
+   2 * pinch / 16, both at most the full width; the height follows the upper edge. Used while a caught object goes into
+   the backpack (pinch 16 down to 0). (The x offsets and the corners share their variables, and u1 is reduced in both
+   branches: needed for matching.) */
+void *SpriteDrawPinched(void *ot, short x, short y, short flags, SpriteDef *sprite, short pinch, short scale) {
+    POLY_FT4 *poly;
+    short left, top, w, h;
+    short topScale, bottomScale;
     short x0, x1, x2, x3;
     short v2, u0, v0, u1;
     short y0, y1, y2, y3;
-    short idx;
+    short pos;
 
-    w = d->w;
-    h = d->h;
-    sy = y + d->y;
-    if (sy + d->h < 0 || sy >= 0xE0) {
-        return 0;
+    w = sprite->w;
+    h = sprite->h;
+    top = y + sprite->y;
+    if (top + sprite->h < 0 || top >= SCREEN_HEIGHT) {
+        return NULL;
     }
-    if (flags & 1) {
-        sx = x + d->x;
-        if (sx + w < 0 || sx >= 0x140) {
-            return 0;
+    if (flags & SPRITE_FACING_LEFT) {
+        left = x + sprite->x;
+        if (left + w < 0 || left >= SCREEN_WIDTH) {
+            return NULL;
         }
     } else {
-        sx = x - d->x;
-        if (sx < 0 || sx - w >= 0x140) {
-            return 0;
+        left = x - sprite->x;
+        if (left < 0 || left - w >= SCREEN_WIDTH) {
+            return NULL;
         }
     }
-    ta = a + 8;
-    if (ta > 16) {
-        ta = 16;
+    topScale = pinch + 8;
+    if (topScale > 16) {
+        topScale = 16;
     }
-    ba = a * 2;
-    if (ba > 16) {
-        ba = 16;
+    bottomScale = pinch * 2;
+    if (bottomScale > 16) {
+        bottomScale = 16;
     }
-    x0 = d->x * ta / 16 * sc / 4096;
-    x1 = (d->x + d->w) * ta / 16 * sc / 4096;
-    y0 = y1 = y + d->y * ta / 16 * sc / 4096;
-    x2 = d->x * ba / 16 * sc / 4096;
-    x3 = (d->x + d->w) * ba / 16 * sc / 4096;
-    y2 = y3 = y + (d->y + d->h) * ta / 16 * sc / 4096;
-    v0 = d->v;
+    x0 = sprite->x * topScale / 16 * scale / SPRITE_SCALE_ONE;
+    x1 = (sprite->x + sprite->w) * topScale / 16 * scale / SPRITE_SCALE_ONE;
+    y0 = y1 = y + sprite->y * topScale / 16 * scale / SPRITE_SCALE_ONE;
+    x2 = sprite->x * bottomScale / 16 * scale / SPRITE_SCALE_ONE;
+    x3 = (sprite->x + sprite->w) * bottomScale / 16 * scale / SPRITE_SCALE_ONE;
+    y2 = y3 = y + (sprite->y + sprite->h) * topScale / 16 * scale / SPRITE_SCALE_ONE;
+    v0 = sprite->v;
     v2 = v0 + h;
-    u0 = d->u;
+    u0 = sprite->u;
     u1 = u0 + w;
-    if (flags & 1) {
+    if (flags & SPRITE_FACING_LEFT) {
         x0 = x + x0;
         x1 = x + x1;
         x2 = x + x2;
@@ -435,80 +436,81 @@ void *SpriteDrawPinched(void *ot, short x, short y, short flags, SpriteDef *d, s
         x3 = x - x3;
         u1 -= 1;
     }
-    idx = gSpritePacketPos;
-    if ((unsigned)(idx + 0x14) > 0x200) {
-        return 0;
+    pos = gSpritePacketPos;
+    if (pos + SPRITE_PRIM_SIZE(POLY_FT4) > SPRITE_PACKET_SIZE) {
+        return NULL;
     }
-    gSpritePacketPos = idx + 0x14;
-    p = (POLY_FT4 *)&gSpritePackets[gDrawBufferIndex][idx];
-    SetPolyFT4(p);
-    SetShadeTex(p, 1);
-    SetSemiTrans(p, 0);
-    p->x0 = x0;
-    p->y0 = y0;
-    p->x1 = x1;
-    p->y1 = y1;
-    p->x2 = x2;
-    p->y2 = y2;
-    p->x3 = x3;
-    p->y3 = y3;
-    p->u0 = u0;
-    p->v0 = v0;
-    p->u1 = u1;
-    p->v1 = v0;
-    p->u2 = u0;
-    p->v2 = v2;
-    p->u3 = u1;
-    p->v3 = v2;
-    p->tpage = d->tpage;
-    p->clut = d->clut;
-    AddPrim(ot, p);
-    return p;
+    gSpritePacketPos = pos + SPRITE_PRIM_SIZE(POLY_FT4);
+    poly = (POLY_FT4 *)&gSpritePackets[gDrawBufferIndex][pos];
+    SetPolyFT4(poly);
+    SetShadeTex(poly, 1);
+    SetSemiTrans(poly, 0);
+    poly->x0 = x0;
+    poly->y0 = y0;
+    poly->x1 = x1;
+    poly->y1 = y1;
+    poly->x2 = x2;
+    poly->y2 = y2;
+    poly->x3 = x3;
+    poly->y3 = y3;
+    poly->u0 = u0;
+    poly->v0 = v0;
+    poly->u1 = u1;
+    poly->v1 = v0;
+    poly->u2 = u0;
+    poly->v2 = v2;
+    poly->u3 = u1;
+    poly->v3 = v2;
+    poly->tpage = sprite->tpage;
+    poly->clut = sprite->clut;
+    AddPrim(ot, poly);
+    return poly;
 }
 
-SPRT *SpriteDrawShaded(void *ot, short x, short y, short shade, SpriteDef *d)
-{
-    SPRT *s;
-    DR_MODE *m;
-    short sx, sy, w, h;
-    short idx;
+/* Draws a sprite as a rectangle, never mirrored; shade: brightness. The test for room counts the DR_MODE in bytes
+   and so asks for more than is used. */
+SPRT *SpriteDrawShaded(void *ot, short x, short y, short shade, SpriteDef *sprite) {
+    SPRT *sprt;
+    DR_MODE *mode;
+    short left, top, w, h;
+    short pos;
 
-    w = d->w;
-    h = d->h;
-    sy = d->y + y;
-    if (sy + d->h < 0 || sy >= 0xE0) {
-        return 0;
+    w = sprite->w;
+    h = sprite->h;
+    top = sprite->y + y;
+    if (top + sprite->h < 0 || top >= SCREEN_HEIGHT) {
+        return NULL;
     }
-    sx = x + d->x;
-    if (sx + w < 0 || sx >= 0x140) {
-        return 0;
+    left = x + sprite->x;
+    if (left + w < 0 || left >= SCREEN_WIDTH) {
+        return NULL;
     }
-    idx = gSpritePacketPos;
-    if ((unsigned)(idx + 0x16) > 0x200) {
-        return 0;
+    pos = gSpritePacketPos;
+    if (pos + SPRITE_PRIM_SIZE(SPRT) + sizeof(DR_MODE) > SPRITE_PACKET_SIZE) {
+        return NULL;
     }
-    gSpritePacketPos = idx + 0x10;
-    s = (SPRT *)&gSpritePackets[gDrawBufferIndex][idx];
-    m = (DR_MODE *)&gSpritePackets[gDrawBufferIndex][(short)(idx + 10)];
-    SetSprt(s);
-    if (shade == 0x80) {
-        SetShadeTex(s, 1);
+    gSpritePacketPos = pos + SPRITE_PRIM_SIZE(SPRT) + SPRITE_PRIM_SIZE(DR_MODE);
+    sprt = (SPRT *)&gSpritePackets[gDrawBufferIndex][pos];
+    mode = (DR_MODE *)&gSpritePackets[gDrawBufferIndex][(short)(pos + SPRITE_PRIM_SIZE(SPRT))];
+    SetSprt(sprt);
+    if (shade == SPRITE_SHADE_NORMAL) {
+        SetShadeTex(sprt, 1);
     } else {
-        SetShadeTex(s, 0);
-        s->r0 = shade;
-        s->g0 = shade;
-        s->b0 = shade;
+        SetShadeTex(sprt, 0);
+        sprt->r0 = shade;
+        sprt->g0 = shade;
+        sprt->b0 = shade;
     }
-    SetSemiTrans(s, 0);
-    s->x0 = sx;
-    s->y0 = sy;
-    s->w = w;
-    s->h = h;
-    s->u0 = d->u;
-    s->v0 = d->v;
-    s->clut = d->clut;
-    SetDrawMode(m, 0, 0, d->tpage, 0);
-    AddPrim(ot, s);
-    AddPrim(ot, m);
-    return s;
+    SetSemiTrans(sprt, 0);
+    sprt->x0 = left;
+    sprt->y0 = top;
+    sprt->w = w;
+    sprt->h = h;
+    sprt->u0 = sprite->u;
+    sprt->v0 = sprite->v;
+    sprt->clut = sprite->clut;
+    SetDrawMode(mode, 0, 0, sprite->tpage, NULL);
+    AddPrim(ot, sprt);
+    AddPrim(ot, mode);
+    return sprt;
 }

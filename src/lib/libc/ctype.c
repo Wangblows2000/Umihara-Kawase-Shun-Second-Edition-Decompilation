@@ -1,3 +1,5 @@
+/* libc ctype.c: toupper, tolower */
+
 #include "lib.h"
 #include "libc/libc_int.h"
 #include "psyq/strings.h"

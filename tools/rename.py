@@ -3,7 +3,7 @@
 
   rename.py MAP [--dry]     MAP has one `old new` pair per line (# comments)
 
-symbol_addrs.txt is the table of names. asm_pack.py applies it to the
+symbol_addrs.txt is the table of names. extract.py applies it to the
 disassembly, so names in asm/ always follow it. A rename is refused when the
 new name is not a C identifier, is already in use, or occurs twice in MAP.
 """
@@ -17,14 +17,14 @@ KEYWORDS = set("""auto break case char const continue default do double else enu
 long register return short signed sizeof static struct switch typedef union unsigned void volatile while asm inline
 typeof""".split())
 TABLES = ["funcs.txt", "tus.txt", "libs.txt", "undefined_syms_auto.txt", "undefined_funcs_auto.txt",
-          "ref/syms.txt", "ref/text_full.s", "ref/rodata_full.s", "config/asm_templates.txt", "tools/mkld.py"]
+          "ref/syms.txt", "ref/text_full.s", "ref/rodata_full.s", "tools/mkld.py"]
 WORD = re.compile(r"[A-Za-z_]\w*")
 NOISE = re.compile(r'/\*.*?\*/|"(?:\\.|[^"\\\n])*"|//[^\n]*', re.S)
 
 
 def targets():
     out = [p for p in TABLES if os.path.exists(p)]
-    for pat in ("src/**/*.c", "src/**/*.h", "src/**/*.s", "include/*", "asm/**/*.s", "docs/*.md", "*.md"):
+    for pat in ("src/**/*.c", "src/**/*.h", "src/**/*.s", "include/**/*", "asm/**/*.s", "docs/*.md", "*.md"):
         out += glob.glob(pat, recursive=True)
     return sorted(set(p for p in out if os.path.isfile(p)))
 
@@ -99,7 +99,7 @@ def main(argv):
             open(p, "w", encoding="utf-8", errors="surrogateescape").write(new)
             changed += 1
     # hand-written and unmatched functions keep one .s file each
-    for p in glob.glob("asm/nonmatchings/**/*.s", recursive=True) + glob.glob("src/lib/asm/*.s"):
+    for p in glob.glob("src/lib/asm/*.s"):
         base = os.path.splitext(os.path.basename(p))[0]
         if base in ren:
             os.rename(p, os.path.join(os.path.dirname(p), ren[base] + ".s"))
@@ -112,7 +112,7 @@ def main(argv):
         if not old.endswith("_abs"):  # alias of the same address
             table[addr[old]] = new
     with open("symbol_addrs.txt", "w") as f:
-        f.write("// Names of functions and variables (tools/rename.py, tools/asm_pack.py)\n")
+        f.write("// Names of functions and variables (tools/rename.py, tools/extract.py)\n")
         for a in sorted(table):
             f.write(f"{table[a]} = 0x{a:08X};\n")
     print(f"{len(ren)} symbols renamed in {changed} files")

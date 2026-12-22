@@ -1,3 +1,5 @@
+/* Reads the collision layers and the markers out of a map file and holds the
+   slope tables of the box moves. */
 #include "common.h"
 #include "game/collision.h"
 #include "game/gimmick.h"
@@ -6,8 +8,9 @@
 #include "game/object.h"
 #include "game/player.h"
 
-extern short gDoorTiles[];
+extern short gDoorTiles[]; /* without its size: not reached through $gp here */
 
+/* Defined here: reached through $gp */
 short gMapPixelWidth;
 short gMapPixelHeight;
 u8 *gMapShapes;
@@ -21,52 +24,55 @@ u8 *gMapAttrsAbove;
 short gMapHeight;
 short gMapWidth;
 
-static inline void MapFillBorderColumn(u8 *p, short j, int s, u8 c) {
-    p[j] = c;
-    p[s + j] = c;
-    p[j + s * 2] = c;
-    p[j + s * 3] = c;
+/* writes value into column x of the 4 border rows that start at row */
+static inline void MapFillBorderColumn(u8 *row, short x, int stride, u8 value) {
+    row[x] = value;
+    row[stride + x] = value;
+    row[x + stride * 2] = value;
+    row[x + stride * 3] = value;
 }
 
-void MapLoadCollision(u8 *buf, short *hdr) {
+/* Sets the size of the map and copies the shape and attribute layers of an
+   unpacked map file (map.h) into buffer (MAP_BUFFER_SIZE bytes), each with its
+   border rows. */
+void MapLoadCollision(u8 *buffer, short *map) {
     int i;
     short j;
-    u8 *src1;
-    u8 *src2;
-    u8 *p;
-    int w, h;
-    u8 c;
+    u8 *shapes;
+    u8 *attrs;
+    int width, height;
 
-    gMapWidth = hdr[1] * 2;
-    gMapHeight = hdr[2] * 2;
-    for (i = 0; i < 0x8000; i++) {
-        buf[i] = 0;
+    gMapWidth = map[1] * 2;
+    gMapHeight = map[2] * 2;
+    for (i = 0; i < MAP_BUFFER_SIZE; i++) {
+        buffer[i] = 0;
     }
-    if (gMapWidth * (gMapHeight + 8) * 2 > 0x7FFF) {
+    if (gMapWidth * (gMapHeight + 2 * MAP_BORDER_ROWS) * 2 > MAP_BUFFER_SIZE - 1) {
         FatalError();
     }
-    gMapShapesAbove = buf + gMapWidth * 4 - gMapWidth;
-    gMapAttrsBuffer = buf + gMapWidth * (gMapHeight + 8);
-    gMapAttrsAbove = gMapAttrsBuffer + gMapWidth * 4 - gMapWidth;
-    gMapShapesBuffer = buf;
-    gMapShapes = buf + gMapWidth * 4;
-    gMapAttrs = gMapAttrsBuffer + gMapWidth * 4;
+    gMapShapesAbove = buffer + gMapWidth * MAP_BORDER_ROWS - gMapWidth;
+    gMapAttrsBuffer = buffer + gMapWidth * (gMapHeight + 2 * MAP_BORDER_ROWS);
+    gMapAttrsAbove = gMapAttrsBuffer + gMapWidth * MAP_BORDER_ROWS - gMapWidth;
+    gMapShapesBuffer = buffer;
+    gMapShapes = buffer + gMapWidth * MAP_BORDER_ROWS;
+    gMapAttrs = gMapAttrsBuffer + gMapWidth * MAP_BORDER_ROWS;
     gMapShapesBelow = gMapShapes + gMapWidth * gMapHeight;
     gMapAttrsBelow = gMapAttrs + gMapWidth * gMapHeight;
-    src1 = (u8 *)&hdr[hdr[0] + 1] + hdr[4] * 2;
-    src2 = src1 + gMapWidth * gMapHeight;
+    shapes = (u8 *)&map[map[0] + 1] + map[4] * 2;
+    attrs = shapes + gMapWidth * gMapHeight;
     for (j = 0; j < gMapWidth * gMapHeight; j++) {
-        gMapShapes[j] = *src1++;
-        gMapAttrs[j] = *src2++;
+        gMapShapes[j] = *shapes++;
+        gMapAttrs[j] = *attrs++;
     }
-    w = gMapWidth;
-    h = gMapHeight;
-    gMapPixelWidth = w << 3;
-    gMapPixelHeight = h << 3;
-    gMapShapesAbove = gMapShapes - w;
-    gMapAttrsAbove = gMapAttrs - w;
-    gMapShapesBelow = gMapShapes + w * h;
-    gMapAttrsBelow = gMapAttrs + w * h;
+    width = gMapWidth;
+    height = gMapHeight;
+    gMapPixelWidth = width << 3;
+    gMapPixelHeight = height << 3;
+    /* the same values a second time */
+    gMapShapesAbove = gMapShapes - width;
+    gMapAttrsAbove = gMapAttrs - width;
+    gMapShapesBelow = gMapShapes + width * height;
+    gMapAttrsBelow = gMapAttrs + width * height;
     for (j = 0; j < gMapWidth; j++) {
         MapFillBorderColumn(gMapShapesAbove, j, -gMapWidth, kTileShapeAbove[gMapShapes[j]]);
         MapFillBorderColumn(gMapShapesBelow, j, gMapWidth, kTileShapeBelow[gMapShapesBelow[j - gMapWidth]]);
@@ -75,12 +81,16 @@ void MapLoadCollision(u8 *buf, short *hdr) {
     }
 }
 
+/* Goes through all pairs of neighbouring open tiles and starts what their
+   attributes stand for: doors, the player, objects and gimmicks. Clears the markers
+   of the player and the objects and the number of a door; MAP_MARK_DOOR itself
+   stays for PlayerUpdate. Those of a gimmick are left to its ...Add function. */
 void MapScanAttributes(void) {
     short i;
     short x, y;
     short idx, skip;
-    short v;
-    u8 a, b;
+    short pair; /* attribute << 8 | attribute of the next tile */
+    u8 left, right;
 
     for (i = 0; i < 4; i++) {
         gDoorTiles[i] = 0;
@@ -91,44 +101,47 @@ void MapScanAttributes(void) {
         for (x = 0; x < gMapWidth - 1; idx++, x++) {
             if (skip == 0) {
                 if (gMapShapes[idx]) {
-                    a = 0;
+                    left = 0;
                 } else {
-                    a = gMapAttrs[idx];
+                    left = gMapAttrs[idx];
                 }
                 if (gMapShapes[idx + 1]) {
-                    b = 0;
+                    right = 0;
                 } else {
-                    b = gMapAttrs[idx + 1];
+                    right = gMapAttrs[idx + 1];
                 }
-                v = b | (a << 8);
-                switch (v & 0xFF00) {
-                case 0x200:
-                    if (!(v & 0xFC)) {
+                pair = right | (left << 8);
+                switch (pair & 0xFF00) {
+                case MAP_MARK_DOOR << 8:
+                    if (!(pair & 0xFC)) {
                         gMapAttrs[idx + 1] = 0;
                         skip = 1;
-                        gDoorTiles[v & 3] = x + y * gMapWidth;
+                        gDoorTiles[pair & 3] = x + y * gMapWidth;
                     }
-                    if ((v & 0xFE) == 4) {
-                        PlayerPlaceAtStart((x << 3) + 8, (y << 3) + 8, v == 0x204);
+                    if ((pair & 0xFE) == MAP_MARK_START_LEFT) {
+                        PlayerPlaceAtStart((x << 3) + 8, (y << 3) + 8,
+                            pair == (MAP_MARK_DOOR << 8 | MAP_MARK_START_LEFT));
                         skip = 1;
                         gMapAttrs[idx] = gMapAttrs[idx + 1] = 0;
                     }
                     break;
-                case 0x400:
-                case 0x500:
-                    ObjectSpawnFromMap((x << 3) + 8, (y << 3) + 8, (v & 0xFF00) == 0x400, v & 0xFF);
+                case MAP_MARK_ENEMY_LEFT << 8:
+                case MAP_MARK_ENEMY_RIGHT << 8:
+                    ObjectSpawnFromMap((x << 3) + 8, (y << 3) + 8,
+                        (pair & 0xFF00) == MAP_MARK_ENEMY_LEFT << 8, pair & 0xFF);
                     skip = 1;
                     gMapAttrs[idx] = gMapAttrs[idx + 1] = 0;
                     break;
                 default:
-                    if ((v & 0xFC00) == 0x1C00) {
-                        PegRowAdd(x, y, (u8)(v >> 8));
-                    } else if ((v & 0xF000) == 0x2000) {
-                        LoopLiftAdd(x, y, (u8)(v >> 8));
-                    } else if ((v & 0xF000) == 0x3000) {
-                        PistonAdd(x, y, (u8)(v >> 8));
-                    } else if ((v & 0xF800) == 0x4000 || (v & 0xF800) == 0x4800) {
-                        LoadLiftAdd(x, y, (u8)(v >> 8));
+                    if ((pair & 0xFC00) == TILE_ATTR_PEG_ROW << 8) {
+                        PegRowAdd(x, y, (u8)(pair >> 8));
+                    } else if ((pair & 0xF000) == TILE_ATTR_LOOP_LIFT << 8) {
+                        LoopLiftAdd(x, y, (u8)(pair >> 8));
+                    } else if ((pair & 0xF000) == TILE_ATTR_PISTON << 8) {
+                        PistonAdd(x, y, (u8)(pair >> 8));
+                    } else if ((pair & 0xF800) == TILE_ATTR_LOAD_LIFT << 8 ||
+                               (pair & 0xF800) == TILE_ATTR_TALL_LOAD_LIFT << 8) {
+                        LoadLiftAdd(x, y, (u8)(pair >> 8));
                     }
                     break;
                 }
@@ -139,32 +152,58 @@ void MapScanAttributes(void) {
     }
 }
 
-INCLUDE_RODATA("asm/nonmatchings/map/map_load", kFootSlopeOffset);
+/* Tables of the 16x32 box (CollideMove16x32). Index of the first one: slope bits
+   as in HIT_SLOPE_MASK >> 8, of the others: tile shape. */
+const short kFootSlopeOffset[16][16] = {
+    {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {3, 3, 2, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {6, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {6, 4, 2, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3},
+    {3, 3, 2, 2, 1, 1, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3},
+    {6, 4, 2, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3},
+    {6, 4, 2, 2, 1, 1, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3},
+    {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 4, 6},
+    {3, 3, 2, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 2, 4, 6},
+    {6, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 4, 6},
+    {6, 4, 2, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 2, 4, 6},
+    {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 4, 6},
+    {3, 3, 2, 2, 1, 1, 0, 0, 0, 0, 1, 1, 2, 2, 4, 6},
+    {6, 4, 2, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 4, 6},
+    {6, 4, 2, 2, 1, 1, 0, 0, 0, 0, 1, 1, 2, 2, 4, 6},
+};
 
-INCLUDE_RODATA("asm/nonmatchings/map/map_load", kLeftFootSlopeBits);
+const u_short kLeftFootSlopeBits[32] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0,
+};
 
-INCLUDE_RODATA("asm/nonmatchings/map/map_load", kRightFootSlopeBits);
+const u_short kRightFootSlopeBits[32] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    4, 4, 0, 0, 0, 0, 0, 0, 8, 8, 0, 0, 0, 0, 0, 0,
+};
 
-INCLUDE_RODATA("asm/nonmatchings/map/map_load", kCeilingSlopeAtLeft);
+const short kCeilingSlopeAtLeft[32] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1,
+};
 
-INCLUDE_RODATA("asm/nonmatchings/map/map_load", kCeilingSlopeAtRight);
+const short kCeilingSlopeAtRight[32] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0,
+};
 
-INCLUDE_RODATA("asm/nonmatchings/map/map_load", kCeilingLeftSlopeFlag);
+const u_short kCeilingLeftSlopeFlag[32] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, HIT_CEILING_SLOPE_RIGHT, HIT_CEILING_SLOPE_RIGHT,
+};
 
-INCLUDE_RODATA("asm/nonmatchings/map/map_load", kCeilingRightSlopeFlag);
+const u_short kCeilingRightSlopeFlag[32] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, HIT_CEILING_SLOPE_LEFT, HIT_CEILING_SLOPE_LEFT, 0, 0,
+};
 
-/* CollideMove16x32: player vs. map collision. What fixed the allocation:
-   - The three probes (floor, ceiling, walls) sit in do{}while(0) macros that set bx/top, clamp top
-     and, for floor and ceiling, scan 16 columns: the scan pseudos need one more loop-depth unit of
-     refs (c0..c3/s/q before i, b, a), and sched does not move insns over the macro borders.
-   - ABS_DIFF and LAND_ON_FLOOR are inferred. Each is used once; the evidence is only that the
-     target's allocation needs a loop note around these statements (written out plainly, 32 and 47
-     insns differ). The names, the contents and the exact borders of all these macros are inferred.
-   - The "2 or 3 by direction" exit is written out at all five places (BUMP); jump2 merges the copies
-     after allocation, but flow counted their refs of dir and res.
-   - a and b hold first the column/base of a scan and then its extremum: with separate variables
-     the allocation changes (56 insns differ).
-   - r is computed first and d set inside the if; otherwise thread_jumps joins the two d tests.
-   - flags is signed: ~0xC0 is then no andi constant until combine sees the 3-insn group, which gives
-     the operand order (flags, m50). buf has 24 entries because the frame reserves 0x30 bytes. */
-
+/* Not used. Looks like offsets by slope bits: -3 for one gentle slope, else -6, 0 at both ends. */
+const short kSlopeOffsetUnused[16] = {
+    0, -3, -6, -6, -3, -6, -6, -6, -6, -6, -6, -6, -6, -6, -6, 0,
+};

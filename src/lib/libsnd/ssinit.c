@@ -1,22 +1,19 @@
+/* libsnd ssinit.c: SsInit */
+
 #include "libsnd/libsnd_int.h"
+#include "psyq/libetc.h"
 
-extern u_short _ss_spu_init[]; /* initial SPU volume/reverb registers */
-extern long _SsMarkCallback[32][16];
-extern long VBLANK_MINUS;
-extern long _snd_openflag;
-extern long _snd_ev_flag;
-void _SsVmInit(long voices); /* _SsVmInit */
+extern u_short _ss_spu_init[]; /* first values of the registers from mvolL on */
 
-/* _SsInit */
 void _SsInit(void)
 {
     long i, j;
-    u_short *reg = (u_short *)0x1F801D80;
+    u_short *reg = (u_short *)0x1F801D80; /* SPU_RXX.mvolL */
 
     for (i = 0; i < 16; i++)
         *reg++ = _ss_spu_init[i];
     _SsVmInit(24);
-    for (j = 0; j < 32; j++)
+    for (j = 0; j < SND_SEQ_MAX; j++)
         for (i = 0; i < 16; i++)
             _SsMarkCallback[j][i] = 0;
     VBLANK_MINUS = 60;
@@ -24,15 +21,10 @@ void _SsInit(void)
     _snd_ev_flag = 0;
 }
 
-int ResetCallback(void);
-void SpuInit(void);
-void SpuClearReverbWorkArea(long mode);
-
-/* SsInit */
 void SsInit(void)
 {
     ResetCallback();
     SpuInit();
-    SpuClearReverbWorkArea(7);
+    SpuClearReverbWorkArea(SPU_REV_MODE_ECHO);
     _SsInit();
 }

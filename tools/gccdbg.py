@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """gccdbg.py SRC.c FUNC [gls] [--cc1 PATH] [--keep DIR]
 
-Compile FUNC's `#ifdef NON_MATCHING` candidate (like nmdiff.py) with an
-instrumented GCC 2.8.1 cc1 and print, for FUNC only:
+Compile SRC.c with an instrumented GCC 2.8.1 cc1 and print, for FUNC only:
   g  global-alloc order: pseudo, refs, live length, calls crossed, priority,
      hard reg chosen (-1 = spilled; "(skip)" = not allocated here)
   l  local-alloc order per basic block: qty, pseudos, refs, birth/death,
@@ -22,7 +21,6 @@ the library cc1 flags. Its fprintf calls only
 fire when $GCCDBG is set, so its code output is identical to the stock cc1.
 """
 import os
-import re
 import subprocess
 import sys
 
@@ -48,11 +46,6 @@ else:
 what = args[2] if len(args) > 2 else "gls"
 
 src = open(src_path).read()
-BLK = re.compile(r"#ifdef NON_MATCHING\n(.*?)#else\n(.*?)#endif\n", re.S)
-for m in BLK.finditer(src):
-    if re.search(r'INCLUDE_ASM\("[^"]+",\s*%s\)' % func, m.group(2)):
-        src = src[:m.start()] + m.group(1) + src[m.end():]
-        break
 d = os.path.join(ROOT, "build", "gccdbg", func)
 os.makedirs(d, exist_ok=True)
 tmp = os.path.join(d, os.path.basename(src_path))

@@ -1,3 +1,5 @@
+/* Moves of the 16x32 box (player, large objects) and the 12x12 box through the
+   map, and tests of boxes against the tile shapes. */
 #include "common.h"
 #include "psyq/libgpu.h"
 #include "game/collision.h"
@@ -5,6 +7,7 @@
 #include "game/map.h"
 #include "game/player.h"
 
+/* Defined here: reached through $gp */
 u8 kProbeTopRowMask[8];
 u8 kProbeBottomRowMask[8];
 short gMapPixelWidth;
@@ -17,66 +20,81 @@ short gMapWidth;
 u8 kFootMaskLeft[8];
 u8 kFootMaskRight[8];
 
+/* shape of the tile at a map pixel */
 #define TILE(x, y) gMapShapes[((y) >> 3) * gMapWidth + ((x) >> 3)]
 
+/* values of `bump` in CollideMove16x32: what to do before the next try */
+#define BUMP_NONE 0
+#define BUMP_RETRY 1       /* newX is changed already */
+#define BUMP_WALL_RIGHT 2  /* back to the left edge of the tile on the right */
+#define BUMP_WALL_LEFT 3   /* back to the right edge of the tile on the left */
+
+/* The macros below are the steps of CollideMove16x32 and use its variables.
+   Their do { } while (0) is needed: without it the code does not match. */
+
+/* the box hit a wall in its direction of movement */
 #define BUMP \
     if (dir >= 0) { \
-        res = 2; \
+        bump = BUMP_WALL_RIGHT; \
     } else { \
-        res = 3; \
+        bump = BUMP_WALL_LEFT; \
     } \
-    goto sw;
+    goto bumped;
 
-#define SCAN_FLOOR() \
+/* Looks at the 3 tiles from the upper edge of the box downwards: edges[n] = end of
+   the solid part from above in column n, found = the lowest of them, or row (the
+   upper edge of the box) if nothing sticks in the box. */
+#define SCAN_CEILING() \
     do { \
-        lift = 0; \
-        sny = ny; \
-        bx = (nx >> 8) - 8; \
-        top = (ny >> 8) - 0x10; \
-        y0 = py0; \
-        if (top < -0x20) { \
-            y0 = top = -0x20; \
+        sink = 0; \
+        savedY = newY; \
+        left = (newX >> 8) - 8; \
+        row = (newY >> 8) - 0x10; \
+        oldRow = oldBottom; \
+        if (row < -0x20) { \
+            oldRow = row = -0x20; \
         } \
-        if (top >= gMapPixelHeight) { \
-            y0 = top = gMapPixelHeight; \
+        if (row >= gMapPixelHeight) { \
+            oldRow = row = gMapPixelHeight; \
         } \
-        p = gMapShapes + (top >> 3) * gMapWidth + (bx >> 3); \
-        q = buf; \
-        a = bx & 7; \
-        b = top & 0xFFF8; \
-        c2 = &kTileSolidBottom[p[gMapWidth * 2]][a]; \
-        c1 = &kTileSolidBottom[p[gMapWidth]][a]; \
-        c0 = &kTileSolidBottom[p[0]][a]; \
+        p = gMapShapes + (row >> 3) * gMapWidth + (left >> 3); \
+        q = edges; \
+        found = left & 7; \
+        base = row & 0xFFF8; \
+        c2 = &kTileSolidBottom[p[gMapWidth * 2]][found]; \
+        c1 = &kTileSolidBottom[p[gMapWidth]][found]; \
+        c0 = &kTileSolidBottom[p[0]][found]; \
         s = p + 1; \
         for (i = 16; i != 0; i--) { \
-            *q = *c0 + b; \
+            *q = *c0 + base; \
             if (*c1) { \
-                *q = *c1 + b + 8; \
+                *q = *c1 + base + 8; \
                 if (*c2) { \
-                    *q = *c2 + b + 0x10; \
+                    *q = *c2 + base + 0x10; \
                 } \
             } \
             q++; \
             c0++; \
             c1++; \
             c2++; \
-            if ((++a & 7) == 0) { \
+            if ((++found & 7) == 0) { \
                 c0 = kTileSolidBottom[s[0]]; \
                 c2 = kTileSolidBottom[s[gMapWidth * 2]]; \
                 c1 = kTileSolidBottom[s[gMapWidth]]; \
                 s++; \
             } \
         } \
-        a = top; \
-        q = buf; \
+        found = row; \
+        q = edges; \
         for (i = 16; i != 0; i--) { \
-            if (a < *q) { \
-                a = *q; \
+            if (found < *q) { \
+                found = *q; \
             } \
             q++; \
         } \
     } while (0)
 
+/* d = |x - y| */
 #define ABS_DIFF(d, x, y) \
     do { \
         (d) = (x) - (y); \
@@ -85,41 +103,47 @@ u8 kFootMaskRight[8];
         } \
     } while (0)
 
-#define LAND_ON_FLOOR() \
+/* moves the box down to the edge that SCAN_CEILING found */
+#define STOP_AT_CEILING() \
     do { \
-        flags |= 0x4000; \
-        ny = (a << 8) + 0x1000; \
-        m50 = kCeilingLeftSlopeFlag[TILE(bx, buf[0])] | kCeilingRightSlopeFlag[TILE(bx + 15, buf[15])]; \
+        flags |= HIT_CEILING; \
+        newY = (found << 8) + 0x1000; \
+        ceilingSlope = kCeilingLeftSlopeFlag[TILE(left, edges[0])] \
+            | kCeilingRightSlopeFlag[TILE(left + 15, edges[15])]; \
     } while (0)
 
-#define SCAN_CEILING() \
+/* Looks at the 4 tiles from the lowest pixel row of the box upwards: edges[n] =
+   first solid row in column n. found = the highest of them, on slopes with the
+   offset by which the feet may sink in, or row + 1 if there is no floor;
+   sink = the difference that the offsets make. */
+#define SCAN_FLOOR() \
     do { \
-        bx = (nx >> 8) - 8; \
-        top = (ny >> 8) + 0xF; \
-        y0 = py0; \
-        if (top < 0) { \
-            y0 = top = 0; \
+        left = (newX >> 8) - 8; \
+        row = (newY >> 8) + 0xF; \
+        oldRow = oldBottom; \
+        if (row < 0) { \
+            oldRow = row = 0; \
         } \
-        if (top >= gMapPixelHeight + 0x1F) { \
-            y0 = top = gMapPixelHeight + 0x1F; \
+        if (row >= gMapPixelHeight + 0x1F) { \
+            oldRow = row = gMapPixelHeight + 0x1F; \
         } \
-        p = gMapShapes + (top >> 3) * gMapWidth + (bx >> 3); \
-        q = buf; \
-        a = bx & 7; \
-        b = top & 0xFFF8; \
-        c3 = &kTileSolidTop[*(p - gMapWidth * 3)][a]; \
-        c2 = &kTileSolidTop[*(p - gMapWidth * 2)][a]; \
-        c1 = &kTileSolidTop[*(p - gMapWidth)][a]; \
-        c0 = &kTileSolidTop[p[0]][a]; \
+        p = gMapShapes + (row >> 3) * gMapWidth + (left >> 3); \
+        q = edges; \
+        found = left & 7; \
+        base = row & 0xFFF8; \
+        c3 = &kTileSolidTop[*(p - gMapWidth * 3)][found]; \
+        c2 = &kTileSolidTop[*(p - gMapWidth * 2)][found]; \
+        c1 = &kTileSolidTop[*(p - gMapWidth)][found]; \
+        c0 = &kTileSolidTop[p[0]][found]; \
         s = p + 1; \
         for (i = 16; i != 0; i--) { \
-            *q = *c0 + b; \
+            *q = *c0 + base; \
             if (*c1 < 8) { \
-                *q = *c1 + b - 8; \
+                *q = *c1 + base - 8; \
                 if (*c2 < 8) { \
-                    *q = *c2 + b - 0x10; \
+                    *q = *c2 + base - 0x10; \
                     if (*c3 < 8) { \
-                        *q = *c3 + b - 0x18; \
+                        *q = *c3 + base - 0x18; \
                     } \
                 } \
             } \
@@ -128,7 +152,7 @@ u8 kFootMaskRight[8];
             c1++; \
             c2++; \
             c3++; \
-            if ((++a & 7) == 0) { \
+            if ((++found & 7) == 0) { \
                 c0 = kTileSolidTop[s[0]]; \
                 c3 = kTileSolidTop[*(s - gMapWidth * 3)]; \
                 c2 = kTileSolidTop[*(s - gMapWidth * 2)]; \
@@ -136,275 +160,295 @@ u8 kFootMaskRight[8];
                 s++; \
             } \
         } \
-        m48 = kLeftFootSlopeBits[TILE(bx, buf[0])] | kRightFootSlopeBits[TILE(bx + 15, buf[15])]; \
-        mask = m48 | kLeftFootSlopeBits[TILE(bx + 7, buf[7])] | kRightFootSlopeBits[TILE(bx + 8, buf[8])]; \
-        a = top + 1; \
-        q = buf; \
-        b = top; \
-        c0 = kFootSlopeOffset[mask]; \
+        floorSlope = kLeftFootSlopeBits[TILE(left, edges[0])] | kRightFootSlopeBits[TILE(left + 15, edges[15])]; \
+        slopes = floorSlope | kLeftFootSlopeBits[TILE(left + 7, edges[7])] \
+            | kRightFootSlopeBits[TILE(left + 8, edges[8])]; \
+        found = row + 1; \
+        q = edges; \
+        base = row; \
+        c0 = kFootSlopeOffset[slopes]; \
         for (i = 16; i != 0; i--) { \
-            if (*q + *c0 < a) { \
-                a = *q + *c0; \
+            if (*q + *c0 < found) { \
+                found = *q + *c0; \
             } \
-            if (*q < b) { \
-                b = *q; \
+            if (*q < base) { \
+                base = *q; \
             } \
             q++; \
             c0++; \
         } \
-        lift = b - a; \
+        sink = base - found; \
     } while (0)
 
+/* Bumps if there is no room for a box that stands on the floor just found. */
 #define SCAN_HEADROOM() \
     do { \
-        y0 = a - 0x20; \
-        p = gMapShapes + (y0 >> 3) * gMapWidth + (bx >> 3); \
-        col = bx & 7; \
-        k = y0 & 0xFFF8; \
-        b = y0; \
-        c2 = &kTileSolidBottom[p[gMapWidth * 2]][col]; \
-        c1 = &kTileSolidBottom[p[gMapWidth]][col]; \
-        c0 = &kTileSolidBottom[p[0]][col]; \
+        oldRow = found - 0x20; \
+        p = gMapShapes + (oldRow >> 3) * gMapWidth + (left >> 3); \
+        column = left & 7; \
+        k = oldRow & 0xFFF8; \
+        base = oldRow; \
+        c2 = &kTileSolidBottom[p[gMapWidth * 2]][column]; \
+        c1 = &kTileSolidBottom[p[gMapWidth]][column]; \
+        c0 = &kTileSolidBottom[p[0]][column]; \
         s = p + 1; \
         for (n = 16; n != 0; n--) { \
-            v = *c0 + k; \
+            bottom = *c0 + k; \
             if (*c1) { \
-                v = *c1 + k + 8; \
+                bottom = *c1 + k + 8; \
                 if (*c2) { \
-                    v = *c2 + k + 0x10; \
+                    bottom = *c2 + k + 0x10; \
                 } \
             } \
             c0++; \
             c1++; \
             c2++; \
-            if ((++col & 7) == 0) { \
+            if ((++column & 7) == 0) { \
                 c2 = kTileSolidBottom[s[gMapWidth * 2]]; \
                 c1 = kTileSolidBottom[s[gMapWidth]]; \
                 c0 = kTileSolidBottom[s[0]]; \
                 s++; \
             } \
-            if (v > b) { \
-                b = v; \
+            if (bottom > base) { \
+                base = bottom; \
             } \
         } \
-        if (b > y0) { \
+        if (base > oldRow) { \
             BUMP \
         } \
     } while (0)
 
+/* sets left and row for the test of the 16 middle rows of both sides */
 #define SET_WALL_PROBE() \
     do { \
-        bx = (nx >> 8) - 8; \
-        top = (ny >> 8) - 8; \
-        if (top < -0x18) { \
-            top = -0x18; \
+        left = (newX >> 8) - 8; \
+        row = (newY >> 8) - 8; \
+        if (row < -0x18) { \
+            row = -0x18; \
         } \
-        if (top >= gMapPixelHeight + 8) { \
-            top = gMapPixelHeight + 8; \
+        if (row >= gMapPixelHeight + 8) { \
+            row = gMapPixelHeight + 8; \
         } \
     } while (0)
 
+/* Moves the player or an object by its velocity as a 16x32 box, (x - 8, y - 16) to
+   (x + 7, y + 15), with slopes. Tests ceiling, floor and walls, up to 4 times.
+   Returns HIT_* | attribute of the floor tile << 16; with HIT_STUCK the box was not
+   moved. */
 int CollideMove16x32(Player *o) {
-    short buf[24];
-    int nx, ny, sny, ox;
-    short px0, py0;
+    short edges[24]; /* only 16 are used; the size is that of the original stack frame */
+    int newX, newY, savedY, oldX;
+    short oldLeft, oldBottom;
     short dir;
     short flags;
-    short res, count;
-    short bx, top, y0;
-    short a, b, v, k;
+    short bump, tries;
+    short left, row; /* left edge of the box, pixel row that is looked at */
+    short oldRow;    /* lower edge of the box before the move */
+    /* the first two have a second use because separate variables do not match: */
+    short found; /* column in the tile during a scan, then its result */
+    short base;  /* y of the tile during a scan, then its other result or a distance */
+    short bottom, k;
     short i, n;
-    short d, r;
-    short x2, sx, sy;
-    short col;
-    short *c0, *c1, *c2, *c3;
+    short d; /* the left column is hit, then change of the sink */
+    short atRight;
+    short right, footX, footY;
+    short column;
+    short *c0, *c1, *c2, *c3; /* edge tables of the tiles above each other */
     short *q;
-    u8 *p, *s;
-    short m48, m50, mask;
-    short lift;
-    u8 hit;
-    int hi;
+    u8 *p, *s; /* s: tile on the right of the one looked at */
+    short floorSlope, ceilingSlope; /* HIT_SLOPE_* >> 8, HIT_CEILING_SLOPE_* */
+    short slopes;                   /* like floorSlope, but also under the middle of the box */
+    short sink;
+    u8 attr;
+    int floorAttr;
 
-    ox = o->x;
-    m48 = flags = 0;
-    px0 = (ox >> 8) - 8;
-    py0 = (o->y >> 8) + 0x10;
-    nx = ox + o->vx;
-    ny = o->y + o->vy;
+    oldX = o->x;
+    floorSlope = flags = 0;
+    oldLeft = (oldX >> 8) - 8;
+    oldBottom = (o->y >> 8) + 0x10;
+    newX = oldX + o->vx;
+    newY = o->y + o->vy;
     dir = o->vx;
-    if ((nx >> 8) - 8 < 0) {
-        nx = 0x800;
-        flags = 0x2000;
+    if ((newX >> 8) - 8 < 0) {
+        newX = 0x800;
+        flags = HIT_WALL_LEFT;
     }
-    if ((nx >> 8) + 8 > (short)((unsigned short)gMapPixelWidth)) {
-        nx = ((short)((unsigned short)gMapPixelWidth) - 8) << 8;
-        flags = (flags & ~0x2000) | 0x1000;
+    if ((newX >> 8) + 8 > gMapPixelWidth) {
+        newX = (gMapPixelWidth - 8) << 8;
+        flags = (flags & ~HIT_WALL_LEFT) | HIT_WALL_RIGHT;
     }
-    count = 3;
+    tries = 3;
     do {
-        m50 = res = 0;
-        SCAN_FLOOR();
-        if (a > top) {
-            ABS_DIFF(b, bx, px0);
-            if ((a - (y0 - 0x20)) * 2 > b + 2) {
-                r = buf[15] >= a;
-                if ((d = buf[0] >= a) && r) {
+        ceilingSlope = bump = 0;
+        SCAN_CEILING();
+        if (found > row) {
+            /* deeper than the movement in x explains: a wall, not a ceiling */
+            ABS_DIFF(base, left, oldLeft);
+            if ((found - (oldRow - 0x20)) * 2 > base + 2) {
+                atRight = edges[15] >= found;
+                if ((d = edges[0] >= found) && atRight) {
                     BUMP
                 }
-                if (d && !r && dir < 0) {
+                if (d && !atRight && dir < 0) {
                     for (i = 14; i >= 0; i--) {
-                        if (buf[i] >= a) {
+                        if (edges[i] >= found) {
                             break;
                         }
                     }
-                    if (i >= 0 && kCeilingSlopeAtLeft[TILE(bx + i, a - 1)]) {
-                        nx = (bx + i + 9) << 8;
-                        flags = (flags & ~0x1000) | 0x2000;
-                        res = 1;
-                        goto sw;
+                    if (i >= 0 && kCeilingSlopeAtLeft[TILE(left + i, found - 1)]) {
+                        newX = (left + i + 9) << 8;
+                        flags = (flags & ~HIT_WALL_RIGHT) | HIT_WALL_LEFT;
+                        bump = BUMP_RETRY;
+                        goto bumped;
                     }
-                    res = 3;
-                    goto sw;
-                } else if (!d && r && dir > 0) {
+                    bump = BUMP_WALL_LEFT;
+                    goto bumped;
+                } else if (!d && atRight && dir > 0) {
                     for (i = 1; i < 16; i++) {
-                        if (buf[i] >= a) {
+                        if (edges[i] >= found) {
                             break;
                         }
                     }
-                    if (i < 16 && kCeilingSlopeAtRight[TILE(bx + i, a - 1)]) {
-                        nx = ((bx + i) << 8) - 0x701;
-                        flags = (flags & ~0x2000) | 0x1000;
-                        res = 1;
-                        goto sw;
+                    if (i < 16 && kCeilingSlopeAtRight[TILE(left + i, found - 1)]) {
+                        newX = ((left + i) << 8) - 0x701;
+                        flags = (flags & ~HIT_WALL_LEFT) | HIT_WALL_RIGHT;
+                        bump = BUMP_RETRY;
+                        goto bumped;
                     }
-                    res = 2;
-                    goto sw;
+                    bump = BUMP_WALL_RIGHT;
+                    goto bumped;
                 }
             }
-            LAND_ON_FLOOR();
+            STOP_AT_CEILING();
         }
 
-        SCAN_CEILING();
-        if (a <= top) {
-            k = 8;
-            b = bx - px0;
-            if (b < 0) {
-                b = -b;
-                k = 2;
+        SCAN_FLOOR();
+        if (found <= row) {
+            k = HIT_SLOPE_LEFT_STEEP >> 8; /* the steep slope that the box climbs */
+            base = left - oldLeft;
+            if (base < 0) {
+                base = -base;
+                k = HIT_SLOPE_RIGHT_STEEP >> 8;
             }
-            d = lift - o->footSink;
+            d = sink - o->footSink;
             if (d < 0) {
                 d = 0;
             }
             if (d >= 4) {
                 d = 3;
             }
-            if (flags & 0x4000) {
-                flags &= 0x3FFF;
+            if (flags & HIT_CEILING) {
+                flags &= 0x3FFF; /* without floor and ceiling */
                 BUMP
             }
-            if (mask & k) {
-                if (y0 - a > b * 2 + 3 + d) {
+            /* a step that is too high for the movement in x is a wall */
+            if (slopes & k) {
+                if (oldRow - found > base * 2 + 3 + d) {
                     BUMP
                 }
             } else {
-                if ((y0 - a) * 2 > b + 6 + d * 2) {
+                if ((oldRow - found) * 2 > base + 6 + d * 2) {
                     BUMP
                 }
             }
             SCAN_HEADROOM();
-            flags |= 0x8000;
-            ny = (a << 8) - 0xF01;
+            flags |= HIT_FLOOR;
+            newY = (found << 8) - 0xF01;
         }
 
         SET_WALL_PROBE();
-        p = gMapShapes + (top >> 3) * gMapWidth;
-        if (kTileColumnMasks[p[bx >> 3]][bx & 7] || kTileColumnMasks[p[(bx >> 3) + gMapWidth]][bx & 7]) {
-            res = 3;
+        p = gMapShapes + (row >> 3) * gMapWidth;
+        if (kTileColumnMasks[p[left >> 3]][left & 7] ||
+            kTileColumnMasks[p[(left >> 3) + gMapWidth]][left & 7]) {
+            bump = BUMP_WALL_LEFT;
         } else {
-            x2 = (nx >> 8) + 7;
-            if (kTileColumnMasks[p[x2 >> 3]][x2 & 7] || kTileColumnMasks[p[(x2 >> 3) + gMapWidth]][x2 & 7]) {
-                res = 2;
+            right = (newX >> 8) + 7;
+            if (kTileColumnMasks[p[right >> 3]][right & 7] ||
+                kTileColumnMasks[p[(right >> 3) + gMapWidth]][right & 7]) {
+                bump = BUMP_WALL_RIGHT;
             }
         }
-    sw:
-        if (res == 0) {
+    bumped:
+        if (bump == BUMP_NONE) {
             break;
         }
-        switch (res) {
-        case 2:
-            nx = (((bx + 0xF) & 0xFFF8) << 8) - 0x701;
-            ny = sny;
-            if (nx < 0 || nx < ox - 0x200) {
-                flags |= 1;
-                count = 0;
+        switch (bump) {
+        case BUMP_WALL_RIGHT:
+            newX = (((left + 0xF) & 0xFFF8) << 8) - 0x701;
+            newY = savedY;
+            if (newX < 0 || newX < oldX - 0x200) {
+                flags |= HIT_STUCK;
+                tries = 0;
             }
-            flags = (flags & ~0x2000) | 0x1000;
+            flags = (flags & ~HIT_WALL_LEFT) | HIT_WALL_RIGHT;
             break;
-        case 3:
-            nx = ((bx & 0xFFF8) + 0x10) << 8;
-            ny = sny;
-            if (nx >= (short)((unsigned short)gMapPixelWidth) << 8 || nx > ox + 0x200) {
-                flags |= 1;
-                count = 0;
+        case BUMP_WALL_LEFT:
+            newX = ((left & 0xFFF8) + 0x10) << 8;
+            newY = savedY;
+            if (newX >= gMapPixelWidth << 8 || newX > oldX + 0x200) {
+                flags |= HIT_STUCK;
+                tries = 0;
             }
-            flags = (flags & ~0x1000) | 0x2000;
+            flags = (flags & ~HIT_WALL_RIGHT) | HIT_WALL_LEFT;
             break;
         }
-    } while (--count >= 0);
-    hi = 0;
-    if (!(flags & 1)) {
-        o->x = nx;
-        o->y = ny;
-        o->footSink = lift;
-        if (flags & 0x8000) {
-            top = (ny >> 8) + 0x10;
-            sy = top & 7;
-            bx = (nx >> 8) - 8;
-            sx = bx & 7;
-            k = (top >> 3) * gMapWidth + (bx >> 3);
-            flags = (flags & ~0xF00) | ((m48 & 0xF) << 8);
-            hit = 0;
-            if (kTileRowMasks[gMapShapes[k]][sy] & kFootMaskLeft[sx]) {
-                hit = gMapAttrs[k];
+    } while (--tries >= 0);
+    floorAttr = 0;
+    if (!(flags & HIT_STUCK)) {
+        o->x = newX;
+        o->y = newY;
+        o->footSink = sink;
+        if (flags & HIT_FLOOR) {
+            row = (newY >> 8) + 0x10;
+            footY = row & 7;
+            left = (newX >> 8) - 8;
+            footX = left & 7;
+            k = (row >> 3) * gMapWidth + (left >> 3);
+            flags = (flags & ~HIT_SLOPE_MASK) | ((floorSlope & 0xF) << 8);
+            /* highest attribute of the tiles under the feet, in this row and 6 pixels higher */
+            attr = 0;
+            if (kTileRowMasks[gMapShapes[k]][footY] & kFootMaskLeft[footX]) {
+                attr = gMapAttrs[k];
             }
-            if (kTileRowMasks[gMapShapes[k + 1]][sy] && hit < gMapAttrs[k + 1]) {
-                hit = gMapAttrs[k + 1];
+            if (kTileRowMasks[gMapShapes[k + 1]][footY] && attr < gMapAttrs[k + 1]) {
+                attr = gMapAttrs[k + 1];
             }
-            if ((kTileRowMasks[gMapShapes[k + 2]][sy] & kFootMaskRight[sx]) && hit < gMapAttrs[k + 2]) {
-                hit = gMapAttrs[k + 2];
+            if ((kTileRowMasks[gMapShapes[k + 2]][footY] & kFootMaskRight[footX]) && attr < gMapAttrs[k + 2]) {
+                attr = gMapAttrs[k + 2];
             }
-            sy -= 6;
-            if (sy < 0) {
-                sy &= 7;
+            footY -= 6;
+            if (footY < 0) {
+                footY &= 7;
                 k -= gMapWidth;
             }
-            if ((kTileRowMasks[gMapShapes[k]][sy] & kFootMaskLeft[sx]) && hit < gMapAttrs[k]) {
-                hit = gMapAttrs[k];
+            if ((kTileRowMasks[gMapShapes[k]][footY] & kFootMaskLeft[footX]) && attr < gMapAttrs[k]) {
+                attr = gMapAttrs[k];
             }
-            if (kTileRowMasks[gMapShapes[k + 1]][sy] && hit < gMapAttrs[k + 1]) {
-                hit = gMapAttrs[k + 1];
+            if (kTileRowMasks[gMapShapes[k + 1]][footY] && attr < gMapAttrs[k + 1]) {
+                attr = gMapAttrs[k + 1];
             }
-            if ((kTileRowMasks[gMapShapes[k + 2]][sy] & kFootMaskRight[sx]) && hit < gMapAttrs[k + 2]) {
-                hit = gMapAttrs[k + 2];
+            if ((kTileRowMasks[gMapShapes[k + 2]][footY] & kFootMaskRight[footX]) && attr < gMapAttrs[k + 2]) {
+                attr = gMapAttrs[k + 2];
             }
-            hi = hit;
+            floorAttr = attr;
         } else {
-            flags &= ~0xF00;
+            flags &= ~HIT_SLOPE_MASK;
         }
-        if (flags & 0x4000) {
-            flags = (flags & ~0xC0) | m50;
+        if (flags & HIT_CEILING) {
+            flags = (flags & ~HIT_CEILING_SLOPE_MASK) | ceilingSlope;
         } else {
-            flags &= ~0xC0;
+            flags &= ~HIT_CEILING_SLOPE_MASK;
         }
     }
-    return (hi << 16) | (u16)flags;
+    return (floorAttr << 16) | (u16)flags;
 }
 
+/* Tests the pixel row y from x - 8 to x + 7. Returns -1 if something is solid or a
+   side is outside the map, else 0. */
 short MapIsRowBlocked16(short x, short y) {
-    short i;
-    short end;
-    short sub;
+    short column;
+    short endColumn;
+    short row;
     short mask;
     u8 *p;
 
@@ -415,19 +459,19 @@ short MapIsRowBlocked16(short x, short y) {
     if (y > gMapPixelHeight) {
         y = gMapPixelHeight;
     }
-    if ((u16)x > (u16)(((unsigned short)gMapPixelWidth) - 0x10)) {
+    if ((u16)x > (u16)(gMapPixelWidth - 0x10)) {
         return -1;
     }
-    i = x & 7;
-    sub = y & 7;
-    mask = 0xFF << i;
+    column = x & 7;
+    row = y & 7;
+    mask = 0xFF << column;
     p = gMapShapes + (x >> 3) + (y >> 3) * gMapWidth;
-    end = i | 0x10;
-    for (; i < end; i = (i + 8) & ~7, p++) {
-        if (end - i < 8) {
-            mask &= (0xFF << (end - i)) ^ 0xFF;
+    endColumn = column | 0x10;
+    for (; column < endColumn; column = (column + 8) & ~7, p++) {
+        if (endColumn - column < 8) {
+            mask &= (0xFF << (endColumn - column)) ^ 0xFF;
         }
-        if (kTileRowMasks[*p][sub] & mask) {
+        if (kTileRowMasks[*p][row] & mask) {
             return -1;
         }
         mask = 0xFF;
@@ -435,441 +479,466 @@ short MapIsRowBlocked16(short x, short y) {
     return 0;
 }
 
-/* q = p + 1 is computed before the first test, so reorg fills that bnez slot with it (not nm = ~m).
-   The int t (product) gets tied to (py >> 3) by local-alloc, giving the target's a1. */
+/* Defined here: reached through $gp */
 u8 kBoxTopRowMask[8];
-#define TCOL(p, a, b) (kTileColumnMasks[*(p)][a] | kTileColumnMasks[*(p)][b])
 
+/* pixel rows of tile *p that are solid in one of the columns a and b */
+#define TILE_COLUMNS(p, a, b) (kTileColumnMasks[*(p)][a] | kTileColumnMasks[*(p)][b])
+
+/* Tests a 16x32 box around (x, y): only the columns at its sides and at the tile
+   borders between them. Returns -1 if it touches something or a side is outside
+   the map, else 0. */
 short MapIsBoxBlocked16x32(short x, short y) {
-    short s;
-    short c;
-    short px, py;
-    int t;
-    u8 m;
-    int nm;
+    short firstColumn;
+    short column;
+    short left, top;
+    int rowOffset;
+    u8 topMask;
+    int bottomMask;
     u8 *p;
-    u8 *q;
+    u8 *next; /* first tile of the next tile column */
 
-    py = y - 0x10;
-    px = x - 8;
-    if (py < -0x20) {
-        py = -0x20;
+    top = y - 0x10;
+    left = x - 8;
+    if (top < -0x20) {
+        top = -0x20;
     }
-    if (py > gMapPixelHeight) {
-        py = gMapPixelHeight;
+    if (top > gMapPixelHeight) {
+        top = gMapPixelHeight;
     }
-    if ((u16)px > (u16)(((unsigned short)gMapPixelWidth) - 0x10)) {
+    if ((u16)left > (u16)(gMapPixelWidth - 0x10)) {
         return -1;
     }
-    t = py >> 3;
-    t *= gMapWidth;
-    p = gMapShapes + (px >> 3) + t;
-    m = kBoxTopRowMask[py & 7];
-    nm = ~m;
-    c = s = px & 7;
-    do {
-    q = p + 1;
-    if (TCOL(p, c, 7) & m) {
-        goto fail;
-    }
-    p += gMapWidth;
-    if (TCOL(p, c, 7)) {
-        goto fail;
-    }
-    p += gMapWidth;
-    if (TCOL(p, c, 7)) {
-        goto fail;
-    }
-    p += gMapWidth;
-    if (TCOL(p, c, 7)) {
-        goto fail;
-    }
-    p += gMapWidth;
-    if (nm & TCOL(p, c, 7)) {
-        goto fail;
-    }
-    if (c != 0) {
-        p = q;
-        if (TCOL(p, 0, 7) & m) {
-            goto fail;
-        }
-        q = p + 1;
-        p += gMapWidth;
-        if (TCOL(p, 0, 7)) {
-            goto fail;
+    rowOffset = top >> 3;
+    rowOffset *= gMapWidth;
+    p = gMapShapes + (left >> 3) + rowOffset;
+    topMask = kBoxTopRowMask[top & 7];
+    bottomMask = ~topMask;
+    column = firstColumn = left & 7;
+    do { /* runs once; needed for the match */
+        next = p + 1;
+        if (TILE_COLUMNS(p, column, 7) & topMask) {
+            goto blocked;
         }
         p += gMapWidth;
-        if (TCOL(p, 0, 7)) {
-            goto fail;
+        if (TILE_COLUMNS(p, column, 7)) {
+            goto blocked;
         }
         p += gMapWidth;
-        if (TCOL(p, 0, 7)) {
-            goto fail;
+        if (TILE_COLUMNS(p, column, 7)) {
+            goto blocked;
         }
         p += gMapWidth;
-        if (nm & TCOL(p, 0, 7)) {
-            goto fail;
+        if (TILE_COLUMNS(p, column, 7)) {
+            goto blocked;
         }
-    }
-    p = q;
-    c = (s + 0xF) & 7;
-    if (TCOL(p, c, 0) & m) {
-        goto fail;
-    }
-    p += gMapWidth;
-    if (TCOL(p, c, 0)) {
-        goto fail;
-    }
-    p += gMapWidth;
-    if (TCOL(p, c, 0)) {
-        goto fail;
-    }
-    p += gMapWidth;
-    if (TCOL(p, c, 0)) {
-        goto fail;
-    }
-    p += gMapWidth;
-    if (nm & TCOL(p, c, 0)) {
-        goto fail;
-    }
+        p += gMapWidth;
+        if (bottomMask & TILE_COLUMNS(p, column, 7)) {
+            goto blocked;
+        }
+        if (column != 0) {
+            p = next;
+            if (TILE_COLUMNS(p, 0, 7) & topMask) {
+                goto blocked;
+            }
+            next = p + 1;
+            p += gMapWidth;
+            if (TILE_COLUMNS(p, 0, 7)) {
+                goto blocked;
+            }
+            p += gMapWidth;
+            if (TILE_COLUMNS(p, 0, 7)) {
+                goto blocked;
+            }
+            p += gMapWidth;
+            if (TILE_COLUMNS(p, 0, 7)) {
+                goto blocked;
+            }
+            p += gMapWidth;
+            if (bottomMask & TILE_COLUMNS(p, 0, 7)) {
+                goto blocked;
+            }
+        }
+        p = next;
+        column = (firstColumn + 0xF) & 7;
+        if (TILE_COLUMNS(p, column, 0) & topMask) {
+            goto blocked;
+        }
+        p += gMapWidth;
+        if (TILE_COLUMNS(p, column, 0)) {
+            goto blocked;
+        }
+        p += gMapWidth;
+        if (TILE_COLUMNS(p, column, 0)) {
+            goto blocked;
+        }
+        p += gMapWidth;
+        if (TILE_COLUMNS(p, column, 0)) {
+            goto blocked;
+        }
+        p += gMapWidth;
+        if (bottomMask & TILE_COLUMNS(p, column, 0)) {
+            goto blocked;
+        }
     } while (0);
     return 0;
-fail:
+blocked:
     return -1;
 }
 
-short MapCollectRowMasks(short idx, short bx, short h, u8 m0, u8 m1, short n, u8 *out) {
-    u8 *ptr[8];
-    u8 buf[8];
-    u8 *p0;
-    u8 *p1;
-    u8 a, b, c;
-    short i, j, k, t, idx2;
+/* Collects the solid pixel rows of a box that starts in column `column` of tile
+   `tile`, is `width` pixels wide and reaches over count + 1 tiles downwards:
+   out[n] = rows of the n-th tile, bit k = row k. firstMask and lastMask limit the
+   first and the last tile to the rows of the box. Returns all of them ORed. */
+short MapCollectRowMasks(short tile, short column, short width, u8 firstMask, u8 lastMask, short count, u8 *out) {
+    u8 *middle[8];
+    u8 middleRows[8];
+    u8 *first;
+    u8 *last;
+    u8 firstRows, lastRows, allRows;
+    short i, j, x, topTile, bottomTile;
 
-    if (n >= 8) {
+    if (count >= 8) {
         FatalError();
     }
-    b = 0;
-    a = 0;
-    k = bx;
-    t = idx;
-    p0 = &kTileColumnMasks[gMapShapes[idx]][bx];
-    idx2 = idx + gMapWidth * n;
-    p1 = &kTileColumnMasks[gMapShapes[idx2]][bx];
-    for (i = 1; i < n; i++) {
-        buf[i] = 0;
-        ptr[i] = &kTileColumnMasks[gMapShapes[idx + gMapWidth * i]][bx];
+    lastRows = 0;
+    firstRows = 0;
+    x = column;
+    topTile = tile;
+    first = &kTileColumnMasks[gMapShapes[tile]][column];
+    bottomTile = tile + gMapWidth * count;
+    last = &kTileColumnMasks[gMapShapes[bottomTile]][column];
+    for (i = 1; i < count; i++) {
+        middleRows[i] = 0;
+        middle[i] = &kTileColumnMasks[gMapShapes[tile + gMapWidth * i]][column];
     }
-    for (j = 0; j < h; j++) {
-        a |= *p0++;
-        b |= *p1++;
-        for (i = 1; i < n; i++) {
-            buf[i] |= *ptr[i]++;
+    for (j = 0; j < width; j++) {
+        firstRows |= *first++;
+        lastRows |= *last++;
+        for (i = 1; i < count; i++) {
+            middleRows[i] |= *middle[i]++;
         }
-        if (++k >= 8) {
-            k = 0;
-            t++;
-            idx2++;
-            p0 = kTileColumnMasks[gMapShapes[t]];
-            p1 = kTileColumnMasks[gMapShapes[idx2]];
-            for (i = 1; i < n; i++) {
-                ptr[i] = kTileColumnMasks[gMapShapes[t + gMapWidth * i]];
+        if (++x >= 8) {
+            x = 0;
+            topTile++;
+            bottomTile++;
+            first = kTileColumnMasks[gMapShapes[topTile]];
+            last = kTileColumnMasks[gMapShapes[bottomTile]];
+            for (i = 1; i < count; i++) {
+                middle[i] = kTileColumnMasks[gMapShapes[topTile + gMapWidth * i]];
             }
         }
     }
-    a &= m0;
-    out[0] = a;
-    c = 0;
-    for (i = 1; i < n; i++) {
-        c |= out[i] = buf[i];
+    firstRows &= firstMask;
+    out[0] = firstRows;
+    allRows = 0;
+    for (i = 1; i < count; i++) {
+        allRows |= out[i] = middleRows[i];
     }
-    out[n] = b & m1;
-    return (u8)(out[n] | (a | c));
+    out[count] = lastRows & lastMask;
+    return (u8)(out[count] | (firstRows | allRows));
 }
 
+/* Tests the 12x12 box around (x, y) (24.8), from x - 6 to x + 5. out: solid pixel
+   rows as in MapCollectRowMasks. pos: [0] and [1] upper left pixel, [2] and [3] its
+   place in the tile; not set outside the map. Returns 0 if the box is free, -1 if
+   a side is outside the map. */
 short MapProbeBox12(int x, int y, u8 *out, short *pos) {
-    short px, py;
-    short bx, by;
-    short h;
-    short n, i;
-    short idx;
+    short left, top;
+    short column, row;
+    short endRow;
+    short last, i;
+    short tile;
 
-    py = (y >> 8) - 6;
-    by = py & 7;
-    px = (x >> 8) - 6;
-    bx = px & 7;
-    if (py < -0xC) {
-        py = -0xC;
-        by = 4;
+    top = (y >> 8) - 6;
+    row = top & 7;
+    left = (x >> 8) - 6;
+    column = left & 7;
+    if (top < -0xC) {
+        top = -0xC;
+        row = 4;
     }
-    if (py >= gMapPixelHeight) {
-        py = gMapPixelHeight;
-        by = 0;
+    if (top >= gMapPixelHeight) {
+        top = gMapPixelHeight;
+        row = 0;
     }
-    h = by + 0xC;
-    if ((u16)px > (u16)(((unsigned short)gMapPixelWidth) - 0xC)) {
-        out[0] = kProbeTopRowMask[by];
-        n = ((h | 7) - by) >> 3;
-        for (i = 1; i < n; i++) {
+    endRow = row + 0xC;
+    if ((u16)left > (u16)(gMapPixelWidth - 0xC)) {
+        out[0] = kProbeTopRowMask[row];
+        last = ((endRow | 7) - row) >> 3;
+        for (i = 1; i < last; i++) {
             out[i] = 0xFF;
         }
-        out[n] = kProbeBottomRowMask[h & 7];
+        out[last] = kProbeBottomRowMask[endRow & 7];
         return -1;
     }
-    idx = gMapWidth * (py >> 3) + (px >> 3);
-    pos[0] = px;
-    pos[1] = py;
-    pos[2] = bx;
-    pos[3] = by;
-    return MapCollectRowMasks(idx, bx, 0xC, kProbeTopRowMask[by], kProbeBottomRowMask[h & 7], h >> 3, out);
+    tile = gMapWidth * (top >> 3) + (left >> 3);
+    pos[0] = left;
+    pos[1] = top;
+    pos[2] = column;
+    pos[3] = row;
+    return MapCollectRowMasks(tile, column, 0xC, kProbeTopRowMask[row], kProbeBottomRowMask[endRow & 7], endRow >> 3,
+        out);
 }
 
-/* CollideMove12x12: the short `sx` (not an int) for the probed column makes the +5 arm two insns
-   before combine, so jump.c keeps the if/else and cse2 cannot skip it: that gives the
-   gMapPixelWidth reload. One `hit = 0` per direction (not one per exit) lowers hit's refs below
-   the priority of (ny2 >> 8), which fixes the s7/fp order. */
+/* Defined here: reached through $gp */
 u8 kBitMask[8];
 u8 kFeetFirstColMask[8];
 u8 kFeetLastColMask[8];
 
-int CollideMove12x12(Player *o) {
-    u8 out[8];
-    short pos[4];
-    short ty;
-    short loop;
-    short again;
-    int ox, oy;
-    int nx, ny, ny2;
-    int av;
-    short hit, flags, tx;
-    short sx;
-    short i, j, yy, x3, by;
-    int m;
-    int prev;
-    u8 c;
+/* shape bits of a TILE_HIT value for the comparison with a steep slope */
+#define IS_SLOPE(hit, shape) (((hit) & TILE_HIT_PAIR_MASK) == (shape) << 8)
 
-    loop = 2;
-    ox = o->x;
-    hit = 0;
-    oy = o->y;
-    flags = hit;
-    nx = ox + o->vx;
-    ny = oy + o->vy;
+/* Moves the player or an object by its velocity as a 12x12 box, (x - 6, y - 6) to
+   (x + 5, y + 5). Up to 3 tries; each one removes a floor, a ceiling or a wall.
+   Returns HIT_* and HIT12_* | attribute of the floor tile << 16; with HIT_STUCK the
+   box was not moved. */
+int CollideMove12x12(Player *o) {
+    u8 rows[8];
+    short pos[4];
+    short ceilingEnd; /* first free row below solid rows at the top of the box, -1 = none */
+    short tries;
+    short isWall;
+    int oldX, oldY;
+    int newX, newY, movedY;
+    int speed;
+    short attr, flags;
+    short floorStart; /* last free row above solid rows at the bottom of the box, -1 = none */
+    short testX;
+    short i, j, testY, leftX, firstRow;
+    int mask;
+    int previous;
+    u8 shape;
+
+    tries = 2;
+    oldX = o->x;
+    attr = 0;
+    oldY = o->y;
+    flags = attr;
+    newX = oldX + o->vx;
+    newY = oldY + o->vy;
     do {
-        again = 1;
-        ty = tx = -1;
-        if (!MapProbeBox12(nx, ny, out, pos)) {
-            o->x = nx;
-            o->y = ny;
-            return (hit << 16) | (u16)flags;
+        isWall = 1;
+        ceilingEnd = floorStart = -1;
+        if (!MapProbeBox12(newX, newY, rows, pos)) {
+            o->x = newX;
+            o->y = newY;
+            return (attr << 16) | (u16)flags;
         }
-        if ((u16)((nx >> 8) - 6) > (short)((unsigned short)gMapPixelWidth) - 0xC) {
-            goto check;
+        if ((u16)((newX >> 8) - 6) > gMapPixelWidth - 0xC) {
+            goto check_wall;
         }
-        by = pos[3];
-        if (flags & 0xC000) {
-            flags |= 1;
+        firstRow = pos[3];
+        if (flags & (HIT_FLOOR | HIT_CEILING)) {
+            flags |= HIT_STUCK;
             return flags;
         }
-        prev = 0;
-        tx = -1;
-        for (i = prev; i < 12; i++) {
-            j = by + i;
-            m = out[j >> 3] & kBitMask[j & 7];
-            if (m) {
-                if (tx < 0 && i != 0 && prev == 0) {
-                    tx = i - 1;
+        previous = 0;
+        floorStart = -1;
+        for (i = previous; i < 12; i++) {
+            j = firstRow + i;
+            mask = rows[j >> 3] & kBitMask[j & 7];
+            if (mask) {
+                if (floorStart < 0 && i != 0 && previous == 0) {
+                    floorStart = i - 1;
                 }
-            } else if (prev && tx < 6) {
-                ty = i;
-                tx = -1;
+            } else if (previous && floorStart < 6) {
+                ceilingEnd = i;
+                floorStart = -1;
             }
-            prev = m;
+            previous = mask;
         }
-        if (ty < 0) {
-            if (tx < 0) {
-                goto check;
+        /* solid from top to bottom or at both ends: a wall */
+        if (ceilingEnd < 0) {
+            if (floorStart < 0) {
+                goto check_wall;
             }
-        } else if (tx >= 0) {
-            goto check;
+        } else if (floorStart >= 0) {
+            goto check_wall;
         }
-        av = o->vx;
-        if (av < 0) {
-            av = -av;
+        speed = o->vx;
+        if (speed < 0) {
+            speed = -speed;
         }
-        if (ty >= 0) {
-            ny2 = (ny & 0xFFFF00) + (ty << 8);
-            if (((ny2 >> 8) - (oy >> 8) - 1) * 2 > (av >> 8)) {
-                goto check;
+        if (ceilingEnd >= 0) {
+            movedY = (newY & 0xFFFF00) + (ceilingEnd << 8);
+            /* deeper than the movement in x explains: a wall */
+            if (((movedY >> 8) - (oldY >> 8) - 1) * 2 > (speed >> 8)) {
+                goto check_wall;
             }
-            sx = nx >> 8;
-            yy = ty + (ny >> 8) - 7;
-            if ((MapTestPoint(sx - 6, yy) & 0x7E00) == 0x1E00) {
-                goto check;
+            testX = newX >> 8;
+            testY = ceilingEnd + (newY >> 8) - 7;
+            if (IS_SLOPE(MapTestPoint(testX - 6, testY), TILE_STEEP_CEILING_L)) {
+                goto check_wall;
             }
-            if ((MapTestPoint(sx + 5, yy) & 0x7E00) == 0x1C00) {
-                goto check;
+            if (IS_SLOPE(MapTestPoint(testX + 5, testY), TILE_STEEP_CEILING_R)) {
+                goto check_wall;
             }
-            ny = ny2;
-            flags = (flags & 0x3AFF) | 0x4100;
-            hit = 0;
+            newY = movedY;
+            flags = (flags & ~(HIT_FLOOR | HIT_CEILING | HIT12_FLOOR | HIT12_CEILING)) | (HIT_CEILING | HIT12_CEILING);
+            attr = 0;
         }
-        if (tx >= 0) {
-            ny2 = (ny | 0xFF) + ((tx - 11) << 8);
-            if (((oy >> 8) - (ny2 >> 8) - 1) * 2 > (av >> 8)) {
-                goto check;
+        if (floorStart >= 0) {
+            movedY = (newY | 0xFF) + ((floorStart - 11) << 8);
+            if (((oldY >> 8) - (movedY >> 8) - 1) * 2 > (speed >> 8)) {
+                goto check_wall;
             }
-            sx = nx >> 8;
-            x3 = sx - 6;
-            yy = tx + (ny >> 8) - 5;
-            if ((MapTestPoint(x3, yy) & 0x7E00) == 0x1A00) {
-                goto check;
+            testX = newX >> 8;
+            leftX = testX - 6;
+            testY = floorStart + (newY >> 8) - 5;
+            if (IS_SLOPE(MapTestPoint(leftX, testY), TILE_STEEP_FLOOR_L)) {
+                goto check_wall;
             }
-            if ((MapTestPoint(sx + 5, yy) & 0x7E00) == 0x1800) {
-                goto check;
+            if (IS_SLOPE(MapTestPoint(testX + 5, testY), TILE_STEEP_FLOOR_R)) {
+                goto check_wall;
             }
-            ny = ny2;
-            flags = (flags & 0x3AFF) | 0x8400;
+            newY = movedY;
+            flags = (flags & ~(HIT_FLOOR | HIT_CEILING | HIT12_FLOOR | HIT12_CEILING)) | (HIT_FLOOR | HIT12_FLOOR);
             {
-                short px, py, bx, by, idx, s;
-                int k;
+                /* attr = highest attribute of the tiles in the pixel row y + 27, although the box
+                   ends at y + 5 */
+                short left, top, column, row, tile, skipped;
+                int rest;
 
-                px = x3;
-                py = (ny2 >> 8) + 0x1B;
-                s = bx = px & 7;
-                by = py & 7;
-                if (py < -0xC) {
-                    py = -0xC;
-                    by = 4;
+                left = leftX;
+                top = (movedY >> 8) + 0x1B;
+                skipped = column = left & 7;
+                row = top & 7;
+                if (top < -0xC) {
+                    top = -0xC;
+                    row = 4;
                 }
-                if (py >= gMapPixelHeight) {
-                    py = gMapPixelHeight;
-                    by = 0;
+                if (top >= gMapPixelHeight) {
+                    top = gMapPixelHeight;
+                    row = 0;
                 }
-                idx = gMapWidth * (py >> 3) + (px >> 3);
-                m = kFeetFirstColMask[bx];
-                for (i = hit = 0; i < 12; i += 8 - s, idx++, m = 0xFF, s = 0) {
-                    k = 12 - i;
-                    if (k < 8) {
-                        m &= kFeetLastColMask[k];
+                tile = gMapWidth * (top >> 3) + (left >> 3);
+                mask = kFeetFirstColMask[column];
+                for (i = attr = 0; i < 12; i += 8 - skipped, tile++, mask = 0xFF, skipped = 0) {
+                    rest = 12 - i;
+                    if (rest < 8) {
+                        mask &= kFeetLastColMask[rest];
                     }
-                    if (m & kTileRowMasks[gMapShapes[idx]][by]) {
-                        if (hit < gMapAttrs[idx]) {
-                            hit = gMapAttrs[idx];
+                    if (mask & kTileRowMasks[gMapShapes[tile]][row]) {
+                        if (attr < gMapAttrs[tile]) {
+                            attr = gMapAttrs[tile];
                         }
                     }
                 }
             }
         }
-        again = 0;
-    check:
-        if (again) {
-            int x0;
+        isWall = 0;
+    check_wall:
+        if (isWall) {
+            int centerX;
 
-            x0 = nx >> 8;
-            if (x0 - 6 < 0) {
-                nx = 0x600;
-                flags = (flags & 0xFF) | 0x2000;
+            centerX = newX >> 8;
+            if (centerX - 6 < 0) {
+                newX = 6 << 8;
+                flags = (flags & 0xFF) | HIT_WALL_LEFT;
                 continue;
             }
-            if ((short)((unsigned short)gMapPixelWidth) < x0 + 6) {
-                nx = ((short)((unsigned short)gMapPixelWidth) - 6) << 8;
-                flags = (flags & 0xFF) | 0x1000;
+            if (gMapPixelWidth < centerX + 6) {
+                newX = (gMapPixelWidth - 6) << 8;
+                flags = (flags & 0xFF) | HIT_WALL_RIGHT;
                 continue;
             }
-            yy = 0;
-            c = 0;
-            if (ty >= 0 && tx < 0) {
+            /* shape of the tile in front of the box, for the steep slopes */
+            testY = 0;
+            shape = 0;
+            if (ceilingEnd >= 0 && floorStart < 0) {
                 if (o->vx < 0) {
-                    sx = (nx >> 8) - 6;
+                    testX = (newX >> 8) - 6;
                 } else {
-                    sx = (nx >> 8) + 5;
+                    testX = (newX >> 8) + 5;
                 }
-                yy = ty + (ny >> 8) - 7;
-                if ((u16)sx < ((unsigned short)gMapPixelWidth) && (u16)yy < (u16)gMapPixelHeight) {
-                    c = (MapTestPoint(sx, yy) >> 8) & 0x7F;
+                testY = ceilingEnd + (newY >> 8) - 7;
+                if ((u16)testX < (u16)gMapPixelWidth && (u16)testY < (u16)gMapPixelHeight) {
+                    shape = TILE_HIT_SHAPE(MapTestPoint(testX, testY));
                 }
             }
-            if (ty < 0 && tx >= 0) {
+            if (ceilingEnd < 0 && floorStart >= 0) {
                 if (o->vx < 0) {
-                    sx = (nx >> 8) - 6;
+                    testX = (newX >> 8) - 6;
                 } else {
-                    sx = (nx >> 8) + 5;
+                    testX = (newX >> 8) + 5;
                 }
-                yy = tx + (ny >> 8) - 5;
-                if ((u16)sx < ((unsigned short)gMapPixelWidth) && (u16)yy < (u16)gMapPixelHeight) {
-                    c = (MapTestPoint(sx, yy) >> 8) & 0x7F;
+                testY = floorStart + (newY >> 8) - 5;
+                if ((u16)testX < (u16)gMapPixelWidth && (u16)testY < (u16)gMapPixelHeight) {
+                    shape = TILE_HIT_SHAPE(MapTestPoint(testX, testY));
                 }
             }
             if (o->vx < 0) {
-                if ((c & 0xFA) == 0x1A) {
-                    c = kTileRowMasks[c][yy & 7];
+                if ((shape & TILE_STEEP_SIDE_MASK) == TILE_STEEP_FLOOR_L) {
+                    /* back along the slope: i = first free column of its row, then the one for the
+                       whole box (1 pixel for 2 rows) */
+                    shape = kTileRowMasks[shape][testY & 7]; /* now the pixels of the row */
                     for (i = 0; i < 8; i++) {
-                        if (!(c & kBitMask[i])) {
+                        if (!(shape & kBitMask[i])) {
                             break;
                         }
                     }
                     j = i;
-                    if (tx >= 0) {
-                        j = i + (11 - tx) / 2;
+                    if (floorStart >= 0) {
+                        j = i + (11 - floorStart) / 2;
                     }
-                    if (ty >= 0) {
-                        j = i + ty / 2;
+                    if (ceilingEnd >= 0) {
+                        j = i + ceilingEnd / 2;
                     }
                     if ((i ^ j) & 0xFFF8) {
-                        i = (i & ~7) + 8;
+                        i = (i & ~7) + 8; /* only to the end of the tile */
                     } else {
                         i = j;
                     }
-                    nx = ((nx - 0x600) & 0xFFF800) + ((i + 6) << 8);
-                    if ((ox & 0xFFFF00) + 0x300 < nx) {
+                    newX = ((newX - 0x600) & 0xFFF800) + ((i + 6) << 8);
+                    if ((oldX & 0xFFFF00) + 0x300 < newX) {
                         break;
                     }
-                    flags = (flags & 0xFF) | 0x2800;
+                    flags = (flags & 0xFF) | (HIT_WALL_LEFT | HIT12_SLOPE_LEFT);
                 } else {
-                    nx = ((nx - 0x600) & 0xFFF800) + 0xE00;
-                    if ((ox & 0xFFFF00) + 0x100 < nx) {
+                    newX = ((newX - 0x600) & 0xFFF800) + 0xE00;
+                    if ((oldX & 0xFFFF00) + 0x100 < newX) {
                         break;
                     }
-                    flags = (flags & 0xFF) | 0x2000;
+                    flags = (flags & 0xFF) | HIT_WALL_LEFT;
                 }
-                hit = 0;
+                attr = 0;
             } else {
-                if ((c & 0xFA) == 0x18) {
-                    c = kTileRowMasks[c][yy & 7];
+                if ((shape & TILE_STEEP_SIDE_MASK) == TILE_STEEP_FLOOR_R) {
+                    shape = kTileRowMasks[shape][testY & 7];
                     for (i = 7; i >= 0; i--) {
-                        if (!(c & kBitMask[i])) {
+                        if (!(shape & kBitMask[i])) {
                             break;
                         }
                     }
                     j = i;
-                    if (tx >= 0) {
-                        j = i - (11 - tx) / 2;
+                    if (floorStart >= 0) {
+                        j = i - (11 - floorStart) / 2;
                     }
-                    if (ty >= 0) {
-                        j = i - ty / 2;
+                    if (ceilingEnd >= 0) {
+                        j = i - ceilingEnd / 2;
                     }
                     if (((i + 1) ^ (j + 1)) & 0xFFF8) {
                         i = ((i + 1) & ~7) - 1;
                     } else {
                         i = j;
                     }
-                    nx = ((nx + 0x500) & 0xFFF800) + ((i - 5) << 8) + 0xFF;
-                    if (nx < (ox & 0xFFFF00) - 0x300) {
+                    newX = ((newX + 0x500) & 0xFFF800) + ((i - 5) << 8) + 0xFF;
+                    if (newX < (oldX & 0xFFFF00) - 0x300) {
                         break;
                     }
-                    flags = (flags & 0xFF) | 0x1200;
+                    flags = (flags & 0xFF) | (HIT_WALL_RIGHT | HIT12_SLOPE_RIGHT);
                 } else {
-                    nx = ((nx + 0x500) & 0xFFF800) - 0x501;
-                    if (nx < (ox & 0xFFFF00) - 0x100) {
+                    newX = ((newX + 0x500) & 0xFFF800) - 0x501;
+                    if (newX < (oldX & 0xFFFF00) - 0x100) {
                         break;
                     }
-                    flags = (flags & 0xFF) | 0x1000;
+                    flags = (flags & 0xFF) | HIT_WALL_RIGHT;
                 }
-                hit = 0;
+                attr = 0;
             }
         }
-    } while (--loop != -1);
-    flags |= 1;
+    } while (--tries != -1);
+    flags |= HIT_STUCK;
     return flags;
 }

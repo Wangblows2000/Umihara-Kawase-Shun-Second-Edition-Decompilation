@@ -1,11 +1,10 @@
+/* libcd sys.c: public functions for commands and state */
+
 #include "lib.h"
 #include "libcd/libcd_int.h"
 #include "psyq/libetc.h"
 
-/* libcd sys.c: public functions for commands and state */
-
-extern int CD_need_loc[];  /* by command: needs CdlSetloc before */
-extern char str_cd_none[]; /* "none" */
+extern int CD_need_loc[]; /* by command: needs CdlSetloc before */
 
 int CdStatus(void)
 {
@@ -27,13 +26,8 @@ CdlLOC *CdLastPos(void)
     return (CdlLOC *)CD_pos;
 }
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd/sys", str_cd_none);
-
-/* original copies CD_initintr()'s result to $v1 before the test: that is the
-   GCC 2.8 jump.c transform `if (c) { x = a; goto l; } x = b;` ->
-   `x = a; if (c) goto l; x = b;` (gcc-2.8.1 cc1 matches this draft as is).
-   Backporting it to the lib cc1 also matches _SsReadDeltaValue but breaks
-   _sync and SpuGetKeyStatus, so it is not applied. */
+/* mode 0: drive, 1: also the CD volume, 2: only the interrupt handler;
+   returns 1, or 0 if the drive does not answer */
 int CdReset(int mode)
 {
     if (mode == 2) {
@@ -52,6 +46,7 @@ void CdFlush(void)
     CD_flush();
 }
 
+/* the setting functions return the old value */
 int CdSetDebug(int level)
 {
     int old = CD_debug;
@@ -61,12 +56,12 @@ int CdSetDebug(int level)
 
 char *CdComstr(u_char com)
 {
-    return com < 0x1c ? CD_comstr[com] : str_cd_none;
+    return com < CdlReadS + 1 ? CD_comstr[com] : "none";
 }
 
 char *CdIntstr(u_char intr)
 {
-    return intr < 7 ? CD_intstr[intr] : str_cd_none;
+    return intr < 7 ? CD_intstr[intr] : "none";
 }
 
 int CdSync(int mode, u_char *result)
@@ -93,8 +88,8 @@ CdlCB CdReadyCallback(CdlCB func)
     return old;
 }
 
-/* Retry loop shared by CdControl/CdControlF/CdControlB: 0 = ok, -1 = failed.
-   Inlined; the callers' "ret + 1" is what gives CdControl its $s7 + 1. */
+/* Sends a command, up to 4 times. If the command needs a position, param is
+   that position and CdlSetloc is sent before it. Returns 0 or -1. */
 static inline int cd_control(u_char com, u_char *param, u_char *result, int async)
 {
     CdlCB old = CD_cbsync;
@@ -114,21 +109,24 @@ static inline int cd_control(u_char com, u_char *param, u_char *result, int asyn
     return -1;
 }
 
+/* sends a command and waits until the drive has taken it; 1 = ok */
 int CdControl(u_char com, u_char *param, u_char *result)
 {
     return cd_control(com, param, result, 0) + 1;
 }
 
+/* sends a command without waiting; 1 = ok */
 int CdControlF(u_char com, u_char *param)
 {
     return cd_control(com, param, 0, 1) + 1;
 }
 
+/* sends a command and waits for its end; 1 = ok */
 int CdControlB(u_char com, u_char *param, u_char *result)
 {
     int ret = cd_control(com, param, result, 0);
 
-    return ret == 0 ? CD_sync(0, result) == 2 : 0;
+    return ret == 0 ? CD_sync(0, result) == CdlComplete : 0;
 }
 
 int CdMix(CdlATV *vol)
@@ -137,11 +135,13 @@ int CdMix(CdlATV *vol)
     return 1;
 }
 
+/* moves size words of the sector to madr and waits; 1 = ok */
 int CdGetSector(void *madr, int size)
 {
     return CD_getsector(madr, size) == 0;
 }
 
+/* the same without waiting; CdDataSync tells the end */
 int CdGetSector2(void *madr, int size)
 {
     return CD_getsector2(madr, size) == 0;
@@ -149,7 +149,7 @@ int CdGetSector2(void *madr, int size)
 
 void *CdDataCallback(void (*func)())
 {
-    return DMACallback(3, func);
+    return DMACallback(DMA_CDROM, func);
 }
 
 int CdDataSync(int mode)

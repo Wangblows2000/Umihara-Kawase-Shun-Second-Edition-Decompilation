@@ -1,3 +1,6 @@
+/* Stage loop: loads the stages, runs their frames with pause, clock and replay,
+   shows the staff roll and goes on to the next stage. Also the game over
+   screen, the frame swap functions and the empty debug functions. */
 #include "common.h"
 #include "psyq/libetc.h"
 #include "psyq/libgpu.h"
@@ -17,18 +20,41 @@
 #include "game/stage.h"
 #include "game/util.h"
 
-short gDisplayBufferIndex;           /* current display buffer index */
-short gFlipEnabled;           /* display enable flag */
-unsigned int gPadRaw;    /* pad state */
-short gDrawBufferIndex;           /* current OT index */
+#define MUSIC_NOT_LOADED (-1) /* gStageMusic */
+
+/* scroll from the last camera position to the player */
+#define INTRO_FRAMES 0x80
+#define INTRO_SCROLL_SPEED 6 /* pixels per frame */
+
+/* staff roll: a TIM with 4 bits per pixel; a window of it is kept in VRAM as a ring of lines */
+#define STAFF_ROLL_WIDTH 192
+#define STAFF_ROLL_WINDOW_LINES 240
+#define STAFF_ROLL_IMAGE_LINES 1400
+#define STAFF_ROLL_BYTES_PER_LINE (STAFF_ROLL_WIDTH / 2)
+#define STAFF_ROLL_START_STEP (-182)  /* steps of two frames; the roll itself starts at 0 */
+#define STAFF_ROLL_MUSIC_END_STEP 1564
+#define STAFF_ROLL_END_STEP 1744
+#define STAFF_ROLL_SHADE 0x40         /* taken from the colors of the stage behind the text */
+#define STAFF_ROLL_FADE_START 184     /* the stage gets darker from step -184 / 2 on */
+#define TIM4_CLUT_OFFSET 0x14
+#define TIM4_PIXEL_OFFSET 0x40
+
+#define GAME_OVER_FRAMES 600
+#define GAME_OVER_PICTURES 3
+#define GAME_OVER_WIDTH 256 /* screen and pictures */
+#define TIM16_PIXEL_OFFSET 0x14
+
+/* Defined here: reached through $gp */
+short gDisplayBufferIndex;
+short gFlipEnabled;
+u_int gPadRaw;
+short gDrawBufferIndex;
 short gGameRunning;
 short gFrameCpuTime;
 short gFrameTotalTime;
-
 short gStageFlags;
 u_int gPadHeld;
 u_int gPadPressed;
-
 short gStageIndex;
 short gStageRunFlags;
 short gStageMusic;
@@ -49,38 +75,61 @@ int gLivePadPressed;
 short gMapPixelWidth;
 short gMapPixelHeight;
 
-short MathLength2D(short, short);
+static inline void StaffRollFree(void) {
+    if (gStaffRollImage) {
+        DataUnpackFree(gStaffRollImage);
+        gStaffRollImage = 0;
+    }
+}
 
-#define setRGB0(p, _r0, _g0, _b0) (p)->r0 = _r0, (p)->g0 = _g0, (p)->b0 = _b0
-#define setXY0(p, _x0, _y0) (p)->x0 = _x0, (p)->y0 = _y0
-#define setWH(p, _w, _h) (p)->w = _w, (p)->h = _h
-#define setUV0(p, _u0, _v0) (p)->u0 = _u0, (p)->v0 = _v0
+/* Ends the frame that was drawn last (waits for the GPU and the VSync, whose
+   handler swaps the buffers) and clears the ordering table of the next one. */
+static inline void FrameStart(void) {
+    short time;
 
-/* Stage loop. mode < 0 starts at stage 0, 0x1000 | n starts at stage n; the other
- * modes (0, 0x2000, 0x3000) set up through ReplayLoadStage. Returns -1 on an early exit.
- * The repeated tails (the exit code in each menu case, the tile/dm calls in each
- * draw branch) are separate copies in the source: cross-jumping merges them only
- * after loop.c has counted them, which decides the invariants it hoists.
- * i is a loop counter and also holds table fields (unk26, unk3, unk0, the next stage from
- * unk8), the upload row and the fade level. The target keeps all of them in $s3, so the
- * sharing of one variable is inferred from that. */
+    gFrameCpuTime = VSync(1);
+    DrawSync(0);
+    gFlipEnabled = 1;
+    time = VSync(0);
+    gFlipEnabled = 0;
+    gFrameTotalTime = time;
+    gDrawBufferIndex = (gDrawBufferIndex == 0);
+    ClearOTag(gOrderingTables[gDrawBufferIndex].ot, OT_LENGTH);
+}
+
+/* Draws all layers of the stage. */
+static inline void StageDraw(void) {
+    MapDrawAll();
+    PlayerDrawAll();
+    ObjectDrawAll();
+    GimmickDrawAll();
+    BackgroundDraw();
+    WaterDraw();
+    HudDraw();
+}
+
+/* not in util.h: some callers need another type */
+short MathLength2D(short x, short y);
+
+/* Plays stages until the game is over, the ending is reached or the player
+   leaves; the modes other than the normal game play only one stage. mode: STAGE_MODE_*.
+   A lesson replay calls the function again before the stage. Returns -1 when it was left
+   early (menu, START in a demo, end of the replay data), else 0.
+   i is also used for the lesson, music, field number, next stage and the lines
+   of the staff roll: the original code needs one variable for all of them. */
 int StageLoop(short mode) {
-    u8 buf[0x8000];
+    u_char mapBuffer[MAP_BUFFER_SIZE];
     short i;
-    short x;
-    short y;
-    short cx;
-    short cy;
-    short n;
-    short tx;
-    short k;
-    short v;
+    short startX;
+    short startY;
+    short fromX;
+    short fromY;
+    short scrollFrames; /* first the distance */
+    short textLength;
+    short topLine; /* line of the staff roll window at the upper edge of the screen */
+    short recordedPad;
     char *file;
     int pad;
-    short d;
-    short s368;
-    short s330;
-    short h;
 
     gStageFlags = 0;
     gStaffRollImage = 0;
@@ -89,66 +138,64 @@ int StageLoop(short mode) {
         gStageRunFlags = 0;
         ReplayAddSeparator();
     } else {
-        switch (mode & 0xF000) {
-        case 0x1000:
-            gStageFlags |= 0x800;
-            gStageIndex = mode & 0xFF;
+        switch (mode & STAGE_MODE_MASK) {
+        case STAGE_MODE_PRACTICE:
+            gStageFlags |= STAGE_FLAG_PRACTICE;
+            gStageIndex = mode & STAGE_MODE_NUMBER_MASK;
             gStageRunFlags = 0;
             ReplayAddSeparator();
             break;
-        case 0:
-            gStageFlags |= 0x2000;
+        case STAGE_MODE_DEMO:
+            gStageFlags |= STAGE_FLAG_DEMO;
             ReplayLoadStage(mode);
             break;
-        case 0x2000:
-            gStageFlags |= 0x1000;
+        case STAGE_MODE_REPLAY:
+            gStageFlags |= STAGE_FLAG_REPLAY;
             ReplayLoadStage(mode);
             break;
-        case 0x3000:
-            gStageFlags |= 0x100;
+        case STAGE_MODE_LESSON:
+            gStageFlags |= STAGE_FLAG_LESSON;
             ReplayLoadStage(mode);
             break;
         }
     }
-    if (!(gStageFlags & 0x100)) {
-        gPlayer.lives = 8;
+    if (!(gStageFlags & STAGE_FLAG_LESSON)) {
+        gPlayer.lives = START_LIVES;
         gPlayer.score = 0;
-        gStageMusic = -1;
+        gStageMusic = MUSIC_NOT_LOADED;
         gPlayTimeFrames = 0;
         gPlayTimeSeconds[0] = 0;
         gPlayTimeMinutes = 0;
     }
-    SetDefDispEnv(&gDispEnvs[0], 0, 0, 0x140, 0xF0);
-    SetDefDispEnv(&gDispEnvs[1], 0, 0xF0, 0x140, 0xF0);
-    SetDefDrawEnv(&gDrawEnvs[0], 0, 8, 0x140, 0xE0);
-    SetDefDrawEnv(&gDrawEnvs[1], 0, 0xF8, 0x140, 0xE0);
+    ScreenSetup(SCREEN_WIDTH);
     gDisplayBufferIndex = 0;
     PutDispEnv(&gDispEnvs[0]);
     PutDrawEnv(&gDrawEnvs[0]);
     gDrawBufferIndex = 0;
-    ClearOTag(&gOrderingTables[0], 0x50);
-    ClearOTag(&gOrderingTables[1], 0x50);
+    ClearOTag(gOrderingTables[0].ot, OT_LENGTH);
+    ClearOTag(gOrderingTables[1].ot, OT_LENGTH);
     StageInitStub();
     MapDrawInit();
     for (;;) {
-        if (!(gStageFlags & 0x3900)) {
+        if (!(gStageFlags & STAGE_FLAG_MODE_MASK)) {
             i = gStageDefs[gStageIndex].lessonReplay;
-            if (i != 0 && (!(i & 0x8000) || !(gStageRunFlags & 2))) {
-                s368 = gStageIndex;
-                s330 = gStageRunFlags;
-                StageLoop((i & 0xFF) | 0x3000);
+            if (i != 0 && (!(i & STAGE_LESSON_FIRST_TRY) || !(gStageRunFlags & STAGE_RUN_RETRY))) {
+                short savedStage = gStageIndex;
+                short savedRunFlags = gStageRunFlags;
+
+                StageLoop((i & STAGE_MODE_NUMBER_MASK) | STAGE_MODE_LESSON);
                 SetDispMask(0);
-                gStageIndex = s368;
+                gStageIndex = savedStage;
                 gStageFlags = 0;
-                gStageRunFlags = s330;
+                gStageRunFlags = savedRunFlags;
             }
         }
         if (gStageMusic != gStageDefs[gStageIndex].music) {
-            MusicFadeOut();
+            MusicFadeOut(); /* the original passes no speed here */
         }
         BackgroundLoadTextures(gStageDefs[gStageIndex].area);
         gStageFrameCount = 0;
-        gStageFlags = (gStageFlags & 0x3900) | 0x8000;
+        gStageFlags = (gStageFlags & STAGE_FLAG_MODE_MASK) | STAGE_FLAG_RUNNING;
         RandomInitFromStage();
         gTimeLeftMinutes = gStageDefs[gStageIndex].timeMinutes;
         gTimeLeftSeconds = gStageDefs[gStageIndex].timeSeconds;
@@ -158,7 +205,7 @@ int StageLoop(short mode) {
         BackgroundLoad(gStageDefs[gStageIndex].area);
         gMapFileName[3] = gStageIndex;
         file = FileLoadUnpacked(gMapFileName, 0);
-        MapLoadCollision(buf, file);
+        MapLoadCollision(mapBuffer, file);
         MapLoadLayers(file);
         DataUnpackFree(file);
         VramAllocInit();
@@ -171,32 +218,34 @@ int StageLoop(short mode) {
         MapScanAttributes();
         ObjectLoadGraphics();
         GimmickLoadSprites();
-        if (!(gStageFlags & 0x3900)) {
+        /* load the staff roll when the first or second exit leads to the ending */
+        if (!(gStageFlags & STAGE_FLAG_MODE_MASK)) {
             for (i = 0; i < 2; i++) {
-                if (gStageDefs[gStageIndex].exits[i] == -2) {
+                if (gStageDefs[gStageIndex].exits[i] == STAGE_EXIT_ENDING) {
                     break;
                 }
             }
             if (i < 2) {
-                RECT r;
-                u32 line[24];
+                RECT lineRect;
+                u_long line[STAFF_ROLL_BYTES_PER_LINE / 4];
 
                 if (gStaffRollImage) {
                     DataUnpackFree(gStaffRollImage);
                 }
                 gStaffRollImage = FileLoadUnpacked(sStaffRollFileName, 0);
                 gStaffRollRect = *ClutAlloc(0x10);
-                LoadImage(&gStaffRollRect, gStaffRollImage + 0x14);
-                gPlayTimeSeconds[1] = GetClut(gStaffRollRect.x, gStaffRollRect.y);
-                gStaffRollRect = *VramAlloc(0xC0, 0xF0, 0);
-                r = gStaffRollRect;
-                r.h = 1;
-                for (i = 0; i < 24; i++) {
+                LoadImage(&gStaffRollRect, gStaffRollImage + TIM4_CLUT_OFFSET);
+                gPlayTimeSeconds[1] = GetClut(gStaffRollRect.x, gStaffRollRect.y); /* CLUT of the staff roll */
+                gStaffRollRect = *VramAlloc(STAFF_ROLL_WIDTH, STAFF_ROLL_WINDOW_LINES, 0);
+                lineRect = gStaffRollRect;
+                lineRect.h = 1;
+                /* fill the window with color 15 */
+                for (i = 0; i < STAFF_ROLL_BYTES_PER_LINE / 4; i++) {
                     line[i] = -1;
                 }
-                for (i = 0; i < 240; i++) {
-                    r.y = gStaffRollRect.y + i;
-                    LoadImage(&r, line);
+                for (i = 0; i < STAFF_ROLL_WINDOW_LINES; i++) {
+                    lineRect.y = gStaffRollRect.y + i;
+                    LoadImage(&lineRect, line);
                 }
                 DrawSync(0);
             }
@@ -212,10 +261,10 @@ int StageLoop(short mode) {
         RopeUpdateMain();
         ObjectUpdateAll();
         ConveyorPaletteUpdate();
-        if (gStageFlags & 0x3100) {
+        if (gStageFlags & STAGE_FLAG_PLAYBACK_MASK) {
             ReplayBegin(mode);
         } else {
-            ReplayBegin(-1);
+            ReplayBegin(STAGE_MODE_NEW_GAME);
         }
         gStageEndTimer = 0;
         i = gStageDefs[gStageIndex].music;
@@ -223,11 +272,8 @@ int StageLoop(short mode) {
             gStageMusic = i;
             MusicPlay(i);
         }
-        SetDefDispEnv(&gDispEnvs[0], 0, 0, 0x140, 0xF0);
-        SetDefDispEnv(&gDispEnvs[1], 0, 0xF0, 0x140, 0xF0);
-        SetDefDrawEnv(&gDrawEnvs[0], 0, 8, 0x140, 0xE0);
-        SetDefDrawEnv(&gDrawEnvs[1], 0, 0xF8, 0x140, 0xE0);
-        if (gStageFlags & 0x100) {
+        ScreenSetup(SCREEN_WIDTH);
+        if (gStageFlags & STAGE_FLAG_LESSON) {
             gDrawEnvs[1].isbg = 1;
             gDrawEnvs[0].isbg = 1;
             setRGB0(&gDrawEnvs[0], 0, 0, 0);
@@ -240,89 +286,77 @@ int StageLoop(short mode) {
         PutDispEnv(&gDispEnvs[0]);
         PutDrawEnv(&gDrawEnvs[0]);
         gDrawBufferIndex = 0;
-        ClearOTag(&gOrderingTables[0], 0x50);
-        ClearOTag(&gOrderingTables[1], 0x50);
+        ClearOTag(gOrderingTables[0].ot, OT_LENGTH);
+        ClearOTag(gOrderingTables[1].ot, OT_LENGTH);
         SetDispMask(1);
         {
-            s16 text[8];
+            short text[8];
 
-            cx = gCameraX;
-            cy = gCameraY;
-            x = gPlayer.pixelX - 0xA0;
-            if (x > gMapPixelWidth - 0x140) {
-                x = gMapPixelWidth - 0x140;
+            /* introduction: scroll to the player with "FIELD n" blinking */
+            fromX = gCameraX;
+            fromY = gCameraY;
+            startX = gPlayer.pixelX - SCREEN_WIDTH / 2;
+            if (startX > gMapPixelWidth - SCREEN_WIDTH) {
+                startX = gMapPixelWidth - SCREEN_WIDTH;
             }
-            if (x < 0) {
-                x = 0;
+            if (startX < 0) {
+                startX = 0;
             }
-            y = gPlayer.pixelY - 0x70;
-            if (y > gMapPixelHeight - 0xE0) {
-                y = gMapPixelHeight - 0xE0;
+            startY = gPlayer.pixelY - SCREEN_HEIGHT / 2;
+            if (startY > gMapPixelHeight - SCREEN_HEIGHT) {
+                startY = gMapPixelHeight - SCREEN_HEIGHT;
             }
-            if (y < 0) {
-                y = 0;
+            if (startY < 0) {
+                startY = 0;
             }
-            n = MathLength2D(x - cx, y - cy);
-            if (n < 0x300) {
-                n = n / 6;
+            scrollFrames = MathLength2D(startX - fromX, startY - fromY);
+            if (scrollFrames < INTRO_FRAMES * INTRO_SCROLL_SPEED) {
+                scrollFrames = scrollFrames / INTRO_SCROLL_SPEED;
             } else {
-                n = 0x80;
+                scrollFrames = INTRO_FRAMES;
             }
-            text[0] = 0x8126;
-            text[1] = 0x8129;
-            text[2] = 0x8125;
-            text[3] = 0x812C;
-            text[4] = 0x8124;
-            text[5] = 0;
+            text[0] = HUD_WIDE_CHAR('F', 1);
+            text[1] = HUD_WIDE_CHAR('I', 1);
+            text[2] = HUD_WIDE_CHAR('E', 1);
+            text[3] = HUD_WIDE_CHAR('L', 1);
+            text[4] = HUD_WIDE_CHAR('D', 1);
+            text[5] = 0; /* space */
             i = gStageDefs[gStageIndex].fieldNumber;
             if (i < 10) {
-                text[6] = i + 0x8510;
-                tx = 7;
+                text[6] = HUD_WIDE_CHAR('0', 5) + i;
+                textLength = 7;
             } else {
-                tx = 8;
-                text[6] = i / 10 + 0x510;
-                text[7] = i % 10 + 0x510;
+                textLength = 8;
+                text[6] = HUD_CHAR('0', 5) + i / 10;
+                text[7] = HUD_CHAR('0', 5) + i % 10;
             }
             gPadHeld = -1;
             gPadPressed = 0;
-            if (!(gStageFlags & 0x3100)) {
-                for (i = 0; i < 0x80; i++) {
-                    gStageFlags |= 1;
-                    gFrameCpuTime = VSync(1);
-                    DrawSync(0);
-                    gFlipEnabled = 1;
-                    v = VSync(0);
-                    gFlipEnabled = 0;
-                    gFrameTotalTime = v;
-                    gDrawBufferIndex = (gDrawBufferIndex == 0);
-                    ClearOTag(&gOrderingTables[gDrawBufferIndex], 0x50);
+            if (!(gStageFlags & STAGE_FLAG_PLAYBACK_MASK)) {
+                for (i = 0; i < INTRO_FRAMES; i++) {
+                    gStageFlags |= STAGE_FLAG_FROZEN;
+                    FrameStart();
                     pad = gPadRaw;
-                    gPadPressed = pad & ~((int)gPadHeld);
+                    gPadPressed = pad & ~gPadHeld;
                     gPadHeld = pad;
-                    if (((int)gPadPressed) & 0x8F0) {
+                    if (gPadPressed & (PAD_START | PAD_CONFIRM | PAD_CANCEL | PAD_CIRCLE | PAD_TRIANGLE)) {
                         break;
                     }
-                    if (i < n) {
-                        gCameraX = cx + (x - cx) * i / n;
-                        gCameraY = cy + (y - cy) * i / n;
+                    if (i < scrollFrames) {
+                        gCameraX = fromX + (startX - fromX) * i / scrollFrames;
+                        gCameraY = fromY + (startY - fromY) * i / scrollFrames;
                     } else {
-                        gCameraX = x;
-                        gCameraY = y;
+                        gCameraX = startX;
+                        gCameraY = startY;
                     }
                     if (i & 0x10) {
-                        HudSetMessage(text, tx, 1);
+                        HudSetMessage(text, textLength, 1);
                     }
-                    MapDrawAll();
-                    PlayerDrawAll();
-                    ObjectDrawAll();
-                    GimmickDrawAll();
-                    BackgroundDraw();
-                    WaterDraw();
-                    HudDraw();
+                    StageDraw();
                 }
             }
-            gCameraX = x;
-            gCameraY = y;
+            gCameraX = startX;
+            gCameraY = startY;
             PlayerMaskHeldPad();
             gPadHeld = -1;
             gPadPressed = 0;
@@ -332,65 +366,49 @@ int StageLoop(short mode) {
                 DebugFrameStub(gGameRunning);
                 if (gGameRunning) {
                     gStageFrameCount++;
-                    gStageFlags &= ~1;
+                    gStageFlags &= ~STAGE_FLAG_FROZEN;
                 } else {
-                    gStageFlags |= 1;
+                    gStageFlags |= STAGE_FLAG_FROZEN;
                 }
-                gFrameCpuTime = VSync(1);
-                DrawSync(0);
-                gFlipEnabled = 1;
-                v = VSync(0);
-                gFlipEnabled = 0;
-                gFrameTotalTime = v;
-                gDrawBufferIndex = (gDrawBufferIndex == 0);
-                ClearOTag(&gOrderingTables[gDrawBufferIndex], 0x50);
+                FrameStart();
                 pad = gPadRaw;
                 gLivePadPressed = pad & ~gLivePadHeld;
                 gLivePadHeld = pad;
-                if (gLivePadPressed & 0x800) {
-                    if (gStageFlags & 0x2000) {
-                        if (gStaffRollImage) {
-                            DataUnpackFree(gStaffRollImage);
-                            gStaffRollImage = 0;
-                        }
-                        MusicPlay(-1);
+                if (gLivePadPressed & PAD_START) {
+                    if (gStageFlags & STAGE_FLAG_DEMO) {
+                        StaffRollFree();
+                        MusicPlay(MUSIC_NONE);
                         SoundStopAllSe();
                         DrawSync(0);
                         return -1;
                     }
-                    if (!(gStageFlags & 0x2300)) {
+                    if (!(gStageFlags & (STAGE_FLAG_DEMO | STAGE_FLAG_ENDING | STAGE_FLAG_LESSON))) {
                         gGameRunning ^= 1;
-                        SoundPlaySe(0x16);
+                        SoundPlaySe(SE_PAUSE);
                         MusicSetPauseVolume(gGameRunning & 1);
                     }
                 }
                 pad = gPadRaw;
-                if (gGameRunning && (gStageFlags & 0x3100)) {
-                    v = ReplayReadPad();
-                    pad = (pad & 0xF00) | (v & 0xF0FF);
-                    if (v == -1) {
-                        if (gStaffRollImage) {
-                            DataUnpackFree(gStaffRollImage);
-                            gStaffRollImage = 0;
-                        }
-                        if (!(gStageFlags & 0x100)) {
-                            MusicPlay(-1);
+                if (gGameRunning && (gStageFlags & STAGE_FLAG_PLAYBACK_MASK)) {
+                    recordedPad = ReplayReadPad();
+                    pad = (pad & REPLAY_LIVE_PAD_MASK) | (recordedPad & REPLAY_PAD_MASK);
+                    if (recordedPad == -1) {
+                        StaffRollFree();
+                        if (!(gStageFlags & STAGE_FLAG_LESSON)) {
+                            MusicPlay(MUSIC_NONE);
                         }
                         SoundStopAllSe();
                         DrawSync(0);
                         return -1;
                     }
                 }
-                gPadPressed = pad & ~((int)gPadHeld);
+                gPadPressed = pad & ~gPadHeld;
                 gPadHeld = pad;
-                if (gGameRunning && !(gStageFlags & 0x3100)) {
-                    ReplayRecordPad(pad & 0xF0FF);
+                if (gGameRunning && !(gStageFlags & STAGE_FLAG_PLAYBACK_MASK)) {
+                    ReplayRecordPad(pad & REPLAY_PAD_MASK);
                 }
-                if ((gPadRaw & 0x8C0) && (gStageFlags & 0x100)) {
-                    if (gStaffRollImage) {
-                        DataUnpackFree(gStaffRollImage);
-                        gStaffRollImage = 0;
-                    }
+                if ((gPadRaw & (PAD_START | PAD_CONFIRM | PAD_CANCEL)) && (gStageFlags & STAGE_FLAG_LESSON)) {
+                    StaffRollFree();
                     SoundStopAllSe();
                     DrawSync(0);
                     return -1;
@@ -403,7 +421,7 @@ int StageLoop(short mode) {
                     ConveyorPaletteUpdate();
                     EnemySpawnUpdate();
                     WaterAdvance();
-                    if (!(gStageFlags & 0x3D00)) {
+                    if (!(gStageFlags & (STAGE_FLAG_MODE_MASK | STAGE_FLAG_CLOCK_STOPPED))) {
                         if (++gPlayTimeFrames >= 60) {
                             gPlayTimeFrames = 0;
                             if (++gPlayTimeSeconds[0] >= 60) {
@@ -419,18 +437,18 @@ int StageLoop(short mode) {
                     if (--gTimerBlinkCount < 0) {
                         gTimerBlinkCount = 59;
                     }
-                    if (!(gStageFlags & 0x400)) {
+                    if (!(gStageFlags & STAGE_FLAG_CLOCK_STOPPED)) {
                         if (--gTimeLeftFrames < 0) {
                             gTimeLeftFrames = 59;
                             if (gTimeLeftMinutes == 0) {
                                 if (gTimeLeftSeconds < 11) {
-                                    SoundPlaySe(0x11);
+                                    SoundPlaySe(SE_TIME_COUNTDOWN);
                                 }
                                 if (gTimeLeftSeconds == 20) {
-                                    SoundPlaySe(0x12);
+                                    SoundPlaySe(SE_TIME_WARNING);
                                 }
                                 if (gTimeLeftSeconds == 30) {
-                                    SoundPlaySe(0x12);
+                                    SoundPlaySe(SE_TIME_WARNING);
                                 }
                             }
                             if (--gTimeLeftSeconds < 0) {
@@ -439,9 +457,9 @@ int StageLoop(short mode) {
                                     gTimeLeftFrames = 0;
                                     gTimeLeftSeconds = 0;
                                     gTimeLeftMinutes = 0;
-                                    HudSetMessage(kTextTimeUp, 7, 0xB4);
-                                    PlayerStartDeath(&gPlayer, 4);
-                                    gStageFlags |= 0x400;
+                                    HudSetMessage(kTextTimeUp, 7, 180);
+                                    PlayerStartDeath(&gPlayer, DEATH_BY_TIME);
+                                    gStageFlags |= STAGE_FLAG_CLOCK_STOPPED;
                                 }
                             }
                         }
@@ -452,7 +470,7 @@ int StageLoop(short mode) {
                         }
                     }
                 } else {
-                    if (!(((int)gPadHeld) & 0xF)) {
+                    if (!(gPadHeld & (PAD_L1 | PAD_R1 | PAD_L2 | PAD_R2))) {
                         HudSetMessage(kTextPause, 5, 1);
                     }
                 }
@@ -461,65 +479,57 @@ int StageLoop(short mode) {
                 PlayerDrawAll();
                 ObjectDrawAll();
                 GimmickDrawAll();
-                if (!(gStageFlags & 0x100)) {
+                if (!(gStageFlags & STAGE_FLAG_LESSON)) {
                     BackgroundDraw();
                     WaterDraw();
                     HudDraw();
                 }
-                if (!gGameRunning && (((int)gPadPressed) & 0x100)) {
-                    switch (gStageFlags & 0x3900) {
+                if (!gGameRunning && (gPadPressed & PAD_SELECT)) {
+                    switch (gStageFlags & STAGE_FLAG_MODE_MASK) {
                     default:
-                        if (MenuRunMode(1, StageDrawFrozenFrame)) {
-                            ReplayEndRecording(0);
-                            if (gStaffRollImage) {
-                                DataUnpackFree(gStaffRollImage);
-                                gStaffRollImage = 0;
-                            }
-                            MusicPlay(-1);
+                        if (MenuRunMode(MENU_MODE_PAUSE_GAME, StageDrawFrozenFrame)) {
+                            ReplayEndRecording(REPLAY_RESULT_ABORTED);
+                            StaffRollFree();
+                            MusicPlay(MUSIC_NONE);
                             SoundStopAllSe();
-                            gStageFlags |= 0x80;
+                            gStageFlags |= STAGE_FLAG_QUIT;
                             DrawSync(0);
                             return -1;
                         }
                         break;
-                    case 0x800:
-                        if (MenuRunMode(1, StageDrawFrozenFrame)) {
-                            if (gStaffRollImage) {
-                                DataUnpackFree(gStaffRollImage);
-                                gStaffRollImage = 0;
-                            }
-                            MusicPlay(-1);
+                    case STAGE_FLAG_PRACTICE:
+                        if (MenuRunMode(MENU_MODE_PAUSE_GAME, StageDrawFrozenFrame)) {
+                            StaffRollFree();
+                            MusicPlay(MUSIC_NONE);
                             SoundStopAllSe();
-                            gStageFlags |= 0x80;
+                            gStageFlags |= STAGE_FLAG_QUIT;
                             DrawSync(0);
                             return -1;
                         }
                         break;
-                    case 0x1000:
-                        if (MenuRunMode(2, StageDrawFrozenFrame)) {
-                            if (gStaffRollImage) {
-                                DataUnpackFree(gStaffRollImage);
-                                gStaffRollImage = 0;
-                            }
-                            MusicPlay(-1);
+                    case STAGE_FLAG_REPLAY:
+                        if (MenuRunMode(MENU_MODE_PAUSE_REPLAY, StageDrawFrozenFrame)) {
+                            StaffRollFree();
+                            MusicPlay(MUSIC_NONE);
                             SoundStopAllSe();
-                            gStageFlags |= 0x80;
+                            gStageFlags |= STAGE_FLAG_QUIT;
                             DrawSync(0);
                             return -1;
                         }
                         break;
                     }
                 }
-                if (!(gStageFlags & 0x8000) && gStageEndTimer == 0) {
+                if (!(gStageFlags & STAGE_FLAG_RUNNING) && gStageEndTimer == 0) {
                     gStageEndTimer = 120;
-                    if (!(gStageFlags & 0x3100)) {
-                        ReplayEndRecording((gStageFlags & 0x4000) ? 2 : 1);
+                    if (!(gStageFlags & STAGE_FLAG_PLAYBACK_MASK)) {
+                        ReplayEndRecording((gStageFlags & STAGE_FLAG_CLEARED) ? REPLAY_RESULT_CLEARED
+                                                                              : REPLAY_RESULT_FAILED);
                     }
-                    if (!(gStageFlags & 0x3900)) {
-                        if (gStageFlags & 0x4000) {
+                    if (!(gStageFlags & STAGE_FLAG_MODE_MASK)) {
+                        if (gStageFlags & STAGE_FLAG_CLEARED) {
                             if (gStageDefs[gStageIndex].exits[gPlayer.exitIndex] < 0) {
                                 gStageEndTimer = 1;
-                                gStageFlags |= 0x200;
+                                gStageFlags |= STAGE_FLAG_ENDING;
                             }
                         } else if (gPlayer.lives == 0) {
                             gStageEndTimer = 150;
@@ -528,176 +538,174 @@ int StageLoop(short mode) {
                     }
                 }
             }
-            if ((gStageFlags & 0xF980) == 0x4000
+            /* ending of the normal game: the staff roll moves over the stage, which goes on without the player */
+            if ((gStageFlags & (STAGE_FLAG_RUNNING | STAGE_FLAG_CLEARED | STAGE_FLAG_MODE_MASK | STAGE_FLAG_QUIT))
+                    == STAGE_FLAG_CLEARED
                 && gStageDefs[gStageIndex].exits[gPlayer.exitIndex] < 0) {
-                SPRT s1[2];
-                SPRT s2[2];
-                RECT r2;
-                DR_MODE dm[2];
+                SPRT upper[2];
+                SPRT lower[2];
+                RECT lineRect;
+                DR_MODE drawMode[2];
                 TILE tile[2];
-                short vx;
-                u16 vy;
-                short l;
-                short j;
+                short rollX;
+                u_short rollV;
+                short isOddFrame;
+                short step;
+                short time;
+                short oldTopLine;
+                short h;
 
-                vx = gStaffRollRect.x;
-                vy = gStaffRollRect.y;
+                rollX = gStaffRollRect.x;
+                rollV = gStaffRollRect.y;
                 for (i = 0; i < 2; i++) {
-                    SetSprt(&s1[i]);
-                    SetShadeTex(&s1[i], 1);
-                    setXY0(&s1[i], 0x40, 0);
-                    setWH(&s1[i], 0xC0, 0);
-                    setUV0(&s1[i], (vx - (vx & 0xFFC0)) * 4, vy);
-                    s1[i].clut = gPlayTimeSeconds[1];
-                    s2[i] = s1[i];
-                    SetDrawMode(&dm[i], 0, 0, GetTPage(0, 2, vx & 0xFFC0, vy & 0xFF00), 0);
+                    SetSprt(&upper[i]);
+                    SetShadeTex(&upper[i], 1);
+                    setXY0(&upper[i], (SCREEN_WIDTH - STAFF_ROLL_WIDTH) / 2, 0);
+                    setWH(&upper[i], STAFF_ROLL_WIDTH, 0);
+                    setUV0(&upper[i], (rollX - (rollX & 0xFFC0)) * 4, rollV);
+                    upper[i].clut = gPlayTimeSeconds[1];
+                    lower[i] = upper[i];
+                    SetDrawMode(&drawMode[i], 0, 0, GetTPage(0, 2, rollX & 0xFFC0, rollV & 0xFF00), 0);
                     SetTile(&tile[i]);
                     setXY0(&tile[i], 0, 0);
-                    setWH(&tile[i], 0x140, 0xE0);
+                    setWH(&tile[i], SCREEN_WIDTH, SCREEN_HEIGHT);
                     SetShadeTex(&tile[i], 0);
                     SetSemiTrans(&tile[i], 1);
                     setRGB0(&tile[i], 0, 0, 0);
                 }
-                vy &= 0xFF;
-                j = -0xB6;
-                k = 0;
-                l = 0;
-                r2 = gStaffRollRect;
-                r2.h = 1;
+                rollV &= 0xFF;
+                step = STAFF_ROLL_START_STEP;
+                topLine = 0;
+                isOddFrame = 0;
+                lineRect = gStaffRollRect;
+                lineRect.h = 1;
                 for (;;) {
                     DebugFrameStub(gGameRunning);
                     gStageFrameCount++;
                     gFrameCpuTime = VSync(1);
                     gFlipEnabled = 1;
-                    v = VSync(0);
+                    time = VSync(0);
                     gFlipEnabled = 0;
-                    gFrameTotalTime = v;
+                    gFrameTotalTime = time;
                     gDrawBufferIndex = (gDrawBufferIndex == 0);
-                    ClearOTag(&gOrderingTables[gDrawBufferIndex], 0x50);
+                    ClearOTag(gOrderingTables[gDrawBufferIndex].ot, OT_LENGTH);
                     pad = gPadRaw;
-                    gPadPressed = pad & ~((int)gPadHeld);
+                    gPadPressed = pad & ~gPadHeld;
                     gPadHeld = pad;
-                    if (((int)gPadPressed) & 0x800) {
+                    if (gPadPressed & PAD_START) {
                         break;
                     }
                     GimmickUpdateAll();
                     ObjectUpdateAll();
                     ConveyorPaletteUpdate();
                     EnemySpawnUpdate();
-                    MapDrawAll();
-                    PlayerDrawAll();
-                    ObjectDrawAll();
-                    GimmickDrawAll();
-                    BackgroundDraw();
-                    WaterDraw();
-                    HudDraw();
-                    d = k;
-                    if (j >= 0) {
-                        if (l == 0) {
-                            if (++k >= 240) {
-                                k = 0;
+                    StageDraw();
+                    oldTopLine = topLine;
+                    if (step >= 0) {
+                        if (isOddFrame == 0) {
+                            if (++topLine >= STAFF_ROLL_WINDOW_LINES) {
+                                topLine = 0;
                             }
                         }
-                        if (d != k) {
-                            i = k + 0xE0;
-                            if (i >= 240) {
-                                i = k - 0x10;
+                        if (oldTopLine != topLine) { /* load the line that comes in at the lower edge */
+                            i = topLine + SCREEN_HEIGHT;
+                            if (i >= STAFF_ROLL_WINDOW_LINES) {
+                                i = topLine - (STAFF_ROLL_WINDOW_LINES - SCREEN_HEIGHT);
                             }
-                            r2.y = gStaffRollRect.y + i;
-                            if (j < 0x578) {
-                                LoadImage(&r2, &gStaffRollImage[j * 0x60 + 0x40]);
-                            } else {
-                                LoadImage(&r2, gStaffRollImage + 0x40);
+                            lineRect.y = gStaffRollRect.y + i;
+                            if (step < STAFF_ROLL_IMAGE_LINES) {
+                                LoadImage(&lineRect,
+                                          &gStaffRollImage[step * STAFF_ROLL_BYTES_PER_LINE + TIM4_PIXEL_OFFSET]);
+                            } else { /* the first line again */
+                                LoadImage(&lineRect, gStaffRollImage + TIM4_PIXEL_OFFSET);
                             }
                         }
-                        setRGB0(&tile[gDrawBufferIndex], 0x40, 0x40, 0x40);
-                        h = 240 - k;
-                        if (h < 0xE0) {
-                            s1[gDrawBufferIndex].v0 = vy + k;
-                            s1[gDrawBufferIndex].h = h;
-                            s2[gDrawBufferIndex].y0 = h;
-                            s2[gDrawBufferIndex].h = 0xE0 - h;
-                            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[0x4F], &s1[gDrawBufferIndex]);
-                            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[0x4F], &s2[gDrawBufferIndex]);
-                            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[0x4F], &tile[gDrawBufferIndex]);
-                            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[0x4F], &dm[gDrawBufferIndex]);
+                        setRGB0(&tile[gDrawBufferIndex], STAFF_ROLL_SHADE, STAFF_ROLL_SHADE, STAFF_ROLL_SHADE);
+                        h = STAFF_ROLL_WINDOW_LINES - topLine;
+                        if (h < SCREEN_HEIGHT) { /* the window ends on the screen: go on at its start */
+                            upper[gDrawBufferIndex].v0 = rollV + topLine;
+                            upper[gDrawBufferIndex].h = h;
+                            lower[gDrawBufferIndex].y0 = h;
+                            lower[gDrawBufferIndex].h = SCREEN_HEIGHT - h;
+                            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[OT_FRONT], &upper[gDrawBufferIndex]);
+                            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[OT_FRONT], &lower[gDrawBufferIndex]);
+                            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[OT_FRONT], &tile[gDrawBufferIndex]);
+                            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[OT_FRONT], &drawMode[gDrawBufferIndex]);
                         } else {
-                            s1[gDrawBufferIndex].v0 = vy + k;
-                            s1[gDrawBufferIndex].h = 0xE0;
-                            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[0x4F], &s1[gDrawBufferIndex]);
-                            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[0x4F], &tile[gDrawBufferIndex]);
-                            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[0x4F], &dm[gDrawBufferIndex]);
+                            upper[gDrawBufferIndex].v0 = rollV + topLine;
+                            upper[gDrawBufferIndex].h = SCREEN_HEIGHT;
+                            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[OT_FRONT], &upper[gDrawBufferIndex]);
+                            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[OT_FRONT], &tile[gDrawBufferIndex]);
+                            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[OT_FRONT], &drawMode[gDrawBufferIndex]);
                         }
                     } else {
-                        i = j * 2 + 0xB8;
+                        i = step * 2 + STAFF_ROLL_FADE_START;
                         if (i < 0) {
                             i = 0;
                         }
-                        if (i >= 0x40) {
-                            i = 0x40;
+                        if (i >= STAFF_ROLL_SHADE) {
+                            i = STAFF_ROLL_SHADE;
                         }
                         setRGB0(&tile[gDrawBufferIndex], i, i, i);
-                        AddPrim(&gOrderingTables[gDrawBufferIndex].ot[0x4F], &tile[gDrawBufferIndex]);
-                        AddPrim(&gOrderingTables[gDrawBufferIndex].ot[0x4F], &dm[gDrawBufferIndex]);
+                        AddPrim(&gOrderingTables[gDrawBufferIndex].ot[OT_FRONT], &tile[gDrawBufferIndex]);
+                        AddPrim(&gOrderingTables[gDrawBufferIndex].ot[OT_FRONT], &drawMode[gDrawBufferIndex]);
                     }
-                    if (++l >= 2) {
-                        l = 0;
-                        if (++j >= 0x6D0) {
+                    if (++isOddFrame >= 2) {
+                        isOddFrame = 0;
+                        if (++step >= STAFF_ROLL_END_STEP) {
                             break;
                         }
-                        if (j == 0x61C) {
+                        if (step == STAFF_ROLL_MUSIC_END_STEP) {
                             MusicFadeOut(0);
                         }
                     }
                 }
-                gStageRunFlags |= 0x8000;
+                gStageRunFlags |= STAGE_RUN_COMPLETED;
             }
             SoundStopAllSe();
             SetDispMask(0);
             DrawSync(0);
             CameraSaveRatio();
-            if (!(gStageFlags & 0x3100)) {
-                ReplayEndRecording((gStageFlags & 0x4000) ? 2 : 1);
-                if ((gStageFlags & 0x4080) == 0x4000) {
-                    StageDef *p = &gStageDefs[gStageIndex];
+            if (!(gStageFlags & STAGE_FLAG_PLAYBACK_MASK)) {
+                ReplayEndRecording((gStageFlags & STAGE_FLAG_CLEARED) ? REPLAY_RESULT_CLEARED : REPLAY_RESULT_FAILED);
+                if ((gStageFlags & (STAGE_FLAG_CLEARED | STAGE_FLAG_QUIT)) == STAGE_FLAG_CLEARED) {
+                    StageDef *stage = &gStageDefs[gStageIndex];
+                    short difference;
 
-                    d = gTimeLeftMinutes - p->bestMinutes;
-                    if (d == 0) {
-                        d = gTimeLeftSeconds - p->bestSeconds;
-                        if (d == 0) {
-                            d = gTimeLeftFrames - p->bestFrames;
+                    difference = gTimeLeftMinutes - stage->bestMinutes;
+                    if (difference == 0) {
+                        difference = gTimeLeftSeconds - stage->bestSeconds;
+                        if (difference == 0) {
+                            difference = gTimeLeftFrames - stage->bestFrames;
                         }
                     }
-                    if (d >= 0) {
-                        p->bestMinutes = gTimeLeftMinutes;
-                        p->bestSeconds = gTimeLeftSeconds;
-                        p->bestFrames = gTimeLeftFrames;
+                    if (difference >= 0) {
+                        stage->bestMinutes = gTimeLeftMinutes;
+                        stage->bestSeconds = gTimeLeftSeconds;
+                        stage->bestFrames = gTimeLeftFrames;
                     }
                 }
             }
-            if (gStaffRollImage) {
-                DataUnpackFree(gStaffRollImage);
-                gStaffRollImage = 0;
-            }
-            if (gStageFlags & 0x3980) {
+            StaffRollFree();
+            if (gStageFlags & (STAGE_FLAG_MODE_MASK | STAGE_FLAG_QUIT)) {
                 break;
             }
-            gStageRunFlags |= 2;
-            if (gStageFlags & 0x4000) {
-                StageDef *p;
-                short ev;
+            gStageRunFlags |= STAGE_RUN_RETRY;
+            if (gStageFlags & STAGE_FLAG_CLEARED) {
+                StageDef *stage = &gStageDefs[gStageIndex];
+                short picture;
+                short exit;
 
-                p = &gStageDefs[gStageIndex];
-                k = gPlayer.exitIndex;
-                p->clearedExits |= 1 << k;
-                i = p->exits[k];
+                exit = gPlayer.exitIndex;
+                stage->clearedExits |= 1 << exit;
+                i = stage->exits[exit];
                 if (i < 0) {
                     break;
                 }
-                ev = gStageDefs[gStageIndex].exitPictures[k];
-                if (ev != 0) {
+                picture = gStageDefs[gStageIndex].exitPictures[exit];
+                if (picture != 0) {
                     ScreenClear();
-                    switch (ev) {
+                    switch (picture) {
                     case 1:
                         ExitPictureShow(0);
                         break;
@@ -716,7 +724,7 @@ int StageLoop(short mode) {
                     }
                     MusicFadeOut(2);
                     SetDispMask(0);
-                    gStageMusic = -1;
+                    gStageMusic = MUSIC_NOT_LOADED;
                 }
                 gStageIndex = i;
                 gStageRunFlags = 0;
@@ -725,18 +733,15 @@ int StageLoop(short mode) {
             }
         }
     }
-    if (gStaffRollImage) {
-        DataUnpackFree(gStaffRollImage);
-        gStaffRollImage = 0;
-    }
-    MusicPlay(-1);
+    StaffRollFree();
+    MusicPlay(MUSIC_NONE);
     SoundStopAllSe();
-    if (!(gStageFlags & 0x3900)) {
+    if (!(gStageFlags & STAGE_FLAG_MODE_MASK)) {
         GameOverRun();
         SetDispMask(0);
         ScreenClear();
-        RankingEnter((u8)gPlayTimeMinutes, (u8)gPlayTimeSeconds[0], (u8)gPlayTimeFrames,
-                      (gStageRunFlags & 0x8000) ? -1 : gStageDefs[gStageIndex].fieldNumber);
+        RankingEnter(gPlayTimeMinutes, gPlayTimeSeconds[0], gPlayTimeFrames,
+                     (gStageRunFlags & STAGE_RUN_COMPLETED) ? -1 : gStageDefs[gStageIndex].fieldNumber);
         SetDispMask(0);
         ScreenClear();
     }
@@ -744,90 +749,81 @@ int StageLoop(short mode) {
     return 0;
 }
 
+/* Game over screen: three pictures in turn, 8 frames each, with an XA track.
+   Ends after GAME_OVER_FRAMES or with START. */
 void GameOverRun(void) {
     RECT r;
     SPRT spr[2];
-    DR_MODE dm[2];
+    DR_MODE drawMode[2];
     short i;
     short frame;
-    short n;
-    short v;
-    int k;
-    s16 (*tbl)[2];
-    int *file;
+    short timer;
+    int picture;
+    short (*positions)[2];
+    int *file; /* offsets of the TIMs */
 
     SetDispMask(0);
     ScreenClear();
     file = FileLoad(sGameOverFileName, 0);
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < GAME_OVER_PICTURES; i++) {
         r.x = kGameOverImagePos[i][0];
         r.y = kGameOverImagePos[i][1];
-        r.w = 0x100;
-        r.h = 0xE0;
-        LoadImage(&r, (char *)file + file[i] + 0x14);
+        r.w = GAME_OVER_WIDTH;
+        r.h = SCREEN_HEIGHT;
+        LoadImage(&r, (char *)file + file[i] + TIM16_PIXEL_OFFSET);
     }
     FileRelease(file);
-    SetDefDispEnv(&gDispEnvs[0], 0, 0, 0x100, 0xF0);
-    SetDefDispEnv(&gDispEnvs[1], 0, 0xF0, 0x100, 0xF0);
-    SetDefDrawEnv(&gDrawEnvs[0], 0, 8, 0x100, 0xE0);
-    SetDefDrawEnv(&gDrawEnvs[1], 0, 0xF8, 0x100, 0xE0);
+    ScreenSetup(GAME_OVER_WIDTH);
     gDrawEnvs[1].isbg = 0;
     gDrawEnvs[0].isbg = 0;
     gDrawBufferIndex = 0;
-    ClearOTag(&gOrderingTables[0], 0x50);
-    ClearOTag(&gOrderingTables[1], 0x50);
-    XaPlayTrack(0);
+    ClearOTag(gOrderingTables[0].ot, OT_LENGTH);
+    ClearOTag(gOrderingTables[1].ot, OT_LENGTH);
+    XaPlayTrack(XA_GAME_OVER);
     SetDispMask(1);
     frame = 0;
-    n = 0;
+    timer = 0;
     gPadHeld = -1;
     do {
-        gFrameCpuTime = VSync(1);
-        DrawSync(0);
-        gFlipEnabled = 1;
-        v = VSync(0);
-        gFlipEnabled = 0;
-        gFrameTotalTime = v;
-        gDrawBufferIndex = (gDrawBufferIndex == 0);
-        ClearOTag(&gOrderingTables[gDrawBufferIndex], 0x50);
-        n++;
-        gPadPressed = gPadRaw & ~((int)gPadHeld);
+        FrameStart();
+        timer++;
+        gPadPressed = gPadRaw & ~gPadHeld;
         gPadHeld = gPadRaw;
-        if (n >= 24) {
-            n = 0;
+        if (timer >= GAME_OVER_PICTURES * 8) {
+            timer = 0;
         }
-        k = n >> 3;
+        picture = timer >> 3;
         SetSprt(&spr[gDrawBufferIndex]);
         SetShadeTex(&spr[gDrawBufferIndex], 1);
-        (&spr[gDrawBufferIndex])->x0 = 0;
-        tbl = kGameOverImagePos;
-        (&spr[gDrawBufferIndex])->y0 = 0;
-        (&spr[gDrawBufferIndex])->w = 0x100;
-        (&spr[gDrawBufferIndex])->h = 0xE0;
-        (&spr[gDrawBufferIndex])->u0 = 0;
-        (&spr[gDrawBufferIndex])->v0 = 0;
-        SetDrawMode(&dm[gDrawBufferIndex], 0, 0, GetTPage(2, 0, tbl[k][0], tbl[k][1]), 0);
-        AddPrim(&gOrderingTables[gDrawBufferIndex].ot[0x4E], &spr[gDrawBufferIndex]);
-        AddPrim(&gOrderingTables[gDrawBufferIndex].ot[0x4E], &dm[gDrawBufferIndex]);
-        if (((int)gPadPressed) & 0x800) {
+        setXY0(&spr[gDrawBufferIndex], 0, 0);
+        positions = kGameOverImagePos;
+        setWH(&spr[gDrawBufferIndex], GAME_OVER_WIDTH, SCREEN_HEIGHT);
+        setUV0(&spr[gDrawBufferIndex], 0, 0);
+        SetDrawMode(&drawMode[gDrawBufferIndex], 0, 0, GetTPage(2, 0, positions[picture][0], positions[picture][1]), 0);
+        AddPrim(&gOrderingTables[gDrawBufferIndex].ot[OT_LENGTH - 2], &spr[gDrawBufferIndex]);
+        AddPrim(&gOrderingTables[gDrawBufferIndex].ot[OT_LENGTH - 2], &drawMode[gDrawBufferIndex]);
+        if (gPadPressed & PAD_START) {
             break;
         }
-    } while (++frame < 600);
+    } while (++frame < GAME_OVER_FRAMES);
     DrawSync(0);
     SetDispMask(0);
-    XaPlayTrack(-1);
+    XaPlayTrack(XA_NONE);
 }
 
-/* debug printf stub (varargs: arg regs spilled to home area) */
-void DebugPrintf(char *fmt, ...) {
+/* The debug functions are empty in the release version. */
+void DebugPrintf(const char *format, ...) {
 }
 
+/* called when a stage is loaded */
 void DebugStubStageStart(void) {
 }
 
-void DebugFrameStub(short a) {
+/* called at the start of each frame with gGameRunning */
+void DebugFrameStub(short unused) {
 }
 
+/* DebugEmptyStub1 to 4 are never called */
 void DebugEmptyStub1(void) {
 }
 
@@ -840,53 +836,35 @@ void DebugEmptyStub3(void) {
 void DebugEmptyStub4(void) {
 }
 
+/* Ends the frame and starts the next one, see FrameStart. Never called. */
 void FrameSwap(void) {
-    short r;
-
     DebugFrameStub(gGameRunning);
-    gFrameCpuTime = VSync(1);
-    DrawSync(0);
-    gFlipEnabled = 1;
-    r = VSync(0);
-    gFlipEnabled = 0;
-    gFrameTotalTime = r;
-    gDrawBufferIndex = (gDrawBufferIndex == 0);
-    ClearOTag(&gOrderingTables[gDrawBufferIndex], 0x50);
+    FrameStart();
 }
 
+/* Stops the program after an error that cannot be repaired: the odd write raises
+   an address exception, else the loop never ends. */
 void FatalError(void) {
     *(short *)-2 = 0;
     for (;;) {
     }
 }
 
+/* Waits for the next VSync with the swap of the buffers enabled. Returns the
+   result of VSync(0). */
 short FrameFlipWait(void) {
-    short r;
+    short time;
 
     gFlipEnabled = 1;
-    r = VSync(0);
+    time = VSync(0);
     gFlipEnabled = 0;
-    return r;
+    return time;
 }
 
+/* Draw callback of the pause menus: a frame of the stage without any update. */
 void StageDrawFrozenFrame(void) {
-    short r;
-
     DebugFrameStub(gGameRunning);
-    gFrameCpuTime = VSync(1);
-    DrawSync(0);
-    gFlipEnabled = 1;
-    r = VSync(0);
-    gFlipEnabled = 0;
-    gFrameTotalTime = r;
-    gDrawBufferIndex = (gDrawBufferIndex == 0);
-    ClearOTag(&gOrderingTables[gDrawBufferIndex], 0x50);
+    FrameStart();
     CameraFollowPlayer();
-    MapDrawAll();
-    PlayerDrawAll();
-    ObjectDrawAll();
-    GimmickDrawAll();
-    BackgroundDraw();
-    WaterDraw();
-    HudDraw();
+    StageDraw();
 }

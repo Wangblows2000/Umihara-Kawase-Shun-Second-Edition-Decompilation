@@ -46,6 +46,7 @@ libcard/format c
 libc/bzero c
 libcard/card_status c
 libpress/libpress c
+libpress/vlc s
 libgpu/sys c
 libgpu/gpu_cw c
 libc/memcpy c

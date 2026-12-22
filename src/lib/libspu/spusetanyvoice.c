@@ -1,55 +1,49 @@
-#include "libsnd/libsnd_int.h"
+/* libspu spusetanyvoice.c: _SpuSetAnyVoice */
 
-extern long _spu_env;               /* _spu_env */
-extern volatile u_short _spu_RQ[]; /* _spu_RQ: shadow of SPU regs 0xC4.. */
-extern volatile long _spu_RQmask;      /* _spu_RQmask */
+#include "libspu/libspu_int.h"
 
-/* _SpuSetAnyVoice (ps2sdk libspu2 s_sav.c). The RQ shadow is indexed
-   `addr - 0xC4`, which folds to base _spu_RQ-0x188 (= 0x800BB630) — the
-   same `sll/addu/lhu` tail as the RXX arm, so jump2 cross-jumps the two
-   prologue arms down to just the base load. The vbits expression puts the
-   addr2 operand first so its volatile load comes first. */
-long _SpuSetAnyVoice(long on_off, u_long bits, long addr1, long addr2)
+/* Changes the bits of the 24 voices in a pair of registers, or in the queue;
+   on_off: SPU_ON, SPU_OFF or SPU_BIT. Returns the new bits. */
+long _SpuSetAnyVoice(long on_off, u_long bits, long idx1, long idx2)
 {
     u_long vbits;
 
     if (_spu_env & 1) {
-        vbits = ((_spu_RQ[addr2 - 0xC4] & 0xFF) << 16) | _spu_RQ[addr1 - 0xC4];
+        vbits = ((_spu_RQ[idx2 - SPU_REG_KEY_ON] & 0xFF) << 16) | _spu_RQ[idx1 - SPU_REG_KEY_ON];
     } else {
-        vbits = ((((volatile u_short *)_spu_RXX)[addr2] & 0xFF) << 16)
-                | ((volatile u_short *)_spu_RXX)[addr1];
+        vbits = ((SPU_REG(idx2) & 0xFF) << 16) | SPU_REG(idx1);
     }
     switch (on_off) {
-    case 1:
+    case SPU_ON:
         if (_spu_env & 1) {
-            _spu_RQ[addr1 - 0xC4] |= bits;
-            _spu_RQ[addr2 - 0xC4] |= (bits >> 16) & 0xFF;
-            _spu_RQmask |= 1 << ((addr1 - 0xC6) >> 1);
+            _spu_RQ[idx1 - SPU_REG_KEY_ON] |= bits;
+            _spu_RQ[idx2 - SPU_REG_KEY_ON] |= (bits >> 16) & 0xFF;
+            _spu_RQmask |= 1 << ((idx1 - SPU_REG_KEY_OFF) >> 1);
         } else {
-            ((volatile u_short *)_spu_RXX)[addr1] |= bits;
-            ((volatile u_short *)_spu_RXX)[addr2] |= (bits >> 16) & 0xFF;
+            SPU_REG(idx1) |= bits;
+            SPU_REG(idx2) |= (bits >> 16) & 0xFF;
         }
         vbits |= bits & 0xFFFFFF;
         break;
-    case 0:
+    case SPU_OFF:
         if (_spu_env & 1) {
-            _spu_RQ[addr1 - 0xC4] &= ~bits;
-            _spu_RQ[addr2 - 0xC4] &= ~((bits >> 16) & 0xFF);
-            _spu_RQmask |= 1 << ((addr1 - 0xC6) >> 1);
+            _spu_RQ[idx1 - SPU_REG_KEY_ON] &= ~bits;
+            _spu_RQ[idx2 - SPU_REG_KEY_ON] &= ~((bits >> 16) & 0xFF);
+            _spu_RQmask |= 1 << ((idx1 - SPU_REG_KEY_OFF) >> 1);
         } else {
-            ((volatile u_short *)_spu_RXX)[addr1] &= ~bits;
-            ((volatile u_short *)_spu_RXX)[addr2] &= ~((bits >> 16) & 0xFF);
+            SPU_REG(idx1) &= ~bits;
+            SPU_REG(idx2) &= ~((bits >> 16) & 0xFF);
         }
         vbits &= ~(bits & 0xFFFFFF);
         break;
-    case 8:
+    case SPU_BIT:
         if (_spu_env & 1) {
-            _spu_RQ[addr1 - 0xC4] = bits;
-            _spu_RQ[addr2 - 0xC4] = (bits >> 16) & 0xFF;
-            _spu_RQmask |= 1 << ((addr1 - 0xC6) >> 1);
+            _spu_RQ[idx1 - SPU_REG_KEY_ON] = bits;
+            _spu_RQ[idx2 - SPU_REG_KEY_ON] = (bits >> 16) & 0xFF;
+            _spu_RQmask |= 1 << ((idx1 - SPU_REG_KEY_OFF) >> 1);
         } else {
-            ((volatile u_short *)_spu_RXX)[addr1] = bits;
-            ((volatile u_short *)_spu_RXX)[addr2] = (bits >> 16) & 0xFF;
+            SPU_REG(idx1) = bits;
+            SPU_REG(idx2) = (bits >> 16) & 0xFF;
         }
         vbits = bits & 0xFFFFFF;
         break;

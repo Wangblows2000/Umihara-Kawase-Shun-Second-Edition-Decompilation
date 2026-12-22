@@ -1,3 +1,5 @@
+/* Fixed-point math, the unpacker of the data files, the heap and the random
+   number generator. */
 #include "common.h"
 #include "psyq/libetc.h"
 #include "psyq/libgpu.h"
@@ -7,346 +9,343 @@
 #include "game/stage.h"
 #include "game/util.h"
 
-/* Heap block header: blocks form a singly linked list in address order,
- * size == 0 marks a free (or sentinel) block. Payload follows header. */
-
-/* Globals defined by this TU (gp-relative here, absolute elsewhere) */
-short gRandomState;           /* RNG state */
-HeapBlock *gHeapHead;        /* heap head */
-char *gHeapEnd;           /* heap end */
+/* Defined here: reached through $gp */
+short gRandomState;
+HeapBlock *gHeapHead;
+char *gHeapEnd;
 HeapBlock **gHeapHeadPtr;
 
-/* Generic game object (actor), 0x34 bytes */
-
-static inline short MathLength2DInline(short a, short b)
-{
-    if (a == 0 && b == 0) {
+/* the same as MathLength2D, needed inline in MathLength3D */
+static inline short MathLength2DInline(short x, short y) {
+    if (x == 0 && y == 0) {
         return 0;
     }
-    if (a < 0) {
-        a = -a;
+    if (x < 0) {
+        x = -x;
     }
-    if (b < 0) {
-        b = -b;
+    if (y < 0) {
+        y = -y;
     }
-    if (a < b) {
-        return (kHypotTable[(a << 7) / b] * b) >> 8;
+    if (x < y) {
+        return (kHypotTable[(x << 7) / y] * y) >> 8;
     }
-    return (kHypotTable[(b << 7) / a] * a) >> 8;
+    return (kHypotTable[(y << 7) / x] * x) >> 8;
 }
 
-/* Approximate 3D length */
-short MathLength3D(short a, short b, short c)
-{
-    return MathLength2DInline(MathLength2DInline(a, b), c);
+/* Returns the approximate length of the vector (x, y, z). */
+short MathLength3D(short x, short y, short z) {
+    return MathLength2DInline(MathLength2DInline(x, y), z);
 }
 
-/* atan2: returns angle 0..0x3FF */
-short MathAtan2(short x, short y)
-{
+/* Returns the angle of the vector (x, y): 0 = up, ANGLE_QUARTER = right,
+   ANGLE_HALF = down, always below ANGLE_FULL; 0 for the zero vector. */
+short MathAtan2(short x, short y) {
     if (x >= 0) {
         if (y >= 0) {
             if (x >= y) {
                 if ((x | y) == 0) {
                     return 0;
                 }
-                return kAtanTable[(y << 8) / x] + 0x100;
+                return kAtanTable[(y << 8) / x] + ANGLE_QUARTER;
             }
-            return 0x200 - kAtanTable[(x << 8) / y];
+            return ANGLE_HALF - kAtanTable[(x << 8) / y];
         }
         if (x >= -y) {
-            return 0x100 - kAtanTable[(-y << 8) / x];
+            return ANGLE_QUARTER - kAtanTable[(-y << 8) / x];
         }
         return kAtanTable[(x << 8) / -y];
     }
     if (y >= 0) {
         if (-x >= y) {
-            return 0x300 - kAtanTable[(y << 8) / -x];
+            return 3 * ANGLE_QUARTER - kAtanTable[(y << 8) / -x];
         }
-        return kAtanTable[(-x << 8) / y] + 0x200;
+        return kAtanTable[(-x << 8) / y] + ANGLE_HALF;
     }
     if (-x >= -y) {
-        return kAtanTable[(-y << 8) / -x] + 0x300;
+        return kAtanTable[(-y << 8) / -x] + 3 * ANGLE_QUARTER;
     }
-    return (0x400 - kAtanTable[(-x << 8) / -y]) & 0x3FF;
+    return (ANGLE_FULL - kAtanTable[(-x << 8) / -y]) & ANGLE_MASK;
 }
 
-short MathNestedSine(short a, short *m)
-{
-    short v;
+/* Returns an irregular wave at the time `phase`: four sines, each one shifts the
+   angle of the next. params: [0-3] frequencies (8.8), [4-7] amplitudes; the first
+   of each group belongs to the last sine. */
+short MathNestedSine(short phase, short *params) {
+    short value;
 
-    v = kSinTable[(a * m[3] >> 8) & 0x3FF] * m[7] / 1024;
-    v = kSinTable[((a * m[2] >> 8) + v) & 0x3FF] * m[6] / 1024;
-    v = kSinTable[((a * m[1] >> 8) + v) & 0x3FF] * m[5] / 1024;
-    return kSinTable[((a * m[0] >> 8) + v) & 0x3FF] * m[4] / 1024;
+    value = kSinTable[(phase * params[3] >> 8) & ANGLE_MASK] * params[7] / 1024;
+    value = kSinTable[((phase * params[2] >> 8) + value) & ANGLE_MASK] * params[6] / 1024;
+    value = kSinTable[((phase * params[1] >> 8) + value) & ANGLE_MASK] * params[5] / 1024;
+    return kSinTable[((phase * params[0] >> 8) + value) & ANGLE_MASK] * params[4] / 1024;
 }
 
-/* Same allocator as HeapAlloc, inlined */
-static inline void *HeapAllocInline(int size)
-{
-    HeapBlock *b, *next, *nb;
-    char *end;
+/* size with the block header, rounded up to 4 bytes */
+#define HEAP_BLOCK_SIZE(size) (((size) + 11) & ~3)
 
-    size = (size + 11) & ~3;
-    b = gHeapHead;
+/* the same as HeapAlloc, needed inline in DataUnpack */
+static inline void *HeapAllocInline(int size) {
+    HeapBlock *block, *next, *new;
+    char *gapEnd;
+
+    size = HEAP_BLOCK_SIZE(size);
+    block = gHeapHead;
     for (;;) {
-        next = b->next;
-        nb = (HeapBlock *)((char *)b + b->size);
-        end = (char *)next;
+        next = block->next;
+        new = (HeapBlock *)((char *)block + block->size);
+        gapEnd = (char *)next;
         if (next == NULL) {
-            end = gHeapEnd;
+            gapEnd = gHeapEnd;
         }
-        if (end - (char *)nb >= size) {
-            nb->next = next;
-            nb->size = size;
-            if (b != nb) {
-                b->next = nb;
+        if (gapEnd - (char *)new >= size) {
+            new->next = next;
+            new->size = size;
+            if (block != new) {
+                block->next = new;
             }
-            return nb + 1;
+            return new + 1;
         }
-        b = next;
+        block = next;
         if (next == NULL) {
             return NULL;
         }
     }
 }
 
-/* LZ-style decompressor: 256-byte ring buffer. dest == NULL allocates the
- * output. The run length has its own variable n: the target computes len + 1
- * first and then adds count, while count + len + 1 in one expression adds the
- * 1 last. That it was a named variable is inferred. */
-void *DataUnpack(void *file, void *dest)
-{
-    unsigned char ring[256];
-    unsigned char *src;
-    unsigned char *p;
+/* Unpacks LZ data to dest, or into a new heap block if dest is NULL, and returns
+   the output. Format: size of the output (int), 4 bytes that are not read, then
+   groups of a flag byte and 8 items, highest bit first. 0: one byte; 1: copy from
+   the last 256 bytes: distance (0x100 - byte), length - 1, or 0 and length - 1 as
+   two bytes. */
+void *DataUnpack(void *src, void *dest) {
+    u8 ring[256];
+    u8 *in;
+    u8 *out;
     int size;
     int count;
-    unsigned char flags;
+    u8 flags;
     short bit;
     short pos;
-    int off;
+    int offset;
     int len;
-    int n;
+    int length;
 
-    size = *(int *)file;
+    size = *(int *)src;
     if (dest != NULL) {
-        p = dest;
+        out = dest;
     } else {
-        while ((p = HeapAllocInline(size)) == NULL) {
+        while ((out = HeapAllocInline(size)) == NULL) {
             if (FileCacheEvict() != 0) {
                 FatalError();
             }
         }
     }
-    src = (unsigned char *)file + 8;
+    in = (u8 *)src + 8;
     flags = pos = 0;
     bit = 8;
     count = 0;
     while (count < size) {
         if (++bit >= 8) {
-            flags = *src++;
+            flags = *in++;
             bit = 0;
         } else {
             flags <<= 1;
         }
         if (!(flags & 0x80)) {
-            unsigned char c = *src++;
+            u8 value = *in++;
 
-            p[count++] = c;
-            ring[pos++] = c;
+            out[count++] = value;
+            ring[pos++] = value;
             pos &= 0xFF;
         } else {
-            off = *src++ - 0x100;
-            len = *src++;           /* run length - 1 */
+            offset = *in++ - 0x100;
+            len = *in++; /* length - 1 */
             if (len == 0) {
-                len = *src++;
-                len |= *src++ << 8;
+                len = *in++;
+                len |= *in++ << 8;
             }
-            n = len + 1;
-            if (size < count + n) {
+            length = len + 1;
+            if (size < count + length) {
                 FatalError();
             }
             for (; len >= 0; len--) {
-                unsigned char c = ring[(pos + off) & 0xFF];
+                u8 value = ring[(pos + offset) & 0xFF];
 
-                p[count++] = c;
-                ring[pos++] = c;
+                out[count++] = value;
+                ring[pos++] = value;
                 pos &= 0xFF;
             }
         }
     }
-    return p;
+    return out;
 }
 
-void HeapInit(void)
-{
-    unsigned int lo, hi, mid;
-    HeapBlock *p;
-    int *q;
+/* Makes the largest block that malloc can give (found by bisection) the heap of
+   the game. It starts with one free block, which always stays in the list. */
+void HeapInit(void) {
+    u_int low, high, mid;
+    HeapBlock *block;
+    int *size;
 
-    lo = 0;
-    hi = 0x200000;
+    low = 0;
+    high = 0x200000;
     do {
-        mid = ((lo + hi) >> 1) & ~3;
-        p = malloc(mid);
-        if (p != NULL) {
-            free(p);
-            lo = mid;
+        mid = ((low + high) >> 1) & ~3;
+        block = malloc(mid);
+        if (block != NULL) {
+            free(block);
+            low = mid;
         } else {
-            hi = mid;
+            high = mid;
         }
-    } while (lo < hi - 4);
-    p = malloc(lo);
-    if (p == NULL) {
+    } while (low < high - 4);
+    block = malloc(low);
+    if (block == NULL) {
         FatalError();
     }
-    gHeapHead = p;
-    gHeapEnd = (char *)gHeapHead + lo;
-    *(int *)gHeapHead = 0;
-    q = (int *)gHeapHead + 1;
-    *q = 0;
+    gHeapHead = block;
+    gHeapEnd = (char *)gHeapHead + low;
+    *(int *)gHeapHead = 0; /* next = NULL: gHeapHead is read again after an int store, as in the original */
+    size = &gHeapHead->size;
+    *size = 0;
     gHeapHeadPtr = &gHeapHead;
 }
 
-/* heap alloc */
-void *HeapAlloc(int size)
-{
-    HeapBlock *b, *next, *nb;
-    char *end;
+/* Allocates size bytes in the first gap that is large enough. Returns the block
+   or NULL. */
+void *HeapAlloc(int size) {
+    HeapBlock *block, *next, *new;
+    char *gapEnd;
 
-    size = (size + 11) & ~3;
-    b = gHeapHead;
+    size = HEAP_BLOCK_SIZE(size);
+    block = gHeapHead;
     do {
-        next = b->next;
-        nb = (HeapBlock *)((char *)b + b->size);
-        end = (char *)next;
+        next = block->next;
+        new = (HeapBlock *)((char *)block + block->size);
+        gapEnd = (char *)next;
         if (next == NULL) {
-            end = gHeapEnd;
+            gapEnd = gHeapEnd;
         }
-        if (end - (char *)nb >= size) {
-            nb->next = next;
-            nb->size = size;
-            if (b != nb) {
-                b->next = nb;
+        if (gapEnd - (char *)new >= size) {
+            new->next = next;
+            new->size = size;
+            if (block != new) {
+                block->next = new;
             }
-            return nb + 1;
+            return new + 1;
         }
-        b = next;
+        block = next;
     } while (next != NULL);
     return NULL;
 }
 
-/* heap free + coalesce */
-void HeapFree(void *ptr)
-{
-    HeapBlock *b, *n;
+/* Frees a block of HeapAlloc. Free blocks are taken out of the list, their
+   memory is then a gap between two others. Stops the game if ptr is not an
+   allocated block. */
+void HeapFree(void *ptr) {
+    HeapBlock *block, *next;
     HeapBlock *target;
 
-    b = gHeapHead;
+    block = gHeapHead;
     target = (HeapBlock *)ptr - 1;
     for (;;) {
-        if (b == target) {
-            if (b->size == 0) {
+        if (block == target) {
+            if (block->size == 0) {
                 FatalError();
             }
-            b->size = 0;
+            block->size = 0;
             break;
         }
-        b = b->next;
-        if (b == NULL) {
+        block = block->next;
+        if (block == NULL) {
             FatalError();
         }
     }
-    b = gHeapHead;
-    while ((n = b->next) != NULL) {
-        if (n->size == 0) {
-            b->next = n->next;
+    block = gHeapHead;
+    while ((next = block->next) != NULL) {
+        if (next->size == 0) {
+            block->next = next->next;
         } else {
-            b = n;
+            block = next;
         }
     }
 }
 
-/* Approximate hypot(a, b) */
-short MathLength2D(short a, short b)
-{
-    if (a == 0 && b == 0) {
+/* Returns the approximate length of the vector (x, y): the larger part times a
+   factor by the ratio of both. */
+short MathLength2D(short x, short y) {
+    if (x == 0 && y == 0) {
         return 0;
     }
-    if (a < 0) {
-        a = -a;
+    if (x < 0) {
+        x = -x;
     }
-    if (b < 0) {
-        b = -b;
+    if (y < 0) {
+        y = -y;
     }
-    if (a < b) {
-        return (kHypotTable[(a << 7) / b] * b) >> 8;
+    if (x < y) {
+        return (kHypotTable[(x << 7) / y] * y) >> 8;
     }
-    return (kHypotTable[(b << 7) / a] * a) >> 8;
+    return (kHypotTable[(y << 7) / x] * x) >> 8;
 }
 
-/* identical to HeapFree */
-void DataUnpackFree(void *ptr)
-{
-    HeapBlock *b, *n;
+/* Frees a buffer of DataUnpack. The same code as HeapFree. */
+void DataUnpackFree(void *ptr) {
+    HeapBlock *block, *next;
     HeapBlock *target;
 
-    b = gHeapHead;
+    block = gHeapHead;
     target = (HeapBlock *)ptr - 1;
     for (;;) {
-        if (b == target) {
-            if (b->size == 0) {
+        if (block == target) {
+            if (block->size == 0) {
                 FatalError();
             }
-            b->size = 0;
+            block->size = 0;
             break;
         }
-        b = b->next;
-        if (b == NULL) {
+        block = block->next;
+        if (block == NULL) {
             FatalError();
         }
     }
-    b = gHeapHead;
-    while ((n = b->next) != NULL) {
-        if (n->size == 0) {
-            b->next = n->next;
+    block = gHeapHead;
+    while ((next = block->next) != NULL) {
+        if (next->size == 0) {
+            block->next = next->next;
         } else {
-            b = n;
+            block = next;
         }
     }
 }
 
-void *FileLoadUnpacked(char *name, void *dest)
-{
+/* Loads and unpacks a file, see DataUnpack for dest. */
+void *FileLoadUnpacked(const char *name, void *dest) {
     void *file;
-    void *r;
+    void *data;
 
-    file = FileLoad(name, 0);
-    r = DataUnpack(file, dest);
+    file = FileLoad(name, NULL);
+    data = DataUnpack(file, dest);
     FileRelease(file);
-    return r;
+    return data;
 }
 
-void ScreenClear(void)
-{
-    RECT r;
+/* Clears both frame buffers and waits for the next VSync. */
+void ScreenClear(void) {
+    RECT rect;
 
-    r.x = 0;
-    r.y = 0;
-    r.w = 0x140;
-    r.h = 0x1E0;
-    ClearImage(&r, 0, 0, 0);
+    setRECT(&rect, 0, 0, SCREEN_WIDTH, 2 * DISPLAY_HEIGHT);
+    ClearImage(&rect, 0, 0, 0);
     VSync(0);
 }
 
-void RandomInitFromStage(void)
-{
+/* Starts the random numbers with the stage number: the same sequence in each try
+   and in replays. */
+void RandomInitFromStage(void) {
     gRandomState = gStageIndex;
 }
 
-short RandomNext(void)
-{
+/* Returns the next random number, 16 bits. */
+short RandomNext(void) {
     int x;
 
     x = (gRandomState - 0x789B) & 0xFFFF;

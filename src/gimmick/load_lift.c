@@ -1,110 +1,113 @@
+/* Load lifts (wide and tall): movement under the load, and drawing. */
+
 #include "common.h"
 #include "game/collision.h"
 #include "game/gimmick.h"
 #include "game/map.h"
 #include "game/player.h"
 
-static inline int PlayerIsCrushedByMap(BoxBody *o)
-{
-    BoxBody tmp;
+/* Inline copy of PlayerIsCrushed (gimmick_util.c). */
+static inline int PlayerIsCrushedInline(BoxBody *player) {
+    BoxBody copy;
 
-    if (((u16)o->flags) & 0x2000) {
+    if (player->flags & PLAYER_ON_LADDER) {
         return 0;
     }
-    tmp = *o;
-    return CollideMove16x32(&tmp) & 1;
+    copy = *player;
+    return CollideMove16x32(&copy) & HIT_STUCK;
 }
 
-void LoadLiftUpdate(Lift *p, short id, short lim)
-{
-    short d;
-    short y;
-    short y0;
+/* Moves a load lift for one frame and rewrites its tiles; surface selects the wide or the tall kind. When the
+   player would be crushed, the lift goes back and stops. */
+void LoadLiftUpdate(Lift *lift, short surface, short blockHeight) {
+    short moved;
+    short pos;
+    short oldPos;
 
-    LoadLiftApplyLoad(p, id, p->restSpeed);
-    if (p->travel == 0) {
-        if (p->restSpeed >= 0) {
-            if (p->speed < 0) {
-                p->speed = 0;
+    LoadLiftApplyLoad(lift, surface, lift->restSpeed);
+    if (lift->travel == 0) {
+        /* an endless chain only runs in the direction of restSpeed */
+        if (lift->restSpeed >= 0) {
+            if (lift->speed < 0) {
+                lift->speed = 0;
             }
         }
-        if (p->restSpeed < 0) {
-            if (p->speed > 0) {
-                p->speed = 0;
+        if (lift->restSpeed < 0) {
+            if (lift->speed > 0) {
+                lift->speed = 0;
             }
         }
     }
-    d = 0;
-    y = y0 = p->pos[0];
-    p->speedAccum += p->speed;
-    if (p->speedAccum & 0xFF00) {
-        d = p->speedAccum >> 8;
-        p->speedAccum &= 0xFF;
-        if (p->travel != 0) {
-            p->pos[0] += d;
-            if (p->pos[0] < lim) {
-                p->pos[0] = lim;
+    moved = 0;
+    pos = oldPos = lift->pos[0];
+    lift->speedAccum += lift->speed;
+    if (lift->speedAccum & 0xFF00) {
+        moved = lift->speedAccum >> 8;
+        lift->speedAccum &= 0xFF;
+        if (lift->travel != 0) {
+            lift->pos[0] += moved;
+            if (lift->pos[0] < blockHeight) {
+                lift->pos[0] = blockHeight;
             }
-            if (p->pos[0] >= p->travel * 8) {
-                p->pos[0] = p->travel * 8;
+            if (lift->pos[0] >= lift->travel * 8) {
+                lift->pos[0] = lift->travel * 8;
             }
-            d = p->pos[0] - y;
+            moved = lift->pos[0] - pos;
         } else {
-            p->pos[0] += d;
-            if (p->spacing[0] != 0) {
-                p->pos[0] = p->pos[0] % p->spacing[0];
+            lift->pos[0] += moved;
+            if (lift->spacing[0] != 0) {
+                lift->pos[0] = lift->pos[0] % lift->spacing[0];
             }
         }
-        y = p->pos[0];
+        pos = lift->pos[0];
     }
-    if (id < 0x48) {
-        LoadLiftMoveTiles(p, id, y, y0, d, lim);
+    if (surface < TILE_ATTR_TALL_LOAD_LIFT) {
+        LoadLiftMoveTiles(lift, surface, pos, oldPos, moved, blockHeight);
     } else {
-        TallLoadLiftMoveTiles(p, id, y, y0, d, lim);
+        TallLoadLiftMoveTiles(lift, surface, pos, oldPos, moved, blockHeight);
     }
-    if (d != 0 && PlayerIsCrushedByMap(&gPlayer)) {
-        if (id < 0x48) {
-            LoadLiftMoveTiles(p, id, y0, y, d, lim);
+    if (moved != 0 && PlayerIsCrushedInline((BoxBody *)&gPlayer)) {
+        if (surface < TILE_ATTR_TALL_LOAD_LIFT) {
+            LoadLiftMoveTiles(lift, surface, oldPos, pos, moved, blockHeight);
         } else {
-            TallLoadLiftMoveTiles(p, id, y0, y, d, lim);
+            TallLoadLiftMoveTiles(lift, surface, oldPos, pos, moved, blockHeight);
         }
-        p->speed = 0;
-        d = 0;
+        lift->speed = 0;
+        moved = 0;
     }
-    gTileAttrMoveY[id] = d;
+    gTileAttrMoveY[surface] = moved;
 }
 
-void LoadLiftDraw(Lift *p, short s, short yoff)
-{
+/* Draws the blocks of a wide load lift that are on the screen. */
+void LoadLiftDraw(Lift *lift, short surface, short blockHeight) {
     short i;
     short x;
     short y;
-    short off;
-    u16 e;
-    u16 tx;
-    u16 ty;
-    u16 w;
-    short h;
+    short pos;
+    short shaftY;
+    short travel;
+    short shaftHeight;
 
-    w = p->travel;
-    for (i = 0; i < 8; i++) {
-        e = p->height[i];
-        if (p->height[i] != 0) {
-            tx = p->tileX[i] * 8;
-            ty = p->tileY[i] * 8;
-            x = tx;
-            if (gCameraX < x + 0x45 && x - 0x15 <= gCameraX + 0x140) {
-                if (w != 0) {
-                    y = ty + ((u16)p->pos[i]) - yoff;
-                    if (gCameraY < y + 0x27 && y - 0xF <= gCameraY + 0xE0) {
-                        LiftDrawClipped(x, y, ty, e * 8, p->spriteIndex, s);
+    travel = lift->travel;
+    for (i = 0; i < GIMMICK_SHAFT_MAX; i++) {
+        if (lift->height[i] != 0) {
+            shaftY = TILES_TO_PIXELS(lift->tileY[i]);
+            x = TILES_TO_PIXELS(lift->tileX[i]);
+            if (gCameraX < x + LIFT_BLOCK_WIDTH + GIMMICK_MARGIN_X &&
+                x - GIMMICK_MARGIN_X <= gCameraX + SCREEN_WIDTH) {
+                if (travel != 0) {
+                    y = shaftY + lift->pos[i] - blockHeight;
+                    if (gCameraY < y + LIFT_BLOCK_HEIGHT + GIMMICK_MARGIN_Y &&
+                        y - GIMMICK_MARGIN_Y <= gCameraY + SCREEN_HEIGHT) {
+                        LiftDrawClipped(x, y, shaftY, TILES_TO_PIXELS(lift->height[i]), lift->spriteIndex, surface);
                     }
                 } else {
-                    h = e * 8;
-                    for (off = ((u16)p->pos[i]) - yoff; off < h + 0x10; off += ((u16)p->spacing[i])) {
-                        y = ty + off;
-                        if (y + 0x27 > gCameraY && y - 0xF <= gCameraY + 0xE0) {
-                            LiftDrawClipped(tx, y, ty, h, p->spriteIndex, s);
+                    shaftHeight = TILES_TO_PIXELS(lift->height[i]);
+                    for (pos = lift->pos[i] - blockHeight; pos < shaftHeight + 0x10; pos += lift->spacing[i]) {
+                        y = shaftY + pos;
+                        if (y + LIFT_BLOCK_HEIGHT + GIMMICK_MARGIN_Y > gCameraY &&
+                            y - GIMMICK_MARGIN_Y <= gCameraY + SCREEN_HEIGHT) {
+                            LiftDrawClipped(x, y, shaftY, shaftHeight, lift->spriteIndex, surface);
                         }
                     }
                 }
@@ -113,26 +116,25 @@ void LoadLiftDraw(Lift *p, short s, short yoff)
     }
 }
 
-void TallLoadLiftDraw(Lift *p, short s, short yoff)
-{
+/* Draws the blocks of a tall load lift that are on the screen. */
+void TallLoadLiftDraw(Lift *lift, short surface, short blockHeight) {
     short i;
     short x;
     short y;
-    u16 e;
-    u16 ty;
+    short shaftY;
 
-    for (i = 0; i < 8; i++) {
-        e = p->height[i];
-        if (p->height[i] != 0) {
-            ty = p->tileY[i] * 8;
-            x = p->tileX[i] * 8;
-            if (gCameraX < x + 0x2D && x - 0x15 <= gCameraX + 0x140) {
-                y = ty + ((u16)p->pos[i]) - yoff;
-                if (gCameraY < y + 0x3F && y - 0xF <= gCameraY + 0xE0) {
-                    LiftDrawClipped(x, y, ty, e * 8, p->spriteIndex, s);
+    for (i = 0; i < GIMMICK_SHAFT_MAX; i++) {
+        if (lift->height[i] != 0) {
+            shaftY = TILES_TO_PIXELS(lift->tileY[i]);
+            x = TILES_TO_PIXELS(lift->tileX[i]);
+            if (gCameraX < x + TALL_LIFT_BLOCK_WIDTH + GIMMICK_MARGIN_X &&
+                x - GIMMICK_MARGIN_X <= gCameraX + SCREEN_WIDTH) {
+                y = shaftY + lift->pos[i] - blockHeight;
+                if (gCameraY < y + TALL_LIFT_BLOCK_HEIGHT + GIMMICK_MARGIN_Y &&
+                    y - GIMMICK_MARGIN_Y <= gCameraY + SCREEN_HEIGHT) {
+                    LiftDrawClipped(x, y, shaftY, TILES_TO_PIXELS(lift->height[i]), lift->spriteIndex, surface);
                 }
             }
         }
     }
 }
-

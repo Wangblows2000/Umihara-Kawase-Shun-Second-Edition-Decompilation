@@ -98,7 +98,8 @@ libcard/format 80051CE4 00000000
 libc/bzero 800520A4 00000000
 libcard/card_status 800520E4 00000000
 libpress/libpress 800520F4 80010CCC
-libgpu/sys 80052774 80010D1C
+libpress/vlc 80052774 00000000
+libgpu/sys 80052AF4 80010D1C
 libgpu/gpu_cw 80055A24 00000000
 libc/memcpy 80055A34 00000000
 libgpu/setdefdrawenv 80055A74 00000000

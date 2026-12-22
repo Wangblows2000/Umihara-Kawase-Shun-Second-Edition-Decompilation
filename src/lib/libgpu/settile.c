@@ -1,3 +1,5 @@
+/* libgpu SetTile: packet type TILE */
+
 #include "lib.h"
 #include "psyq/libgpu.h"
 

@@ -1,15 +1,13 @@
+/* libetc intr_dma.c: DMA interrupts */
+
 #include "lib.h"
 #include "libetc/libetc_int.h"
 #include "psyq/libetc.h"
 #include "psyq/stdio.h"
 
-/* libetc intr_dma.c: DMA interrupts */
-
 extern void (*dma_callbacks[8])(void); /* by channel */
 extern volatile u_long *dma_DICR;      /* registers */
 extern volatile u_long *dma_MADR;      /* channel 0, 4 words for each channel */
-extern char str_dma_bus_error[];       /* "DMA bus error: code=%08x\n" */
-extern char str_dma_madr[];            /* "MADR[%d]=%08x\n" */
 
 void trapIntrDMA(void);
 void *setIntrDMA(int ch, void (*func)(void));
@@ -19,10 +17,11 @@ void *startIntrDMA(void)
 {
     memclr_dma((int *)dma_callbacks, 8);
     *dma_DICR = 0;
-    InterruptCallback(3, trapIntrDMA);
+    InterruptCallback(INT_DMA, trapIntrDMA);
     return setIntrDMA;
 }
 
+/* DMA interrupt: calls the functions of the channels that have ended */
 void trapIntrDMA(void)
 {
     int i;
@@ -38,19 +37,13 @@ void trapIntrDMA(void)
         }
     }
     if ((*dma_DICR & 0xff000000) == 0x80000000 || (*dma_DICR & 0x8000)) {
-        printf(str_dma_bus_error, *dma_DICR);
+        printf("DMA bus error: code=%08x\n", *dma_DICR);
         for (i = 0; i < 7; i++)
-            printf(str_dma_madr, i, dma_MADR[i * 4]);
+            printf("MADR[%d]=%08x\n", i, dma_MADR[i * 4]);
     }
 }
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libetc/intr_dma", str_dma_bus_error);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libetc/intr_dma", str_dma_madr);
-
-/* only delay slots differ: the original fills the first beq and
-   the j with `move v0,a3` taken from the return path (as GCC 2.8 reorg does);
-   2.7.2 leaves the beq slot empty */
+/* sets the function of a channel, 0 switches its interrupt off; returns the old one */
 void *setIntrDMA(int ch, void (*func)(void))
 {
     void (*old)(void) = dma_callbacks[ch];

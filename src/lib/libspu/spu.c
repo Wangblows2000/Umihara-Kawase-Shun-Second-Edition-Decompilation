@@ -1,46 +1,44 @@
-#include "libsnd/libsnd_int.h"
+/* libspu spu.c: reset of the SPU, transfers to and from the sound memory, access to registers */
 
-/* PsyQ <stdarg.h> */
-typedef char *va_list;
-#define __va_rounded_size(T) (((sizeof(T) + sizeof(int) - 1) / sizeof(int)) * sizeof(int))
-#define va_start(AP, LAST) (AP = ((char *)&(LAST) + __va_rounded_size(LAST)))
-#define va_arg(AP, T) (AP += __va_rounded_size(T), *((T *)(AP - __va_rounded_size(T))))
-#define va_end(AP)
+#include "libspu/libspu_int.h"
+#include "psyq/libapi.h"
+#include "psyq/stdarg.h"
+#include "psyq/stdio.h"
 
-extern long _spu_mem_mode_plus; /* _spu_mem_mode_plus */
-extern long _spu_mem_mode; /* _spu_mem_mode */
-extern long _spu_mem_mode_unit; /* _spu_mem_mode_unit */
-extern long _spu_mem_mode_unitM; /* _spu_mem_mode_unitM */
-extern volatile u_long *_spu_madr; /* DMA madr */
-extern volatile u_long *_spu_bcr; /* DMA bcr */
-extern volatile u_long *_spu_chcr; /* DMA chcr */
-extern long _spu_dma_mode; /* _spu_dma_mode */
-extern void (*volatile _spu_transferCallback)(void); /* _spu_transferCallback */
-void _spu_Fw1ts(void); /* _spu_Fw1ts */
-void _spu_FsetDelayR(void); /* _spu_FsetDelayR */
-void DeliverEvent(u_long ev, u_long spec); /* DeliverEvent */
+extern long _spu_mem_mode;             /* 2; SPU_RXX.trans_type is this << 1 */
+extern long _spu_mem_mode_unit;        /* unit of the addresses: 8 */
+extern volatile u_long *_spu_madr;     /* registers of the DMA channel */
+extern volatile u_long *_spu_bcr;
+extern volatile u_long *_spu_chcr;
+extern volatile u_long *_spu_pcr;      /* DMA control: enable and priority of the channels */
+extern volatile u_long *_spu_delay;    /* bus timing for the SPU */
+extern long _spu_dma_mode;             /* 1 reading, 0 writing */
+extern u_long _spu_dma_addr;           /* last transfer: address and number of blocks */
+extern u_long _spu_dma_blocks;
+extern long _spu_addrMode;             /* only cleared */
+extern void (*volatile _spu_IRQCallback)(void);
+extern u_char _spu_dummy[];            /* waveform for voices that are off, 16 bytes */
 
-/* _spu_init */
-extern volatile u_long *_spu_pcr; /* DPCR */
-extern long _spu_transMode;   /* _spu_transMode */
-extern long _spu_addrMode;   /* _spu_addrMode */
-extern u_short _spu_tsa; /* _spu_tsa */
-extern long _spu_inTransfer;   /* _spu_inTransfer */
-extern void (*volatile _spu_IRQCallback)(void); /* _spu_IRQCallback */
-extern u_char _spu_dummy[]; /* _spu_dummy (16 bytes of zero) */
-extern volatile u_short _spu_RQ[]; /* _spu_RQ */
-extern char str_spu_timeout[]; /* "SPU:T/O [%s]\n" */
-extern char str_spu_wait_reset[]; /* "wait (reset)" */
-int printf(char *fmt, ...); /* printf */
-void _spu_writeByIO(u_char *addr, u_long size); /* _spu_writeByIO */
+/* loops until a wait for the SPU ends */
+#define SPU_TIMEOUT 0xF00
 
-long _spu_init(long flag)
+/* values for *_spu_chcr */
+#define SPU_DMA_READ (DMA_BUSY | 0x200)
+#define SPU_DMA_WRITE (DMA_BUSY | 0x201)
+
+void _spu_Fw1ts(void);
+void _spu_FsetDelayR(void);
+void _spu_FsetDelayW(void);
+void _spu_writeByIO(u_char *addr, u_long size);
+
+/* Resets the registers; hot = 0: also loads _spu_dummy and sets all voices to it */
+long _spu_init(long hot)
 {
     u_long i;
     long j;
 
-    *_spu_pcr |= 0xB0000;
-    _spu_transMode = 0;
+    *_spu_pcr |= 0xB0000; /* enable the channel, priority 3 */
+    _spu_transMode = SpuTransByDMA;
     _spu_addrMode = 0;
     _spu_tsa = 0;
     _spu_RXX->mvolL = 0;
@@ -51,8 +49,8 @@ long _spu_init(long flag)
     _spu_RXX->mvolR = 0;
     i = 0;
     while (_spu_RXX->spustat & 0x7FF) {
-        if (++i > 0xF00) {
-            printf(str_spu_timeout, str_spu_wait_reset);
+        if (++i > SPU_TIMEOUT) {
+            printf("SPU:T/O [%s]\n", "wait (reset)");
             break;
         }
     }
@@ -70,8 +68,8 @@ long _spu_init(long flag)
     for (j = 0; j < 10; j++) {
         _spu_RQ[j] = 0;
     }
-    if (flag == 0) {
-        _spu_tsa = 0x200;
+    if (hot == 0) {
+        _spu_tsa = 0x1000 >> 3;
         _spu_RXX->fm[0] = 0;
         _spu_RXX->fm[1] = 0;
         _spu_RXX->noise[0] = 0;
@@ -80,12 +78,12 @@ long _spu_init(long flag)
         _spu_RXX->cd_volR = 0;
         _spu_RXX->ex_volL = 0;
         _spu_RXX->ex_volR = 0;
-        _spu_writeByIO(_spu_dummy, 0x10);
+        _spu_writeByIO(_spu_dummy, 16);
         for (j = 0; j < 24; j++) {
             _spu_RXX->voice[j].volL = 0;
             _spu_RXX->voice[j].volR = 0;
             _spu_RXX->voice[j].pitch = 0x3FFF;
-            _spu_RXX->voice[j].addr = 0x200;
+            _spu_RXX->voice[j].addr = 0x1000 >> 3;
             _spu_RXX->voice[j].adsr1 = 0;
             _spu_RXX->voice[j].adsr2 = 0;
         }
@@ -103,27 +101,13 @@ long _spu_init(long flag)
         _spu_Fw1ts();
     }
     _spu_inTransfer = 1;
-    _spu_RXX->spucnt = 0xC000;
+    _spu_RXX->spucnt = SPU_CNT_ON;
     _spu_transferCallback = 0;
     _spu_IRQCallback = 0;
     return 0;
 }
 
-extern u_short _spu_tsa; /* _spu_tsa */
-extern char str_spu_timeout[]; /* "SPU:T/O [%s]\n" */
-extern char str_spu_wait_wrdy[]; /* "wait (wrdy H -> L)" */
-extern char str_spu_wait_dmaf[]; /* "wait (dmaf clear/W)" */
-int printf(char *fmt, ...); /* printf */
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libspu/spu", str_spu_timeout);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libspu/spu", str_spu_wait_reset);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libspu/spu", str_spu_wait_wrdy);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libspu/spu", str_spu_wait_dmaf);
-
-/* _spu_writeByIO */
+/* Writes size bytes to the sound memory with the CPU, 64 at a time */
 void _spu_writeByIO(u_char *addr, u_long size)
 {
     u_short *p = (u_short *)addr;
@@ -144,12 +128,12 @@ void _spu_writeByIO(u_char *addr, u_long size)
             _spu_RXX->trans_data = *p++;
         }
         cnt = _spu_RXX->spucnt;
-        _spu_RXX->spucnt = (cnt & ~0x30) | 0x10;
+        _spu_RXX->spucnt = (cnt & ~SPU_CNT_TRANS_MASK) | SPU_CNT_TRANS_IO;
         _spu_Fw1ts();
         i = 0;
         while (_spu_RXX->spustat & 0x400) {
-            if (++i > 0xF00) {
-                printf(str_spu_timeout, str_spu_wait_wrdy);
+            if (++i > SPU_TIMEOUT) {
+                printf("SPU:T/O [%s]\n", "wait (wrdy H -> L)");
                 break;
             }
         }
@@ -158,56 +142,51 @@ void _spu_writeByIO(u_char *addr, u_long size)
         size -= n;
     }
     cnt = _spu_RXX->spucnt;
-    _spu_RXX->spucnt = cnt & ~0x30;
+    _spu_RXX->spucnt = cnt & ~SPU_CNT_TRANS_MASK;
     i = 0;
     while ((_spu_RXX->spustat & 0x7FF) != stat) {
-        if (++i > 0xF00) {
-            printf(str_spu_timeout, str_spu_wait_dmaf);
+        if (++i > SPU_TIMEOUT) {
+            printf("SPU:T/O [%s]\n", "wait (dmaf clear/W)");
             break;
         }
     }
 }
 
-/* _spu_FiDMA; 4 diffs: reorg steals i++ into the loop branch slot and emits a compensating i-- on the exit path, the original does not */
+/* DMA interrupt: ends the transfer and calls the function or sends the event */
 void _spu_FiDMA(void)
 {
     u_long i;
 
     if (!_spu_dma_mode)
         _spu_Fw1ts();
-    _spu_RXX->spucnt &= ~0x30;
+    _spu_RXX->spucnt &= ~SPU_CNT_TRANS_MASK;
     i = 0;
-    while (_spu_RXX->spucnt & 0x30) {
-        if (++i > 0xF00)
+    while (_spu_RXX->spucnt & SPU_CNT_TRANS_MASK) {
+        if (++i > SPU_TIMEOUT)
             break;
     }
     if (_spu_transferCallback) {
         _spu_transferCallback();
         return;
     }
-    DeliverEvent(0xF0000009, 0x20);
+    DeliverEvent(HwSPU, EvSpCOMP);
 }
 
-/* _spu_FwriteByDMA? (read) */
+/* Reads size blocks of 64 bytes; not used in this program */
 void _spu_Fr_(u_long addr, long trans_addr, long size)
 {
     _spu_RXX->trans_addr = trans_addr;
     _spu_Fw1ts();
-    _spu_RXX->spucnt |= 0x30;
+    _spu_RXX->spucnt |= SPU_CNT_TRANS_READ;
     _spu_Fw1ts();
     _spu_FsetDelayR();
     *_spu_madr = addr;
     *_spu_bcr = (size << 16) | 0x10;
     _spu_dma_mode = 1;
-    *_spu_chcr = 0x1000200;
+    *_spu_chcr = SPU_DMA_READ;
 }
 
-/* _spu_t */
-extern u_short _spu_tsa; /* _spu_tsa */
-extern u_long _spu_dma_addr;  /* _spu_transfer_addr */
-extern u_long _spu_dma_blocks;  /* _spu_transfer_size (blocks) */
-void _spu_FsetDelayW(void);  /* _spu_FsetDelayW */
-
+/* One step of a DMA transfer; see libspu_int.h */
 long _spu_t(long mode, ...)
 {
     va_list ap;
@@ -218,40 +197,40 @@ long _spu_t(long mode, ...)
 
     va_start(ap, mode);
     switch (mode) {
-    case 2:
+    case SPU_T_ADDR:
         arg = va_arg(ap, u_long);
         _spu_tsa = arg >> _spu_mem_mode_plus;
         _spu_RXX->trans_addr = _spu_tsa;
         break;
-    case 1:
+    case SPU_T_WRITE:
         _spu_dma_mode = 0;
         i = 0;
         while (_spu_RXX->trans_addr != _spu_tsa) {
-            if (++i > 0xF00) {
+            if (++i > SPU_TIMEOUT) {
                 return -2;
             }
         }
-        _spu_RXX->spucnt = (_spu_RXX->spucnt & ~0x30) | 0x20;
+        _spu_RXX->spucnt = (_spu_RXX->spucnt & ~SPU_CNT_TRANS_MASK) | SPU_CNT_TRANS_WRITE;
         break;
-    case 0:
+    case SPU_T_READ:
         _spu_dma_mode = 1;
         i = 0;
         while (_spu_RXX->trans_addr != _spu_tsa) {
-            if (++i > 0xF00) {
+            if (++i > SPU_TIMEOUT) {
                 return -2;
             }
         }
-        _spu_RXX->spucnt |= 0x30;
+        _spu_RXX->spucnt |= SPU_CNT_TRANS_READ;
         break;
-    case 3:
+    case SPU_T_START:
         if (_spu_dma_mode == 1) {
-            bits = 0x30;
+            bits = SPU_CNT_TRANS_READ;
         } else {
-            bits = 0x20;
+            bits = SPU_CNT_TRANS_WRITE;
         }
         i = 0;
-        while ((_spu_RXX->spucnt & 0x30) != bits) {
-            if (++i > 0xF00) {
+        while ((_spu_RXX->spucnt & SPU_CNT_TRANS_MASK) != bits) {
+            if (++i > SPU_TIMEOUT) {
                 return -2;
             }
         }
@@ -266,9 +245,9 @@ long _spu_t(long mode, ...)
         _spu_dma_blocks = (arg >> 6) + ((arg & 0x3F) != 0);
         *_spu_madr = _spu_dma_addr;
         *_spu_bcr = (_spu_dma_blocks << 16) | 0x10;
-        chcr = 0x1000201;
+        chcr = SPU_DMA_WRITE;
         if (_spu_dma_mode == 1) {
-            chcr = 0x1000200;
+            chcr = SPU_DMA_READ;
         }
         *_spu_chcr = chcr;
         break;
@@ -276,48 +255,38 @@ long _spu_t(long mode, ...)
     return 0;
 }
 
-extern long _spu_transMode; /* _spu_transMode */
-extern u_short _spu_tsa; /* _spu_tsa */
-void _spu_writeByIO(u_char *addr, u_long size); /* _spu_writeByIO */
-
-/* _spu_Fw */
+/* Writes size bytes to the address of the last SpuSetTransferStartAddr */
 u_long _spu_Fw(u_char *addr, u_long size)
 {
-    if (_spu_transMode == 0) {
-        _spu_t(2, _spu_tsa << _spu_mem_mode_plus);
-        _spu_t(1);
-        _spu_t(3, addr, size);
+    if (_spu_transMode == SpuTransByDMA) {
+        _spu_t(SPU_T_ADDR, _spu_tsa << _spu_mem_mode_plus);
+        _spu_t(SPU_T_WRITE);
+        _spu_t(SPU_T_START, addr, size);
     } else {
         _spu_writeByIO(addr, size);
     }
     return size;
 }
 
-extern u_short _spu_tsa; /* _spu_tsa */
-
-/* _spu_Fw */
+/* Reads from there; not used in this program */
 long _spu_Fr(u_char *addr, long size)
 {
-    _spu_t(2, _spu_tsa << _spu_mem_mode_plus);
-    _spu_t(0);
-    _spu_t(3, addr, size);
+    _spu_t(SPU_T_ADDR, _spu_tsa << _spu_mem_mode_plus);
+    _spu_t(SPU_T_READ);
+    _spu_t(SPU_T_START, addr, size);
     return size;
 }
 
-/* _spu_FsetRXX */
 void _spu_FsetRXX(long idx, u_long val, long flag)
 {
     if (!flag) {
-        ((volatile u_short *)_spu_RXX)[idx] = val;
+        SPU_REG(idx) = val;
     } else {
-        ((volatile u_short *)_spu_RXX)[idx] = val >> _spu_mem_mode_plus;
+        SPU_REG(idx) = val >> _spu_mem_mode_plus;
     }
 }
 
-/* _spu_FsetRXXa; 3 diffs: maspsx puts a nop between the remu's mfhi and the
-   beqz reading it (the original has none), and the original copies the
-   shifted value to v1 for the -1 return */
-long _spu_FsetRXXa(long flag, u_long addr)
+long _spu_FsetRXXa(long idx, u_long addr)
 {
     u_long a = addr;
     u_short v;
@@ -329,21 +298,21 @@ long _spu_FsetRXXa(long flag, u_long addr)
         }
     }
     v = a >> _spu_mem_mode_plus;
-    switch (flag) {
+    switch (idx) {
     case -1:
         return v;
     case -2:
         return a;
     default:
-        ((volatile u_short *)_spu_RXX)[flag] = v;
+        SPU_REG(idx) = v;
         return a;
     }
 }
 
-/* _spu_FgetRXXa */
+/* Address in register idx; flag -1: not converted to bytes. Not used in this program. */
 long _spu_FgetRXXa(long idx, long flag)
 {
-    u_short v = ((volatile u_short *)_spu_RXX)[idx];
+    u_short v = SPU_REG(idx);
 
     if (flag == -1) {
         return v;
@@ -351,9 +320,7 @@ long _spu_FgetRXXa(long idx, long flag)
     return v << _spu_mem_mode_plus;
 }
 
-extern volatile u_long *_spu_pcr;
-
-/* _spu_FsetPCR */
+/* Priority of the DMA channel of the SPU: 3 or 5; not used in this program */
 void _spu_FsetPCR(long flag)
 {
     *_spu_pcr &= 0xFFF8FFFF;
@@ -364,21 +331,17 @@ void _spu_FsetPCR(long flag)
     }
 }
 
-extern volatile u_long *_spu_delay;
-
-/* _spu_FsetDelayW */
 void _spu_FsetDelayW(void)
 {
     *_spu_delay = (*_spu_delay & 0xF0FFFFFF) | 0x20000000;
 }
 
-/* _spu_FsetDelayR */
 void _spu_FsetDelayR(void)
 {
     *_spu_delay = (*_spu_delay & 0xF0FFFFFF) | 0x22000000;
 }
 
-/* _spu_Fw1ts; cc1 leaves a dead volatile load of i before the loop test (3 diffs) */
+/* Waits a short time */
 void _spu_Fw1ts(void)
 {
     volatile int i;

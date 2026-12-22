@@ -1,9 +1,9 @@
+/* libapi firstfile.c: firstfile. It hooks the firstfile function of the device in the device
+   table of the kernel, then calls the BIOS function. */
+
 #include "lib.h"
 #include "psyq/libapi.h"
 #include "psyq/strings.h"
-
-/* libapi firstfile: installs a hook in the BIOS device table entry of the
-   device named by the path prefix, then calls the BIOS firstfile2 */
 
 typedef struct device_table DCB;
 
@@ -17,6 +17,7 @@ extern char _firstfile_dev[];     /* device name */
 struct DIRENTRY *firstfile2(char *name, struct DIRENTRY *dir); /* BIOS */
 int _firstfile_hook(int *a, int b, int c);
 
+/* name: "device:pattern". Returns dir, or 0 if there is no such device or file. */
 struct DIRENTRY *firstfile(char *name, struct DIRENTRY *dir)
 {
     char *s;
@@ -57,7 +58,8 @@ done:
     return firstfile2(name, dir);
 }
 
-/* called once instead of the function of the driver, takes itself out again */
+/* Called once instead of the function of the driver: takes itself out of the
+   table, sets the first word of a to 1 if it is 0, and calls that function */
 int _firstfile_hook(int *a, int b, int c)
 {
     DCB *p;

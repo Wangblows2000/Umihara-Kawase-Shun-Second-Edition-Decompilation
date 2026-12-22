@@ -1,3 +1,5 @@
+/* libetc intr.c: interrupt callbacks */
+
 #include "lib.h"
 #include "libetc/libetc_int.h"
 #include "psyq/libapi.h"
@@ -5,20 +7,18 @@
 #include "psyq/setjmp.h"
 #include "psyq/stdio.h"
 
-/* libetc intr.c: interrupt callbacks */
-
 extern u_short intrEnv_in_callback;   /* intrEnv.in_callback */
 extern int intr_timeout_count;        /* interrupts that nobody handled */
 extern volatile u_short *intr_I_MASK; /* registers */
 extern volatile u_short *intr_I_STAT;
 extern volatile u_long *intr_DPCR;
 
-extern char str_unexpected_interrupt[]; /* "unexpected interrupt(%04x)\n" */
-extern char str_intr_timeout[];         /* "intr timeout(%04x:%04x)\n" */
+#define VSYNC_CB_USER 4 /* channel of VSyncCallback */
 
 void trapIntr(void);
 void memclr(int *p, int n);
 
+/* The public functions; what they do is in the functions of intr_jtb below, in intr_dma.c and intr_vb.c. */
 int ResetCallback(void)
 {
     return (int)intr_jtb->reset_callback();
@@ -36,7 +36,7 @@ void *DMACallback(int dma, void (*func)())
 
 void *VSyncCallback(void (*func)())
 {
-    return intr_jtb->vsync_callback(4, func);
+    return intr_jtb->vsync_callback(VSYNC_CB_USER, func);
 }
 
 void *VSyncCallbacks(int ch, void (*func)())
@@ -71,27 +71,23 @@ int SetIntrMask(int mask)
     return old;
 }
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libetc/intr", D_8001144C);
+/* INTR_IFACE.rcsid points to it */
+const char INTR_rcsid[] = "$Id: intr.c,v 1.75 1997/02/07 09:00:36 makoto Exp $";
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libetc/intr", str_unexpected_interrupt);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libetc/intr", str_intr_timeout);
-
-/* The setjmp name matters: cc1 treats that call as returning twice
-   and carries no equivalences past it.
-   _96_remove gets the callback table as an argument it does not take: in the
-   target $a0 holds intr_jtb at that call (without the argument the pointer
-   is in $v1). That the original passed it is inferred from this. */
+/* Installs trapIntr at the exit of the exception handler of the kernel; returns 0
+   if it was done before. The code after setjmp depends on this name: the compiler
+   knows that the function returns twice. _96_remove takes no argument, but the
+   code has intr_jtb in the argument register. */
 void *startIntr(void)
 {
     if (intrEnv.initialized != 0)
         return 0;
     *intr_I_STAT = *intr_I_MASK = 0;
-    *intr_DPCR = 0x33333333;
+    *intr_DPCR = 0x33333333; /* all DMA channels off, priority 3 */
     memclr((int *)&intrEnv, sizeof(intrEnv) / 4);
     if (setjmp(intrEnv.buf))
         trapIntr();
-    intrEnv.buf[1] = (int)&intrEnv.stack[1004];
+    intrEnv.buf[1] = (int)&intrEnv.stack[1004]; /* sp */
     HookEntryInt(intrEnv.buf);
     intrEnv.initialized = 1;
     intr_jtb->vsync_callback = startIntrVSync();
@@ -101,8 +97,7 @@ void *startIntr(void)
     return &intrEnv;
 }
 
-/* The final test reads I_STAT into a u_short first; `*I_STAT & *I_MASK`
-   gets its and-operands swapped by combine (zero_extend merge) */
+/* Exception exit: runs the handlers of all interrupts that wait */
 void trapIntr(void)
 {
     int i;
@@ -110,7 +105,7 @@ void trapIntr(void)
     u_short stat;
 
     if (intrEnv.initialized == 0) {
-        printf(str_unexpected_interrupt, *intr_I_STAT);
+        printf("unexpected interrupt(%04x)\n", *intr_I_STAT);
         ReturnFromException();
     }
     intrEnv.in_callback = 1;
@@ -126,7 +121,7 @@ void trapIntr(void)
     stat = *intr_I_STAT;
     if (*intr_I_MASK & stat) {
         if (intr_timeout_count++ > 0x800) {
-            printf(str_intr_timeout, *intr_I_STAT, *intr_I_MASK);
+            printf("intr timeout(%04x:%04x)\n", *intr_I_STAT, *intr_I_MASK);
             intr_timeout_count = 0;
             *intr_I_STAT = 0;
         }
@@ -137,6 +132,9 @@ void trapIntr(void)
     ReturnFromException();
 }
 
+/* Sets the handler of an interrupt, 0 switches it off; returns the old one. For
+   the vertical blank and the root counters the kernel is told not to clear the
+   interrupt itself. */
 void *setIntr(int irq, void (*func)())
 {
     void (*prev)() = intrEnv.handlers[irq];
@@ -154,22 +152,21 @@ void *setIntr(int irq, void (*func)())
             mask &= ~(1 << irq);
             intrEnv.enabled &= ~(1 << irq);
         }
-        if (irq == 0) {
+        if (irq == INT_VBLANK) {
             ChangeClearPad(func == 0);
             ChangeClearRCnt(3, func == 0);
         }
-        if (irq == 4)
+        if (irq == INT_RCNT0)
             ChangeClearRCnt(0, func == 0);
-        if (irq == 5)
+        if (irq == INT_RCNT1)
             ChangeClearRCnt(1, func == 0);
-        if (irq == 6)
+        if (irq == INT_RCNT2)
             ChangeClearRCnt(2, func == 0);
         *intr_I_MASK = mask;
     }
     return prev;
 }
 
-/* intrEnv fields: original addresses them off one base register, this cc1 folds to absolute %hi/%lo */
 void *stopIntr(void)
 {
     if (intrEnv.initialized == 0)
@@ -178,13 +175,12 @@ void *stopIntr(void)
     intrEnv.saved_mask = *intr_I_MASK;
     intrEnv.saved_pcr = *intr_DPCR;
     *intr_I_STAT = *intr_I_MASK = 0;
-    *intr_DPCR &= 0x77777777;
+    *intr_DPCR &= 0x77777777; /* all channels off */
     ResetEntryInt();
     intrEnv.initialized = 0;
     return &intrEnv;
 }
 
-/* intrEnv fields: original addresses them off one base register, this cc1 folds to absolute %hi/%lo */
 void *restartIntr(void)
 {
     if (intrEnv.initialized != 0)

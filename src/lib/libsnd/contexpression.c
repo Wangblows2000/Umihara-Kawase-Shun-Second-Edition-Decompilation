@@ -1,13 +1,8 @@
+/* libsnd contexpression.c: control change 11 (expression): volume of the program */
+
 #include "libsnd/libsnd_int.h"
 
-long _SsVmSetVol(short seq_sep_no, short vab_id, short prog, u_short vol, u_short pan);
-void _SsVmSetProgVol(short vab_id, short prog, u_char data);
-
-/* _SsContExpression */
-void _SsContExpression(sep_no, seq_no, data)
-short sep_no;
-short seq_no;
-u_char data;
+void _SsContExpression(short sep_no, short seq_no, u_char data)
 {
     SEQ_STRUCT *score = &_ss_score[sep_no][seq_no];
     u_char ch = score->channel;

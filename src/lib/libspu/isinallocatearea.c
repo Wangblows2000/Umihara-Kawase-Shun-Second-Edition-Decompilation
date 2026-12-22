@@ -1,10 +1,12 @@
-#include "libsnd/libsnd_int.h"
+/* libspu isinallocatearea.c: is there an allocated block of sound memory at or behind an address? */
 
-/* B(0x0A) BIOS stub (WaitEvent?), 16 bytes; splat had merged it with the
-   next function */
+#include "libspu/libspu_int.h"
+#include "psyq/libapi.h"
+
+/* BIOS function of libapi; it stands here because its code is between that of libspu */
 HANDWRITTEN_ASM(WaitEvent);
 
-/* _SpuIsInAllocateArea */
+/* addr in bytes; not used in this program */
 long _SpuIsInAllocateArea(u_long addr)
 {
     long i;
@@ -15,14 +17,14 @@ long _SpuIsInAllocateArea(u_long addr)
     }
     i = 0;
     while (1) {
-        if (_spu_memList[i].addr & 0x80000000) {
+        if (_spu_memList[i].addr & SPU_BLOCK_FREE) {
             i++;
             continue;
         }
-        if (_spu_memList[i].addr & 0x40000000) {
+        if (_spu_memList[i].addr & SPU_BLOCK_LAST) {
             break;
         }
-        a = _spu_memList[i].addr & 0xFFFFFFF;
+        a = _spu_memList[i].addr & SPU_BLOCK_ADDR;
         if (a >= addr) {
             return 1;
         }
@@ -34,7 +36,7 @@ long _SpuIsInAllocateArea(u_long addr)
     return 0;
 }
 
-/* _SpuIsInAllocateArea_irq */
+/* addr >> 3, as the start of the reverb work area */
 long _SpuIsInAllocateArea_(u_long addr)
 {
     long i;
@@ -46,14 +48,14 @@ long _SpuIsInAllocateArea_(u_long addr)
     }
     i = 0;
     while (1) {
-        if (_spu_memList[i].addr & 0x80000000) {
+        if (_spu_memList[i].addr & SPU_BLOCK_FREE) {
             i++;
             continue;
         }
-        if (_spu_memList[i].addr & 0x40000000) {
+        if (_spu_memList[i].addr & SPU_BLOCK_LAST) {
             break;
         }
-        a = _spu_memList[i].addr & 0xFFFFFFF;
+        a = _spu_memList[i].addr & SPU_BLOCK_ADDR;
         if (a >= addr) {
             return 1;
         }

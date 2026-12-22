@@ -1,3 +1,5 @@
+/* Objects: creation and removal, the random appearance of the enemies of a stage,
+   behaviour on the line and while caught, loading of the sprite files, draw callbacks. */
 #include "common.h"
 #include "game/enemy.h"
 #include "game/file.h"
@@ -9,9 +11,7 @@
 #include "game/stage.h"
 #include "game/util.h"
 
-short MathAtan2(short dx, short dy);
-short MathLength2D(short dx, short dy);
-
+/* Defined here: reached through $gp */
 int gEnemyFileName;
 u8 *gMapShapes;
 u8 *gMapAttrs;
@@ -23,407 +23,367 @@ short gEnemySpawnWait;
 short gBossDefeated;
 short gEnemyLoad;
 
-void ObjectUpdateCaught(Object *o, Player *p)
-{
-    short d;
-    short a;
-    int t;
+short MathAtan2(short x, short y);
+short MathLength2D(short x, short y);
+
+/* Returns the number of a free slot of gObjects, OBJECT_MAX when there is none. */
+static inline short ObjectFindFreeSlot(void) {
+    short i;
+
+    for (i = 0; i < OBJECT_MAX; i++) {
+        if (!(gObjects[i].flags & OBJ_ACTIVE)) {
+            break;
+        }
+    }
+    return i;
+}
+
+/* The inline functions below repeat functions of object_common.c. */
+
+/* Sets an object up from the definition of its type: the same as ObjectInitFromDef */
+static inline void ObjectInitFromDefInline(Object *o, short type) {
+    ObjectDef *def = &gObjectDefs[type];
+
+    o->vy = 0;
+    o->vx = 0;
+    o->halfWidth = def->halfWidth;
+    o->halfHeight = def->halfHeight;
+    o->boxOffsetY = def->boxOffsetY;
+    o->animFrame = 0;
+    o->type = type;
+    o->def = def;
+    o->hookState = 0;
+    o->state = o->timer = o->work30 = o->work32 = 0;
+}
+
+/* Adds a new enemy to gEnemyLoad: the same as EnemyLoadAdd */
+static inline void EnemyLoadAddInline(Object *o) {
+    short i;
+
+    for (i = 0; i < STAGE_ENEMY_TYPE_COUNT; i++) {
+        if (gStageDefs[gStageIndex].enemyTypes[i] == o->type) {
+            gEnemyLoad += gStageDefs[gStageIndex].spawnWeights[i];
+            return;
+        }
+    }
+}
+
+/* The same for a type */
+static inline void EnemyLoadAddTypeInline(short type) {
+    short i;
+
+    for (i = 0; i < STAGE_ENEMY_TYPE_COUNT; i++) {
+        if (gStageDefs[gStageIndex].enemyTypes[i] == type) {
+            gEnemyLoad += gStageDefs[gStageIndex].spawnWeights[i];
+            return;
+        }
+    }
+}
+
+/* updateCaught of all types: the object swings over the player into the backpack while
+   Player.catchProgress runs down from 0x200; then it gives its points or lives and ends. */
+void ObjectUpdateCaught(Object *o, Player *player) {
+    short step;
+    short angle;
+    int offsetY;
     int y;
 
-    d = ((u16)o->def->pullBonus) + 8;
-    if (d <= 0) {
-        d = 1;
+    step = o->def->pullBonus + 8;
+    if (step <= 0) {
+        step = 1;
     }
-    if (d > 0x10) {
-        d = 0x10;
+    if (step > 0x10) {
+        step = 0x10;
     }
-    p->catchProgress -= d;
-    if (p->catchProgress > 0) {
-        a = p->catchProgress & 0xFF0;
-        if (a >= 0x200) {
-            a = 0x200;
+    player->catchProgress -= step;
+    if (player->catchProgress > 0) {
+        angle = player->catchProgress & 0xFF0;
+        if (angle >= ANGLE_HALF) {
+            angle = ANGLE_HALF;
         }
-        if (((u16)p->flags) & 1) {
-            o->x = (p->armX << 8) - kSinTable[(a - 0x100) & 0x3FF] * 3;
+        /* over the arms, from 12 pixels before to 12 pixels behind them, 32 pixels high */
+        if (player->flags & PLAYER_FACING_LEFT) {
+            o->x = (player->armX << 8) - ANGLE_VECTOR_Y(angle) * 3;
         } else {
-            o->x = (p->armX << 8) + kSinTable[(a - 0x100) & 0x3FF] * 3;
+            o->x = (player->armX << 8) + ANGLE_VECTOR_Y(angle) * 3;
         }
-        y = p->armY << 8;
-        t = kSinTable[a & 0x3F0] * 8 + 4;
-        o->y = y - t;
+        y = player->armY << 8;
+        offsetY = kSinTable[angle & 0x3F0] * 8 + 4;
+        o->y = y - offsetY;
     } else {
-        p->catchProgress = 0;
+        player->catchProgress = 0;
         if (o->def->score >= 0) {
             PlayerAddScore(&gPlayer, o->def->score);
         } else {
             PlayerAddLives(&gPlayer, -o->def->score);
-            gStageRunFlags |= 1;
+            gStageRunFlags |= STAGE_RUN_LIFE_TAKEN;
         }
         o->flags = 0;
     }
 }
 
-short ObjectPullByRope(Object *o, Player *p)
-{
-    short spd;
-    short t;
-    short ang;
+/* Accelerates a hooked object along the line by its tension; then speed limit, friction
+   and gravity. Returns the tension: line length - rest length + pullBonus of the type. */
+short ObjectPullByRope(Object *o, Player *player) {
+    short tension;
+    short pull;
+    short angle;
     short dx;
     short dy;
-    RopeNode *s;
+    RopeNode *node;
 
-    spd = (((u16)p->ropeLength) - ((u16)p->ropeRestLength)) + ((u16)o->def->pullBonus);
-    t = spd;
-    if (t < 0) {
-        t = 0;
+    tension = player->ropeLength - player->ropeRestLength + o->def->pullBonus;
+    pull = tension;
+    if (pull < 0) {
+        pull = 0;
     }
-    if (t > 0x36) {
-        t = 0x36;
+    if (pull > 0x36) {
+        pull = 0x36;
     }
-    t >>= 1;
-    if (p->ropeNodeCount == 1) {
-        s = &p->ropeNodes[0];
+    pull >>= 1;
+    /* direction of the first segment; without a bend it starts at the hook end of the lure */
+    if (player->ropeNodeCount == 1) {
+        node = &player->ropeNodes[0];
     } else {
-        s = &p->ropeNodes[1];
+        node = &player->ropeNodes[1];
     }
-    ang = MathAtan2((short)(s[1].x - s[0].x), (short)(s[1].y - s[0].y));
-    dx = kSinTable[ang] * t / 64;
-    dy = kSinTable[(ang - 0x100) & 0x3FF] * t / 64;
+    angle = MathAtan2(node[1].x - node[0].x, node[1].y - node[0].y);
+    dx = kSinTable[angle] * pull / 64;
+    dy = ANGLE_VECTOR_Y(angle) * pull / 64;
     o->vx += dx;
     o->vy += dy;
     ObjectClampVelocity(o);
     ObjectApplyFloorFriction(o);
-    o->vy += 0x48;
-    if (o->vy > 0x600) {
-        o->vy = 0x600;
+    o->vy += OBJECT_GRAVITY;
+    if (o->vy > OBJECT_MAX_SPEED) {
+        o->vy = OBJECT_MAX_SPEED;
     }
-    return spd;
+    return tension;
 }
 
-void ObjectMoveHooked(Object *o, Player *p, short k)
-{
-    int x0;
-    int y0;
-    int r;
-    short d;
-    short v;
+/* Moves a hooked object and sets how much it pulls the player (hookPullScale): the
+   further it moved under the tension `pull`, the less. */
+void ObjectMoveHooked(Object *o, Player *player, short pull) {
+    int oldX;
+    int oldY;
+    int hit;
+    short distance;
+    short scale;
 
-    x0 = o->x;
-    y0 = o->y;
-    r = o->def->move(o);
-    if (r & 1) {
+    oldX = o->x;
+    oldY = o->y;
+    hit = o->def->move(o);
+    if (hit & HIT_STUCK) {
         ObjectKill(o);
-        gPlayer.ropeState &= 0x9FFF;
+        gPlayer.ropeState &= ~(ROPE_HOOKED | ROPE_FLYING);
         return;
     }
-    if ((r & 0x8000) && o->vy >= 0) {
-        o->vy = 0x48;
-        o->flags |= 2;
+    if ((hit & HIT_FLOOR) && o->vy >= 0) {
+        o->vy = OBJECT_GRAVITY;
+        o->flags |= OBJ_ON_GROUND;
         o->y = (o->y & ~0xFF) | 0xC0;
     } else {
-        o->flags &= ~2;
+        o->flags &= ~OBJ_ON_GROUND;
     }
-    if ((r & 0x4000) && o->vy < 0) {
+    if ((hit & HIT_CEILING) && o->vy < 0) {
         o->vy = 0;
     }
-    if (r & 0x3000) {
+    if (hit & HIT_WALLS) {
         o->vx = 0;
     }
-    d = MathLength2D((short)(o->x - x0), (short)(o->y - y0));
-    if (d > 0xFFF) {
-        d = 0x1000;
+    distance = MathLength2D(o->x - oldX, o->y - oldY);
+    if (distance >= PIXELS(16)) {
+        distance = PIXELS(16);
     }
-    if (k < 0) {
-        k = 0;
+    if (pull < 0) {
+        pull = 0;
     }
-    if (k > 0x40) {
-        k = 0x40;
+    if (pull > 0x40) {
+        pull = 0x40;
     }
-    v = 0x800 - (d >> 7) * (k >> 1);
-    if (v < 0) {
-        v = 0;
+    scale = 0x800 - (distance >> 7) * (pull >> 1);
+    if (scale < 0) {
+        scale = 0;
     }
-    p->hookPullScale = v;
+    player->hookPullScale = scale;
 }
 
-void ObjectSpawnFromMap(x, y, flag, id)
+/* Creates the object of a map marker; x, y: map pixels. Its type gets marked as
+   needed, so that the sprites are loaded. Parameters in the old style: see object.h. */
+void ObjectSpawnFromMap(x, y, facingLeft, type)
     short x;
     short y;
-    short flag;
-    short id;
+    short facingLeft;
+    short type;
 {
     short i;
-    short j;
     Object *o;
-    ObjectDef *d;
+    ObjectDef *def;
 
-    if (id >= 0x30) {
+    if (type >= OBJECT_DEF_COUNT) {
         return;
     }
     {
-        s16 *p = &gObjectDefs[id].loadFlags;
-        if (!(*p & 0x8000)) {
-            *p = 0x8000;
+        short *loadFlags = &gObjectDefs[type].loadFlags;
+
+        if (!(*loadFlags & OBJ_DEF_NEEDED)) {
+            *loadFlags = OBJ_DEF_NEEDED;
         }
     }
-    for (i = 0; i < 0x10; i++) {
-        if (!(gObjects[i].flags & 0x8000)) {
-            break;
-        }
-    }
-    if (i >= 0x10) {
+    i = ObjectFindFreeSlot();
+    if (i >= OBJECT_MAX) {
         return;
     }
     o = &gObjects[i];
-    d = &gObjectDefs[id];
-    o->vy = 0;
-    o->vx = 0;
-    o->halfWidth = ((u16)d->halfWidth);
-    o->halfHeight = ((u16)d->halfHeight);
-    o->boxOffsetY = ((u16)d->boxOffsetY);
-    o->animFrame = 0;
-    o->type = id;
-    o->def = d;
-    o->hookState = 0;
-    o->work32 = 0;
-    o->work30 = 0;
-    o->timer = 0;
-    o->state = 0;
-    o->flags = (d->initFlags | (flag ? 1 : 0)) & 0x7FFF;
+    def = &gObjectDefs[type];
+    ObjectInitFromDefInline(o, type);
+    o->flags = (def->initFlags | (facingLeft ? OBJ_FACING_LEFT : 0)) & ~OBJ_ACTIVE;
     o->x = x << 8;
     o->y = y << 8;
-    if ((short)d->init(o, 0)) {
+    if ((short)def->init(o, SPAWN_FROM_MAP)) {
         return;
     }
-    o->flags |= 0x8000;
-    o->pixelX = (o->x >> 8) - (o->flags & 1);
+    o->flags |= OBJ_ACTIVE;
+    o->pixelX = (o->x >> 8) - (o->flags & OBJ_FACING_LEFT);
     o->pixelY = o->y >> 8;
-    for (j = 0; j < 3; j++) {
-        if (gStageDefs[gStageIndex].enemyTypes[j] == o->type) {
-            gEnemyLoad += gStageDefs[gStageIndex].spawnWeights[j];
-            break;
-        }
-    }
+    EnemyLoadAddInline(o);
 }
 
-Object *ObjectSpawn(int x, int y, short id, short flags, short arg)
-{
+/* Body of ObjectSpawn and ObjectSpawnChild. */
+static inline Object *ObjectSpawnInline(int x, int y, short type, short flags, short from) {
     short i;
-    short j;
     Object *o;
-    ObjectDef *d;
-    ObjectDef *e;
+    ObjectDef *def;
 
-    if (id >= 0x30) {
-        return 0;
+    if (type >= OBJECT_DEF_COUNT) {
+        return NULL;
     }
-    d = &gObjectDefs[id];
-    for (i = 0; i < 0x10; i++) {
-        if (!(gObjects[i].flags & 0x8000)) {
-            break;
-        }
-    }
-    if (i >= 0x10) {
-        return 0;
+    def = &gObjectDefs[type];
+    i = ObjectFindFreeSlot();
+    if (i >= OBJECT_MAX) {
+        return NULL;
     }
     o = &gObjects[i];
-    e = &gObjectDefs[id];
-    o->vy = 0;
-    o->vx = 0;
-    o->halfWidth = ((u16)e->halfWidth);
-    o->halfHeight = ((u16)e->halfHeight);
-    o->boxOffsetY = ((u16)e->boxOffsetY);
-    o->animFrame = 0;
-    o->type = id;
-    o->def = e;
-    o->hookState = 0;
-    o->work32 = 0;
-    o->work30 = 0;
-    o->timer = 0;
-    o->state = 0;
-    o->flags = (flags | d->initFlags) & 0x7FFF;
+    ObjectInitFromDefInline(o, type);
+    o->flags = (flags | def->initFlags) & ~OBJ_ACTIVE;
     o->x = x;
     o->y = y;
-    if ((short)d->init(o, arg)) {
-        return 0;
+    if ((short)def->init(o, from)) {
+        return NULL;
     }
-    o->flags |= 0x8000;
-    o->pixelX = (o->x >> 8) - (o->flags & 1);
+    o->flags |= OBJ_ACTIVE;
+    o->pixelX = (o->x >> 8) - (o->flags & OBJ_FACING_LEFT);
     o->pixelY = o->y >> 8;
-    for (j = 0; j < 3; j++) {
-        if (gStageDefs[gStageIndex].enemyTypes[j] == o->type) {
-            gEnemyLoad += gStageDefs[gStageIndex].spawnWeights[j];
-            break;
-        }
-    }
+    EnemyLoadAddInline(o);
     return o;
 }
 
-Object *ObjectSpawnChild(x, y, id, flags)
+/* Creates an object at x, y (24.8). flags: OBJ_* added to those of the type; from:
+   SPAWN_*, passed to the init callback. Returns NULL when all slots are in use or init refuses. */
+Object *ObjectSpawn(int x, int y, short type, short flags, short from) {
+    return ObjectSpawnInline(x, y, type, flags, from);
+}
+
+/* ObjectSpawn with SPAWN_CHILD: an object throws out another one.
+   Parameters in the old style: see object.h. */
+Object *ObjectSpawnChild(x, y, type, flags)
     int x;
     int y;
-    short id;
+    short type;
     short flags;
 {
-    short i;
-    short j;
-    Object *o;
-    ObjectDef *d;
-    ObjectDef *e;
-
-    if (id >= 0x30) {
-        return 0;
-    }
-    d = &gObjectDefs[id];
-    for (i = 0; i < 0x10; i++) {
-        if (!(gObjects[i].flags & 0x8000)) {
-            break;
-        }
-    }
-    if (i >= 0x10) {
-        return 0;
-    }
-    o = &gObjects[i];
-    e = &gObjectDefs[id];
-    o->vy = 0;
-    o->vx = 0;
-    o->halfWidth = ((u16)e->halfWidth);
-    o->halfHeight = ((u16)e->halfHeight);
-    o->boxOffsetY = ((u16)e->boxOffsetY);
-    o->animFrame = 0;
-    o->type = id;
-    o->def = e;
-    o->hookState = 0;
-    o->work32 = 0;
-    o->work30 = 0;
-    o->timer = 0;
-    o->state = 0;
-    o->flags = (flags | d->initFlags) & 0x7FFF;
-    o->x = x;
-    o->y = y;
-    if ((short)d->init(o, 2)) {
-        return 0;
-    }
-    o->flags |= 0x8000;
-    o->pixelX = (o->x >> 8) - (o->flags & 1);
-    o->pixelY = o->y >> 8;
-    for (j = 0; j < 3; j++) {
-        if (gStageDefs[gStageIndex].enemyTypes[j] == o->type) {
-            gEnemyLoad += gStageDefs[gStageIndex].spawnWeights[j];
-            break;
-        }
-    }
-    return o;
+    return ObjectSpawnInline(x, y, type, flags, SPAWN_CHILD);
 }
 
-Object *ObjectSpawnInPuff(int x, int y, short p)
-{
+/* Creates a puff of smoke at x, y that turns into an object of the type in bits 0-7
+   (0: nothing appears). Bit 15: it appears also when the player is next to it (PuffUpdate).
+   Returns the puff, or NULL when all slots are in use or the type refuses the place. */
+Object *ObjectSpawnInPuff(int x, int y, short typeAndFlag) {
     short i;
-    short j;
-    short id;
+    short type;
     Object *o;
-    ObjectDef *d;
-    ObjectDef *e;
+    ObjectDef *def;
 
-    id = p & 0xFF;
-    if (id >= 0x30) {
-        return 0;
+    type = typeAndFlag & 0xFF;
+    if (type >= OBJECT_DEF_COUNT) {
+        return NULL;
     }
-    d = &gObjectDefs[id];
-    for (i = 0; i < 0x10; i++) {
-        if (!(gObjects[i].flags & 0x8000)) {
-            break;
-        }
-    }
-    if (i >= 0x10) {
-        return 0;
+    def = &gObjectDefs[type];
+    i = ObjectFindFreeSlot();
+    if (i >= OBJECT_MAX) {
+        return NULL;
     }
     o = &gObjects[i];
-    e = &gObjectDefs[id];
-    o->vy = 0;
-    o->vx = 0;
-    o->halfWidth = ((u16)e->halfWidth);
-    o->halfHeight = ((u16)e->halfHeight);
-    o->boxOffsetY = ((u16)e->boxOffsetY);
-    o->animFrame = 0;
-    o->type = id;
-    o->def = e;
-    o->hookState = 0;
-    o->work32 = 0;
-    o->work30 = 0;
-    o->timer = 0;
-    o->state = 0;
-    o->flags = d->initFlags & 0x7FFF;
+    ObjectInitFromDefInline(o, type);
+    o->flags = def->initFlags & ~OBJ_ACTIVE;
     o->x = x;
     o->y = y;
-    if ((short)d->init(o, 1)) {
-        return 0;
+    if ((short)def->init(o, SPAWN_IN_PUFF)) {
+        return NULL;
     }
-    o->type = 6;
-    o->def = &gObjectDefs[6];
-    if (id) {
-        o->work32 = o->flags | 0x8000;
+    o->type = OBJ_TYPE_PUFF;
+    o->def = &gObjectDefs[OBJ_TYPE_PUFF];
+    if (type) {
+        o->work32 = o->flags | OBJ_ACTIVE;
     } else {
         o->work32 = 0;
     }
-    o->work30 = p;
-    o->flags = 0xB000;
+    o->work30 = typeAndFlag;
+    o->flags = OBJ_ACTIVE | OBJ_NO_TOUCH | OBJ_NO_HOOK;
     o->pixelX = o->x >> 8;
     o->pixelY = o->y >> 8;
-    for (j = 0; j < 3; j++) {
-        if (gStageDefs[gStageIndex].enemyTypes[j] == id) {
-            gEnemyLoad += gStageDefs[gStageIndex].spawnWeights[j];
-            break;
-        }
-    }
+    EnemyLoadAddTypeInline(type);
     return o;
 }
 
-short ObjectFindSpawnSpot(short ang, int *px, int *py)
-{
-    Player *p;
+/* Looks for a place for an enemy: starts 128 pixels from the player in the given
+   direction and goes down up to 10 tiles to two open tiles on a floor. The place must
+   be more than 48 pixels from the player in x or y. Returns 1 and the place in *spotX, *spotY, else 0. */
+short ObjectFindSpawnSpot(short angle, int *spotX, int *spotY) {
+    Player *player;
     int x;
     int y;
-    short cx;
-    short cy;
+    short tileX;
+    short tileY;
     short i;
-    short k;
-    u16 idx;
-    u16 w;
-    u16 n;
-    u8 *m1;
-    u8 *m2;
-    int xx;
-    int yy;
+    short cell;
+    u16 index;
+    u16 width;
+    u16 count;
+    u8 *shapes;
+    u8 *attrs;
+    int px;
+    int py;
 
-    p = &gPlayer;
-    y = (p->y + kSinTable[(ang + 0x100) & 0x3FF] * 32 + 0x400) >> 11;
-    x = (p->x + kSinTable[ang & 0x3FF] * 32 + 0x400) >> 11;
-    cx = x;
-    cy = y;
-    if ((u16)cx < ((unsigned short)gMapWidth)) {
-        n = ((unsigned short)gMapWidth) * ((unsigned short)gMapHeight);
-        idx = cx + (u16)cy * ((unsigned short)gMapWidth);
-        w = ((unsigned short)gMapWidth);
-        m1 = gMapShapes;
-        m2 = gMapAttrs;
+    player = &gPlayer;
+    y = (player->y + kSinTable[(angle + ANGLE_QUARTER) & ANGLE_MASK] * 32 + PIXELS(4)) >> 11;
+    x = (player->x + kSinTable[angle & ANGLE_MASK] * 32 + PIXELS(4)) >> 11;
+    tileX = x;
+    tileY = y;
+    /* the casts of gMapWidth and gMapHeight are needed for the code of the original */
+    if ((u16)tileX < (u16)gMapWidth) {
+        count = (u16)gMapWidth * (u16)gMapHeight;
+        index = tileX + (u16)tileY * (u16)gMapWidth;
+        width = (u16)gMapWidth;
+        shapes = gMapShapes;
+        attrs = gMapAttrs;
         for (i = 0; i < 10; i++) {
-            if ((u16)idx < n) {
-                k = idx;
-                if (!m1[k] && !m2[k] && !m1[k + 1] && !m2[k + 1] && m1[k + (short)w] &&
-                    m1[k + (short)w + 1]) {
+            if (index < count) {
+                cell = index;
+                if (!shapes[cell] && !attrs[cell] && !shapes[cell + 1] && !attrs[cell + 1]
+                    && shapes[cell + (short)width] && shapes[cell + (short)width + 1]) {
                     break;
                 }
             }
-            idx += w;
-            cy++;
+            index += width;
+            tileY++;
         }
         if (i < 10) {
-            xx = cx << 11;
-            yy = cy << 11;
-            if ((u32)(p->x - xx + 0x3000) > 0x6000 || (u32)(p->y - yy + 0x3000) > 0x6000) {
-                *px = xx;
-                *py = yy;
+            px = tileX << 11;
+            py = tileY << 11;
+            if (!WITHIN(player->x - px, PIXELS(48)) || !WITHIN(player->y - py, PIXELS(48))) {
+                *spotX = px;
+                *spotY = py;
                 return 1;
             }
         }
@@ -431,28 +391,30 @@ short ObjectFindSpawnSpot(short ang, int *px, int *py)
     return 0;
 }
 
-void EnemySpawnUpdate(void)
-{
-    short tbl[8] = { 400, 500, 300, 100, 128, 300, 200, 150 };
+/* Lets the enemies of the stage appear again and again: a type gets a new one near the
+   player while a slow noise + gEnemyLoad is below its limit in StageDef.spawnLimits. */
+void EnemySpawnUpdate(void) {
+    short noiseParams[8] = { 400, 500, 300, 100, 128, 300, 200, 150 };
     short i;
-    int px;
-    int py;
-    u8 *b;
-    u8 *e;
+    int x;
+    int y;
+    u8 *types;
+    u8 *limits;
 
     if (gEnemySpawnWait) {
         gEnemySpawnWait--;
         return;
     }
-    b = gStageDefs[gStageIndex].enemyTypes;
-    e = gStageDefs[gStageIndex].spawnLimits;
-    for (i = 0; i < 3; i++) {
-        if (b[i]) {
-            if ((short)(MathNestedSine(gStageFrameCount + (i << 10) + 0xC8, tbl) + (short)(gEnemyLoad + 0x80)) < e[i]) {
-                if (ObjectFindSpawnSpot(MathNestedSine(gStageFrameCount, tbl) << 2, &px, &py)) {
-                    if (ObjectSpawnInPuff(px, py, b[i])) {
-                        gEnemySpawnWait = 0x3C;
-                        SoundPlaySe(0x1C);
+    types = gStageDefs[gStageIndex].enemyTypes;
+    limits = gStageDefs[gStageIndex].spawnLimits;
+    for (i = 0; i < STAGE_ENEMY_TYPE_COUNT; i++) {
+        if (types[i]) {
+            if ((short)(MathNestedSine(gStageFrameCount + (i << 10) + 200, noiseParams)
+                    + (short)(gEnemyLoad + 0x80)) < limits[i]) {
+                if (ObjectFindSpawnSpot(MathNestedSine(gStageFrameCount, noiseParams) << 2, &x, &y)) {
+                    if (ObjectSpawnInPuff(x, y, types[i])) {
+                        gEnemySpawnWait = 60;
+                        SoundPlaySe(SE_PUFF);
                     }
                 }
             }
@@ -460,26 +422,25 @@ void EnemySpawnUpdate(void)
     }
 }
 
-void ObjectDefMarkNeeded(short i)
-{
-    ObjectDef *p = &gObjectDefs[i];
+/* Marks a type as used in this stage, so that ObjectLoadGraphics loads its sprites. */
+void ObjectDefMarkNeeded(short type) {
+    ObjectDef *def = &gObjectDefs[type];
 
-    if (!(p->loadFlags & 0x8000)) {
-        p->loadFlags = 0x8000;
+    if (!(def->loadFlags & OBJ_DEF_NEEDED)) {
+        def->loadFlags = OBJ_DEF_NEEDED;
     }
 }
 
-void EnemySpawnReset(void)
-{
+void EnemySpawnReset(void) {
     gEnemySpawnWait = 0;
     gEnemyLoad = 0;
 }
 
-void EnemyLoadRemove(Object *o)
-{
+/* Takes the weight of an object that ends out of gEnemyLoad. */
+void EnemyLoadRemove(Object *o) {
     short i;
 
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < STAGE_ENEMY_TYPE_COUNT; i++) {
         if (o->type == gStageDefs[gStageIndex].enemyTypes[i]) {
             gEnemyLoad -= gStageDefs[gStageIndex].spawnWeights[i];
             return;
@@ -487,79 +448,74 @@ void EnemyLoadRemove(Object *o)
     }
 }
 
-void ObjectSystemInit(void)
-{
+/* Start of a stage: no objects, no type needed. */
+void ObjectSystemInit(void) {
     short i;
 
-    for (i = 0; i < 0x30; i++) {
+    for (i = 0; i < OBJECT_DEF_COUNT; i++) {
         gObjectDefs[i].loadFlags = 0;
         gObjectDefs[i].spriteBase = 0;
     }
-    for (i = 0; i < 0x10; i++) {
+    for (i = 0; i < OBJECT_MAX; i++) {
         gObjects[i].flags = 0;
     }
     gBossDefeated = 0;
     PerchResetPoints();
 }
 
-short ObjectLoadSpriteFile(short *tbl, short idx)
-{
-    int h;
+/* Loads sprite set `index` unless bases[] has its first sprite already (-1 = not loaded);
+   returns that sprite. Not called: ObjectLoadGraphics has a copy of it. */
+short ObjectLoadSpriteFile(short *bases, short index) {
+    void *file;
 
-    if (idx != 0 && tbl[idx] == -1) {
-        gEnemyFileIndex = idx;
-        h = FileLoad(&gEnemyFileName, 0);
-        tbl[idx] = SpriteSetLoad(h);
-        FileRelease(h);
+    if (index != 0 && bases[index] == -1) {
+        gEnemyFileIndex = index;
+        file = FileLoad((char *)&gEnemyFileName, 0);
+        bases[index] = SpriteSetLoad(file);
+        FileRelease(file);
     }
     EnemySpawnReset();
-    return tbl[idx];
+    return bases[index];
 }
 
-void SpriteDrawTaperedFullSize(int a0, short a1, short a2, short a3, int a4, short a5)
-{
-    SpriteDrawPinched(a0, a1, a2, a3, a4, a5, 0x1000);
+/* SpriteDrawPinched without scaling */
+void SpriteDrawTaperedFullSize(void *ot, short x, short y, short flags, SpriteDef *sprite, short pinch) {
+    SpriteDrawPinched(ot, x, y, flags, sprite, pinch, SPRITE_SCALE_ONE);
 }
 
-void ObjectPlayStunSound(Object *o)
-{
-    if (!(o->flags & 0x4000) && ((u16)o->def->stunStarY) >= 2) {
-        SoundPlaySe(0xC);
+/* Sound for an object that gets stunned; none for types without stun stars. */
+void ObjectPlayStunSound(Object *o) {
+    if (!(o->flags & OBJ_NO_CATCH) && (u16)o->def->stunStarY > OBJ_STARS_NORMAL_PICTURE) {
+        SoundPlaySe(SE_STUN);
     }
 }
 
-void ObjectDrawOt20(Object *a0)
-{
-    ObjectDraw(a0, 0x20);
+void ObjectDrawOt20(Object *o) {
+    ObjectDraw(o, 0x20);
 }
 
-void ObjectDrawOt21(Object *a0)
-{
-    ObjectDraw(a0, 0x21);
+void ObjectDrawOt21(Object *o) {
+    ObjectDraw(o, 0x21);
 }
 
-void ObjectDrawOt22(Object *a0)
-{
-    ObjectDraw(a0, 0x22);
+void ObjectDrawOt22(Object *o) {
+    ObjectDraw(o, 0x22);
 }
 
-void ObjectDrawPlainOt20(Object *a0)
-{
-    ObjectDrawUnmirrored(a0, 0x20);
+void ObjectDrawPlainOt20(Object *o) {
+    ObjectDrawUnmirrored(o, 0x20);
 }
 
-void ObjectDrawPlainOt21(Object *a0)
-{
-    ObjectDrawUnmirrored(a0, 0x21);
+void ObjectDrawPlainOt21(Object *o) {
+    ObjectDrawUnmirrored(o, 0x21);
 }
 
-void ObjectDrawPlainOt22(Object *a0)
-{
-    ObjectDrawUnmirrored(a0, 0x22);
+void ObjectDrawPlainOt22(Object *o) {
+    ObjectDrawUnmirrored(o, 0x22);
 }
 
-void ObjectDrawAll(void)
-{
+/* Draws all objects, and the stars over the player while he is stunned. */
+void ObjectDrawAll(void) {
     short i;
 
     gSpritePacketPos = 0;
@@ -568,22 +524,23 @@ void ObjectDrawAll(void)
         if (gPlayer.stunKind) {
             i += 0x100;
         }
-        ObjectDrawStunStars(&gPlayer, -0x18, i);
+        ObjectDrawStunStars((Object *)&gPlayer, -0x18, i);
     }
-    for (i = 0; i < 0x10; i++) {
-        if (gObjects[i].flags & 0x8000) {
+    for (i = 0; i < OBJECT_MAX; i++) {
+        if (gObjects[i].flags & OBJ_ACTIVE) {
             gObjects[i].def->draw(&gObjects[i]);
         }
     }
 }
 
-void ObjectRemove(Object *o)
-{
-    if ((gPlayer.hookTarget & 0xF000) == 0x1000 && o == &gObjects[gPlayer.hookTarget]) {
-        gPlayer.ropeState &= 0x9FFF;
+/* Frees the slot of an object. The line is meant to let go of it, but the test never matches (see
+   ROPE_TARGET_OBJECT). Not called: ObjectUpdateAll has a copy of it. */
+void ObjectRemove(Object *o) {
+    if ((gPlayer.hookTarget & 0xF000) == ROPE_TARGET_OBJECT && o == &gObjects[gPlayer.hookTarget]) {
+        gPlayer.ropeState &= ~(ROPE_HOOKED | ROPE_FLYING);
     }
     if (o->hookState) {
-        SoundPlaySe(0xD);
+        SoundPlaySe(SE_STUN_STOP);
     }
     o->flags = 0;
     EnemyLoadRemove(o);

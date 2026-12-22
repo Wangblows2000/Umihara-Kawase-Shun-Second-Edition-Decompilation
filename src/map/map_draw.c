@@ -1,3 +1,5 @@
+/* Drawing of the map: background picture, the two tile layers, the polygons
+   with depth, and the camera. */
 #include "common.h"
 #include "psyq/libgpu.h"
 #include "game/file.h"
@@ -5,6 +7,7 @@
 #include "game/map.h"
 #include "game/player.h"
 
+/* Defined here: reached through $gp */
 short gMapPixelWidth;
 short gMapPixelHeight;
 
@@ -19,537 +22,501 @@ short gCameraY;
 short gCameraRatioX;
 short gCameraRatioY;
 
-void MapDrawInit(void)
-{
+/* Clears both tile layers and the saved camera place and prepares the tables of
+   the palettes and draw modes. Both loops leave out entry 255.
+   Draw mode: bit 0 = y of the texture page, bits 1-5 = x / 64 from 0x200 on,
+   bits 6-7 = color depth: 0 and 1: 4 bits, 2: 8 bits, 3: 16 bits. */
+void MapDrawInit(void) {
     short i;
-    short m;
+    short depth;
 
     gCameraRatioY = 0;
     gCameraRatioX = 0;
-    for (i = 0; i < 0xC00; i++) {
+    for (i = 0; i < MAP_FRONT_CELL_MAX; i++) {
         gMapFrontCells[i].drawMode = 0;
     }
-    for (i = 0; i < 0xF08; i++) {
+    for (i = 0; i < MAP_BACK_CELL_MAX; i++) {
         gMapBackCells[i].drawMode = 0;
     }
     for (i = 0; i < 0xFF; i++) {
-        gMapCluts[i] = GetClut((i & 0xF) << 4, (i & 0xF0) / 16 + 0x1E2);
+        gMapCluts[i] = GetClut((i & 0xF) << 4, (i & 0xF0) / 16 + MAP_CLUT_Y);
     }
     for (i = 0; i < 0xFF; i++) {
-        m = ((i >> 6) & 3) - 1;
-        if (m < 0) {
-            m = 0;
+        depth = ((i >> 6) & 3) - 1;
+        if (depth < 0) {
+            depth = 0;
         }
-        SetDrawMode(&gMapDrawModes[i], 0, 0,
-                      GetTPage(m, 0, ((i & 0x3E) << 5) + 0x200, (i & 1) << 8), 0);
+        SetDrawMode(&gMapDrawModes[i], 0, 0, GetTPage(depth, 0, ((i & 0x3E) << 5) + 0x200, (i & 1) << 8), 0);
     }
 }
 
-void BackgroundLoad(short id)
-{
-    RECT r;
+/* Loads background picture `area` (8-bit TIM, 320x224) into VRAM and prepares
+   the sprites that draw it. A negative area only prepares the sprites. */
+void BackgroundLoad(short area) {
+    RECT rect;
     int *tim;
-    u8 *pix;
+    u8 *pixels;
     u8 *row;
     short i;
-    SPRT *t;
+    SPRT *right;
 
-    if (id >= 0) {
-        tim = FileLoad(kBackgroundFiles[id], 0);
-        r.x = 0;
-        r.y = 0x1E1;
-        r.w = 0x100;
-        r.h = 1;
-        LoadImage(&r, tim + 5);
-        pix = (u8 *)(tim + 5);
-        if (tim[1] & 8) {
-            pix = (u8 *)((tim[2] / 4) * 4 + (int)tim + 0x14);
+    if (area >= 0) {
+        tim = FileLoad(kBackgroundFiles[area], NULL);
+        setRECT(&rect, 0, BACKGROUND_CLUT_Y, 256, 1);
+        LoadImage(&rect, tim + 5);
+        pixels = (u8 *)(tim + 5);
+        if (tim[1] & 8) { /* there is a palette block: the pixels are behind it */
+            pixels = (u8 *)((tim[2] / 4) * 4 + (int)tim + 0x14);
         }
-        for (i = 0; i < 0xE0; i++) {
-            row = pix + i * 320;
-            r.x = 0x180;
-            r.y = i;
-            r.w = 0x80;
-            r.h = 1;
-            LoadImage(&r, row);
-            r.x = 0x180;
-            r.y = i + 0x100;
-            r.w = 0x20;
-            r.h = 1;
-            LoadImage(&r, row + 0x100);
+        for (i = 0; i < SCREEN_HEIGHT; i++) {
+            row = pixels + i * BACKGROUND_WIDTH;
+            setRECT(&rect, BACKGROUND_VRAM_X, i, 256 / 2, 1);
+            LoadImage(&rect, row);
+            setRECT(&rect, BACKGROUND_VRAM_X, i + 0x100, (BACKGROUND_WIDTH - 256) / 2, 1);
+            LoadImage(&rect, row + 256);
         }
         DrawSync(0);
         FileRelease(tim);
     }
     for (i = 0; i < 2; i++) {
-        SetDrawMode(&gBackgroundLeftModes[i], 0, 0, GetTPage(1, 0, 0x180, 0), 0);
-        setlen(&gBackgroundLeftSprites[i], 4);
-        gBackgroundLeftSprites[i].code = 0x64;
+        SetDrawMode(&gBackgroundLeftModes[i], 0, 0, GetTPage(1, 0, BACKGROUND_VRAM_X, 0), 0);
+        setSprt(&gBackgroundLeftSprites[i]);
         SetShadeTex(&gBackgroundLeftSprites[i], 1);
         SetSemiTrans(&gBackgroundLeftSprites[i], 0);
-        gBackgroundLeftSprites[i].u0 = 0;
-        gBackgroundLeftSprites[i].v0 = 0;
-        gBackgroundLeftSprites[i].w = 0x100;
-        gBackgroundLeftSprites[i].h = 0xE0;
-        gBackgroundLeftSprites[i].x0 = 0;
-        gBackgroundLeftSprites[i].y0 = 0;
-        gBackgroundLeftSprites[i].clut = GetClut(0, 0x1E1);
-        SetDrawMode(&gBackgroundRightModes[i], 0, 0, GetTPage(1, 0, 0x180, 0x100), 0);
-        t = &gBackgroundRightSprites[i];
-        setlen(t, 4);
-        t->code = 0x64;
-        SetShadeTex(t, 1);
-        SetSemiTrans(t, 0);
-        t->u0 = 0;
-        t->v0 = 0;
-        t->w = 0x40;
-        t->h = 0xE0;
-        t->x0 = 0x100;
-        t->y0 = 0;
-        t->clut = GetClut(0, 0x1E1);
+        setUV0(&gBackgroundLeftSprites[i], 0, 0);
+        setWH(&gBackgroundLeftSprites[i], 256, SCREEN_HEIGHT);
+        setXY0(&gBackgroundLeftSprites[i], 0, 0);
+        gBackgroundLeftSprites[i].clut = GetClut(0, BACKGROUND_CLUT_Y);
+        SetDrawMode(&gBackgroundRightModes[i], 0, 0, GetTPage(1, 0, BACKGROUND_VRAM_X, 0x100), 0);
+        right = &gBackgroundRightSprites[i];
+        setSprt(right);
+        SetShadeTex(right, 1);
+        SetSemiTrans(right, 0);
+        setUV0(right, 0, 0);
+        setWH(right, BACKGROUND_WIDTH - 256, SCREEN_HEIGHT);
+        setXY0(right, 256, 0);
+        right->clut = GetClut(0, BACKGROUND_CLUT_Y);
     }
 }
 
-void MapLoadLayers(s16 *h)
-{
+/* Copies the two tile layers and the polygon list out of an unpacked map file
+   (map.h) and puts the camera at the place, relative to the scroll range,
+   where the last stage ended. */
+void MapLoadLayers(short *map) {
     short i;
-    MapCell *src;
-    s16 *q;
-    int lim;
-    u16 w, ht;
-    s16 *d;
+    MapCell *cell;
+    short *src;
+    int range;
+    u16 width, height;
+    short *dest;
 
-    w = h[1];
-    ht = h[2];
-    gMapFrontWidth = w;
-    gMapFrontHeight = ht;
-    gMapBackWidth = w + 4;
-    gMapBackHeight = ht + 2;
-    src = (MapCell *)(h + (h[0] + 1));
+    width = map[1];
+    height = map[2];
+    gMapFrontWidth = width;
+    gMapFrontHeight = height;
+    gMapBackWidth = width + 4;
+    gMapBackHeight = height + 2;
+    cell = (MapCell *)(map + (map[0] + 1));
     for (i = 0; i < gMapFrontWidth * gMapFrontHeight; i++) {
-        gMapFrontCells[i] = *src++;
+        gMapFrontCells[i] = *cell++;
     }
     for (i = 0; i < gMapBackWidth * gMapBackHeight; i++) {
-        gMapBackCells[i] = *src++;
+        gMapBackCells[i] = *cell++;
     }
-    lim = (gMapFrontWidth << 4) - 0x140;
-    gCameraX = (lim * gCameraRatioX) / 4096;
-    if (lim < gCameraX) {
-        gCameraX = lim;
+    range = (gMapFrontWidth << 4) - SCREEN_WIDTH;
+    gCameraX = (range * gCameraRatioX) / 4096;
+    if (range < gCameraX) {
+        gCameraX = range;
     }
     if (gCameraX < 0) {
         gCameraX = 0;
     }
-    lim = (gMapFrontHeight << 4) - 0xE0;
-    gCameraY = (lim * gCameraRatioY) / 4096;
-    if (lim < gCameraY) {
-        gCameraY = lim;
+    range = (gMapFrontHeight << 4) - SCREEN_HEIGHT;
+    gCameraY = (range * gCameraRatioY) / 4096;
+    if (range < gCameraY) {
+        gCameraY = range;
     }
     if (gCameraY < 0) {
-        gCameraX = 0;
+        gCameraX = 0; /* bug of the original: gCameraY is meant */
     }
-    if (h[3] >= 0x6000) {
+    if (map[3] >= MAP_POLY_LIST_MAX) {
         FatalError();
     }
-    q = (s16 *)((MapCell *)(h + (h[0] + 1)) + h[1] * h[2] + (h[1] + 4) * (h[2] + 2)) + h[1] * h[2] * 4;
-    d = gMapPolys;
-    for (i = 0; i < h[3]; i++) {
-        *d++ = *q++;
+    /* the list follows the cells and the two collision layers (each 4 bytes for a front cell) */
+    src = (short *)((MapCell *)(map + (map[0] + 1)) + map[1] * map[2] + (map[1] + 4) * (map[2] + 2))
+        + map[1] * map[2] * 4;
+    dest = gMapPolys;
+    for (i = 0; i < map[3]; i++) {
+        *dest++ = *src++;
     }
-    *d = 0;
+    *dest = MAP_POLY_END;
 }
 
-void CameraFollowPlayer(void)
-{
-    short t;
-    short d;
+/* Scrolls towards the player when he leaves the window (0x80-0xC0, 0x60-0x80) on
+   the screen, at most 7 pixels in x and 6 in y, but not past the map edges. */
+void CameraFollowPlayer(void) {
+    short pos;
+    short step;
 
-    t = ((u16)gPlayer.pixelX) - gCameraX;
-    d = t - 0x80;
-    if ((u16)d > 0x40) {
-        if (d >= 0) {
-            d = t - 0xC0;
-            if (d > 7) {
-                d = 7;
+    pos = gPlayer.pixelX - gCameraX;
+    step = pos - 0x80;
+    if ((u16)step > 0x40) {
+        if (step >= 0) {
+            step = pos - 0xC0;
+            if (step > 7) {
+                step = 7;
             }
-        } else if (d < -7) {
-            d = -7;
+        } else if (step < -7) {
+            step = -7;
         }
-        gCameraX += d;
+        gCameraX += step;
         if (gCameraX < 0) {
             gCameraX = 0;
         }
-        if (gCameraX > (short)((unsigned short)gMapPixelWidth) - 0x140) {
-            gCameraX = ((unsigned short)gMapPixelWidth) - 0x140;
+        if (gCameraX > gMapPixelWidth - SCREEN_WIDTH) {
+            gCameraX = gMapPixelWidth - SCREEN_WIDTH;
         }
     }
-    t = ((u16)gPlayer.pixelY) - gCameraY;
-    d = t - 0x60;
-    if ((u16)d > 0x20) {
-        if (d >= 0) {
-            d = t - 0x80;
-            if (d > 6) {
-                d = 6;
+    pos = gPlayer.pixelY - gCameraY;
+    step = pos - 0x60;
+    if ((u16)step > 0x20) {
+        if (step >= 0) {
+            step = pos - 0x80;
+            if (step > 6) {
+                step = 6;
             }
-        } else if (d < -6) {
-            d = -6;
+        } else if (step < -6) {
+            step = -6;
         }
-        gCameraY += d;
+        gCameraY += step;
         if (gCameraY < 0) {
             gCameraY = 0;
         }
-        if (gCameraY > gMapPixelHeight - 0xE0) {
-            gCameraY = gMapPixelHeight - 0xE0;
+        if (gCameraY > gMapPixelHeight - SCREEN_HEIGHT) {
+            gCameraY = gMapPixelHeight - SCREEN_HEIGHT;
         }
     }
 }
 
-void *MapBuildFrontTiles(short cx, short cy, MapCell *map, void *buf)
-{
-    SPRT_16 s;
-    u32 prev;
-    u8 cur;
-    short ty, row, j, xs, col0;
-    short x, c, i;
-    MapCell *line;
-    MapCell *e;
+/* Tag of a packet with `words` words behind the tag, followed by the packet at
+   prev (an address from 0x80000000 on). The length is one too large: the GPU also
+   gets the word behind the packet, which is the next tag or the -1 at the end. */
+#define PACKET_TAG(prev, words) ((prev) ^ (0x80000000 | ((words) + 1) << 24))
 
-    SetSprt16(&s);
-    SetShadeTex(&s, 1);
-    SetSemiTrans(&s, 0);
+/* appends a draw mode packet in front of the chain */
+#define ADD_DRAW_MODE(index) \
+    *(DR_MODE *)buffer = gMapDrawModes[index]; \
+    ((DR_MODE *)buffer)->tag = PACKET_TAG(prev, 2); \
+    prev = (u32)buffer; \
+    buffer = (DR_MODE *)buffer + 1
+
+/* Builds the packets of the visible front cells in buffer: SPRT_16 and a draw
+   mode for each change of the texture page. x, y: upper left corner of the
+   screen in the layer. Every packet links to the one before it, so the draw
+   mode of a group stands behind its sprites. Returns the last packet, the first
+   one for the GPU; the chain ends at the start of buffer. */
+void *MapBuildFrontTiles(short x, short y, MapCell *cells, void *buffer) {
+    SPRT_16 sprite;
+    u32 prev;
+    u8 mode; /* index of the draw mode of the sprites added last, 0 = none yet */
+    short cellY, row, rows, leftX, firstColumn;
+    short cellX, column, columns;
+    MapCell *line;
+    MapCell *cell;
+
+    SetSprt16(&sprite);
+    SetShadeTex(&sprite, 1);
+    SetSemiTrans(&sprite, 0);
     prev = 0x80FFFFFF;
-    cur = 0;
-    ty = -(cy & 0xF);
-    row = cy >> 4;
-    j = 0;
-    xs = -(cx & 0xF);
-    col0 = cx >> 4;
+    mode = 0;
+    cellY = -(y & 0xF);
+    row = y >> 4;
+    rows = 0;
+    leftX = -(x & 0xF);
+    firstColumn = x >> 4;
     do {
-        x = xs;
-        c = col0;
-        i = 0;
-        s.y0 = ty;
-        line = &map[row * gMapFrontWidth];
+        cellX = leftX;
+        column = firstColumn;
+        columns = 0;
+        sprite.y0 = cellY;
+        line = &cells[row * gMapFrontWidth];
         do {
-            e = &line[c];
-            if (e->drawMode) {
-                s.x0 = x;
-                *(u_short *)&s.u0 = e->uv;
-                s.clut = gMapCluts[e->clut];
-                if (cur != e->drawMode) {
-                    if (cur) {
-                        *(DR_MODE *)buf = gMapDrawModes[cur];
-                        ((DR_MODE *)buf)->tag = prev ^ 0x83000000;
-                        prev = (u32)buf;
-                        buf = (DR_MODE *)buf + 1;
+            cell = &line[column];
+            if (cell->drawMode) {
+                sprite.x0 = cellX;
+                *(u_short *)&sprite.u0 = cell->uv;
+                sprite.clut = gMapCluts[cell->clut];
+                if (mode != cell->drawMode) {
+                    if (mode) {
+                        ADD_DRAW_MODE(mode);
                     }
-                    cur = e->drawMode;
+                    mode = cell->drawMode;
                 }
-                s.tag = prev ^ 0x84000000;
-                prev = (u32)buf;
-                *(SPRT_16 *)buf = s;
-                buf = (SPRT_16 *)buf + 1;
+                sprite.tag = PACKET_TAG(prev, 3);
+                prev = (u32)buffer;
+                *(SPRT_16 *)buffer = sprite;
+                buffer = (SPRT_16 *)buffer + 1;
             }
-            c++;
-            x += 16;
-            i++;
-        } while (i < 21);
+            column++;
+            cellX += MAP_FRONT_CELL_SIZE;
+            columns++;
+        } while (columns < SCREEN_WIDTH / MAP_FRONT_CELL_SIZE + 1);
         row++;
         if (row >= gMapFrontHeight) {
             break;
         }
-        j++;
-        ty += 16;
-    } while (j < 15);
-    if (cur == 0) {
-        *(DR_MODE *)buf = gMapDrawModes[0];
-        ((DR_MODE *)buf)->tag = prev ^ 0x83000000;
-        prev = (u32)buf;
-        buf = (DR_MODE *)buf + 1;
+        rows++;
+        cellY += MAP_FRONT_CELL_SIZE;
+    } while (rows < SCREEN_HEIGHT / MAP_FRONT_CELL_SIZE + 1);
+    if (mode == 0) { /* no cell visible: the chain needs a second packet */
+        ADD_DRAW_MODE(0);
     }
-    *(DR_MODE *)buf = gMapDrawModes[cur];
-    ((DR_MODE *)buf)->tag = prev ^ 0x83000000;
-    ((u32 *)buf)[3] = -1;
-    return buf;
+    *(DR_MODE *)buffer = gMapDrawModes[mode];
+    ((DR_MODE *)buffer)->tag = PACKET_TAG(prev, 2);
+    ((u32 *)buffer)[3] = -1; /* behind the last packet */
+    return buffer;
 }
 
-void *MapBuildBackTiles(short cx, short cy, MapCell *map, void *buf)
-{
-    SPRT s;
+/* The same for the back cells: SPRT of 14x14 pixels, the cells are drawn at 14/16
+   of their size. */
+void *MapBuildBackTiles(short x, short y, MapCell *cells, void *buffer) {
+    SPRT sprite;
     u32 prev;
-    u8 cur;
-    short ty, row, j, xs, col0;
-    short x, c, i;
+    u8 mode; /* index of the draw mode of the sprites added last, 0 = none yet */
+    short cellY, row, rows, leftX, firstColumn;
+    short cellX, column, columns;
     MapCell *line;
-    MapCell *e;
+    MapCell *cell;
 
-    SetSprt(&s);
-    SetShadeTex(&s, 1);
-    SetSemiTrans(&s, 0);
+    SetSprt(&sprite);
+    SetShadeTex(&sprite, 1);
+    SetSemiTrans(&sprite, 0);
     prev = 0x80FFFFFF;
-    cur = 0;
-    j = 0;
-    s.w = 14;
-    s.h = 14;
-    xs = -(cx % 14);
-    col0 = cx / 14;
-    ty = -(cy % 14);
-    row = cy / 14;
+    mode = 0;
+    rows = 0;
+    sprite.w = MAP_BACK_CELL_SIZE;
+    sprite.h = MAP_BACK_CELL_SIZE;
+    leftX = -(x % MAP_BACK_CELL_SIZE);
+    firstColumn = x / MAP_BACK_CELL_SIZE;
+    cellY = -(y % MAP_BACK_CELL_SIZE);
+    row = y / MAP_BACK_CELL_SIZE;
     do {
-        x = xs;
-        c = col0;
-        i = 0;
-        s.y0 = ty;
-        line = &map[row * gMapBackWidth];
+        cellX = leftX;
+        column = firstColumn;
+        columns = 0;
+        sprite.y0 = cellY;
+        line = &cells[row * gMapBackWidth];
         do {
-            e = &line[c];
-            if (e->drawMode) {
-                s.x0 = x;
-                *(u_short *)&s.u0 = e->uv;
-                s.clut = gMapCluts[e->clut];
-                if (cur != e->drawMode) {
-                    if (cur) {
-                        *(DR_MODE *)buf = gMapDrawModes[cur];
-                        ((DR_MODE *)buf)->tag = prev ^ 0x83000000;
-                        prev = (u32)buf;
-                        buf = (DR_MODE *)buf + 1;
+            cell = &line[column];
+            if (cell->drawMode) {
+                sprite.x0 = cellX;
+                *(u_short *)&sprite.u0 = cell->uv;
+                sprite.clut = gMapCluts[cell->clut];
+                if (mode != cell->drawMode) {
+                    if (mode) {
+                        ADD_DRAW_MODE(mode);
                     }
-                    cur = e->drawMode;
+                    mode = cell->drawMode;
                 }
-                s.tag = prev ^ 0x85000000;
-                prev = (u32)buf;
-                *(SPRT *)buf = s;
-                buf = (SPRT *)buf + 1;
+                sprite.tag = PACKET_TAG(prev, 4);
+                prev = (u32)buffer;
+                *(SPRT *)buffer = sprite;
+                buffer = (SPRT *)buffer + 1;
             }
-            c++;
-            x += 14;
-            i++;
-        } while (i < 24);
+            column++;
+            cellX += MAP_BACK_CELL_SIZE;
+            columns++;
+        } while (columns < SCREEN_WIDTH / MAP_BACK_CELL_SIZE + 2);
         row++;
         if (row >= gMapBackHeight) {
             break;
         }
-        j++;
-        ty += 14;
-    } while (j < 17);
-    if (cur == 0) {
-        *(DR_MODE *)buf = gMapDrawModes[0];
-        ((DR_MODE *)buf)->tag = prev ^ 0x83000000;
-        prev = (u32)buf;
-        buf = (DR_MODE *)buf + 1;
+        rows++;
+        cellY += MAP_BACK_CELL_SIZE;
+    } while (rows < SCREEN_HEIGHT / MAP_BACK_CELL_SIZE + 1);
+    if (mode == 0) { /* no cell visible: the chain needs a second packet */
+        ADD_DRAW_MODE(0);
     }
-    *(DR_MODE *)buf = gMapDrawModes[cur];
-    ((DR_MODE *)buf)->tag = prev ^ 0x83000000;
-    ((u32 *)buf)[3] = -1;
-    return buf;
+    *(DR_MODE *)buffer = gMapDrawModes[mode];
+    ((DR_MODE *)buffer)->tag = PACKET_TAG(prev, 2);
+    ((u32 *)buffer)[3] = -1; /* behind the last packet */
+    return buffer;
 }
 
-void MapDrawPolys(void)
-{
-    short i; /* loop index, then the facing test value */
-    MapPoly *e;
-    short n;
-    void *p;
-    int ot;
-    int mode;
-    int a, b, c, w;
-    short k;
-    int cx, cy;
-
-    cx = gCameraX + 0xA0;
-    cy = gCameraY + 0x70;
-    for (i = 0; i < 0x41; i++) {
-        gCameraXByDepth[i] = (cx * (i + 0x20)) / 64;
-        gCameraYByDepth[i] = (cy * (i + 0x20)) / 64;
+/* Distance of corner 0 from the centre of the screen in the direction in which
+   the back of a face lies: 4 = down, 7 = left, 10 = up, 13 = right, the others
+   between them (1:2). The face is visible when it is not negative. */
+#define FACE_DISTANCE(result, facing, poly, depth) \
+    switch (facing) { \
+    default: \
+        result = 0; \
+        break; \
+    case 4: \
+        result = poly.y0 - gCameraYByDepth[depth]; \
+        break; \
+    case 5: \
+        result = (gCameraXByDepth[depth] - poly.x0) + (poly.y0 - gCameraYByDepth[depth]) * 2; \
+        break; \
+    case 6: \
+        result = -((poly.x0 - gCameraXByDepth[depth]) * 2) + (poly.y0 - gCameraYByDepth[depth]); \
+        break; \
+    case 7: \
+        result = gCameraXByDepth[depth] - poly.x0; \
+        break; \
+    case 8: \
+        result = -((poly.x0 - gCameraXByDepth[depth]) * 2) - (poly.y0 - gCameraYByDepth[depth]); \
+        break; \
+    case 9: \
+        result = (gCameraXByDepth[depth] - poly.x0) - (poly.y0 - gCameraYByDepth[depth]) * 2; \
+        break; \
+    case 10: \
+        result = gCameraYByDepth[depth] - poly.y0; \
+        break; \
+    case 11: \
+        result = (poly.x0 - gCameraXByDepth[depth]) - (poly.y0 - gCameraYByDepth[depth]) * 2; \
+        break; \
+    case 12: \
+        result = (poly.x0 - gCameraXByDepth[depth]) * 2 - (poly.y0 - gCameraYByDepth[depth]); \
+        break; \
+    case 13: \
+        result = poly.x0 - gCameraXByDepth[depth]; \
+        break; \
+    case 14: \
+        result = (poly.x0 - gCameraXByDepth[depth]) * 2 + (poly.y0 - gCameraYByDepth[depth]); \
+        break; \
+    case 15: \
+        result = (poly.x0 - gCameraXByDepth[depth]) + (poly.y0 - gCameraYByDepth[depth]) * 2; \
+        break; \
     }
-    e = (MapPoly *)gMapPolys;
-    n = 0;
-    while (e->type != 0) {
-        if (gCameraX >= e->left && e->right >= gCameraX && gCameraY >= e->top && e->bottom >= gCameraY) {
-            if (n + e->size > 0x1000) {
+
+/* moves a corner of a packet from its place in the map to the screen */
+#define PROJECT_CORNER(prim, x, y, depth) \
+    (prim)->x = (prim)->x - gCameraXByDepth[depth] + SCREEN_WIDTH / 2; \
+    (prim)->y = (prim)->y - gCameraYByDepth[depth] + SCREEN_HEIGHT / 2
+
+/* Computes the scroll position of every depth and draws the entries of the
+   polygon list that are near the camera and not turned away from it. */
+void MapDrawPolys(void) {
+    short i; /* depth, then the distance of FACE_DISTANCE */
+    MapPoly *poly;
+    short used; /* shorts used in the packet buffer */
+    void *packet;
+    int ot;
+    int facing;
+    int depth0, depth1, depth2, depth3;
+    short direction;
+    int centerX, centerY;
+
+    centerX = gCameraX + SCREEN_WIDTH / 2;
+    centerY = gCameraY + SCREEN_HEIGHT / 2;
+    for (i = 0; i < DEPTH_COUNT; i++) {
+        gCameraXByDepth[i] = (centerX * (i + 0x20)) / 64;
+        gCameraYByDepth[i] = (centerY * (i + 0x20)) / 64;
+    }
+    poly = (MapPoly *)gMapPolys;
+    used = 0;
+    while (poly->type != MAP_POLY_END) {
+        if (gCameraX >= poly->left && poly->right >= gCameraX && gCameraY >= poly->top && poly->bottom >= gCameraY) {
+            if (used + poly->size > MAP_POLY_PACKET_SIZE) {
                 return;
             }
-            p = &gMapPolyPackets[gDrawBufferIndex][n];
-            ot = e->ot;
-            mode = e->facing;
-            switch (e->type) {
-            case 1:
-                a = e->depth[0];
-                ((MapPolySprite *)p)->drawMode = e->prim.sprite.drawMode;
-                ((MapPolySprite *)p)->sprite = e->prim.sprite.sprite;
-                ((MapPolySprite *)p)->sprite.x0 = ((MapPolySprite *)p)->sprite.x0 - gCameraXByDepth[a] + 0xA0;
-                ((MapPolySprite *)p)->sprite.y0 = ((MapPolySprite *)p)->sprite.y0 - gCameraYByDepth[a] + 0x70;
-                AddPrim(&gOrderingTables[gDrawBufferIndex].ot[ot + 4], &((MapPolySprite *)p)->sprite);
-                AddPrim(&gOrderingTables[gDrawBufferIndex].ot[ot + 4], &((MapPolySprite *)p)->drawMode);
+            packet = &gMapPolyPackets[gDrawBufferIndex][used];
+            ot = poly->ot;
+            facing = poly->facing;
+            switch (poly->type) {
+            case MAP_POLY_SPRITE:
+                depth0 = poly->depth[0];
+                ((MapPolySprite *)packet)->drawMode = poly->prim.sprite.drawMode;
+                ((MapPolySprite *)packet)->sprite = poly->prim.sprite.sprite;
+                PROJECT_CORNER(&((MapPolySprite *)packet)->sprite, x0, y0, depth0);
+                AddPrim(&gOrderingTables[gDrawBufferIndex].ot[ot + OT_MAP_POLYS], &((MapPolySprite *)packet)->sprite);
+                AddPrim(&gOrderingTables[gDrawBufferIndex].ot[ot + OT_MAP_POLYS], &((MapPolySprite *)packet)->drawMode);
                 break;
-            case 2:
-                a = e->depth[0];
-                b = e->depth[1];
-                c = e->depth[2];
-                k = mode & 0xF;
-                if (k != 0) {
-                    switch (k) {
-                    default:
-                        i = 0;
-                        break;
-                    case 4:
-                        i = e->prim.triangle.y0 - gCameraYByDepth[a];
-                        break;
-                    case 5:
-                        i = (gCameraXByDepth[a] - e->prim.triangle.x0) + (e->prim.triangle.y0 - gCameraYByDepth[a]) * 2;
-                        break;
-                    case 6:
-                        i = -((e->prim.triangle.x0 - gCameraXByDepth[a]) * 2) + (e->prim.triangle.y0 - gCameraYByDepth[a]);
-                        break;
-                    case 7:
-                        i = gCameraXByDepth[a] - e->prim.triangle.x0;
-                        break;
-                    case 8:
-                        i = -((e->prim.triangle.x0 - gCameraXByDepth[a]) * 2) - (e->prim.triangle.y0 - gCameraYByDepth[a]);
-                        break;
-                    case 9:
-                        i = (gCameraXByDepth[a] - e->prim.triangle.x0) - (e->prim.triangle.y0 - gCameraYByDepth[a]) * 2;
-                        break;
-                    case 10:
-                        i = gCameraYByDepth[a] - e->prim.triangle.y0;
-                        break;
-                    case 11:
-                        i = (e->prim.triangle.x0 - gCameraXByDepth[a]) - (e->prim.triangle.y0 - gCameraYByDepth[a]) * 2;
-                        break;
-                    case 12:
-                        i = (e->prim.triangle.x0 - gCameraXByDepth[a]) * 2 - (e->prim.triangle.y0 - gCameraYByDepth[a]);
-                        break;
-                    case 13:
-                        i = e->prim.triangle.x0 - gCameraXByDepth[a];
-                        break;
-                    case 14:
-                        i = (e->prim.triangle.x0 - gCameraXByDepth[a]) * 2 + (e->prim.triangle.y0 - gCameraYByDepth[a]);
-                        break;
-                    case 15:
-                        i = (e->prim.triangle.x0 - gCameraXByDepth[a]) + (e->prim.triangle.y0 - gCameraYByDepth[a]) * 2;
-                        break;
-                    }
+            case MAP_POLY_TRIANGLE:
+                depth0 = poly->depth[0];
+                depth1 = poly->depth[1];
+                depth2 = poly->depth[2];
+                direction = facing & 0xF;
+                if (direction != 0) {
+                    FACE_DISTANCE(i, direction, poly->prim.triangle, depth0)
                     if (i < 0) {
                         break;
                     }
                 }
-                *(POLY_FT3 *)p = e->prim.triangle;
-                ((POLY_FT3 *)p)->x0 = ((POLY_FT3 *)p)->x0 - gCameraXByDepth[a] + 0xA0;
-                ((POLY_FT3 *)p)->y0 = ((POLY_FT3 *)p)->y0 - gCameraYByDepth[a] + 0x70;
-                ((POLY_FT3 *)p)->x1 = ((POLY_FT3 *)p)->x1 - gCameraXByDepth[b] + 0xA0;
-                ((POLY_FT3 *)p)->y1 = ((POLY_FT3 *)p)->y1 - gCameraYByDepth[b] + 0x70;
-                ((POLY_FT3 *)p)->x2 = ((POLY_FT3 *)p)->x2 - gCameraXByDepth[c] + 0xA0;
-                ((POLY_FT3 *)p)->y2 = ((POLY_FT3 *)p)->y2 - gCameraYByDepth[c] + 0x70;
-                AddPrim(&gOrderingTables[gDrawBufferIndex].ot[ot + 4], p);
+                *(POLY_FT3 *)packet = poly->prim.triangle;
+                PROJECT_CORNER((POLY_FT3 *)packet, x0, y0, depth0);
+                PROJECT_CORNER((POLY_FT3 *)packet, x1, y1, depth1);
+                PROJECT_CORNER((POLY_FT3 *)packet, x2, y2, depth2);
+                AddPrim(&gOrderingTables[gDrawBufferIndex].ot[ot + OT_MAP_POLYS], packet);
                 break;
-            case 3:
-                a = e->depth[0];
-                b = e->depth[1];
-                c = e->depth[2];
-                w = e->depth[3];
-                k = mode & 0xF;
-                if (k != 0) {
-                    switch (k) {
-                    default:
-                        i = 0;
-                        break;
-                    case 4:
-                        i = e->prim.quad.y0 - gCameraYByDepth[a];
-                        break;
-                    case 5:
-                        i = (gCameraXByDepth[a] - e->prim.quad.x0) + (e->prim.quad.y0 - gCameraYByDepth[a]) * 2;
-                        break;
-                    case 6:
-                        i = -((e->prim.quad.x0 - gCameraXByDepth[a]) * 2) + (e->prim.quad.y0 - gCameraYByDepth[a]);
-                        break;
-                    case 7:
-                        i = gCameraXByDepth[a] - e->prim.quad.x0;
-                        break;
-                    case 8:
-                        i = -((e->prim.quad.x0 - gCameraXByDepth[a]) * 2) - (e->prim.quad.y0 - gCameraYByDepth[a]);
-                        break;
-                    case 9:
-                        i = (gCameraXByDepth[a] - e->prim.quad.x0) - (e->prim.quad.y0 - gCameraYByDepth[a]) * 2;
-                        break;
-                    case 10:
-                        i = gCameraYByDepth[a] - e->prim.quad.y0;
-                        break;
-                    case 11:
-                        i = (e->prim.quad.x0 - gCameraXByDepth[a]) - (e->prim.quad.y0 - gCameraYByDepth[a]) * 2;
-                        break;
-                    case 12:
-                        i = (e->prim.quad.x0 - gCameraXByDepth[a]) * 2 - (e->prim.quad.y0 - gCameraYByDepth[a]);
-                        break;
-                    case 13:
-                        i = e->prim.quad.x0 - gCameraXByDepth[a];
-                        break;
-                    case 14:
-                        i = (e->prim.quad.x0 - gCameraXByDepth[a]) * 2 + (e->prim.quad.y0 - gCameraYByDepth[a]);
-                        break;
-                    case 15:
-                        i = (e->prim.quad.x0 - gCameraXByDepth[a]) + (e->prim.quad.y0 - gCameraYByDepth[a]) * 2;
-                        break;
-                    }
+            case MAP_POLY_QUAD:
+                depth0 = poly->depth[0];
+                depth1 = poly->depth[1];
+                depth2 = poly->depth[2];
+                depth3 = poly->depth[3];
+                direction = facing & 0xF;
+                if (direction != 0) {
+                    FACE_DISTANCE(i, direction, poly->prim.quad, depth0)
                     if (i < 0) {
                         break;
                     }
                 }
-                *(POLY_FT4 *)p = e->prim.quad;
-                ((POLY_FT4 *)p)->x0 = ((POLY_FT4 *)p)->x0 - gCameraXByDepth[a] + 0xA0;
-                ((POLY_FT4 *)p)->y0 = ((POLY_FT4 *)p)->y0 - gCameraYByDepth[a] + 0x70;
-                ((POLY_FT4 *)p)->x1 = ((POLY_FT4 *)p)->x1 - gCameraXByDepth[b] + 0xA0;
-                ((POLY_FT4 *)p)->y1 = ((POLY_FT4 *)p)->y1 - gCameraYByDepth[b] + 0x70;
-                ((POLY_FT4 *)p)->x2 = ((POLY_FT4 *)p)->x2 - gCameraXByDepth[w] + 0xA0;
-                ((POLY_FT4 *)p)->y2 = ((POLY_FT4 *)p)->y2 - gCameraYByDepth[w] + 0x70;
-                ((POLY_FT4 *)p)->x3 = ((POLY_FT4 *)p)->x3 - gCameraXByDepth[c] + 0xA0;
-                ((POLY_FT4 *)p)->y3 = ((POLY_FT4 *)p)->y3 - gCameraYByDepth[c] + 0x70;
-                AddPrim(&gOrderingTables[gDrawBufferIndex].ot[ot + 4], p);
+                *(POLY_FT4 *)packet = poly->prim.quad;
+                PROJECT_CORNER((POLY_FT4 *)packet, x0, y0, depth0);
+                PROJECT_CORNER((POLY_FT4 *)packet, x1, y1, depth1);
+                PROJECT_CORNER((POLY_FT4 *)packet, x2, y2, depth3); /* the depths go around the quad */
+                PROJECT_CORNER((POLY_FT4 *)packet, x3, y3, depth2);
+                AddPrim(&gOrderingTables[gDrawBufferIndex].ot[ot + OT_MAP_POLYS], packet);
                 break;
             }
-            n += e->size;
+            used += poly->size;
         }
-        e = (MapPoly *)((u8 *)e + (e->size * 2 + 0x14));
+        poly = (MapPoly *)((u8 *)poly + (poly->size * 2 + 0x14)); /* 0x14: size without the primitive */
     }
 }
 
-void BackgroundDraw(void)
-{
+/* Puts both parts of the background picture behind everything else. */
+void BackgroundDraw(void) {
     AddPrim(&gOrderingTables[gDrawBufferIndex], &gBackgroundLeftSprites[gDrawBufferIndex]);
     AddPrim(&gOrderingTables[gDrawBufferIndex], &gBackgroundLeftModes[gDrawBufferIndex]);
     AddPrim(&gOrderingTables[gDrawBufferIndex], &gBackgroundRightSprites[gDrawBufferIndex]);
     AddPrim(&gOrderingTables[gDrawBufferIndex], &gBackgroundRightModes[gDrawBufferIndex]);
 }
 
-void MapDrawAll(void)
-{
-    void *p;
+/* Draws both tile layers and the polygons for the current camera position. The
+   back layer has 2 more columns on the left and 1 more row above. */
+void MapDrawAll(void) {
+    void *chain;
 
-    p = MapBuildFrontTiles(gCameraX, gCameraY, gMapFrontCells, &gFrontTilePackets[gDrawBufferIndex]);
-    AddPrims(&gOrderingTables[gDrawBufferIndex].ot[36], p, &gFrontTilePackets[gDrawBufferIndex]);
-    p = MapBuildBackTiles((gCameraX + 0xA0) * 14 / 16 - 0x84, (gCameraY + 0x70) * 14 / 16 - 0x62, gMapBackCells, &gBackTilePackets[gDrawBufferIndex]);
-    AddPrims(&gOrderingTables[gDrawBufferIndex].ot[28], p, &gBackTilePackets[gDrawBufferIndex]);
+    chain = MapBuildFrontTiles(gCameraX, gCameraY, gMapFrontCells, &gFrontTilePackets[gDrawBufferIndex]);
+    AddPrims(&gOrderingTables[gDrawBufferIndex].ot[OT_MAP_FRONT], chain, &gFrontTilePackets[gDrawBufferIndex]);
+    chain = MapBuildBackTiles(
+        (gCameraX + SCREEN_WIDTH / 2) * MAP_BACK_CELL_SIZE / MAP_FRONT_CELL_SIZE
+            - (SCREEN_WIDTH / 2 - 2 * MAP_BACK_CELL_SIZE),
+        (gCameraY + SCREEN_HEIGHT / 2) * MAP_BACK_CELL_SIZE / MAP_FRONT_CELL_SIZE
+            - (SCREEN_HEIGHT / 2 - MAP_BACK_CELL_SIZE),
+        gMapBackCells, &gBackTilePackets[gDrawBufferIndex]);
+    AddPrims(&gOrderingTables[gDrawBufferIndex].ot[OT_MAP_BACK], chain, &gBackTilePackets[gDrawBufferIndex]);
     MapDrawPolys();
 }
 
-/* Matches with a maspsx fix: ASPSX treats the mflo ending its div macro
- * like a load (nop if the next insn reads it, nop after a label if the
- * delay crosses one). Only the two nops after mflo differ now. */
-void CameraSaveRatio(void)
-{
-    short d;
-    int t;
+/* Saves the camera place as a fraction (0-0x1000) of the scroll range, 0x800 if
+   the map does not scroll. MapLoadLayers starts the next stage there. */
+void CameraSaveRatio(void) {
+    short range;
+    int cells;
 
-    t = gMapFrontWidth;
-    d = t * 16 - 0x140;
-    if (d) {
-        gCameraRatioX = (gCameraX << 12) / d;
+    cells = gMapFrontWidth;
+    range = cells * MAP_FRONT_CELL_SIZE - SCREEN_WIDTH;
+    if (range) {
+        gCameraRatioX = (gCameraX << 12) / range;
     } else {
         gCameraRatioX = 0x800;
     }
-    t = gMapFrontHeight;
-    d = t * 16 - 0xE0;
-    if (d) {
-        gCameraRatioY = (gCameraY << 12) / d;
+    cells = gMapFrontHeight;
+    range = cells * MAP_FRONT_CELL_SIZE - SCREEN_HEIGHT;
+    if (range) {
+        gCameraRatioY = (gCameraY << 12) / range;
     } else {
         gCameraRatioY = 0x800;
     }

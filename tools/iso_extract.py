@@ -1,3 +1,5 @@
+"""Extract every file of a raw disc image (2352 bytes per sector, ISO 9660).
+   iso_extract.py IMAGE.bin OUTDIR"""
 import sys, os, struct
 img, out = sys.argv[1], sys.argv[2]
 f = open(img, 'rb')

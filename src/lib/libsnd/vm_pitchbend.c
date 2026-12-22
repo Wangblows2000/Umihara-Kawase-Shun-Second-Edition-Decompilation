@@ -1,12 +1,8 @@
+/* libsnd vm_pitchbend.c: pitch bend of the voices of a program; pitch 64 is the center */
+
 #include "libsnd/libsnd_int.h"
 
-extern char spuVmMaxVoice; /* spuVmMaxVoice */
-extern short _svm_sreg_buf[]; /* _svm_sreg_buf, 8 shorts per voice */
-extern u_char _svm_sreg_dirty[]; /* _svm_sreg_dirty */
-long _SsVmVSetUp(short vab_id, short prog);
-u_short note2pitch2();
-
-/* _SsVmPBVoice */
+/* one voice; returns 1 if it belongs to the sequence and program */
 short _SsVmPBVoice(short voice, short seq_sep_no, short vab_id, short prog, u_short pitch)
 {
     short pb;
@@ -16,7 +12,8 @@ short _SsVmPBVoice(short voice, short seq_sep_no, short vab_id, short prog, u_sh
     u_short bent;
 
     pb = pitch - 64;
-    if (_svm_voice[voice].seq_sep_no == seq_sep_no && _svm_voice[voice].vab_id == vab_id && _svm_voice[voice].pg == prog) {
+    if (_svm_voice[voice].seq_sep_no == seq_sep_no && _svm_voice[voice].vab_id == vab_id
+        && _svm_voice[voice].fake_prog == prog) {
         note = _svm_voice[voice].note;
         tn = _svm_voice[voice].tone + _svm_cur.prog * 16;
         if (pb > 0) {
@@ -34,17 +31,15 @@ short _SsVmPBVoice(short voice, short seq_sep_no, short vab_id, short prog, u_sh
         _svm_cur.tone = _svm_voice[voice].tone;
         _svm_cur.voice = voice;
         _svm_sreg_buf[voice * 8 + 2] = note2pitch2(bent, fine);
-        _svm_sreg_dirty[voice] |= 4;
+        _svm_sreg_dirty[voice] |= SVM_DIRTY_PITCH;
         return 1;
     } else {
         return 0;
     }
 }
 
-short _SsVmPBVoice(short voice, short seq_sep_no, short vab_id, short prog, u_short pitch);
-
-/* _SsVmPitchBend */
-long _SsVmPitchBend(int seq_sep_no, short vab_id, short prog, u_short pitch)
+/* all voices; returns the number of changed ones */
+long _SsVmPitchBend(short seq_sep_no, short vab_id, short prog, u_short pitch)
 {
     long ret = 0;
     short i;

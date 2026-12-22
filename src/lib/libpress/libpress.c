@@ -1,9 +1,9 @@
+/* libpress libpress.c: decoding of pictures with the MDEC */
+
 #include "lib.h"
 #include "psyq/libetc.h"
 #include "psyq/libpress.h"
 #include "psyq/stdio.h"
-
-/* libpress: DecDCT* and MDEC_* (libpress.c / mdec.c) */
 
 /* packets for MDEC_in with the tables */
 extern u_long mdec_iq_header[];
@@ -23,10 +23,14 @@ extern volatile u_long *mdec_D1_MADR; /* DMA: MDEC out */
 extern volatile u_long *mdec_D1_BCR;
 extern volatile u_long *mdec_D1_CHCR;
 
-extern char str_MDEC_rest_bad_option[]; /* "MDEC_rest:bad option(%d)\n" */
-extern char str_MDEC_in_sync[]; /* "MDEC_in_sync" */
-extern char str_MDEC_out_sync[]; /* "MDEC_out_sync" */
-extern char str_mdec_timeout[]; /* "%s timeout:\n" */
+/* MDEC1, writing */
+#define MDEC_RESET 0x80000000
+#define MDEC_ENABLE_DMA 0x60000000
+/* MDEC1, reading */
+#define MDEC_BUSY 0x20000000
+/* command "decode" */
+#define MDEC_16BIT 0x08000000    /* else 24 bits */
+#define MDEC_MASK_BIT 0x02000000 /* bit 15 of the 16-bit pixels */
 
 void MDEC_reset(int option);
 void MDEC_in(u_long *adr, u_long size);
@@ -36,6 +40,7 @@ int MDEC_out_sync(void);
 u_long MDEC_status(void);
 int timeout(char *s);
 
+/* mode 0: also ResetCallback, and sends the tables; 1: only stops the decoding */
 void DecDCTReset(int mode)
 {
     if (mode == 0)
@@ -43,6 +48,7 @@ void DecDCTReset(int mode)
     MDEC_reset(mode);
 }
 
+/* copies the tables in use */
 DECDCTENV *DecDCTGetEnv(DECDCTENV *env)
 {
     u_long *d, *s;
@@ -63,6 +69,7 @@ DECDCTENV *DecDCTGetEnv(DECDCTENV *env)
     return env;
 }
 
+/* Sets the tables. env->dct is not used: the standard table is sent. */
 DECDCTENV *DecDCTPutEnv(DECDCTENV *env)
 {
     u_long *d, *s;
@@ -81,31 +88,37 @@ DECDCTENV *DecDCTPutEnv(DECDCTENV *env)
     return env;
 }
 
+/* Sends run-level codes; the first word of buf is the command with the size. mode
+   bit 0: 24-bit pixels, bit 1: value of the mask bit. */
 void DecDCTin(u_long *buf, int mode)
 {
     if (mode & 1)
-        *buf &= ~0x08000000;
+        *buf &= ~MDEC_16BIT;
     else
-        *buf |= 0x08000000;
+        *buf |= MDEC_16BIT;
     if (mode & 2)
-        *buf |= 0x02000000;
+        *buf |= MDEC_MASK_BIT;
     else
-        *buf &= ~0x02000000;
+        *buf &= ~MDEC_MASK_BIT;
     MDEC_in(buf, *(u_short *)buf);
 }
 
+/* size in words */
 void DecDCTout(u_long *buf, u_long size)
 {
     MDEC_out(buf, size);
 }
 
+/* mode 0 waits for the end, else 1 = still running */
 int DecDCTinSync(int mode)
 {
     if (mode != 0)
-        return (MDEC_status() >> 29) & 1;
+        return (MDEC_status() >> 29) & 1; /* MDEC_BUSY */
     return MDEC_in_sync();
 }
 
+/* The same for the output. The library asks for bit 24 of the MDEC status here; it is
+   DMA_BUSY of the channel that has this number. */
 int DecDCToutSync(int mode)
 {
     if (mode != 0)
@@ -115,65 +128,68 @@ int DecDCToutSync(int mode)
 
 void *DecDCTinCallback(void (*func)())
 {
-    return DMACallback(0, func);
+    return DMACallback(DMA_MDEC_IN, func);
 }
 
 void *DecDCToutCallback(void (*func)())
 {
-    return DMACallback(1, func);
+    return DMACallback(DMA_MDEC_OUT, func);
 }
 
+/* see DecDCTReset */
 void MDEC_reset(int option)
 {
     switch (option) {
     case 0:
-        *mdec_MDEC1 = 0x80000000;
+        *mdec_MDEC1 = MDEC_RESET;
         *mdec_D0_CHCR = 0;
         *mdec_D1_CHCR = 0;
-        *mdec_MDEC1 = 0x60000000;
+        *mdec_MDEC1 = MDEC_ENABLE_DMA;
         MDEC_in(mdec_iq_header, 32);
         MDEC_in(mdec_dct_header, 32);
         break;
     case 1:
-        *mdec_MDEC1 = 0x80000000;
+        *mdec_MDEC1 = MDEC_RESET;
         *mdec_D0_CHCR = 0;
         *mdec_D1_CHCR = 0;
         *mdec_D1_CHCR;
-        *mdec_MDEC1 = 0x60000000;
+        *mdec_MDEC1 = MDEC_ENABLE_DMA;
         break;
     default:
-        printf(str_MDEC_rest_bad_option, option);
+        printf("MDEC_rest:bad option(%d)\n", option);
         break;
     }
 }
 
+/* *adr is the command, size words follow */
 void MDEC_in(u_long *adr, u_long size)
 {
     MDEC_in_sync();
-    *mdec_DPCR |= 0x88;
+    *mdec_DPCR |= 0x88; /* enable both channels */
     *mdec_D0_MADR = (u_long)(adr + 1);
     *mdec_D0_BCR = ((size >> 5) << 16) | 0x20;
     *mdec_MDEC0 = *adr;
-    *mdec_D0_CHCR = 0x01000201;
+    *mdec_D0_CHCR = DMA_BUSY | 0x201;
 }
 
 void MDEC_out(u_long *adr, u_long size)
 {
     MDEC_out_sync();
-    *mdec_DPCR |= 0x88;
+    *mdec_DPCR |= 0x88; /* enable both channels */
     *mdec_D1_CHCR = 0;
     *mdec_D1_MADR = (u_long)adr;
     *mdec_D1_BCR = ((size >> 5) << 16) | 0x20;
-    *mdec_D1_CHCR = 0x01000200;
+    *mdec_D1_CHCR = DMA_BUSY | 0x200;
 }
 
+/* 0, or -1 after a timeout */
 int MDEC_in_sync(void)
 {
     volatile int cnt = 0x100000;
 
-    while (*mdec_MDEC1 & 0x20000000) {
+    while (*mdec_MDEC1 & MDEC_BUSY) {
         if (--cnt == -1) {
-            timeout(str_MDEC_in_sync);
+            timeout("MDEC_in_sync");
             return -1;
         }
     }
@@ -184,9 +200,9 @@ int MDEC_out_sync(void)
 {
     volatile int cnt = 0x100000;
 
-    while (*mdec_D1_CHCR & 0x01000000) {
+    while (*mdec_D1_CHCR & DMA_BUSY) {
         if (--cnt == -1) {
-            timeout(str_MDEC_out_sync);
+            timeout("MDEC_out_sync");
             return -1;
         }
     }
@@ -198,21 +214,14 @@ u_long MDEC_status(void)
     return *mdec_MDEC1;
 }
 
+/* message and reset */
 int timeout(char *s)
 {
-    printf(str_mdec_timeout, s);
-    *mdec_MDEC1 = 0x80000000;
+    printf("%s timeout:\n", s);
+    *mdec_MDEC1 = MDEC_RESET;
     *mdec_D0_CHCR = 0;
     *mdec_D1_CHCR = 0;
     *mdec_D1_CHCR;
-    *mdec_MDEC1 = 0x60000000;
+    *mdec_MDEC1 = MDEC_ENABLE_DMA;
     return 0;
 }
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libpress/libpress", str_MDEC_rest_bad_option);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libpress/libpress", str_MDEC_in_sync);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libpress/libpress", str_MDEC_out_sync);
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libpress/libpress", str_mdec_timeout);

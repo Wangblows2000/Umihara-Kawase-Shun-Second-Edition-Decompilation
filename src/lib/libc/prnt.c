@@ -1,10 +1,10 @@
+/* libc prnt.c: the 4.3BSD _doprnt() without floating point, writing through
+   putchar(). printf() calls it as prnt(1, fmt, ap). */
+
 #include "lib.h"
 #include "libc/libc_int.h"
 #include "psyq/memory.h"
 #include "psyq/strings.h"
-
-/* libc prnt(): the 4.3BSD _doprnt() without floating point, writing through
-   putchar(). printf() calls it as prnt(1, fmt, ap). */
 
 #define isdigit(c) (_ctype_tab1[(unsigned char)(c)] & _N)
 #define isascii(c) ((unsigned)(c) <= 0x7f)

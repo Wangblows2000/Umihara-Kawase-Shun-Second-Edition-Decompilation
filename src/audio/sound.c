@@ -1,3 +1,5 @@
+/* Sound: starts the sound libraries, plays the songs (libsnd sequences), the
+   sound effects on two reserved SPU voices, and XA tracks from the CD. */
 #include "common.h"
 #include "psyq/libcd.h"
 #include "psyq/libsnd.h"
@@ -6,37 +8,46 @@
 #include "game/main.h"
 #include "game/sound.h"
 
-int gXaEndPos;
+#define VOLUME_MAX 0x7F
+#define MUSIC_VOLUME 0x61
+#define MUSIC_PAUSE_VOLUME 0x48
+#define MUSIC_REVERB_DELAY 90 /* ticks until the reverb of a new song is switched on */
+#define MUSIC_FADE_VOLUME 0x78
 
+#define SE_SAMPLE_MAX 24
+#define SE_SAMPLE_HEADER_SIZE 0x40 /* in front of each sample in the file, not loaded into the SPU memory */
+#define SE_PRIORITY_MAX 0xFF
+
+#define XA_POLL_INTERVAL 32 /* frames between two checks of the position */
+#define XA_FILE_NUMBER 1
+
+/* Defined here: reached through $gp */
+int gXaEndPos;
 short gMusicReverbDelay;
 short kMusicFadeTimes[3];
-
 int *gMusicData;
 short gMusicBusy;
 short gMusicVabId;
 short gMusicSeqId;
 u_long *gMusicSeqData;
-
 short gSeSampleCount;
 short gSeVoiceIndex;
 short gSeVoiceIds[2];
 int gSeSpuBase;
 int gSoundUnused;
 int gSeSpuSize;
-
 short gSeVoicePriorities[2];
-
 int gXaCurrentPos;
 short gXaPollTimer;
 int gXaStartPos;
 short gMusicIndex;
 
-INCLUDE_RODATA("asm/nonmatchings/audio/sound", kSeFileName);
-
-void SoundInit(void)
-{
-    unsigned char mix[4];
-    int *p;
+/* Starts libsnd, sets the CD volume and loads all samples of the sound effects
+   into the SPU memory. The file starts with a table of offsets: one for each
+   sample and the end of the last one. */
+void SoundInit(void) {
+    CdlATV mix;
+    int *offsets;
     int base;
     short i;
 
@@ -46,43 +57,43 @@ void SoundInit(void)
     gMusicBusy = 0;
     gSoundUnused = 0;
     SsInit();
-    mix[0] = mix[2] = 0x80;
-    mix[1] = mix[3] = 0;
-    CdMix(mix);
-    SsSetSerialAttr(0, 0, 1);
-    SsSetSerialAttr(0, 1, 0);
-    SsSetSerialVol(0, 0x64, 0x64);
-    p = FileLoad(kSeFileName, 0);
-    gSeSampleCount = p[0] / 4 - 1;
-    if (gSeSampleCount >= 25) {
+    mix.val0 = mix.val2 = 0x80;
+    mix.val1 = mix.val3 = 0;
+    CdMix(&mix);
+    SsSetSerialAttr(SS_SERIAL_A, SS_MIX, SS_SON);
+    SsSetSerialAttr(SS_SERIAL_A, SS_REV, SS_SOFF);
+    SsSetSerialVol(SS_SERIAL_A, 100, 100);
+    offsets = FileLoad("\\U3SE.BIN;1", 0);
+    gSeSampleCount = offsets[0] / 4 - 1;
+    if (gSeSampleCount >= SE_SAMPLE_MAX + 1) {
         FatalError();
     }
-    base = p[0];
-    gSeSpuSize = p[gSeSampleCount] - base - gSeSampleCount * 64 + 0x40;
+    base = offsets[0];
+    gSeSpuSize = offsets[gSeSampleCount] - base - gSeSampleCount * SE_SAMPLE_HEADER_SIZE + 0x40;
     gSeSpuBase = SpuMalloc(gSeSpuSize);
     if (gSeSpuBase == -1) {
         FatalError();
     }
     for (i = 0; i <= gSeSampleCount; i++) {
-        gSeSampleAddrs[i] = gSeSpuBase + p[i] - base - i * 64 + 0x40;
+        gSeSampleAddrs[i] = gSeSpuBase + offsets[i] - base - i * SE_SAMPLE_HEADER_SIZE + 0x40;
     }
     for (i = 0; i < gSeSampleCount; i++) {
         if ((int)(gSeSampleAddrs[i + 1] - gSeSampleAddrs[i]) > 0) {
             SpuSetTransferStartAddr(gSeSampleAddrs[i]);
-            SpuWrite((char *)p + p[i] + 0x40, gSeSampleAddrs[i + 1] - gSeSampleAddrs[i]);
-            SpuIsTransferCompleted(1);
+            SpuWrite((u_char *)offsets + offsets[i] + SE_SAMPLE_HEADER_SIZE, gSeSampleAddrs[i + 1] - gSeSampleAddrs[i]);
+            SpuIsTransferCompleted(SPU_TRANSFER_WAIT);
         }
     }
-    FileRelease(p);
-    for (i = 0; i < 2; i++) {
+    FileRelease(offsets);
+    for (i = 0; i < SE_VOICE_COUNT; i++) {
         gSeVoicePriorities[i] = gSeVoiceIds[i] = 0;
     }
     gSeVoiceIndex = 0;
-    SsSetReservedVoice(0x16);
+    SsSetReservedVoice(SE_FIRST_VOICE); /* the voices behind them are for the sound effects */
     SsSetTableSize(gSeqAttrTable, 1, 1);
-    SsSetTickMode(0x1000);
+    SsSetTickMode(SS_NOTICK);
     SsStart();
-    SsUtSetReverbType(0);
+    SsUtSetReverbType(SS_REV_TYPE_OFF);
     SsUtSetReverbFeedback(0);
     SsUtSetReverbDelay(0);
     SsUtReverbOn();
@@ -90,10 +101,21 @@ void SoundInit(void)
     SsUtSetReverbDepth(0, 0);
 }
 
-void MusicPlay(short n)
-{
-    int *p;
-    char *q;
+/* targets of the tables kMusicVabNames, kMusicSeqNames and kXaFileNames */
+const char kMusicVabFiles[4][20] = {
+    "\\MUSIC\\UMIS_04.VB;1", "\\MUSIC\\UMIS_03.VB;1", "\\MUSIC\\UMIS_02.VB;1", "\\MUSIC\\UMIS_01.VB;1",
+};
+const char kMusicSeqFiles[4][20] = {
+    "\\MUSIC\\UMIS_04.VQ;1", "\\MUSIC\\UMIS_03.VQ;1", "\\MUSIC\\UMIS_02.VQ;1", "\\MUSIC\\UMIS_01.VQ;1",
+};
+const char kXaFiles[2][12] = {"\\U3MUS.XA;1", "\\CM.XA;1"};
+
+/* Stops the song that plays, then loads and starts another one; song < 0
+   (MUSIC_NONE) only stops. The .VQ archive has two offsets in front: the VAB
+   header and the sequence. */
+void MusicPlay(short song) {
+    int *archive;
+    char *vabHeader;
 
     if (gMusicData != 0) {
         gMusicBusy = 1;
@@ -106,21 +128,21 @@ void MusicPlay(short n)
         gMusicReverbDelay = 0;
         gMusicBusy = 0;
     }
-    if (n < 0) {
-        gMusicIndex = -1;
+    if (song < 0) {
+        gMusicIndex = MUSIC_NONE;
         return;
     }
-    p = FileLoad(((int)kMusicSeqNames[n]), gMusicBuffer);
-    gMusicData = p;
-    q = (char *)p + p[0];
-    gMusicSeqData = (char *)p + p[1];
-    gMusicVabId = SoundLoadVabBody(((int)kMusicVabNames[n]), q);
+    archive = FileLoad(kMusicSeqNames[song], gMusicBuffer);
+    gMusicData = archive;
+    vabHeader = (char *)archive + archive[0];
+    gMusicSeqData = (u_long *)((char *)archive + archive[1]);
+    gMusicVabId = SoundLoadVabBody(kMusicVabNames[song], vabHeader);
     gMusicSeqId = SsSeqOpen(gMusicSeqData, gMusicVabId);
-    SsUtSetReverbType(kMusicReverbTypes[n]);
+    SsUtSetReverbType(kMusicReverbTypes[song]);
     SsUtSetReverbFeedback(0);
     SsUtSetReverbDelay(0);
-    if (kMusicReverbTypes[n] != 0) {
-        gMusicReverbDelay = 0x5A;
+    if (kMusicReverbTypes[song] != SS_REV_TYPE_OFF) {
+        gMusicReverbDelay = MUSIC_REVERB_DELAY;
         SsUtReverbOn();
     } else {
         gMusicReverbDelay = 0;
@@ -128,91 +150,93 @@ void MusicPlay(short n)
     }
     SsSetRVol(0, 0);
     SsUtSetReverbDepth(0, 0);
-    SsSetMVol(0x7F, 0x7F);
-    SsSeqSetVol(0, 0x61, 0x61);
-    SsSeqPlay(gMusicSeqId, 1, 0);
+    SsSetMVol(VOLUME_MAX, VOLUME_MAX);
+    SsSeqSetVol(0, MUSIC_VOLUME, MUSIC_VOLUME);
+    SsSeqPlay(gMusicSeqId, SSPLAY_PLAY, SSPLAY_INFINITY);
     gMusicBusy = 0;
-    gMusicIndex = n;
+    gMusicIndex = song;
 }
 
-void SoundPlaySe(short id)
-{
+/* Plays a sound effect (SE_*). Voice: the one that has the same effect, else a
+   free one, else the one with the lowest priority, if that is not above the
+   priority of the new effect. SE_STUN_STOP only ends SE_STUN. */
+void SoundPlaySe(short id) {
     SpuVoiceAttr attr;
     short i;
-    short bank;
-    short best;
-    short bi;
-    short v;
+    short sample;
+    short lowest;
+    short lowestIndex;
+    short voice;
 
     if (gMusicBusy != 0) {
         return;
     }
-    if (id == 13) {
-        for (i = 0; i < 2; i++) {
-            v = i + 0x16;
-            if (gSeVoiceIds[i] == 12) {
-                SpuSetKey(0, 1 << v);
+    if (id == SE_STUN_STOP) {
+        for (i = 0; i < SE_VOICE_COUNT; i++) {
+            voice = i + SE_FIRST_VOICE;
+            if (gSeVoiceIds[i] == SE_STUN) {
+                SpuSetKey(SPU_OFF, 1 << voice);
             }
         }
         return;
     }
-    bank = kSeTable[id].sample;
-    if (bank <= 0) {
+    sample = kSeTable[id].sample;
+    if (sample <= 0) {
         return;
     }
-    if (bank >= gSeSampleCount) {
+    if (sample >= gSeSampleCount) {
         return;
     }
-    for (i = 0; i < 2; i++) {
+    for (i = 0; i < SE_VOICE_COUNT; i++) {
         if (gSeVoiceIds[gSeVoiceIndex] == id) {
             break;
         }
-        if (++gSeVoiceIndex >= 2) {
+        if (++gSeVoiceIndex >= SE_VOICE_COUNT) {
             gSeVoiceIndex = 0;
         }
     }
-    if (i >= 2) {
-        for (i = 0; i < 2; i++) {
-            if (SpuGetKeyStatus(1 << (short)(gSeVoiceIndex + 0x16)) != 1) {
+    if (i >= SE_VOICE_COUNT) {
+        for (i = 0; i < SE_VOICE_COUNT; i++) {
+            if (SpuGetKeyStatus(1 << (short)(gSeVoiceIndex + SE_FIRST_VOICE)) != SPU_ON) {
                 break;
             }
-            if (++gSeVoiceIndex >= 2) {
+            if (++gSeVoiceIndex >= SE_VOICE_COUNT) {
                 gSeVoiceIndex = 0;
             }
         }
-        if (i >= 2) {
-            best = 0xFF;
-            bi = 0;
-            for (i = 0; i < 2; i++) {
-                if (gSeVoicePriorities[gSeVoiceIndex] < best) {
-                    best = gSeVoicePriorities[gSeVoiceIndex];
-                    bi = gSeVoiceIndex;
+        if (i >= SE_VOICE_COUNT) {
+            lowest = SE_PRIORITY_MAX;
+            lowestIndex = 0;
+            for (i = 0; i < SE_VOICE_COUNT; i++) {
+                if (gSeVoicePriorities[gSeVoiceIndex] < lowest) {
+                    lowest = gSeVoicePriorities[gSeVoiceIndex];
+                    lowestIndex = gSeVoiceIndex;
                 }
-                if (++gSeVoiceIndex >= 2) {
+                if (++gSeVoiceIndex >= SE_VOICE_COUNT) {
                     gSeVoiceIndex = 0;
                 }
             }
-            if (best > kSeTable[id].priority) {
+            if (lowest > kSeTable[id].priority) {
                 return;
             }
-            gSeVoiceIndex = bi;
+            gSeVoiceIndex = lowestIndex;
         }
     }
     gSeVoiceIds[gSeVoiceIndex] = id;
     gSeVoicePriorities[gSeVoiceIndex] = kSeTable[id].priority;
-    attr.voice = 1 << (short)(gSeVoiceIndex + 0x16);
-    attr.mask = 0;
+    attr.voice = 1 << (short)(gSeVoiceIndex + SE_FIRST_VOICE);
+    attr.mask = 0; /* all fields */
     attr.volume.left = attr.volume.right = kSeTable[id].volume;
-    attr.volmode.left = attr.volmode.right = 0;
+    attr.volmode.left = attr.volmode.right = SPU_VOICE_DIRECT;
     attr.volumex.left = attr.volumex.right = 0;
     attr.pitch = 0x1000;
     attr.note = kSeTable[id].note;
     attr.sample_note = 0x4000;
-    attr.addr = gSeSampleAddrs[bank];
-    attr.loop_addr = gSeSampleAddrs[bank];
-    attr.a_mode = 1;
-    attr.s_mode = 1;
-    attr.r_mode = 3;
+    attr.addr = gSeSampleAddrs[sample];
+    attr.loop_addr = gSeSampleAddrs[sample];
+    attr.a_mode = SPU_VOICE_LINEARIncN;
+    attr.s_mode = SPU_VOICE_LINEARIncN;
+    attr.r_mode = SPU_VOICE_LINEARDecN;
     attr.ar = 0;
     attr.dr = 0;
     attr.sr = 0;
@@ -223,131 +247,135 @@ void SoundPlaySe(short id)
     SpuSetKeyOnWithAttr(&attr);
 }
 
-void XaPlayTrack(short n)
-{
-    unsigned char file[0x28];
-    unsigned char param[8];
+/* Stops the CD; track >= 0: finds the file of the XA track (index of
+   kXaFileNames) and starts it. */
+void XaPlayTrack(short track) {
+    u_char file[0x28]; /* a CdlFILE; the original has more space here */
+    CdlFILTER filter;
     int pos;
 
-    CdControlB(8, 0, 0);
-    if (n >= 0) {
-        param[0] = 1;
-        param[1] = kXaChannels[n][0];
-        while (!CdSearchFile(file, kXaFileNames[n])) {
+    CdControlB(CdlStop, 0, 0);
+    if (track >= 0) {
+        filter.file = XA_FILE_NUMBER;
+        filter.chan = kXaChannels[track][0];
+        while (!CdSearchFile((CdlFILE *)file, kXaFileNames[track])) {
         }
-        pos = CdPosToInt(file);
+        pos = CdPosToInt((CdlLOC *)file);
         gXaStartPos = pos;
         gXaCurrentPos = pos;
         gXaPollTimer = 0;
-        gXaEndPos = pos + kXaLengths[n];
-        while (!CdControlB(2, file, 0)) {
+        gXaEndPos = pos + kXaLengths[track];
+        while (!CdControlB(CdlSetloc, file, 0)) {
         }
-        while (!CdControlB(0xD, param, 0)) {
+        while (!CdControlB(CdlSetfilter, (u_char *)&filter, 0)) {
         }
-        while (!CdRead2(0x48)) {
+        while (!CdRead2(CdlModeRT | CdlModeSF)) {
         }
     }
 }
 
-/* inlined copy of XaRestart (separate scope keeps &buf from being CSEd) */
-static inline void XaRestartInline(void)
-{
-    char buf[8];
+/* XaRestart as an inline copy for XaUpdateLoop */
+static inline void XaRestartInline(void) {
+    CdlLOC pos;
 
-    CdIntToPos(gXaStartPos, buf);
-    if (CdControl(0x1B, buf, 0) == 1) {
+    CdIntToPos(gXaStartPos, &pos);
+    if (CdControl(CdlReadS, (u_char *)&pos, 0) == 1) {
         gXaCurrentPos = gXaStartPos;
     }
 }
 
-void XaUpdateLoop(void)
-{
-    unsigned char res[8];
-    int v;
+/* Called in each frame of the name entry while its track plays: restarts the track
+   when it has ended or after an error of the drive. The answer to CdlGetlocP, which
+   gives the position, is read at the next check. */
+void XaUpdateLoop(void) {
+    u_char result[8];
+    int state;
     int pos;
 
     if (gXaPollTimer >= 0) {
-        if (++gXaPollTimer >= 0x20) {
+        if (++gXaPollTimer >= XA_POLL_INTERVAL) {
             gXaPollTimer = 0;
-            v = CdSync(1, res);
-            if (v == 5 || (v == 2 && (gXaCurrentPos > gXaEndPos || gXaCurrentPos < gXaStartPos))) {
+            state = CdSync(1, result);
+            if (state == CdlDiskError
+                || (state == CdlComplete && (gXaCurrentPos > gXaEndPos || gXaCurrentPos < gXaStartPos))) {
                 XaRestartInline();
-            } else if (v == 2) {
-                if (CdLastCom() == 0x11) {
-                    pos = CdPosToInt(&res[5]);
+            } else if (state == CdlComplete) {
+                if (CdLastCom() == CdlGetlocP) {
+                    pos = CdPosToInt((CdlLOC *)&result[5]);
                     if (pos > 0) {
                         gXaCurrentPos = pos;
                     }
                 }
-                CdControlF(0x11, 0);
+                CdControlF(CdlGetlocP, 0);
             }
         }
     }
 }
 
-void SoundStopAllSe(void)
-{
+/* Stops both voices of the sound effects and waits until they are silent. */
+void SoundStopAllSe(void) {
     short i;
-    int m;
+    int voiceBit;
 
-    for (i = 0; i < 2; i++) {
-        m = 1 << (short)(i + 0x16);
+    for (i = 0; i < SE_VOICE_COUNT; i++) {
+        voiceBit = 1 << (short)(i + SE_FIRST_VOICE);
         do {
-            SpuSetKey(0, m);
-        } while (SpuGetKeyStatus(m));
+            SpuSetKey(SPU_OFF, voiceBit);
+        } while (SpuGetKeyStatus(voiceBit));
     }
 }
 
-void MusicResetVolume(void)
-{
-    SsSeqSetVol(0, 0x61, 0x61);
+/* Never called. */
+void MusicResetVolume(void) {
+    SsSeqSetVol(0, MUSIC_VOLUME, MUSIC_VOLUME);
 }
 
-void MusicSetPauseVolume(short a)
-{
-    if (a) {
-        SsSeqSetVol(0, 0x61, 0x61);
+/* isRunning: 1 = normal volume, 0 = quieter, for the pause */
+void MusicSetPauseVolume(short isRunning) {
+    if (isRunning) {
+        SsSeqSetVol(0, MUSIC_VOLUME, MUSIC_VOLUME);
     } else {
-        SsSeqSetVol(0, 0x48, 0x48);
+        SsSeqSetVol(0, MUSIC_PAUSE_VOLUME, MUSIC_PAUSE_VOLUME);
     }
 }
 
-void SoundTick(void)
-{
+/* Called in each VSync: runs the sequencer and switches the reverb of a new song on after a delay. */
+void SoundTick(void) {
     SsSeqCalledTbyT();
     if (gMusicReverbDelay != 0) {
         if (--gMusicReverbDelay == 0) {
-            SsSetRVol(0x7F, 0x7F);
+            SsSetRVol(VOLUME_MAX, VOLUME_MAX);
             SsUtSetReverbDepth(kMusicReverbDepths[gMusicIndex], kMusicReverbDepths[gMusicIndex]);
         }
     }
 }
 
-void MusicFadeOut(a)
-    short a;
+/* Fades the song out. speed: 0 = slow to 2 = fast, index of kMusicFadeTimes. */
+void MusicFadeOut(speed)
+    short speed;
 {
-    if (a < 0) {
-        a = 0;
+    if (speed < 0) {
+        speed = 0;
     }
-    if (a >= 3) {
-        a = 2;
+    if (speed >= 3) {
+        speed = 2;
     }
     if (gMusicIndex >= 0) {
-        SsSeqSetCrescendo(gMusicSeqId, -0x78, kMusicFadeTimes[a]);
+        SsSeqSetCrescendo(gMusicSeqId, -MUSIC_FADE_VOLUME, kMusicFadeTimes[speed]);
     }
 }
 
-void XaStopLoopCheck(void)
-{
+/* Switches XaUpdateLoop off. Never called. */
+void XaStopLoopCheck(void) {
     gXaPollTimer = -1;
 }
 
-void XaRestart(void)
-{
-    char buf[8];
+/* Starts the track again. Never called, see XaRestartInline. */
+void XaRestart(void) {
+    CdlLOC pos;
 
-    CdIntToPos(gXaStartPos, buf);
-    if (CdControl(0x1B, buf, 0) == 1) {
+    CdIntToPos(gXaStartPos, &pos);
+    if (CdControl(CdlReadS, (u_char *)&pos, 0) == 1) {
         gXaCurrentPos = gXaStartPos;
     }
 }

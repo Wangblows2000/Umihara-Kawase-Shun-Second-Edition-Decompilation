@@ -1,58 +1,46 @@
+/* libsnd contdataentry.c: control change 6 (data entry) */
+
 #include "libsnd/libsnd_int.h"
 
-typedef struct {
-    u_char tones;
-    u_char mvol;
-    u_char prior;
-    u_char mode;
-    u_char mpan;
-    u_char reserved0;
-    short attr;
-    u_long reserved1;
-    u_long reserved2;
-} ProgAtr;
-
-short SsUtGetProgAtr(short vab_id, short prog, ProgAtr *atr); /* SsUtGetProgAtr */
-extern void (*_SsFCALL_ccentry[])(short vab_id, short prog, short tone, VagAtr vagatr, u_short fn, int data); /* _SsNrpnVabAttrTbl */
-
-/* _SsContDataEntry */
-void _SsContDataEntry(short sep_no, short seq_no, u_char control)
+/* The count of a loop, or the value for the RPN or NRPN that was selected before */
+void _SsContDataEntry(short sep_no, short seq_no, u_char data)
 {
     SEQ_STRUCT *score = &_ss_score[sep_no][seq_no];
     u_char ch = score->channel;
     ProgAtr progAtr;
     VagAtr vagAtr;
     int i;
-    int below_center;
+    int below_center; /* makes no difference: the branches are the same */
 
     SsUtGetProgAtr(score->vab_id, score->programs[ch], &progAtr);
-    if (score->unk1C == 1 && score->unk15 == 0) {
-        score->unk1D = control;
-        score->unk1C = 0;
-        score->unk15 = 1;
+    if (score->loop_count_wait == 1 && score->loop_active == 0) {
+        score->loop_count = data;
+        score->loop_count_wait = 0;
+        score->loop_active = 1;
         score->delta_value = _SsReadDeltaValue(sep_no, seq_no);
         return;
     }
-    if (score->unk1E == 2) {
-        if (score->unk19 == 0) {
+    if (score->rpn_cnt == 2) {
+        if (score->rpn2 == 0) {
             for (i = 0; i < progAtr.tones; i++) {
                 SsUtGetVagAtr(score->vab_id, score->programs[ch], i, &vagAtr);
                 below_center = 0;
-                if (control < 64)
+                if (data < 64)
                     below_center = 1;
-                switch (score->unk18) {
-                case 0:
-                    vagAtr.pbmax = control & 0x7F;
-                    vagAtr.pbmin = control & 0x7F;
+                switch (score->rpn1) {
+                case 0: /* pitch bend range */
+                    vagAtr.pbmax = data & 0x7F;
+                    vagAtr.pbmin = data & 0x7F;
                     break;
-                case 1:
+                case 1: /* fine tuning */
                 {
                     u_short fine;
-                    if (control >= 65 && control <= 127) {
+
+                    if (data >= 65 && data <= 127) {
                         if (below_center) {
-                            fine = ((control * 100) / 8192) << 13;
+                            fine = ((data * 100) / 8192) << 13;
                         } else {
-                            fine = ((control * 100) / 8192) << 13;
+                            fine = ((data * 100) / 8192) << 13;
                         }
                     } else {
                         fine = 0;
@@ -60,14 +48,15 @@ void _SsContDataEntry(short sep_no, short seq_no, u_char control)
                     vagAtr.shift += fine;
                     break;
                 }
-                case 2:
+                case 2: /* coarse tuning */
                 {
                     u_short coarse;
-                    if (control >= 64 && control <= 127) {
+
+                    if (data >= 64 && data <= 127) {
                         if (below_center) {
-                            coarse = control * 6400;
+                            coarse = data * 6400;
                         } else {
-                            coarse = control * 6400;
+                            coarse = data * 6400;
                         }
                     } else {
                         coarse = 0;
@@ -80,17 +69,18 @@ void _SsContDataEntry(short sep_no, short seq_no, u_char control)
             }
         }
         score->delta_value = _SsReadDeltaValue(sep_no, seq_no);
-        score->unk1E = 0;
+        score->rpn_cnt = 0;
         return;
     }
-    if (score->unk1F == 2) {
-        if (score->unk1B == 16) {
-            _SsFCALL_ccentry[score->unk1A](score->vab_id, score->programs[ch], 0, vagAtr, score->unk1A, control);
+    if (score->nrpn_cnt == 2) {
+        if (score->nrpn2 == NRPN_ALL_TONES) { /* only tone 0 is changed */
+            _SsFCALL.ccentry[score->nrpn1](score->vab_id, score->programs[ch], 0, vagAtr, score->nrpn1, data);
         } else {
-            _SsFCALL_ccentry[score->unk1A](score->vab_id, score->programs[ch], score->unk1B, vagAtr, score->unk1A, control);
+            _SsFCALL.ccentry[score->nrpn1](score->vab_id, score->programs[ch], score->nrpn2, vagAtr, score->nrpn1,
+                                           data);
         }
         score->delta_value = _SsReadDeltaValue(sep_no, seq_no);
-        score->unk1F = 0;
+        score->nrpn_cnt = 0;
         return;
     }
     score->delta_value = _SsReadDeltaValue(sep_no, seq_no);

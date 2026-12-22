@@ -7,6 +7,6 @@
 void *DsSyncCallback(void (*func)());
 void *DsReadyCallback(void (*func)());
 void *DsStartCallback(void (*func)());
-void *DsDataCallback(void (*func)()); /* dscb.c still defines it as void */
+void *DsDataCallback(void (*func)());
 
 #endif /* PSYQ_LIBDS_H */

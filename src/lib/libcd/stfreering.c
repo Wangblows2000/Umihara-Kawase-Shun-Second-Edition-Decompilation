@@ -1,6 +1,9 @@
+/* libcd streaming: StFreeRing */
+
 #include "lib.h"
 #include "libcd/libcd_int.h"
 
+/* releases the frame whose data stands at base; returns 1 if it was not given out */
 int StFreeRing(u_long *base)
 {
     int i, idx;

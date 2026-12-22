@@ -20,23 +20,55 @@ typedef struct {
 #define REPLAY_FLAG_UNUSED 0x8000    /* may be overwritten */
 } ReplayHeader;
 
+/* the same as indices of halfwords, for records in the ring buffer */
+#define REPLAY_LENGTH 1
+#define REPLAY_STAGE 2
+#define REPLAY_FLAGS 3
+#define REPLAY_HEADER_LENGTH 4
+#define REPLAY_NEW_LENGTH 6 /* new record: header and one empty pair */
+#define REPLAY_NO_PAD 0xFFFF /* pad state: empty pair; result of ReplayReadPad: end of the replay */
+
+/* A file ends with a checksum: the sum of the halfwords before it */
+#define REPLAY_FILE_SIZE(length) ((length) * 2 + 2)
+
 #define REPLAY_RESULT_ABORTED 0
 #define REPLAY_RESULT_FAILED 1
 #define REPLAY_RESULT_CLEARED 2
 
 #define REPLAY_RING_SIZE 0x1000 /* halfwords */
 
+/* bits of the pad state that are recorded; the others (START, SELECT) come from the real pad during playback */
+#define REPLAY_PAD_MASK 0xF0FF
+#define REPLAY_LIVE_PAD_MASK 0x0F00
+
 extern u_short gReplayRing[]; /* [REPLAY_RING_SIZE] */
+
+/* Element x of the ring; x may be outside of the range. */
+static inline u_short *ReplayRingAtInline(short x) {
+    while ((u_short)x >= REPLAY_RING_SIZE) {
+        if (x >= 0) {
+            x = x % REPLAY_RING_SIZE;
+        } else {
+            x += REPLAY_RING_SIZE;
+        }
+    }
+    return &gReplayRing[x];
+}
+
 extern u_short gReplayFirst;  /* index of the oldest record */
 extern short gReplayRecordIndex; /* index of the record being written */
-extern short gReplayState;
+extern u_short gReplayState;
 #define REPLAY_STATE_CLOSED 0x4000  /* no recording is open */
 #define REPLAY_STATE_INVALID 0x8000 /* recording given up, the ring must be cleared */
 extern u_short *gReplayData;  /* replay that plays, or gReplayRing while recording */
 extern u_short gReplayPos;    /* index of the current pair */
 extern u_short gReplayRepeatCount; /* playback: frames left of the current pair */
 
-/* result of ReplayGetInfo, 4 shorts from gReplayInfo on */
+/* result of ReplayGetInfo: these 4 shorts, read as an array */
+#define REPLAY_INFO_STAGE 0
+#define REPLAY_INFO_LENGTH 1
+#define REPLAY_INFO_RESULT 2
+#define REPLAY_INFO_BLOCKS 3
 extern short gReplayInfo;       /* stage, -1 = no replay */
 extern short gReplayInfoLength; /* in halfwords */
 extern short gReplayInfoResult; /* REPLAY_RESULT_* */

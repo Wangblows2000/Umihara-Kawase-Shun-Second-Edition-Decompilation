@@ -1,3 +1,6 @@
+/* Helpers of the gimmicks. Only WaterAdvance is called; of the others the game uses inline copies in the files
+   that need them (names ending in Inline or a name of their own). */
+
 #include "common.h"
 #include "game/collision.h"
 #include "game/gimmick.h"
@@ -5,165 +8,168 @@
 #include "game/player.h"
 #include "game/sprite.h"
 
-unsigned char *gMapShapes;
-unsigned char *gMapAttrs;
-
+/* Defined here: reached through $gp */
+u_char *gMapShapes;
+u_char *gMapAttrs;
 short gMapWidth;
 short gMapHeight;
-
 short gWaterPhase;
 int *gTrapFile;
 
-short GimmickLoadSprite(short *tbl, short i)
-{
-    if (i != 0 && tbl[i] == -1) {
-        tbl[i] = SpriteSetLoad((char *)gTrapFile + gTrapFile[i]);
+/* Returns the first sprite of an entry of the trap file and loads the set the first time.
+   cache: first sprite of each entry, -1 = not loaded. */
+short GimmickLoadSprite(short *cache, short entry) {
+    if (entry != 0 && cache[entry] == -1) {
+        cache[entry] = SpriteSetLoad((char *)gTrapFile + gTrapFile[entry]);
     }
-    return tbl[i];
+    return cache[entry];
 }
 
-short MapClearAttrRunDown(short x, short y, short v)
-{
+/* Clears the open tiles with the attribute `surface` from (tileX, tileY) downwards, up to the first other tile;
+   returns their number. */
+short MapClearAttrRunDown(short tileX, short tileY, short surface) {
     short n;
+    short tile = tileX + tileY * gMapWidth;
 
-    x += y * gMapWidth;
-    for (n = 0; y + n < gMapHeight; n++) {
-        if (gMapShapes[x] != 0) {
+    for (n = 0; tileY + n < gMapHeight; n++) {
+        if (gMapShapes[tile] != 0) {
             break;
         }
-        if (gMapAttrs[x] != v) {
+        if (gMapAttrs[tile] != surface) {
             break;
         }
-        gMapAttrs[x] = 0;
-        x += gMapWidth;
+        gMapAttrs[tile] = 0;
+        tile += gMapWidth;
     }
     return n;
 }
 
-short MapClearAttrRunRight(short x, short y, short v)
-{
+/* The same to the right. */
+short MapClearAttrRunRight(short tileX, short tileY, short surface) {
     short n;
-    short idx = x + gMapWidth * y;
+    short tile = tileX + gMapWidth * tileY;
 
-    for (n = 0; x + n < gMapWidth; n++) {
-        if (gMapShapes[idx] != 0) {
+    for (n = 0; tileX + n < gMapWidth; n++) {
+        if (gMapShapes[tile] != 0) {
             break;
         }
-        if (gMapAttrs[idx] != v) {
+        if (gMapAttrs[tile] != surface) {
             break;
         }
-        gMapAttrs[idx] = 0;
-        idx++;
+        gMapAttrs[tile] = 0;
+        tile++;
     }
     return n;
 }
 
-short LightDot3(short a, short b, short c)
-{
-    short r = -(a * 373 + b * 748 + c * 592) / 1024;
+/* Brightness (0-1024) of a face with the normal (x, y, z), length 1024. */
+short LightDot3(short x, short y, short z) {
+    short light = -(x * LIGHT_X + y * LIGHT_Y + z * LIGHT_Z) / 1024;
 
-    if (r < 0) {
-        r = 0;
+    if (light < 0) {
+        light = 0;
     }
-    return r;
+    return light;
 }
 
-short LightDot2(short a, short b)
-{
-    short r = -(a * 373 + b * 592) / 1024;
+/* The same for an upright face, without y. */
+short LightDot2(short x, short z) {
+    short light = -(x * LIGHT_X + z * LIGHT_Z) / 1024;
 
-    if (r < 0) {
-        r = 0;
+    if (light < 0) {
+        light = 0;
     }
-    return r;
+    return light;
 }
 
-void TallLiftClearTiles(short x, short y, short n)
-{
+/* Clears the 3 x 7 tiles that a tall lift block can touch. shaftTile: index of the left column in the first row of
+   the shaft, pixelY: position in the shaft, shaftHeight: in tiles. */
+void TallLiftClearTiles(short shaftTile, short pixelY, short shaftHeight) {
     short i;
-    short idx;
-    unsigned char *p;
-    unsigned char *q;
+    short tile;
+    u_char *shape;
+    u_char *attr;
 
-    y >>= 3;
-    idx = x + gMapWidth * y;
-    p = gMapShapes + idx;
-    q = gMapAttrs + idx;
+    pixelY >>= 3;
+    tile = shaftTile + gMapWidth * pixelY;
+    shape = gMapShapes + tile;
+    attr = gMapAttrs + tile;
     for (i = 0; i < 7; i++) {
-        if (y >= n) {
+        if (pixelY >= shaftHeight) {
             break;
         }
-        if (y >= 0) {
-            p[0] = p[1] = p[2] = 0;
-            q[0] = q[1] = q[2] = 0;
+        if (pixelY >= 0) {
+            shape[0] = shape[1] = shape[2] = 0;
+            attr[0] = attr[1] = attr[2] = 0;
         }
-        y++;
-        p += gMapWidth;
-        q += gMapWidth;
+        pixelY++;
+        shape += gMapWidth;
+        attr += gMapWidth;
     }
 }
 
-int PlayerIsCrushed(int unused, BoxBody *o)
-{
-    BoxBody tmp;
+/* 1 when the player has no room left between the tiles around him. Tested with a copy that is moved;
+   always 0 on a ladder. */
+int PlayerIsCrushed(int unused, BoxBody *player) {
+    BoxBody copy;
 
-    if (((u16)o->flags) & 0x2000) {
+    if (player->flags & PLAYER_ON_LADDER) {
         return 0;
     }
-    tmp = *o;
-    return CollideMove16x32(&tmp) & 1;
+    copy = *player;
+    return CollideMove16x32(&copy) & HIT_STUCK;
 }
 
-short PistonStep(Piston *p)
-{
-    short d = 0;
-    short old;
+/* Moves a piston for one frame: it waits at both ends and turns round there. Returns the pixels moved. */
+short PistonStep(Piston *piston) {
+    short moved = 0;
+    short oldPos;
     short step;
 
-    p->speedAccum += p->speed;
-    if (p->speedAccum & 0xFF00) {
-        step = p->speedAccum >> 8;
-        old = p->pos;
-        p->speedAccum &= 0xFF;
-        if (p->pauseTimer) {
-            p->pauseTimer--;
+    piston->speedAccum += piston->speed;
+    if (piston->speedAccum & 0xFF00) {
+        step = piston->speedAccum >> 8;
+        oldPos = piston->pos;
+        piston->speedAccum &= 0xFF;
+        if (piston->pauseTimer) {
+            piston->pauseTimer--;
         } else {
-            p->pos += step;
-            if (p->pos < 0) {
-                p->pos = 0;
-                p->speed = -p->speed;
-                p->pauseTimer = p->pauseRetracted;
+            piston->pos += step;
+            if (piston->pos < 0) {
+                piston->pos = 0;
+                piston->speed = -piston->speed;
+                piston->pauseTimer = piston->pauseRetracted;
             }
-            if (p->pos >= p->stroke) {
-                p->pos = p->stroke - 1;
-                p->speed = -p->speed;
-                p->pauseTimer = p->pauseExtended;
+            if (piston->pos >= piston->stroke) {
+                piston->pos = piston->stroke - 1;
+                piston->speed = -piston->speed;
+                piston->pauseTimer = piston->pauseExtended;
             }
-            d = p->pos - old;
+            moved = piston->pos - oldPos;
         }
     }
-    return d;
+    return moved;
 }
 
-short PegGetHeight(short a, short b)
-{
-    short r = a;
+/* Height (0-16) of a peg at a phase: rises to 16, stays there until sinkPhase and sinks to 0. */
+short PegGetHeight(short phase, short sinkPhase) {
+    short height = phase;
 
-    if (a < b) {
-        if (a >= 16) {
-            r = 16;
+    if (phase < sinkPhase) {
+        if (phase >= 16) {
+            height = 16;
         }
-        return r;
+        return height;
     }
-    r = 16 - (a - b);
-    if (r < 0) {
-        r = 0;
+    height = 16 - (phase - sinkPhase);
+    if (height < 0) {
+        height = 0;
     }
-    return r;
+    return height;
 }
 
-void WaterAdvance(void)
-{
+/* Steps the animation of the water; called once per frame while the game is not paused. */
+void WaterAdvance(void) {
     gWaterPhase++;
 }
 

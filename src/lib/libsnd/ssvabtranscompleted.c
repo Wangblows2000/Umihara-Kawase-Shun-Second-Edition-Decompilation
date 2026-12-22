@@ -1,8 +1,9 @@
-#include "lib.h"
+/* libsnd ssvabtranscompleted.c: 1 if the VAB transfer is done; immediateFlag
+   SS_WAIT_COMPLETED waits for it */
 
-long SpuIsTransferCompleted(long flag);
+#include "psyq/libsnd.h"
+#include "psyq/libspu.h"
 
-/* SsVabTransCompleted */
 short SsVabTransCompleted(short immediateFlag)
 {
     return SpuIsTransferCompleted(immediateFlag);

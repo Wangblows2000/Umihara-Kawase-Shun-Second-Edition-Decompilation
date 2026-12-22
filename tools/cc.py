@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Build driver for one C file: cpp | cc1 (gcc 2.8.1) | maspsx | gas.
+"""Build driver for one C file: cpp | cc1 | maspsx | gas. The compiler
+and the flags (game or PsyQ library) come from buildcfg.py.
    cc.py SRC.c OUT.o"""
 import os
 import sys

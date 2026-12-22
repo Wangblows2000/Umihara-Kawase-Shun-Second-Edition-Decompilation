@@ -1,9 +1,7 @@
+/* libsnd nrpnvab1.c: NRPN attribute 1: mode of a tone; also switches the reverb */
+
 #include "libsnd/libsnd_int.h"
 
-void SsUtReverbOff(void); /* SsUtReverbOff */
-void SsUtReverbOn(void); /* SsUtReverbOn */
-
-/* _SsSetNrpnVabAttr1 */
 void _SsSetNrpnVabAttr1(short vab_id, short prog, short tone, VagAtr vagatr, short fn, int data)
 {
     u_char mode;
@@ -14,7 +12,7 @@ void _SsSetNrpnVabAttr1(short vab_id, short prog, short tone, VagAtr vagatr, sho
     SsUtSetVagAtr(vab_id, prog, tone, &vagatr);
     if (mode == 0) {
         SsUtReverbOff();
-    } else if (mode == 4) {
+    } else if (mode == VAG_MODE_REVERB) {
         SsUtReverbOn();
     }
 }

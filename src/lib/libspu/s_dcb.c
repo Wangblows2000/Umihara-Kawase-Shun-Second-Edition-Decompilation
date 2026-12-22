@@ -1,9 +1,9 @@
-#include "lib.h"
+/* libspu s_dcb.c: function at the end of a DMA transfer to or from the SPU */
 
-void *DMACallback(int dma, void (*func)());
+#include "libspu/libspu_int.h"
+#include "psyq/libetc.h"
 
-/* _SpuDataCallback */
 void _SpuDataCallback(void (*func)())
 {
-    DMACallback(4, func);
+    DMACallback(DMA_SPU, func);
 }

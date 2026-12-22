@@ -1,8 +1,8 @@
 #!/bin/sh
 # Fresh clone -> matching build.
 #   sh tools/bootstrap.sh /path/to/SLPS_025.49
-# Installs python deps, builds cc1 (GCC 2.8.1), regenerates asm/ from your
-# executable (tools/asm_pack.py unpack), builds and checks the SHA-1.
+# Installs python deps, builds both cc1 (GCC 2.8.1 and 2.7.2.3), regenerates asm/ from your
+# executable (tools/extract.py), builds and checks the SHA-1.
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
@@ -13,6 +13,6 @@ python3 -m pip install -q -r requirements.txt
 python3 -c "import pylibyaml" 2>/dev/null || \
     printf '' > "$(python3 -c 'import site; print(site.getsitepackages()[0])')/pylibyaml.py"
 [ -x tools/gcc-2.8.1/cc1 ] || sh tools/build_gcc.sh
-python3 tools/asm_pack.py unpack
+python3 tools/extract.py
 make
 make progress

@@ -1,6 +1,7 @@
+/* libsnd nrpnvab8.c: NRPN attributes 8 and 9: sustain rate of a tone, linear or exponential */
+
 #include "libsnd/libsnd_int.h"
 
-/* _SsSetNrpnVabAttr8 */
 void _SsSetNrpnVabAttr8(short vab_id, short prog, short tone, VagAtr vagatr, short fn, u_char data)
 {
     ADSR adsr;
@@ -13,7 +14,6 @@ void _SsSetNrpnVabAttr8(short vab_id, short prog, short tone, VagAtr vagatr, sho
     SsUtSetVagAtr(vab_id, prog, tone, &vagatr);
 }
 
-/* _SsSetNrpnVabAttr9 */
 void _SsSetNrpnVabAttr9(short vab_id, short prog, short tone, VagAtr vagatr, short fn, u_char data)
 {
     ADSR adsr;

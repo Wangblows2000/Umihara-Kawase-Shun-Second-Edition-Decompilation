@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""fdiff every function defined in C (outside NON_MATCHING blocks) in the
-given sources; with --nm also the C inside NON_MATCHING blocks (nmdiff).
-Prints MATCH/DIFF counts and the names that do not match.
-  checkc.py [--nm] [-j N] src/lib/*.c"""
+"""fdiff every function defined in C in the given sources. Prints the number
+of functions that match and that differ, and the names of the latter.
+  checkc.py [-j N] src/*/*.c src/lib/*/*.c
+Static inline functions are not checked on their own."""
 import concurrent.futures as cf
 import os
 import re
@@ -10,55 +10,29 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEF = re.compile(r"^[A-Za-z_][\w \t\*]*?\b(\w+)\s*\([^;{]*\)\s*(?:\n[^{;]*;)*\s*\{", re.M)
-BLK = re.compile(r"#ifdef NON_MATCHING\n(.*?)#else\n(.*?)#endif\n", re.S)
+DEF = re.compile(r"^(?!static inline)[A-Za-z_][\w \t\*]*?\b(\w+)\s*\([^;{]*\)\s*(?:\n[^{;]*;)*\s*\{", re.M)
 
 
-def jobs(paths, nm):
+def jobs(paths):
     known = {l.split()[0] for l in open(os.path.join(ROOT, "funcs.txt"))}
-    for p in paths:
-        src = open(p).read()
-        plain = BLK.sub("", src)
-        for m in DEF.finditer(plain):
-            if m.group(1) in known:
-                yield ("fdiff", p, m.group(1))
-        if nm:
-            for b in BLK.finditer(src):
-                for f in re.findall(r'INCLUDE_ASM\("[^"]+",\s*(\w+)\)', b.group(2)):
-                    yield ("nmdiff", p, f)
+    return [(p, f) for p in paths for f in DEF.findall(open(p).read()) if f in known]
 
 
 def run(job):
-    kind, p, f = job
-    tool = os.path.join(ROOT, "tools", kind + ".py")
-    args = [sys.executable, tool, f, p, "-q"] if kind == "fdiff" else [sys.executable, tool, p, f, "-q"]
-    r = subprocess.run(args, capture_output=True, text=True, cwd=ROOT)
-    return job, r.returncode == 0
+    p, f = job
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "fdiff.py"), f, p, "-q"],
+                       capture_output=True, text=True, cwd=ROOT)
+    return f, r.returncode == 0
 
 
 def main():
     a = sys.argv[1:]
-    nm = "--nm" in a
-    j = 4
-    if "-j" in a:
-        j = int(a[a.index("-j") + 1])
-    paths = [x for x in a if x.endswith(".c")]
-    good_nm = []
-    ok = {"fdiff": 0, "nmdiff": 0}
-    bad = {"fdiff": [], "nmdiff": []}
+    j = int(a[a.index("-j") + 1]) if "-j" in a else 4
     with cf.ThreadPoolExecutor(j) as ex:
-        for (kind, p, f), good in ex.map(run, list(jobs(paths, nm))):
-            if good:
-                ok[kind] += 1
-                if kind == "nmdiff":
-                    good_nm.append(f)
-            else:
-                bad[kind].append(f)
-    print(f"C functions: {ok['fdiff']} match, {len(bad['fdiff'])} differ: {' '.join(bad['fdiff'])}")
-    if nm:
-        print(f"NON_MATCHING blocks: {ok['nmdiff']} now match: "
-              f"{len(bad['nmdiff'])} still differ")
-        print("now matching: " + " ".join(good_nm))
+        res = list(ex.map(run, jobs([x for x in a if x.endswith(".c")])))
+    bad = [f for f, good in res if not good]
+    print(f"C functions: {len(res) - len(bad)} match, {len(bad)} differ: {' '.join(bad)}")
+    sys.exit(1 if bad else 0)
 
 
 if __name__ == "__main__":

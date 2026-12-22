@@ -5,6 +5,7 @@
 #include "psyq/types.h"
 
 #define STAGE_COUNT 64
+#define STAGE_ENEMY_TYPE_COUNT 3 /* StageDef.enemyTypes */
 
 /* Stage definition, 0x28 bytes. Instance: gStageDefs[STAGE_COUNT] */
 typedef struct {
@@ -19,9 +20,9 @@ typedef struct {
     signed char exits[3];  /* 0x08 stage behind each exit or STAGE_EXIT_*; practice tree: 0 down, 1 left, 2 right */
 #define STAGE_EXIT_NONE (-1)
 #define STAGE_EXIT_ENDING (-2) /* staff roll */
-    u_char enemyTypes[3];  /* 0x0B object types that appear again and again, 0 = none */
-    u_char spawnLimits[3]; /* 0x0E of each type: a new one appears while random + gEnemyLoad is below */
-    u_char spawnWeights[3]; /* 0x11 of each type: part of gEnemyLoad of one living enemy */
+    u_char enemyTypes[STAGE_ENEMY_TYPE_COUNT];   /* 0x0B object types that appear again and again, 0 = none */
+    u_char spawnLimits[STAGE_ENEMY_TYPE_COUNT]; /* 0x0E a new one appears while random + gEnemyLoad is below */
+    u_char spawnWeights[STAGE_ENEMY_TYPE_COUNT]; /* 0x11 part of gEnemyLoad of one living enemy */
     /* saved in the system file: */
     u_char bestMinutes;    /* 0x14 record: most time left at the exit */
     u_char bestSeconds;    /* 0x15 */

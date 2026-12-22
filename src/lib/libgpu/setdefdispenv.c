@@ -1,3 +1,5 @@
+/* libgpu SetDefDispEnv: default display environment for the picture at (x, y) */
+
 #include "lib.h"
 #include "psyq/libgpu.h"
 

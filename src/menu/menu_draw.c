@@ -1,3 +1,5 @@
+/* Drawing of the menus: composes the character map of windows and message box and draws it, the frame loop
+   with the auto-repeat of the pad, the background of the replay menu, and more message boxes. */
 #include "common.h"
 #include "psyq/libgpu.h"
 #include "game/file.h"
@@ -7,9 +9,9 @@
 #include "game/sound.h"
 #include "game/sprite.h"
 
+/* Defined here: reached through $gp */
 short gDrawBufferIndex;
-
-unsigned int gPadPressed;
+u_int gPadPressed;
 short gMenuSubWindow;
 short gBufferListCursor;
 short gMenuBlinkTimer;
@@ -22,293 +24,252 @@ short gNameCursor;
 short gMenuRepeatState;
 short gMenuRepeatTimer;
 short gBufferListScroll;
-
-unsigned int gPadRaw;
-unsigned int gPadHeld;
-unsigned int gPadHeldCopy;
+u_int gPadRaw;
+u_int gPadHeld;
+u_int gPadHeldCopy;
 short gMenuDrawModeCount;
 short gMenuSpriteCount;
 void (*gMenuDrawCallback)(void);
 u_short gFontClut;
-
 SPRT **gMenuSprites;
-
-void DialogBuildReplayFailed(short n, unsigned short *dst) {
-    short buf[8][16];
-    short i, j;
-
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
-    }
-    for (i = 0; i != 2; i++) {
-        for (j = 0; j != 10; j++) {
-            buf[i + 3][j + 3] = kTextReplayFailed[i][j] | 0x100;
-        }
-    }
-    MenuPutFrame(&buf[2][n + 2], (6 - n) * 2, 4, 2);
-    if (gMenuBlinkTimer & 8) {
-        buf[5][12] = 0x2C9;
-    }
-    dst += n + 34;
-    for (i = 2; i != 6; i++) {
-        for (j = n + 2; j != (6 - n) * 2 + n + 2; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (6 - n) * 2 - 16;
-    }
-}
-
-void DialogBuildConfirmQuit(short n, unsigned short *dst) {
-    short buf[8][16];
-    short i, j;
-
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
-    }
-    for (i = 0; i != 2; i++) {
-        for (j = 0; j != 14; j++) {
-            buf[i + 3][j + 1] = kTextConfirmQuit[i][j] | 0x100;
-        }
-    }
-    buf[4][4] = 0x5D5;
-    MenuPutFrame(&buf[2][n], (8 - n) * 2, 4, 5);
-    if (gMenuBlinkTimer & 8) {
-        buf[5][14] = 0x5C9;
-    }
-    dst += n + 32;
-    for (i = 2; i != 6; i++) {
-        for (j = n; j != (8 - n) * 2 + n; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (8 - n) * 2 - 16;
-    }
-}
-
-void DialogBuildConfirmLoad(short n, unsigned short *dst) {
-    short buf[8][16];
-    short i, j;
-
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
-    }
-    for (i = 0; i != 2; i++) {
-        for (j = 0; j != 14; j++) {
-            buf[i + 4][j + 1] = kTextConfirmLoad[i][j] | 0x100;
-        }
-    }
-    buf[5][4] = 0x5D5;
-    MenuPutFrame(&buf[3][n], (8 - n) * 2, 4, 5);
-    if (gMenuBlinkTimer & 8) {
-        buf[6][14] = 0x5C9;
-    }
-    dst += n + 48;
-    for (i = 3; i != 7; i++) {
-        for (j = n; j != (8 - n) * 2 + n; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (8 - n) * 2 - 16;
-    }
-}
-
-void DialogBuildConfirmSave(short n, unsigned short *dst) {
-    short buf[8][16];
-    short i, j;
-
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
-    }
-    for (i = 0; i != 2; i++) {
-        for (j = 0; j != 14; j++) {
-            buf[i + 4][j + 1] = kTextConfirmSave[i][j] | 0x100;
-        }
-    }
-    buf[5][4] = 0x5D5;
-    MenuPutFrame(&buf[3][n], (8 - n) * 2, 4, 5);
-    if (gMenuBlinkTimer & 8) {
-        buf[6][14] = 0x5C9;
-    }
-    dst += n + 48;
-    for (i = 3; i != 7; i++) {
-        for (j = n; j != (8 - n) * 2 + n; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (8 - n) * 2 - 16;
-    }
-}
-
 DR_MODE **gMenuDrawModes;
-
 short gMenuMainWindow;
 short gMenuMainSlide;
 short gMenuSubSlide;
 short gFontTPage;
 
+/* place of the character map on the screen */
+#define MENU_MAP_X 88
+#define MENU_MAP_Y 88 /* lower edge of the first row */
+#define MENU_CELL_WIDTH 10
+#define MENU_CELL_HEIGHT 8
+#define MENU_SHADOW_WIDTH 154
+
+/* entries of the ordering table */
+#define MENU_OT_SHADOW OT_HUD
+#define MENU_OT_TEXT OT_FRONT
+
+#define MENU_REPEAT_FIRST_DELAY 24 /* frames */
+#define MENU_REPEAT_NEXT_DELAY 4
+
+/* Message boxes, built as in menu_dialogs.c. */
+
+void DialogBuildReplayFailed(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
+    short i, j;
+
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 3, 3, kTextReplayFailed, 2, 10);
+    MenuPutFrame(&map[2][closed + 2], (6 - closed) * 2, 4, MENU_CLUT_ALERT);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[5][12] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_ALERT);
+    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 2, 4, 2, 6);
+}
+
+void DialogBuildConfirmQuit(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
+    short i, j;
+
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 3, 1, kTextConfirmQuit, 2, 14);
+    map[4][4] = MENU_CHR_CANCEL_BUTTON | TEXT_CLUT(MENU_CLUT_BOX);
+    MenuPutFrame(&map[2][closed], (8 - closed) * 2, 4, MENU_CLUT_BOX);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[5][14] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_BOX);
+    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 2, 4, 0, 8);
+}
+
+void DialogBuildConfirmLoad(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
+    short i, j;
+
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 4, 1, kTextConfirmLoad, 2, 14);
+    map[5][4] = MENU_CHR_CANCEL_BUTTON | TEXT_CLUT(MENU_CLUT_BOX);
+    MenuPutFrame(&map[3][closed], (8 - closed) * 2, 4, MENU_CLUT_BOX);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[6][14] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_BOX);
+    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 3, 4, 0, 8);
+}
+
+void DialogBuildConfirmSave(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
+    short i, j;
+
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 4, 1, kTextConfirmSave, 2, 14);
+    map[5][4] = MENU_CHR_CANCEL_BUTTON | TEXT_CLUT(MENU_CLUT_BOX);
+    MenuPutFrame(&map[3][closed], (8 - closed) * 2, 4, MENU_CLUT_BOX);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[6][14] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_BOX);
+    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 3, 4, 0, 8);
+}
+
+/* Draws the menu: the main window, over it the sub window that slides in or out, over both the message box,
+   and behind them a transparent black shadow as high as the frame. */
 void MenuDraw(void) {
-    short a[8][16];
-    short b[8][16];
-    short s[2];
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
+    short sub[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
+    short text[2];
     short i, j;
     short found;
-    short top;
+    short top; /* first row of the frame, later the width of the shadow */
     short x, y, h;
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            a[i][j] = 0;
-            b[i][j] = -1;
+    for (i = 0; i != MENU_MAP_HEIGHT; i++) {
+        for (j = 0; j != MENU_MAP_WIDTH; j++) {
+            map[i][j] = MENU_CELL_EMPTY;
+            sub[i][j] = MENU_CELL_UNSET;
         }
     }
     switch (gMenuMainWindow) {
-    case 0:
-        MenuBuildReplayMain(gMenuMainSlide, a[gMenuMainSlide]);
+    case MENU_WIN_REPLAY:
+        MenuBuildReplayMain(gMenuMainSlide, map[gMenuMainSlide]);
         break;
-    case 1:
-        MenuBuildCardList(gMenuMainSlide, a[gMenuMainSlide]);
+    case MENU_WIN_CARD_LIST:
+        MenuBuildCardList(gMenuMainSlide, map[gMenuMainSlide]);
         break;
-    case 2:
-        MenuBuildBufferList(gMenuMainSlide, a[gMenuMainSlide]);
+    case MENU_WIN_BUFFER_LIST:
+        MenuBuildBufferList(gMenuMainSlide, map[gMenuMainSlide]);
         break;
-    case 3:
-        MenuBuildNameEntry(gMenuMainSlide, a[gMenuMainSlide]);
+    case MENU_WIN_NAME_ENTRY:
+        MenuBuildNameEntry(gMenuMainSlide, map[gMenuMainSlide]);
         break;
-    case 4:
-        MenuBuildReplayPause(gMenuMainSlide, b[gMenuMainSlide]);
+    case MENU_WIN_PAUSE:
+        MenuBuildReplayPause(gMenuMainSlide, sub[gMenuMainSlide]);
         break;
-    case 5:
-        MenuBuildReplayAbort(gMenuMainSlide, b[gMenuMainSlide]);
+    case MENU_WIN_ABORT:
+        MenuBuildReplayAbort(gMenuMainSlide, sub[gMenuMainSlide]);
         break;
-    case 6:
-        MenuBuildPracticeMain(gMenuMainSlide, b[gMenuMainSlide]);
-        break;
-    }
-    switch ((short)(gMenuSubWindow + 1)) {
-    case 0:
-        break;
-    case 1:
-        MenuBuildReplayMain(gMenuSubSlide, b[gMenuSubSlide]);
-        break;
-    case 2:
-        MenuBuildCardList(gMenuSubSlide, b[gMenuSubSlide]);
-        break;
-    case 3:
-        MenuBuildBufferList(gMenuSubSlide, b[gMenuSubSlide]);
-        break;
-    case 4:
-        MenuBuildNameEntry(gMenuSubSlide, b[gMenuSubSlide]);
-        break;
-    case 5:
-        MenuBuildReplayPause(gMenuSubSlide, b[gMenuSubSlide]);
-        break;
-    case 6:
-        MenuBuildReplayAbort(gMenuSubSlide, b[gMenuSubSlide]);
-        break;
-    case 7:
-        MenuBuildPracticeMain(gMenuSubSlide, b[gMenuSubSlide]);
+    case MENU_WIN_PRACTICE:
+        MenuBuildPracticeMain(gMenuMainSlide, sub[gMenuMainSlide]);
         break;
     }
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            if (b[i][j] != -1) {
-                a[i][j] = b[i][j];
+    switch (gMenuSubWindow) {
+    case MENU_WIN_NONE:
+        break;
+    case MENU_WIN_REPLAY:
+        MenuBuildReplayMain(gMenuSubSlide, sub[gMenuSubSlide]);
+        break;
+    case MENU_WIN_CARD_LIST:
+        MenuBuildCardList(gMenuSubSlide, sub[gMenuSubSlide]);
+        break;
+    case MENU_WIN_BUFFER_LIST:
+        MenuBuildBufferList(gMenuSubSlide, sub[gMenuSubSlide]);
+        break;
+    case MENU_WIN_NAME_ENTRY:
+        MenuBuildNameEntry(gMenuSubSlide, sub[gMenuSubSlide]);
+        break;
+    case MENU_WIN_PAUSE:
+        MenuBuildReplayPause(gMenuSubSlide, sub[gMenuSubSlide]);
+        break;
+    case MENU_WIN_ABORT:
+        MenuBuildReplayAbort(gMenuSubSlide, sub[gMenuSubSlide]);
+        break;
+    case MENU_WIN_PRACTICE:
+        MenuBuildPracticeMain(gMenuSubSlide, sub[gMenuSubSlide]);
+        break;
+    }
+    for (i = 0; i != MENU_MAP_HEIGHT; i++) {
+        for (j = 0; j != MENU_MAP_WIDTH; j++) {
+            if (sub[i][j] != MENU_CELL_UNSET) {
+                map[i][j] = sub[i][j];
             }
         }
     }
-    switch ((short)(gMenuDialog + 1)) {
-    case 0:
+    switch (gMenuDialog) {
+    case MENU_DLG_NONE:
         break;
-    case 1:
-        DialogBuildSaveConfirm(gMenuDialogClosed, a[0]);
+    case MENU_DLG_SAVE_CONFIRM:
+        DialogBuildSaveConfirm(gMenuDialogClosed, map[0]);
         break;
-    case 2:
-        DialogBuildSaveDone(gMenuDialogClosed, a[0]);
+    case MENU_DLG_SAVE_DONE:
+        DialogBuildSaveDone(gMenuDialogClosed, map[0]);
         break;
-    case 3:
-        DialogBuildSaveFailed(gMenuDialogClosed, a[0]);
+    case MENU_DLG_SAVE_FAILED:
+        DialogBuildSaveFailed(gMenuDialogClosed, map[0]);
         break;
-    case 4:
-        DialogBuildNoCard(gMenuDialogClosed, a[0]);
+    case MENU_DLG_NO_CARD:
+        DialogBuildNoCard(gMenuDialogClosed, map[0]);
         break;
-    case 5:
-        DialogBuildCardBroken(gMenuDialogClosed, a[0]);
+    case MENU_DLG_CARD_BROKEN:
+        DialogBuildCardBroken(gMenuDialogClosed, map[0]);
         break;
-    case 6:
-        DialogBuildCardFull(gMenuDialogClosed, a[0]);
+    case MENU_DLG_CARD_FULL:
+        DialogBuildCardFull(gMenuDialogClosed, map[0]);
         break;
-    case 7:
-        DialogBuildFormatConfirm(gMenuDialogClosed, a[0]);
+    case MENU_DLG_FORMAT_CONFIRM:
+        DialogBuildFormatConfirm(gMenuDialogClosed, map[0]);
         break;
-    case 8:
-        DialogBuildFormatDone(gMenuDialogClosed, a[0]);
+    case MENU_DLG_FORMAT_DONE:
+        DialogBuildFormatDone(gMenuDialogClosed, map[0]);
         break;
-    case 9:
-        DialogBuildFormatFailed(gMenuDialogClosed, a[0]);
+    case MENU_DLG_FORMAT_FAILED:
+        DialogBuildFormatFailed(gMenuDialogClosed, map[0]);
         break;
-    case 10:
-        DialogBuildPlayConfirm(gMenuDialogClosed, a[0]);
+    case MENU_DLG_PLAY_CONFIRM:
+        DialogBuildPlayConfirm(gMenuDialogClosed, map[0]);
         break;
-    case 11:
-        DialogBuildReplayFailed(gMenuDialogClosed, a[0]);
+    case MENU_DLG_PLAY_FAILED:
+        DialogBuildReplayFailed(gMenuDialogClosed, map[0]);
         break;
-    case 12:
-        DialogBuildDeleteFailed(gMenuDialogClosed, a[0]);
+    case MENU_DLG_DELETE_FAILED:
+        DialogBuildDeleteFailed(gMenuDialogClosed, map[0]);
         break;
-    case 13:
-        DialogBuildDeleteConfirm(gMenuDialogClosed, a[0]);
+    case MENU_DLG_DELETE_CONFIRM:
+        DialogBuildDeleteConfirm(gMenuDialogClosed, map[0]);
         break;
-    case 14:
-        DialogBuildDeleteDone(gMenuDialogClosed, a[0]);
+    case MENU_DLG_DELETE_DONE:
+        DialogBuildDeleteDone(gMenuDialogClosed, map[0]);
         break;
-    case 15:
-        DialogBuildConfirmQuit(gMenuDialogClosed, a[0]);
+    case MENU_DLG_QUIT_CONFIRM:
+        DialogBuildConfirmQuit(gMenuDialogClosed, map[0]);
         break;
-    case 16:
-        DialogBuildLoadDone(gMenuDialogClosed, a[0]);
+    case MENU_DLG_LOAD_DONE:
+        DialogBuildLoadDone(gMenuDialogClosed, map[0]);
         break;
-    case 17:
-        DialogBuildLoadFailed(gMenuDialogClosed, a[0]);
+    case MENU_DLG_LOAD_FAILED:
+        DialogBuildLoadFailed(gMenuDialogClosed, map[0]);
         break;
-    case 18:
-        DialogBuildConfirmLoad(gMenuDialogClosed, a[0]);
+    case MENU_DLG_LOAD_CONFIRM:
+        DialogBuildConfirmLoad(gMenuDialogClosed, map[0]);
         break;
-    case 19:
-        DialogBuildConfirmSave(gMenuDialogClosed, a[0]);
+    case MENU_DLG_SAVE_DATA_CONFIRM:
+        DialogBuildConfirmSave(gMenuDialogClosed, map[0]);
         break;
-    case 20:
-        DialogBuildFileNotFound(gMenuDialogClosed, a[0]);
+    case MENU_DLG_FILE_NOT_FOUND:
+        DialogBuildFileNotFound(gMenuDialogClosed, map[0]);
         break;
-    case 21:
-        DialogBuildFileBroken(gMenuDialogClosed, a[0]);
+    case MENU_DLG_FILE_BROKEN:
+        DialogBuildFileBroken(gMenuDialogClosed, map[0]);
         break;
-    case 22:
-        DialogBuildRenameConfirm(gMenuDialogClosed, a[0]);
+    case MENU_DLG_RENAME_CONFIRM:
+        DialogBuildRenameConfirm(gMenuDialogClosed, map[0]);
         break;
-    case 23:
-        DialogBuildRenameFailed(gMenuDialogClosed, a[0]);
+    case MENU_DLG_RENAME_FAILED:
+        DialogBuildRenameFailed(gMenuDialogClosed, map[0]);
         break;
-    case 24:
-        DialogBuildRenameDone(gMenuDialogClosed, a[0]);
+    case MENU_DLG_RENAME_DONE:
+        DialogBuildRenameDone(gMenuDialogClosed, map[0]);
         break;
-    case 25:
-        DialogBuildCardUnformatted(gMenuDialogClosed, a[0]);
+    case MENU_DLG_CARD_UNFORMATTED:
+        DialogBuildCardUnformatted(gMenuDialogClosed, map[0]);
         break;
     }
+    /* shadow: from the first upper left corner of a frame to the row of the last lower right one */
     SetTile(&gMenuShadowTiles[gDrawBufferIndex]);
     SetSemiTrans(&gMenuShadowTiles[gDrawBufferIndex], 1);
     gMenuShadowTiles[gDrawBufferIndex].r0 = 0;
     gMenuShadowTiles[gDrawBufferIndex].g0 = 0;
     gMenuShadowTiles[gDrawBufferIndex].b0 = 0;
     found = 0;
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            if ((unsigned char)a[i][j] == 0xC0) {
+    for (i = 0; i != MENU_MAP_HEIGHT; i++) {
+        for (j = 0; j != MENU_MAP_WIDTH; j++) {
+            if ((u_char)map[i][j] == MENU_CHR_FRAME_TOP_LEFT) {
                 found = 1;
                 break;
             }
@@ -317,13 +278,13 @@ void MenuDraw(void) {
             break;
         }
     }
-    x = j * 10 + 0x5B;
-    y = i * 8 + 0x52;
+    x = j * MENU_CELL_WIDTH + MENU_MAP_X + 3;
+    y = i * MENU_CELL_HEIGHT + MENU_MAP_Y - 6;
     found = 0;
     top = i;
-    for (i = 7; i >= 0; i--) {
-        for (j = 15; j >= 0; j--) {
-            if ((unsigned char)a[i][j] == 0xC5) {
+    for (i = MENU_MAP_HEIGHT - 1; i >= 0; i--) {
+        for (j = MENU_MAP_WIDTH - 1; j >= 0; j--) {
+            if ((u_char)map[i][j] == MENU_CHR_FRAME_BOTTOM_RIGHT) {
                 found = 1;
                 break;
             }
@@ -333,116 +294,124 @@ void MenuDraw(void) {
         }
     }
     if (found) {
-        h = (top == 8) ? 0 : (i - top) * 8 + 4; top = 0x9A;
+        h = (top == MENU_MAP_HEIGHT) ? 0 : (i - top) * MENU_CELL_HEIGHT + 4;
+        top = MENU_SHADOW_WIDTH;
     } else {
-        h = (top == 8) ? 0 : (9 - top) * 8 - 4; top = 0x9A;
+        h = (top == MENU_MAP_HEIGHT) ? 0 : (MENU_MAP_HEIGHT + 1 - top) * MENU_CELL_HEIGHT - 4;
+        top = MENU_SHADOW_WIDTH;
     }
     gMenuShadowTiles[gDrawBufferIndex].x0 = x;
     gMenuShadowTiles[gDrawBufferIndex].y0 = y;
     gMenuShadowTiles[gDrawBufferIndex].w = top;
     gMenuShadowTiles[gDrawBufferIndex].h = h;
-    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[78], &gMenuShadowTiles[gDrawBufferIndex]);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[MENU_OT_SHADOW], &gMenuShadowTiles[gDrawBufferIndex]);
     SetDrawMode(&gMenuDrawModes[gDrawBufferIndex][gMenuDrawModeCount], 0, 0, GetTPage(0, 0, 0, 0), 0);
-    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[78], &gMenuDrawModes[gDrawBufferIndex][gMenuDrawModeCount]);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[MENU_OT_SHADOW],
+            &gMenuDrawModes[gDrawBufferIndex][gMenuDrawModeCount]);
     gMenuDrawModeCount++;
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            if (a[i][j] != 0) {
-                s[0] = a[i][j];
-                s[1] = 0;
-                MenuDrawText(j * 10 + 0x58, i * 8 + 0x58, s);
+    for (i = 0; i != MENU_MAP_HEIGHT; i++) {
+        for (j = 0; j != MENU_MAP_WIDTH; j++) {
+            if (map[i][j] != MENU_CELL_EMPTY) {
+                text[0] = map[i][j];
+                text[1] = 0;
+                MenuDrawText(j * MENU_CELL_WIDTH + MENU_MAP_X, i * MENU_CELL_HEIGHT + MENU_MAP_Y, text);
             }
         }
     }
     SetDrawMode(&gMenuDrawModes[gDrawBufferIndex][gMenuDrawModeCount], 0, 0, gFontTPage, 0);
-    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[79], &gMenuDrawModes[gDrawBufferIndex][gMenuDrawModeCount]);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[MENU_OT_TEXT], &gMenuDrawModes[gDrawBufferIndex][gMenuDrawModeCount]);
     gMenuDrawModeCount++;
 }
 
-void MenuDrawText(short x, short y, short *str) {
+/* Draws a text with the lower edge at y; format: see TEXT_CLUT in menu.h. A character with another size code
+   keeps the size of the one before it; at the start of a text it gets a sprite without width. */
+void MenuDrawText(short x, short y, short *text) {
     int v, h, w;
     int c;
-    v = h = w = 0;
 
-    for (; *str != 0; str++, x += w) {
-        if (gMenuSpriteCount < 0xB2) {
-            switch (((unsigned short)*str >> 12) & 7) {
-            case 0:
+    v = h = w = 0;
+    for (; *text != 0; text++, x += w) {
+        if (gMenuSpriteCount < MENU_SPRITE_MAX) {
+            switch (((u_short)*text >> 12) & 7) {
+            case TEXT_10X8 >> 12:
                 w = 10;
                 h = 8;
                 v = 0;
                 break;
-            case 1:
+            case TEXT_12X16 >> 12:
                 w = 12;
                 h = 16;
                 v = 0x80;
                 break;
-            case 2:
+            case TEXT_16X16 >> 12:
                 w = 16;
                 h = 16;
                 v = 0xD0;
                 break;
             }
             {
-                SPRT *p;
-                int u, vv;
-                c = *str & 0xFF;
+                SPRT *sprt;
+                int u, glyphV;
+
+                c = *text & 0xFF;
                 u = w * (c % 16);
-                vv = v + h * (c / 16);
-                p = &gMenuSprites[gDrawBufferIndex][gMenuSpriteCount];
-                SpriteInit(p, x, y - h, u, vv,
-                              ((short)gFontClut) + (((unsigned short)*str >> 8) & 0xF), w, h);
+                glyphV = v + h * (c / 16);
+                sprt = &gMenuSprites[gDrawBufferIndex][gMenuSpriteCount];
+                SpriteInit(sprt, x, y - h, u, glyphV, (short)gFontClut + (((u_short)*text >> 8) & 0xF), w, h);
             }
-            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[79], &gMenuSprites[gDrawBufferIndex][gMenuSpriteCount]);
+            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[MENU_OT_TEXT],
+                    &gMenuSprites[gDrawBufferIndex][gMenuSpriteCount]);
             gMenuSpriteCount++;
         }
     }
 }
 
+/* Start of each frame of a menu: draws what is behind the windows and reads the pad. A direction that is held
+   counts as pressed again after 30 frames, then every 5 frames. */
 void MenuBeginFrame(void) {
-    unsigned int pad;
-    unsigned int trig;
+    u_int pad;
+    u_int pressed;
 
     gMenuSpriteCount = 0;
     gMenuDrawModeCount = 0;
     gDrawEnvs[gDisplayBufferIndex].isbg = 1;
     gMenuDrawCallback();
     pad = gPadRaw;
-    trig = pad & ~gPadHeld;
+    pressed = pad & ~gPadHeld;
     gPadHeldCopy = pad;
-    gPadPressed = trig;
+    gPadPressed = pressed;
     gPadHeld = pad;
     switch (gMenuRepeatState) {
-    case 0:
-        if (trig & 0xF000) {
+    case MENU_REPEAT_OFF:
+        if (pressed & PAD_DIRECTIONS) {
             gMenuRepeatTimer = 0;
-            gMenuRepeatState = 1;
+            gMenuRepeatState = MENU_REPEAT_DELAY;
         } else {
-            gMenuRepeatState = 0;
+            gMenuRepeatState = MENU_REPEAT_OFF;
         }
         break;
-    case 1:
-        if (pad & 0xF000) {
-            if (gMenuRepeatTimer < 0x18) {
+    case MENU_REPEAT_DELAY:
+        if (pad & PAD_DIRECTIONS) {
+            if (gMenuRepeatTimer < MENU_REPEAT_FIRST_DELAY) {
                 gMenuRepeatTimer++;
             } else {
-                gMenuRepeatState = 2;
+                gMenuRepeatState = MENU_REPEAT_ON;
                 gMenuRepeatTimer = 0;
             }
         } else {
-            gMenuRepeatState = 0;
+            gMenuRepeatState = MENU_REPEAT_OFF;
         }
         break;
-    case 2:
-        if (pad & 0xF000) {
-            if (gMenuRepeatTimer < 4) {
+    case MENU_REPEAT_ON:
+        if (pad & PAD_DIRECTIONS) {
+            if (gMenuRepeatTimer < MENU_REPEAT_NEXT_DELAY) {
                 gMenuRepeatTimer++;
             } else {
-                gPadPressed = trig | (pad & 0xF000);
+                gPadPressed = pressed | (pad & PAD_DIRECTIONS);
                 gMenuRepeatTimer = 0;
             }
         } else {
-            gMenuRepeatState = 0;
+            gMenuRepeatState = MENU_REPEAT_OFF;
             gMenuRepeatTimer = 0;
         }
         break;
@@ -450,82 +419,86 @@ void MenuBeginFrame(void) {
     gMenuBlinkTimer = (gMenuBlinkTimer + 1) & 0x3FF;
 }
 
-void ReplayMenuInitScreen(short arg0) {
-    int *p;
-    DRAWENV *draw;
-    DRAWENV *draw2;
+/* Sets up the screen for the replay menu and loads a background picture (0-4). */
+void ReplayMenuInitScreen(short picture) {
+    int *file; /* offsets of the pictures from the second word on */
+    DRAWENV *env0;
+    DRAWENV *env1;
 
     FrameFlipWait();
     ScreenClear();
     SetDispMask(0);
-    SetDefDispEnv(&gDispEnvs[0], 0, 0, 0x140, 0xF0);
-    SetDefDispEnv(&gDispEnvs[1], 0, 0xF0, 0x140, 0xF0);
-    draw = &gDrawEnvs[0];
-    SetDefDrawEnv(draw, 0, 8, 0x140, 0xE0);
-    draw2 = &gDrawEnvs[1];
-    SetDefDrawEnv(draw2, 0, 0xF8, 0x140, 0xE0);
-    draw->r0 = 0;
-    draw->g0 = 0;
-    draw->b0 = 0;
-    draw2->r0 = 0;
-    draw2->g0 = 0;
-    draw2->b0 = 0;
-    ClearOTag(&gOrderingTables[0], 0x50);
-    ClearOTag(&gOrderingTables[1], 0x50);
+    ScreenSetup(SCREEN_WIDTH);
+    env0 = &gDrawEnvs[0];
+    env1 = &gDrawEnvs[1];
+    env0->r0 = 0;
+    env0->g0 = 0;
+    env0->b0 = 0;
+    env1->r0 = 0;
+    env1->g0 = 0;
+    env1->b0 = 0;
+    ClearOTag(gOrderingTables[0].ot, OT_LENGTH);
+    ClearOTag(gOrderingTables[1].ot, OT_LENGTH);
     gDrawBufferIndex = 0;
-    p = (int *)FileLoad(kReplayMenuPictureFile, 0);
-    TimLoadPacked((char *)p + p[arg0 + 1], 0, 0x1FF, 0x200, 0);
-    FileRelease(p);
+    file = FileLoad(kReplayMenuPictureFile, 0);
+    TimLoadPacked((char *)file + file[picture + 1], 0, MENU_PICTURE_CLUT_Y, MENU_PICTURE_X, 0);
+    FileRelease(file);
     SetDispMask(1);
 }
 
+/* Background callback of the replay menu: waits for the next frame, swaps the buffers and draws the picture. */
 void ReplayMenuDrawBackground(void) {
     DrawSync(0);
     FrameFlipWait();
     gDrawBufferIndex = (gDrawBufferIndex + 1) & 1;
-    ClearOTag(&gOrderingTables[gDrawBufferIndex], 0x50);
-    SpriteInit(&gMenuSprites[gDrawBufferIndex][gMenuSpriteCount], 0, 0, 0, 0, GetClut(0, 0x1FF), 0x100, 0x100);
+    ClearOTag(gOrderingTables[gDrawBufferIndex].ot, OT_LENGTH);
+    SpriteInit(&gMenuSprites[gDrawBufferIndex][gMenuSpriteCount], 0, 0, 0, 0,
+               GetClut(0, MENU_PICTURE_CLUT_Y), 256, 256);
     AddPrim(&gOrderingTables[gDrawBufferIndex].ot[0], &gMenuSprites[gDrawBufferIndex][gMenuSpriteCount]);
     gMenuSpriteCount++;
-    SetDrawMode(&gMenuDrawModes[gDrawBufferIndex][gMenuDrawModeCount], 0, 0, GetTPage(1, 0, 0x200, 0), 0);
+    SetDrawMode(&gMenuDrawModes[gDrawBufferIndex][gMenuDrawModeCount], 0, 0, GetTPage(1, 0, MENU_PICTURE_X, 0), 0);
     AddPrim(&gOrderingTables[gDrawBufferIndex].ot[0], &gMenuDrawModes[gDrawBufferIndex][gMenuDrawModeCount]);
     gMenuDrawModeCount++;
-    SpriteInit(&gMenuSprites[gDrawBufferIndex][gMenuSpriteCount], 0x100, 0, 0, 0, GetClut(0, 0x1FF), 0x40, 0x100);
+    SpriteInit(&gMenuSprites[gDrawBufferIndex][gMenuSpriteCount], 256, 0, 0, 0,
+               GetClut(0, MENU_PICTURE_CLUT_Y), 64, 256);
     AddPrim(&gOrderingTables[gDrawBufferIndex].ot[0], &gMenuSprites[gDrawBufferIndex][gMenuSpriteCount]);
     gMenuSpriteCount++;
-    SetDrawMode(&gMenuDrawModes[gDrawBufferIndex][gMenuDrawModeCount], 0, 0, GetTPage(1, 0, 0x280, 0), 0);
+    SetDrawMode(&gMenuDrawModes[gDrawBufferIndex][gMenuDrawModeCount], 0, 0,
+                GetTPage(1, 0, MENU_PICTURE_X + 0x80, 0), 0);
     AddPrim(&gOrderingTables[gDrawBufferIndex].ot[0], &gMenuDrawModes[gDrawBufferIndex][gMenuDrawModeCount]);
     gMenuDrawModeCount++;
 }
 
-void MenuPutFrame(unsigned short *dst, short w, short h, int pal) {
+/* Writes a frame of w x h characters into a map of MENU_MAP_WIDTH columns, dst = its upper left corner. */
+void MenuPutFrame(u_short *dst, short w, short h, int clut) {
     short i;
     short j;
-    unsigned short attr;
+    u_short attr;
 
     if ((w < 2) | (h < 2)) {
         return;
     }
-    attr = pal << 8;
-    *dst++ = attr | 0xC0;
+    attr = TEXT_CLUT(clut);
+    *dst++ = attr | MENU_CHR_FRAME_TOP_LEFT;
     for (i = 0; i != w - 2; i++) {
-        *dst++ = attr | 0xC1;
+        *dst++ = attr | MENU_CHR_FRAME_TOP;
     }
-    *dst = attr | 0xC2;
-    dst = dst - w + 17;
+    *dst = attr | MENU_CHR_FRAME_TOP_RIGHT;
+    dst = dst - w + (MENU_MAP_WIDTH + 1);
     for (j = 0; j != h - 2; j++) {
-        *dst = attr | 0xC6;
+        *dst = attr | MENU_CHR_FRAME_LEFT;
         dst += w - 1;
-        *dst = attr | 0xC7;
-        dst = dst - w + 17;
+        *dst = attr | MENU_CHR_FRAME_RIGHT;
+        dst = dst - w + (MENU_MAP_WIDTH + 1);
     }
-    *dst++ = attr | 0xC3;
+    *dst++ = attr | MENU_CHR_FRAME_BOTTOM_LEFT;
     for (i = 0; i != w - 2; i++) {
-        *dst++ = attr | 0xC4;
+        *dst++ = attr | MENU_CHR_FRAME_BOTTOM;
     }
-    *dst = attr | 0xC5;
+    *dst = attr | MENU_CHR_FRAME_BOTTOM_RIGHT;
 }
 
+/* Copies a text into a map, without the 0 at its end. */
 void MenuPutString(short *src, short *dst) {
 loop:
     if (*src != 0) {
@@ -534,12 +507,13 @@ loop:
     }
 }
 
+/* Start of MenuRunMode: no sub window, no message box, all cursors at the top, blank name. */
 void MenuResetState(void) {
-    gMenuSubWindow = -1;
-    gMenuDialog = -1;
-    gNameEntryText[0] = 0x40;
+    gMenuSubWindow = MENU_WIN_NONE;
+    gMenuDialog = MENU_DLG_NONE;
+    gNameEntryText[0] = MENU_CHR_BLANK;
     gMenuRepeatTimer = 0;
-    gMenuRepeatState = 0;
+    gMenuRepeatState = MENU_REPEAT_OFF;
     gMenuMainCursor = 0;
     gBufferListCursor = 0;
     gBufferListScroll = 0;
@@ -547,79 +521,79 @@ void MenuResetState(void) {
     gCardListScroll = 0;
     gNameCursor = 0;
     gMenuBlinkTimer = 0;
-    gNameEntryText[1] = 0x40;
-    gNameEntryText[2] = 0x40;
-    gNameEntryText[3] = 0x40;
-    gNameEntryText[4] = 0x40;
-    gNameEntryText[5] = 0x40;
-    gNameEntryText[6] = 0x40;
-    gNameEntryText[7] = 0x40;
-    gNameEntryText[8] = 0;
+    gNameEntryText[1] = MENU_CHR_BLANK;
+    gNameEntryText[2] = MENU_CHR_BLANK;
+    gNameEntryText[3] = MENU_CHR_BLANK;
+    gNameEntryText[4] = MENU_CHR_BLANK;
+    gNameEntryText[5] = MENU_CHR_BLANK;
+    gNameEntryText[MENU_NAME_LENGTH] = MENU_CHR_BLANK;
+    gNameEntryText[MENU_NAME_LENGTH + 1] = MENU_CHR_BLANK;
+    gNameEntryText[MENU_NAME_TEXT_LENGTH] = 0;
 }
 
 void MenuSlideOutFileList(void) {
-    MenuSlideOut(1, 0);
+    MenuSlideOut(MENU_WIN_CARD_LIST, 0);
 }
 
-void MenuSlideOutMain(short arg0) {
-    switch (arg0) {
-    case 0:
-        MenuSlideOut(0, 0);
+/* Slides out the main window of a mode before the menu ends. */
+void MenuSlideOutMain(short mode) {
+    switch (mode) {
+    case MENU_MODE_REPLAY:
+        MenuSlideOut(MENU_WIN_REPLAY, 0);
         break;
-    case 1:
-        MenuSlideOut(4, 0);
+    case MENU_MODE_PAUSE_GAME:
+        MenuSlideOut(MENU_WIN_PAUSE, 0);
         break;
-    case 2:
-        MenuSlideOut(5, 0);
+    case MENU_MODE_PAUSE_REPLAY:
+        MenuSlideOut(MENU_WIN_ABORT, 0);
         break;
-    case 3:
-        MenuSlideOut(6, 0);
+    case MENU_MODE_PRACTICE:
+        MenuSlideOut(MENU_WIN_PRACTICE, 0);
         break;
     }
 }
 
-/* a0 is not used; the only caller (MenuRunMode) passes 0 and sign-extends
- * the result to short. */
-short DialogConfirmSaveReplay(int a0) {
-    gMenuDialog = 0;
+/* Questions: 0 = yes, -1 = cancelled. */
+
+short DialogConfirmSaveReplay(int unused) {
+    gMenuDialog = MENU_DLG_SAVE_CONFIRM;
     gMenuDialogClosed = 8;
     DialogOpen();
     for (;;) {
         MenuBeginFrame();
         MenuDraw();
-        if (gPadPressed & 0x80) {
-            SoundPlaySe(0x14);
+        if (gPadPressed & PAD_CONFIRM) {
+            SoundPlaySe(SE_CONFIRM);
             DialogClose(8);
             return 0;
         }
-        if (gPadPressed & 0x40) {
+        if (gPadPressed & PAD_CANCEL) {
             DialogClose(8);
             return -1;
         }
     }
 }
 
-/* a0 is not used; the only caller (MenuRunMode) passes 0, as for
- * DialogConfirmSaveReplay. */
-short DialogConfirmRename(int a0) {
-    gMenuDialog = 0x15;
+short DialogConfirmRename(int unused) {
+    gMenuDialog = MENU_DLG_RENAME_CONFIRM;
     gMenuDialogClosed = 8;
     DialogOpen();
     for (;;) {
         MenuBeginFrame();
         MenuDraw();
-        if (gPadPressed & 0x80) {
-            SoundPlaySe(0x14);
+        if (gPadPressed & PAD_CONFIRM) {
+            SoundPlaySe(SE_CONFIRM);
             DialogClose(8);
             return 0;
         }
-        if (gPadPressed & 0x40) {
+        if (gPadPressed & PAD_CANCEL) {
             DialogClose(8);
             return -1;
         }
     }
 }
 
+/* Opens gMenuDialog from step gMenuDialogClosed on, one column on each side in every frame. */
 void DialogOpen(void) {
     int done = 0;
     do {
@@ -633,11 +607,12 @@ void DialogOpen(void) {
     } while (done != 1);
 }
 
-void DialogClose(short arg0) {
+/* Closes the message box in the same way until halfWidth columns are hidden on each side. */
+void DialogClose(short halfWidth) {
     int done = 0;
     do {
         MenuBeginFrame();
-        if (gMenuDialogClosed != arg0) {
+        if (gMenuDialogClosed != halfWidth) {
             gMenuDialogClosed++;
         } else {
             done = 1;
@@ -646,68 +621,28 @@ void DialogClose(short arg0) {
     } while (done != 1);
 }
 
+/* Messages: open the box, wait for a button, close it. */
+
 void DialogShowSaveDone(void) {
-    gMenuDialog = 1;
-    gMenuDialogClosed = 6;
-    DialogOpen();
-    do {
-        MenuBeginFrame();
-        MenuDraw();
-    } while (!(gPadPressed & 0xC0));
-    DialogClose(6);
+    DialogShowMessage(MENU_DLG_SAVE_DONE, 6);
 }
 
 void DialogShowLoadDone(void) {
-    gMenuDialog = 0xF;
-    gMenuDialogClosed = 6;
-    DialogOpen();
-    do {
-        MenuBeginFrame();
-        MenuDraw();
-    } while (!(gPadPressed & 0xC0));
-    DialogClose(6);
+    DialogShowMessage(MENU_DLG_LOAD_DONE, 6);
 }
 
 void DialogShowSaveFailed(void) {
-    gMenuDialog = 2;
-    gMenuDialogClosed = 7;
-    DialogOpen();
-    do {
-        MenuBeginFrame();
-        MenuDraw();
-    } while (!(gPadPressed & 0xC0));
-    DialogClose(7);
+    DialogShowMessage(MENU_DLG_SAVE_FAILED, 7);
 }
 
 void DialogShowLoadFailed(void) {
-    gMenuDialog = 0x10;
-    gMenuDialogClosed = 7;
-    DialogOpen();
-    do {
-        MenuBeginFrame();
-        MenuDraw();
-    } while (!(gPadPressed & 0xC0));
-    DialogClose(7);
+    DialogShowMessage(MENU_DLG_LOAD_FAILED, 7);
 }
 
 void DialogShowFileNotFound(void) {
-    gMenuDialog = 0x13;
-    gMenuDialogClosed = 8;
-    DialogOpen();
-    do {
-        MenuBeginFrame();
-        MenuDraw();
-    } while (!(gPadPressed & 0xC0));
-    DialogClose(8);
+    DialogShowMessage(MENU_DLG_FILE_NOT_FOUND, 8);
 }
 
 void DialogShowFileBroken(void) {
-    gMenuDialog = 0x14;
-    gMenuDialogClosed = 8;
-    DialogOpen();
-    do {
-        MenuBeginFrame();
-        MenuDraw();
-    } while (!(gPadPressed & 0xC0));
-    DialogClose(8);
+    DialogShowMessage(MENU_DLG_FILE_BROKEN, 8);
 }

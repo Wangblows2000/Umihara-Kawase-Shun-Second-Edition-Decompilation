@@ -1,28 +1,10 @@
+/* libsnd vm_noiseon.c: key on of a noise voice */
+
 #include "libsnd/libsnd_int.h"
 
-typedef struct {
-    char pad0[0x18];
-    u_char mvol; /* 0x18 */
-} VabHdr;
-
-extern VabHdr *_svm_vh;      /* _svm_vh */
-extern short _svm_stereo_mono;        /* _svm_stereo_mono */
-extern char spuVmMaxVoice;         /* spuVmMaxVoice */
-extern unsigned int _snd_vmask; /* _snd_vmask */
-extern u_short _svm_sreg_buf[];    /* _svm_sreg_buf, 8 per voice */
-extern u_char _svm_sreg_dirty[];     /* _svm_sreg_dirty */
-extern u_short _svm_okon1;      /* _svm_okon1 */
-extern u_short _svm_okon2;      /* _svm_okon2 */
-extern u_short _svm_okof1;      /* _svm_okof1 */
-extern u_short _svm_okof2;      /* _svm_okof2 */
-extern u_short _svm_orev1;      /* _svm_orev1 */
-extern u_short _svm_orev2;      /* _svm_orev2 */
-extern u_short _svm_onos1;      /* _svm_onos1 */
-extern u_short _svm_onos2;      /* _svm_onos2 */
-long SpuSetNoiseClock(long n);     /* noise clock from note */
-
-/* vmNoiseOn */
-void vmNoiseOn(u_char vc)
+/* As _SsVmKeyOnNow, but the note sets the clock of the noise generator, and this
+   voice becomes the only one with noise. */
+void vmNoiseOn(u_char voice)
 {
     long vab_vol;
     u_long seq_left;
@@ -43,7 +25,7 @@ void vmNoiseOn(u_char vc)
     seq_right = (seq_left * _svm_cur.mvol * _svm_cur.vag_vol) / (127 * 127);
     score = &_ss_score[seq_sep_no & 0xFF][(seq_sep_no & 0xFF00) >> 8];
     seq_left = seq_right;
-    if (seq_sep_no != 0x21) {
+    if (seq_sep_no != SVM_SEQ_SE) {
         seq_left = (seq_right * (u_short)score->voll) / 127;
         seq_right = (seq_right * (u_short)score->volr) / 127;
     }
@@ -74,15 +56,15 @@ void vmNoiseOn(u_char vc)
             right = left;
         }
     }
-    if (_svm_cur.seq_sep_no != 0x21) {
+    if (_svm_cur.seq_sep_no != SVM_SEQ_SE) {
         left = (left * left) / 0x3FFF;
         right = (right * right) / 0x3FFF;
     }
-    voice_index = vc;
-    SpuSetNoiseClock((_svm_cur.unk2 - (char)_svm_cur.unk10) & 0x3F);
+    voice_index = voice;
+    SpuSetNoiseClock((_svm_cur.note - (char)_svm_cur.center) & 0x3F);
     _svm_sreg_buf[voice_index * 8 + 1] = right;
     _svm_sreg_buf[voice_index * 8] = left;
-    _svm_sreg_dirty[voice_index] |= 3;
+    _svm_sreg_dirty[voice_index] |= SVM_DIRTY_VOLL | SVM_DIRTY_VOLR;
     if ((u_int)voice_index < 16) {
         lo = 1 << voice_index;
         hi = 0;
@@ -90,18 +72,18 @@ void vmNoiseOn(u_char vc)
         lo = 0;
         hi = 1 << (voice_index - 16);
     }
-    _svm_voice[vc].unk4 = 10;
+    _svm_voice[voice].pitch = 10;
     for (i = 0; i < spuVmMaxVoice; i++) {
         if (!(_snd_vmask & (1 << i))) {
-            _svm_voice[i].unk1D &= 1;
+            _svm_voice[i].keystat &= 1;
         }
     }
-    _svm_voice[vc].unk1D = 2;
+    _svm_voice[voice].keystat = 2; /* noise */
     _svm_okon1 |= lo;
     _svm_okon2 |= hi;
     _svm_okof1 &= ~_svm_okon1;
     _svm_okof2 &= ~_svm_okon2;
-    if (_svm_cur.mode & 4) {
+    if (_svm_cur.mode & VAG_MODE_REVERB) {
         _svm_orev1 |= lo;
         _svm_orev2 |= hi;
     } else {

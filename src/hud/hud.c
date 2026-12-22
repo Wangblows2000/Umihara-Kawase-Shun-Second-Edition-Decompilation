@@ -1,3 +1,6 @@
+/* The display of field number, lives, score and time, the message line, and the score and lives of the player.
+   Each text has a place in the font page: changed glyphs are uploaded there, and one sprite shows the whole text. */
+
 #include "common.h"
 #include "psyq/libgpu.h"
 #include "game/hud.h"
@@ -7,173 +10,188 @@
 #include "game/sprite.h"
 #include "game/stage.h"
 
-unsigned short gFontClut;
-
+/* Defined here: reached through $gp */
+short gFontTPage;
+u_short gFontClut;
+short gDrawBufferIndex;
 short gHudMessageWidth;
 short gHudMessageTimer;
 short gHudMessageLength;
+u_char gHudLivesCache[4];
+u_char gHudScoreCache[8];
+u_char gHudTimeCache[8];
 
-void HudFormatTime(unsigned char *p)
-{
-    short t;
+/* places of the texts in the font page: 4 bits per pixel, u in pixels */
+#define SCORE_LABEL_U 0xB0 /* label of the score, part of the font file */
+#define SCORE_U 0xC4
+#define TIME_U 0xB0
+#define TIME_V 8
+#define LIVES_U 0xB0
+#define FIELD_U 0xD8
+#define LIVES_V 0x18 /* and field number */
+#define FONT_PAGE_TO_VRAM_X(u) (FONT_X + (u) / 4)
 
-    p[0] = ((unsigned char)gTimeLeftMinutes);
+#define SCORE_LENGTH 6
+#define TIME_LENGTH 7
+#define LIVES_LENGTH 4
+#define FIELD_LENGTH 4
+
+/* Writes the time left as glyph numbers, M:SS.CC (hundredths). The colon and the point blink once per second. */
+void HudFormatTime(u_char *dest) {
+    short hundredths;
+
+    dest[0] = gTimeLeftMinutes;
     if (gTimerBlinkCount < 30) {
-        p[1] = 0xFF;
+        dest[1] = HUD_GLYPH_BLANK;
     } else {
-        p[1] = 10;
+        dest[1] = HUD_GLYPH_COLON;
     }
-    p[2] = gTimeLeftSeconds / 10;
-    p[3] = gTimeLeftSeconds % 10;
+    dest[2] = gTimeLeftSeconds / 10;
+    dest[3] = gTimeLeftSeconds % 10;
     if (gTimerBlinkCount < 30) {
-        p[4] = 0xFF;
+        dest[4] = HUD_GLYPH_BLANK;
     } else {
-        p[4] = 11;
+        dest[4] = HUD_GLYPH_POINT;
     }
-    t = gTimeLeftFrames * 100 / 60;
-    p[5] = t / 10;
-    p[6] = t % 10;
+    hundredths = gTimeLeftFrames * 100 / 60;
+    dest[5] = hundredths / 10;
+    dest[6] = hundredths % 10;
 }
 
-short gFontTPage;
-unsigned char gHudLivesCache[4];
-unsigned char gHudScoreCache[8];
-unsigned char gHudTimeCache[8];
-
-static inline void HudInitSpriteInline(SPRT *p, short x, short y, short w, short h, unsigned short u,
-                                      unsigned short v, short clut)
-{
-    setlen(p, 4);
-    p->code = 0x64;
-    SetShadeTex(p, 1);
-    SetSemiTrans(p, 0);
-    p->x0 = x;
-    p->y0 = y;
-    p->u0 = u;
-    p->v0 = v;
-    p->w = w;
-    p->h = h;
-    p->clut = gFontClut + clut;
+/* The bodies of the four functions HudInitSprite, HudReadGlyph, HudDrawFieldNumber and HudFormatLives (see there) as
+   inline functions for HudInit and HudDraw. */
+static inline void HudInitSpriteInline(SPRT *sprt, short x, short y, short w, short h, u_short u,
+                                      u_short v, short clut) {
+    setSprt(sprt);
+    SetShadeTex(sprt, 1);
+    SetSemiTrans(sprt, 0);
+    sprt->x0 = x;
+    sprt->y0 = y;
+    sprt->u0 = u;
+    sprt->v0 = v;
+    sprt->w = w;
+    sprt->h = h;
+    sprt->clut = gFontClut + clut;
 }
 
-static inline void HudReadGlyphInline(unsigned char *dst, unsigned short c)
-{
-    RECT r;
-    unsigned char buf[0x30];
-    short i;
-    short j;
+static inline void HudReadGlyphInline(u_char *dest, u_short code) {
+    RECT rect;
+    u_char buf[6 * HUD_GLYPH_HEIGHT];
+    short column;
+    short row;
     short odd;
 
-    odd = c & 1;
-    r.x = ((c & 0xF) * 10) / 4 + 0x140;
-    r.y = (c & 0xF0) >> 1;
-    r.w = 3;
-    r.h = 8;
-    StoreImage(&r, buf);
+    odd = code & 1;
+    rect.x = ((code & 0xF) * HUD_GLYPH_WIDTH) / 4 + FONT_X;
+    rect.y = (code & 0xF0) >> 1;
+    rect.w = 3;
+    rect.h = HUD_GLYPH_HEIGHT;
+    StoreImage(&rect, buf);
     DrawSync(0);
-    for (j = 0; j < 0x30; j += 6) {
-        for (i = 0; i < 5; i++) {
-            *dst++ = buf[j + i + odd];
+    for (row = 0; row < 6 * HUD_GLYPH_HEIGHT; row += 6) {
+        for (column = 0; column < HUD_GLYPH_ROW_BYTES; column++) {
+            *dest++ = buf[row + column + odd];
         }
     }
 }
 
-static inline void HudDrawFieldNumberInline(short n)
-{
-    RECT r;
-    char work[0xA0];
-    unsigned char a[4];
-    unsigned char b[4];
+static inline void HudDrawFieldNumberInline(short number) {
+    RECT rect;
+    char pixels[FIELD_LENGTH * HUD_GLYPH_BYTES];
+    u_char shown[FIELD_LENGTH];
+    u_char text[FIELD_LENGTH];
 
-    a[0] = a[1] = a[2] = a[3] = 0xFE;
-    b[0] = b[1] = b[2] = b[3] = 0xFF;
-    if (n < 10) {
-        b[2] = 0xD;
-        b[3] = n;
+    shown[0] = shown[1] = shown[2] = shown[3] = HUD_GLYPH_UNSET;
+    text[0] = text[1] = text[2] = text[3] = HUD_GLYPH_BLANK;
+    if (number < 10) {
+        text[2] = HUD_GLYPH_FIELD;
+        text[3] = number;
     } else {
-        b[1] = 0xD;
-        b[2] = n / 10;
-        b[3] = n % 10;
+        text[1] = HUD_GLYPH_FIELD;
+        text[2] = number / 10;
+        text[3] = number % 10;
     }
-    r.x = 0x176;
-    r.y = 0x18;
-    r.w = 0;
-    r.h = 8;
-    HudUpdateGlyphs(a, b, 4, work, &r);
+    rect.x = FONT_PAGE_TO_VRAM_X(FIELD_U);
+    rect.y = LIVES_V;
+    rect.w = 0;
+    rect.h = HUD_GLYPH_HEIGHT;
+    HudUpdateGlyphs(shown, text, FIELD_LENGTH, pixels, &rect);
     DrawSync(0);
 }
 
-void HudInit(void)
-{
+/* Prepares the display for a stage: sprites and drawing modes of both frame buffers, empty caches, the glyphs from the
+   font, and the field number, which does not change during the stage. */
+void HudInit(void) {
     short i;
     short j;
 
     for (i = 0; i < 2; i++) {
-        SetDrawMode(&gHudDrawModes[i], 0, 0, gFontTPage, 0);
-        HudInitSpriteInline(&gHudScoreLabelSprites[i], 0x28, 0x40, 0x14, 8, 0xB0, 0, 3);
-        HudInitSpriteInline(&gHudScoreSprites[i], 0x3C, 0x40, 0x3C, 8, 0xC4, 0, 1);
-        HudInitSpriteInline(&gHudTimeSprites[i], 0xD2, 0x40, 0x46, 8, 0xB0, 8, 1);
-        HudInitSpriteInline(&gHudLivesSprites[i], 0xF0, 0x90, 0x28, 8, 0xB0, 0x18, 1);
-        HudInitSpriteInline(&gHudFieldSprites[i], 0xF0, 0x98, 0x28, 8, 0xD8, 0x18, 5);
-        for (j = 0; j < 12; j++) {
-            setlen((gHudMessageSprites[i] + j), 4);
-            (gHudMessageSprites[i] + j)->code = 0x64;
-            (gHudMessageSprites[i] + j)->w = 16;
-            (gHudMessageSprites[i] + j)->h = 16;
+        SetDrawMode(&gHudDrawModes[i], 0, 0, gFontTPage, NULL);
+        HudInitSpriteInline(&gHudScoreLabelSprites[i], 0x28, 0x40, 0x14, HUD_GLYPH_HEIGHT, SCORE_LABEL_U, 0, 3);
+        HudInitSpriteInline(&gHudScoreSprites[i], 0x3C, 0x40, SCORE_LENGTH * HUD_GLYPH_WIDTH, HUD_GLYPH_HEIGHT,
+                            SCORE_U, 0, 1);
+        HudInitSpriteInline(&gHudTimeSprites[i], 0xD2, 0x40, TIME_LENGTH * HUD_GLYPH_WIDTH, HUD_GLYPH_HEIGHT,
+                            TIME_U, TIME_V, 1);
+        HudInitSpriteInline(&gHudLivesSprites[i], 0xF0, 0x90, LIVES_LENGTH * HUD_GLYPH_WIDTH, HUD_GLYPH_HEIGHT,
+                            LIVES_U, LIVES_V, 1);
+        HudInitSpriteInline(&gHudFieldSprites[i], 0xF0, 0x98, FIELD_LENGTH * HUD_GLYPH_WIDTH, HUD_GLYPH_HEIGHT,
+                            FIELD_U, LIVES_V, 5);
+        for (j = 0; j < HUD_MESSAGE_MAX; j++) {
+            setSprt(&gHudMessageSprites[i][j]);
+            gHudMessageSprites[i][j].w = 16;
+            gHudMessageSprites[i][j].h = 16;
             SetShadeTex(&gHudMessageSprites[i][j], 1);
             SetSemiTrans(&gHudMessageSprites[i][j], 0);
             gHudMessageSprites[i][j].y0 = 0x68;
         }
     }
     for (i = 0; i < 8; i++) {
-        gHudScoreCache[i] = 0xFE;
+        gHudScoreCache[i] = HUD_GLYPH_UNSET;
     }
     for (i = 0; i < 8; i++) {
-        gHudTimeCache[i] = 0xFE;
+        gHudTimeCache[i] = HUD_GLYPH_UNSET;
     }
-    for (i = 0; i < 4; i++) {
-        gHudLivesCache[i] = 0xFE;
+    for (i = 0; i < LIVES_LENGTH; i++) {
+        gHudLivesCache[i] = HUD_GLYPH_UNSET;
     }
-    for (i = 0; i < 14; i++) {
+    for (i = 0; i < HUD_GLYPH_COUNT; i++) {
         HudReadGlyphInline(gHudGlyphs[i], kHudGlyphCodes[i]);
     }
     HudDrawFieldNumberInline(gStageDefs[gStageIndex].fieldNumber);
     gHudMessageTimer = 0;
 }
 
-short gDrawBufferIndex;
-
-static inline void HudFormatLivesInline(unsigned char *dst, short n)
-{
+static inline void HudFormatLivesInline(u_char *dest, short lives) {
     short i;
 
-    if (n < 5) {
-        for (i = 0; i < 4; i++) {
-            if (i + n >= 4) {
-                dst[i] = 12;
+    if (lives < 5) {
+        for (i = 0; i < LIVES_LENGTH; i++) {
+            if (i + lives >= LIVES_LENGTH) {
+                dest[i] = HUD_GLYPH_LIFE;
             } else {
-                dst[i] = 0xFF;
+                dest[i] = HUD_GLYPH_BLANK;
             }
         }
-    } else if (n < 10) {
-        dst[0] = 0xFF;
-        dst[1] = 0xFF;
-        dst[2] = 12;
-        dst[3] = n;
+    } else if (lives < 10) {
+        dest[0] = HUD_GLYPH_BLANK;
+        dest[1] = HUD_GLYPH_BLANK;
+        dest[2] = HUD_GLYPH_LIFE;
+        dest[3] = lives;
     } else {
-        dst[0] = 0xFF;
-        dst[1] = 12;
-        dst[2] = n / 10;
-        dst[3] = n % 10;
+        dest[0] = HUD_GLYPH_BLANK;
+        dest[1] = HUD_GLYPH_LIFE;
+        dest[2] = lives / 10;
+        dest[3] = lives % 10;
     }
 }
 
-void HudDraw(void)
-{
-    unsigned char score[8];
-    unsigned char time[8];
-    unsigned char lives[8];
-    RECT r;
+/* Draws the display for one frame: updates the texts of score, time and lives, colors the time when less than 30
+   seconds are left, and shows the message until its timer has run out. */
+void HudDraw(void) {
+    u_char score[8];
+    u_char time[8];
+    u_char lives[8];
+    RECT rect;
     short i;
     short x;
     short c;
@@ -181,33 +199,33 @@ void HudDraw(void)
     FormatScoreDigits(score, gPlayer.score);
     HudFormatTime(time);
     HudFormatLivesInline(lives, gPlayer.lives);
-    r.x = 0x171;
-    r.y = 0;
-    r.w = 0;
-    r.h = 8;
-    HudUpdateGlyphs(gHudScoreCache, score, 6, gHudScorePixels, &r);
-    r.x = 0x16C;
-    r.y = 8;
-    r.w = 0;
-    r.h = 8;
-    HudUpdateGlyphs(gHudTimeCache, time, 7, gHudTimePixels, &r);
-    r.x = 0x16C;
-    r.y = 0x18;
-    r.w = 0;
-    r.h = 8;
-    HudUpdateGlyphs(gHudLivesCache, lives, 4, gHudLivesPixels, &r);
-    if (*(short *)&gTimeLeftMinutes == 0 && gTimeLeftSeconds < 30) {
+    rect.x = FONT_PAGE_TO_VRAM_X(SCORE_U);
+    rect.y = 0;
+    rect.w = 0;
+    rect.h = HUD_GLYPH_HEIGHT;
+    HudUpdateGlyphs(gHudScoreCache, score, SCORE_LENGTH, gHudScorePixels, &rect);
+    rect.x = FONT_PAGE_TO_VRAM_X(TIME_U);
+    rect.y = TIME_V;
+    rect.w = 0;
+    rect.h = HUD_GLYPH_HEIGHT;
+    HudUpdateGlyphs(gHudTimeCache, time, TIME_LENGTH, gHudTimePixels, &rect);
+    rect.x = FONT_PAGE_TO_VRAM_X(LIVES_U);
+    rect.y = LIVES_V;
+    rect.w = 0;
+    rect.h = HUD_GLYPH_HEIGHT;
+    HudUpdateGlyphs(gHudLivesCache, lives, LIVES_LENGTH, gHudLivesPixels, &rect);
+    if (gTimeLeftMinutes == 0 && gTimeLeftSeconds < 30) {
         gHudTimeSprites[gDrawBufferIndex].clut = gFontClut + 2;
     } else {
         gHudTimeSprites[gDrawBufferIndex].clut = gFontClut + 3;
     }
     if (gHudMessageTimer != 0) {
-        if ((gHudMessageTimer & 0x8020) != 0x8020) {
-            x = 0xA0 - gHudMessageWidth / 2;
+        if ((gHudMessageTimer & (HUD_MESSAGE_BLINK | 0x20)) != (HUD_MESSAGE_BLINK | 0x20)) {
+            x = SCREEN_WIDTH / 2 - gHudMessageWidth / 2;
             for (i = 0; i < gHudMessageLength; i++) {
                 c = gHudMessageText[i];
                 if (c & 0xFF) {
-                    if (c & 0x8000) {
+                    if (c & HUD_CHAR_WIDE) {
                         gHudMessageSprites[gDrawBufferIndex][i].w = 16;
                         gHudMessageSprites[gDrawBufferIndex][i].u0 = (c & 0xF) * 16;
                         gHudMessageSprites[gDrawBufferIndex][i].v0 = (c & 0xF0) - 0x40;
@@ -217,17 +235,17 @@ void HudDraw(void)
                         gHudMessageSprites[gDrawBufferIndex][i].v0 = (c & 0xF0) - 0x80;
                     }
                     gHudMessageSprites[gDrawBufferIndex][i].x0 = x;
-                    gHudMessageSprites[gDrawBufferIndex][i].clut = gFontClut + ((unsigned short)(c & 0xF00) >> 8);
+                    gHudMessageSprites[gDrawBufferIndex][i].clut = gFontClut + ((c & 0xF00) >> 8);
                     AddPrim(&gHudOrderTable[gDrawBufferIndex], &gHudMessageSprites[gDrawBufferIndex][i]);
                 }
-                if (c & 0x8000) {
+                if (c & HUD_CHAR_WIDE) {
                     x += 16;
                 } else {
                     x += 12;
                 }
             }
         }
-        if (!(--gHudMessageTimer & 0x7FFF)) {
+        if (!(--gHudMessageTimer & HUD_MESSAGE_FRAMES_MASK)) {
             gHudMessageTimer = 0;
         }
     }
@@ -239,164 +257,117 @@ void HudDraw(void)
     AddPrim(&gHudOrderTable[gDrawBufferIndex], &gHudDrawModes[gDrawBufferIndex]);
 }
 
-void HudReadGlyph(unsigned char *dst, unsigned short c)
-{
-    RECT r;
-    unsigned char buf[0x30];
-    short i;
-    short j;
+/* Reads the glyph of a font code (16 in a row, 10 x 8 pixels) from VRAM into 8 rows of 5 bytes. The transfer is in
+   units of 4 pixels: the glyphs of odd columns start one byte later. Not called. (A call of the inline copy compiles
+   to other code here.) */
+void HudReadGlyph(u_char *dest, u_short code) {
+    RECT rect;
+    u_char buf[6 * HUD_GLYPH_HEIGHT];
+    short column;
+    short row;
     short odd;
 
-    odd = c & 1;
-    r.x = ((c & 0xF) * 10) / 4 + 0x140;
-    r.y = (c & 0xF0) >> 1;
-    r.w = 3;
-    r.h = 8;
-    StoreImage(&r, buf);
+    odd = code & 1;
+    rect.x = ((code & 0xF) * HUD_GLYPH_WIDTH) / 4 + FONT_X;
+    rect.y = (code & 0xF0) >> 1;
+    rect.w = 3;
+    rect.h = HUD_GLYPH_HEIGHT;
+    StoreImage(&rect, buf);
     DrawSync(0);
-    for (j = 0; j < 0x30; j += 6) {
-        for (i = 0; i < 5; i++) {
-            *dst++ = buf[j + i + odd];
+    for (row = 0; row < 6 * HUD_GLYPH_HEIGHT; row += 6) {
+        for (column = 0; column < HUD_GLYPH_ROW_BYTES; column++) {
+            *dest++ = buf[row + column + odd];
         }
     }
 }
 
-void HudInitSprite(SPRT *p, short x, short y, short w, short h, unsigned short u, unsigned short v, short clut)
-{
-    setlen(p, 4);
-    p->code = 0x64;
-    SetShadeTex(p, 1);
-    SetSemiTrans(p, 0);
-    p->u0 = u;
-    p->v0 = v;
-    p->x0 = x;
-    p->y0 = y;
-    p->w = w;
-    p->h = h;
-    p->clut = gFontClut + clut;
+/* Sets up a sprite of the font page; clut: number from gFontClut on. Not called, like the next three functions. */
+void HudInitSprite(SPRT *sprt, short x, short y, short w, short h, u_short u, u_short v, short clut) {
+    HudInitSpriteInline(sprt, x, y, w, h, u, v, clut);
 }
 
-void HudCopyGlyph(short idx, unsigned char *dst, short stride)
-{
-    unsigned char *src;
+/* Copies a glyph into a picture whose rows are `stride` bytes long; glyph < 0: clears the place. */
+void HudCopyGlyph(short glyph, u_char *dest, short stride) {
+    u_char *src;
     short i;
 
-    if (idx >= 0) {
-        src = gHudGlyphs[idx];
-        for (i = 0; i < 8; i++) {
-            dst[0] = src[0];
-            dst[1] = src[1];
-            dst[2] = src[2];
-            dst[3] = src[3];
-            dst[4] = src[4];
-            dst += stride;
-            src += 5;
+    if (glyph >= 0) {
+        src = gHudGlyphs[glyph];
+        for (i = 0; i < HUD_GLYPH_HEIGHT; i++) {
+            dest[0] = src[0];
+            dest[1] = src[1];
+            dest[2] = src[2];
+            dest[3] = src[3];
+            dest[4] = src[4];
+            dest += stride;
+            src += HUD_GLYPH_ROW_BYTES;
         }
     } else {
-        for (i = 0; i < 8; i++) {
-            dst[0] = dst[1] = dst[2] = dst[3] = dst[4] = 0;
-            dst += stride;
+        for (i = 0; i < HUD_GLYPH_HEIGHT; i++) {
+            dest[0] = dest[1] = dest[2] = dest[3] = dest[4] = 0;
+            dest += stride;
         }
     }
 }
 
-void HudFormatLives(unsigned char *dst, short n)
+/* Writes the lives as 4 glyph numbers: up to 4 icons, or an icon and the number. */
+void HudFormatLives(u_char *dest, short lives) {
+    HudFormatLivesInline(dest, lives);
+}
+
+/* Uploads the text of the field number: F and one or two digits. */
+void HudDrawFieldNumber(short number) {
+    HudDrawFieldNumberInline(number);
+}
+
+/* Adds lives, up to LIVES_MAX, with the sound of an extra life. (Old-style parameters: callers pass int values.) */
+void PlayerAddLives(player, count)
+    Player *player;
+    short count;
 {
+    short lives;
+
+    SoundPlaySe(SE_EXTRA_LIFE);
+    lives = count + player->lives;
+    if (lives > LIVES_MAX) {
+        lives = LIVES_MAX;
+    }
+    player->lives = lives;
+}
+
+/* Adds points to the score, up to SCORE_MAX; not in a lesson replay. */
+void PlayerAddScore(Player *player, short points) {
+    int score;
+
+    if (!(gStageFlags & STAGE_FLAG_LESSON)) {
+        score = points + player->score;
+        if (score > SCORE_MAX) {
+            score = SCORE_MAX;
+        }
+        player->score = score;
+    }
+}
+
+/* Shows a message in the middle of the screen. frames: duration, | HUD_MESSAGE_BLINK. */
+void HudSetMessage(u_short *text, short length, short frames) {
     short i;
+    short width;
+    u_short code;
 
-    if (n < 5) {
-        for (i = 0; i < 4; i++) {
-            if (i + n >= 4) {
-                dst[i] = 12;
-            } else {
-                dst[i] = 0xFF;
-            }
-        }
-    } else if (n < 10) {
-        dst[0] = 0xFF;
-        dst[1] = 0xFF;
-        dst[2] = 12;
-        dst[3] = n;
-    } else {
-        dst[0] = 0xFF;
-        dst[1] = 12;
-        dst[2] = n / 10;
-        dst[3] = n % 10;
+    width = 0;
+    if (length >= HUD_MESSAGE_MAX) {
+        length = HUD_MESSAGE_MAX;
     }
-}
-
-void HudDrawFieldNumber(short n)
-{
-    RECT r;
-    char work[0xA0];
-    unsigned char a[4];
-    unsigned char b[4];
-
-    a[0] = a[1] = a[2] = a[3] = 0xFE;
-    b[0] = b[1] = b[2] = b[3] = 0xFF;
-    if (n < 10) {
-        b[2] = 0xD;
-        b[3] = n;
-    } else {
-        b[1] = 0xD;
-        b[2] = n / 10;
-        b[3] = n % 10;
-    }
-    r.x = 0x176;
-    r.y = 0x18;
-    r.h = 8;
-    r.w = 0;
-    HudUpdateGlyphs(a, b, 4, work, &r);
-    DrawSync(0);
-}
-
-void PlayerAddLives(p, n)
-    Player *p;
-    short n;
-{
-    short v;
-
-    SoundPlaySe(0x13);
-    v = n + p->lives;
-    if (v >= 100) {
-        v = 99;
-    }
-    p->lives = v;
-}
-
-void PlayerAddScore(Player *p, short n)
-{
-    int v;
-
-    if (!(((unsigned short)gStageFlags) & 0x100)) {
-        v = n + p->score;
-        if (v > 999999) {
-            v = 999999;
-        }
-        p->score = v;
-    }
-}
-
-void HudSetMessage(unsigned short *src, short n, short a2)
-{
-    short i;
-    short w;
-    unsigned short c;
-
-    w = 0;
-    if (n >= 12) {
-        n = 12;
-    }
-    for (i = 0; i < n; i++) {
-        c = src[i];
-        gHudMessageText[i] = c;
-        if (c & 0x8000) {
-            w += 16;
+    for (i = 0; i < length; i++) {
+        code = text[i];
+        gHudMessageText[i] = code;
+        if (code & HUD_CHAR_WIDE) {
+            width += 16;
         } else {
-            w += 12;
+            width += 12;
         }
     }
-    gHudMessageLength = n;
-    gHudMessageWidth = w;
-    gHudMessageTimer = a2;
+    gHudMessageLength = length;
+    gHudMessageWidth = width;
+    gHudMessageTimer = frames;
 }

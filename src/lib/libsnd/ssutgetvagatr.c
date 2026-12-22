@@ -1,9 +1,7 @@
+/* libsnd ssutgetvagatr.c: copies the attributes of a tone; returns 0, or -1 if the VAB is not open */
+
 #include "libsnd/libsnd_int.h"
 
-extern u_char _svm_vab_used[]; /* _svm_vab_used */
-long _SsVmVSetUp(short vab_id, short prog);
-
-/* SsUtGetVagAtr */
 short SsUtGetVagAtr(short vabId, short progNum, short toneNum, VagAtr *vagatr)
 {
     short idx;

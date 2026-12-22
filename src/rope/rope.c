@@ -1,1250 +1,1123 @@
+/* Line solver: the fishing line is a list of nodes (Player.ropeNodes) from the
+   lure to the player. Bends the line around the corners of the tiles, moves its
+   nodes with moving tiles and measures its length. */
 #include "common.h"
 #include "game/collision.h"
 #include "game/map.h"
 #include "game/player.h"
 
+/* Defined here: reached through $gp */
 u8 *gMapShapes;
 u8 *gMapAttrs;
 short gMapPixelWidth;
 short gMapPixelHeight;
 short gMapWidth;
-
 short gRopeStepBudget;
 
-short MathLength2D(int, int);
-static inline short RopeSegmentSideInline(RopeNode *s, short x, short y)
-{
-    short px = x;
-    short yy = y;
-    short idx;
-    int r;
+short MathLength2D(int, int); /* int parameters: does not match with the real type (short) */
+
+/* flags of one frame only */
+#define ROPE_NODE_FRAME_MASK (ROPE_NODE_MOVED | ROPE_NODE_SIDE_KNOWN | ROPE_NODE_SIDE_VALUE)
+
+/* both bits of ROPE_NODE_PAIR in a wrapped node: the node shares its corner with the next one */
+#define ROPE_NODE_PAIR_MASK (ROPE_NODE_WRAPPED | ROPE_NODE_PAIR)
+#define IS_PAIR(node) (((node)->flags & ROPE_NODE_PAIR_MASK) == ROPE_NODE_PAIR_MASK)
+#define CAN_SPLIT(node) (((node)->flags & ROPE_NODE_PAIR_MASK) == (ROPE_NODE_WRAPPED | ROPE_NODE_CAN_SPLIT))
+
+/* Place of a node at its corner: 1 = left or right of the tile (not above or below),
+   2 = ROPE_NODE_SIDE, 4 = the offset from the corner is negative (left or above) */
+#define NODE_PLACE(node) \
+    (((((node)->x - (node)->contactX) | ((node)->y - (node)->contactY)) & 4) | \
+        (((node)->flags & (ROPE_NODE_BESIDE | ROPE_NODE_SIDE)) >> 12))
+
+/* the same as RopeSegmentSide */
+static inline short RopeSegmentSideInline(RopeNode *node, short x, short y) {
+    short testX = x;
+    short testY = y;
+    short tile;
+    int side;
 
     if ((u16)y >= (u16)gMapPixelHeight) {
         if (y < 0) {
-            yy = 0;
+            testY = 0;
         } else {
-            yy = gMapPixelHeight - 1;
+            testY = gMapPixelHeight - 1;
         }
     }
-    idx = ((unsigned short)gMapWidth) * (yy >> 3) + (px >> 3);
-    if (gMapShapes[idx]) {
-        y -= ((unsigned short)gTileAttrMoveY[gMapAttrs[idx]]);
+    tile = gMapWidth * (testY >> 3) + (testX >> 3);
+    if (gMapShapes[tile]) {
+        y -= gTileAttrMoveY[gMapAttrs[tile]];
     }
-    r = 0;
-    if ((y - s->prevY) * (s[1].prevX - s->prevX) - (x - s->prevX) * (s[1].prevY - s->prevY) < 0) {
-        r = -1;
+    side = 0;
+    if ((y - node->prevY) * (node[1].prevX - node->prevX) - (x - node->prevX) * (node[1].prevY - node->prevY) < 0) {
+        side = -1;
     }
-    return r;
+    return side;
 }
 
-short RopeFindCorner(Player *o, RopeNode *s, short *buf, short *out)
-{
-    short x, y;
-    short fl;
-    short dir;
-    short mode;
-    u8 *p, *sp, *q;
-    u8 b, c;
-    short dx, dy;
-    short d1, d2;
-    short nx, ny;
-    short t;
-    short A, B, C;
-    short f;
-    short ox;
+/* Direction of a line, index of kRopeOutlineModes and kRopeDirectionOrder */
+#define LINE_LEFT 8
+#define LINE_UP 4
+#define LINE_FLAT 2  /* twice as wide as high or more */
+#define LINE_STEEP 3 /* more than twice as high as wide; neither: diagonal */
+#define LINE_SLOPE_MASK 3
 
-    x = buf[0];
-    y = buf[1];
-    if (s[1].flags & 0x20) {
-        fl = (s[1].flags & 0x10) << 9;
+/* Values of kRopeOutlineModes: the corner of a tile that RopeFindCorner looks for */
+#define CORNER_LOWER_RIGHT 0
+#define CORNER_UPPER_RIGHT 1
+#define CORNER_LOWER_LEFT 2
+#define CORNER_UPPER_LEFT 3
+
+/* Follow a slope to its last tile. xOp, yOp: += or -=, the direction along the
+   slope. The two shapes of a slope take turns; changesColumn (changesRow): `half` value
+   after which the slope also goes on in the next column (row). */
+#define FOLLOW_STEEP_SLOPE(changesColumn, xOp, yOp) \
+    for (;;) { \
+        row = x; \
+        lastTile = tile; \
+        shape ^= 1; \
+        half = shape & 1; \
+        if (changesColumn) { \
+            tile xOp 1; \
+            x xOp 8; \
+        } \
+        tile yOp gMapWidth; \
+        if (shape != *tile) { \
+            break; \
+        } \
+        y yOp 8; \
+    } \
+    tile = lastTile; \
+    x = row
+
+#define FOLLOW_GENTLE_SLOPE(changesRow, xOp, yOp) \
+    for (;;) { \
+        row = y; \
+        lastTile = tile; \
+        shape ^= 1; \
+        half = shape & 1; \
+        if (changesRow) { \
+            tile yOp gMapWidth; \
+            y yOp 8; \
+        } \
+        tile xOp 1; \
+        if (shape != *tile) { \
+            break; \
+        } \
+        x xOp 8; \
+    } \
+    tile = lastTile; \
+    y = row
+
+/* Finds the corner around which the line has to bend: follows the outline of the
+   solid tiles from the point that the segment from node to node + 1 hits (hit[0],
+   hit[1]) until the direction from the node to the corner stays the same.
+   out: [0], [1] corner, [2], [3] free point beside it for the new node, [4] flags
+   of the new node. Returns 0, or -1 when gRopeStepBudget is used up. */
+short RopeFindCorner(Player *player, RopeNode *node, short *hit, short *out) {
+    short x, y;
+    short flags;
+    short dir;  /* LINE_* */
+    short mode; /* CORNER_* */
+    u8 *tile, *lastTile, *nextTile;
+    u8 shapeBits; /* whole byte of the shape map */
+    u8 shape;
+    short dx, dy;
+    short dir1, dir2;
+    short nodeX, nodeY;
+    short turn;
+    short absX, absY; /* also distances of directions */
+    /* row in the tile, but also a saved x or y, an index and a distance: one variable because the code
+       does not match with several */
+    short row;
+    short half; /* which of the two shapes of the slope */
+    short column;
+
+    x = hit[0];
+    y = hit[1];
+    if (node[1].flags & ROPE_NODE_SIDE_KNOWN) {
+        flags = (node[1].flags & ROPE_NODE_SIDE_VALUE) << 9;
     } else {
-        fl = RopeSegmentSideInline(s, x, y) & 0x2000;
+        flags = RopeSegmentSideInline(node, x, y) & ROPE_NODE_SIDE;
     }
-    dx = s[1].x - s->x;
-    dy = s[1].y - s->y;
-    A = dx;
-    B = dy;
-    dir = dx < 0 ? 8 : 0;
-    dir |= dy < 0 ? 4 : 0;
+    dx = node[1].x - node->x;
+    dy = node[1].y - node->y;
+    absX = dx;
+    absY = dy;
+    dir = dx < 0 ? LINE_LEFT : 0;
+    dir |= dy < 0 ? LINE_UP : 0;
     if (dx < 0) {
-        A = -dx;
+        absX = -dx;
     }
     if (dy < 0) {
-        B = -dy;
+        absY = -dy;
     }
-    if (A >= B * 2) {
-        dir |= 2;
+    if (absX >= absY * 2) {
+        dir |= LINE_FLAT;
     }
-    if (A * 2 < B) {
-        dir |= 3;
+    if (absX * 2 < absY) {
+        dir |= LINE_STEEP;
     }
     for (;;) {
-        p = &gMapShapes[(x >> 3) + (y >> 3) * (short)((unsigned short)gMapWidth)];
-        mode = kRopeOutlineModes[dir | (fl & 0x2000) >> 9];
-        C = 0;
+        tile = &gMapShapes[(x >> 3) + (y >> 3) * gMapWidth];
+        mode = kRopeOutlineModes[dir | (flags & ROPE_NODE_SIDE) >> 9];
+        row = 0;
         switch (mode) {
-        case 0:
+        case CORNER_LOWER_RIGHT:
             do {
-                b = *p;
-                ox = 7;
-                if (!(c = b & 0x1F)) {
+                shapeBits = *tile;
+                column = 7;
+                if (!(shape = shapeBits & TILE_SHAPE_MASK)) {
                     goto found;
                 }
-                if ((b & 0x16) == 0x16) {
-                    if (b & 8) {
-                        if ((dir & 3) == 3) {
-                            for (;;) {
-                                C = x;
-                                sp = p;
-                                c ^= 1;
-                                f = c & 1;
-                                if (!f) {
-                                    p++;
-                                    x += 8;
-                                }
-                                p -= (short)((unsigned short)gMapWidth);
-                                if (c != *p) {
-                                    break;
-                                }
-                                y -= 8;
-                            }
-                            p = sp;
-                            x = C;
-                            ox = f ? 3 : 7;
-                            C = 1;
-                            if (ox != 7) {
+                if ((shapeBits & TILE_SLOPE_KIND_MASK) == TILE_SLOPE_CEILING_L) {
+                    if (shapeBits & TILE_SHAPE_STEEP) {
+                        if ((dir & LINE_SLOPE_MASK) == LINE_STEEP) {
+                            FOLLOW_STEEP_SLOPE(!half, +=, -=);
+                            column = half ? 3 : 7;
+                            row = 1;
+                            if (column != 7) {
                                 goto found;
                             }
-                            if (!(kTileColumnMasks[p[1]][0] & 2)) {
+                            if (!(kTileColumnMasks[tile[1]][0] & 2)) {
                                 goto found;
                             }
-                            p++;
+                            tile++;
                             x += 8;
                             continue;
                         } else {
-                            for (;;) {
-                                C = x;
-                                sp = p;
-                                c ^= 1;
-                                f = c & 1;
-                                if (f) {
-                                    p--;
-                                    x -= 8;
-                                }
-                                p += (short)((unsigned short)gMapWidth);
-                                if (c != *p) {
-                                    break;
-                                }
-                                y += 8;
-                            }
-                            p = sp;
-                            x = C;
-                            ox = f ? 0 : 4;
-                            C = 7;
-                            if (!(kTileColumnMasks[p[(short)((unsigned short)gMapWidth)]][ox] & 1)) {
+                            FOLLOW_STEEP_SLOPE(half, -=, +=);
+                            column = half ? 0 : 4;
+                            row = 7;
+                            if (!(kTileColumnMasks[tile[gMapWidth]][column] & 1)) {
                                 goto found;
                             }
-                            p += (short)((unsigned short)gMapWidth);
+                            tile += gMapWidth;
                             y += 8;
                             continue;
                         }
                     } else {
-                        if ((dir & 3) == 2) {
-                            for (;;) {
-                                C = y;
-                                sp = p;
-                                c ^= 1;
-                                if (c & 1) {
-                                    p += (short)((unsigned short)gMapWidth);
-                                    y += 8;
-                                }
-                                p--;
-                                if (c != *p) {
-                                    break;
-                                }
-                                x -= 8;
-                            }
-                            p = sp;
-                            y = C;
-                            C = kTileBottomRows[c ^ 1] & 7;
-                            ox = 1;
-                            if (c != 7) {
+                        if ((dir & LINE_SLOPE_MASK) == LINE_FLAT) {
+                            FOLLOW_GENTLE_SLOPE(shape & 1, -=, +=);
+                            row = kTileBottomRows[shape ^ 1] & 7;
+                            column = 1;
+                            if (shape != 7) { /* always true; `row` as in the other three cases would make sense */
                                 goto found;
                             }
-                            q = p + (short)((unsigned short)gMapWidth);
-                            if (!(kTileColumnMasks[*q][1] & 1)) {
+                            nextTile = tile + gMapWidth;
+                            if (!(kTileColumnMasks[*nextTile][1] & 1)) {
                                 goto found;
                             }
-                            p = q;
+                            tile = nextTile;
                             y += 8;
                             continue;
                         } else {
-                            for (;;) {
-                                C = y;
-                                sp = p;
-                                c ^= 1;
-                                f = c & 1;
-                                if (!f) {
-                                    p -= (short)((unsigned short)gMapWidth);
-                                    y -= 8;
-                                }
-                                p++;
-                                if (c != *p) {
-                                    break;
-                                }
-                                x += 8;
-                            }
-                            ox = 7;
-                            p = sp;
-                            y = C;
-                            C = f ? 4 : 0;
-                            if (!((kTileColumnMasks[p[1]][0] >> C) & 1)) {
+                            FOLLOW_GENTLE_SLOPE(!half, +=, -=);
+                            column = 7;
+                            row = half ? 4 : 0;
+                            if (!((kTileColumnMasks[tile[1]][0] >> row) & 1)) {
                                 goto found;
                             }
-                            p++;
+                            tile++;
                             x += 8;
                             continue;
                         }
                     }
                 } else {
-                    C = kTileBottomRows[c];
-                    if (!(C & 0x80)) {
-                        if (!(c = p[1] & 0x1F)) {
+                    row = kTileBottomRows[shape];
+                    if (!(row & 0x80)) {
+                        if (!(shape = tile[1] & TILE_SHAPE_MASK)) {
                             goto found;
                         }
-                        if (!((kTileColumnMasks[c][0] >> C) & 1)) {
+                        if (!((kTileColumnMasks[shape][0] >> row) & 1)) {
                             goto found;
                         }
-                        p++;
+                        tile++;
                         x += 8;
                         continue;
                     } else {
-                        q = p + (short)((unsigned short)gMapWidth);
-                        C = 7;
-                        if (!(*q & 0x1F) || !(kTileColumnMasks[*q & 0x1F][7] & 1)) {
-                            if (!(c = p[1] & 0x1F)) {
+                        nextTile = tile + gMapWidth;
+                        row = 7;
+                        if (!(*nextTile & TILE_SHAPE_MASK) ||
+                            !(kTileColumnMasks[*nextTile & TILE_SHAPE_MASK][7] & 1)) {
+                            if (!(shape = tile[1] & TILE_SHAPE_MASK)) {
                                 goto found;
                             }
-                            if (!(kTileColumnMasks[c][0] >> 7)) {
+                            if (!(kTileColumnMasks[shape][0] >> 7)) {
                                 goto found;
                             }
-                            p++;
+                            tile++;
                             x += 8;
                             continue;
                         }
                     }
                 }
-                p = q;
+                tile = nextTile;
                 y += 8;
-                C = 0;
+                row = 0;
             } while ((gRopeStepBudget -= 3) > 0);
             return -1;
-        case 1:
+        case CORNER_UPPER_RIGHT:
             do {
-                b = *p;
-                ox = 7;
-                if (!(c = b & 0x1F)) {
+                shapeBits = *tile;
+                column = 7;
+                if (!(shape = shapeBits & TILE_SHAPE_MASK)) {
                     goto found;
                 }
-                if ((b & 0x16) == 0x12) {
-                    if (b & 8) {
-                        if ((dir & 3) == 3) {
-                            for (;;) {
-                                C = x;
-                                sp = p;
-                                c ^= 1;
-                                f = c & 1;
-                                if (!f) {
-                                    p++;
-                                    x += 8;
-                                }
-                                p += (short)((unsigned short)gMapWidth);
-                                if (c != *p) {
-                                    break;
-                                }
-                                y += 8;
-                            }
-                            p = sp;
-                            x = C;
-                            ox = f ? 3 : 7;
-                            C = 6;
-                            if (ox != 7) {
+                if ((shapeBits & TILE_SLOPE_KIND_MASK) == TILE_SLOPE_FLOOR_L) {
+                    if (shapeBits & TILE_SHAPE_STEEP) {
+                        if ((dir & LINE_SLOPE_MASK) == LINE_STEEP) {
+                            FOLLOW_STEEP_SLOPE(!half, +=, +=);
+                            column = half ? 3 : 7;
+                            row = 6;
+                            if (column != 7) {
                                 goto found;
                             }
-                            if (!(kTileColumnMasks[p[1]][0] & 0x40)) {
+                            if (!(kTileColumnMasks[tile[1]][0] & 0x40)) {
                                 goto found;
                             }
-                            p++;
+                            tile++;
                             x += 8;
                             continue;
                         } else {
-                            for (;;) {
-                                C = x;
-                                sp = p;
-                                c ^= 1;
-                                f = c & 1;
-                                if (f) {
-                                    p--;
-                                    x -= 8;
-                                }
-                                p -= (short)((unsigned short)gMapWidth);
-                                if (c != *p) {
-                                    break;
-                                }
-                                y -= 8;
-                            }
-                            p = sp;
-                            x = C;
-                            ox = f ? 0 : 4;
-                            C = 0;
-                            if (!(kTileColumnMasks[p[-(short)((unsigned short)gMapWidth)]][ox] & 0x80)) {
+                            FOLLOW_STEEP_SLOPE(half, -=, -=);
+                            column = half ? 0 : 4;
+                            row = 0;
+                            if (!(kTileColumnMasks[tile[-gMapWidth]][column] & 0x80)) {
                                 goto found;
                             }
-                            p -= (short)((unsigned short)gMapWidth);
+                            tile -= gMapWidth;
                             y -= 8;
                             continue;
                         }
                     } else {
-                        if ((dir & 3) == 2) {
-                            for (;;) {
-                                C = y;
-                                sp = p;
-                                c ^= 1;
-                                if (c & 1) {
-                                    p -= (short)((unsigned short)gMapWidth);
-                                    y -= 8;
-                                }
-                                p--;
-                                if (c != *p) {
-                                    break;
-                                }
-                                x -= 8;
-                            }
-                            p = sp;
-                            y = C;
-                            C = kTileTopRows[c ^ 1] & 7;
-                            ox = 1;
-                            if (C != 0) {
+                        if ((dir & LINE_SLOPE_MASK) == LINE_FLAT) {
+                            FOLLOW_GENTLE_SLOPE(shape & 1, -=, -=);
+                            row = kTileTopRows[shape ^ 1] & 7;
+                            column = 1;
+                            if (row != 0) {
                                 goto found;
                             }
-                            q = p - (short)((unsigned short)gMapWidth);
-                            if (!(kTileColumnMasks[*q][1] & 0x80)) {
+                            nextTile = tile - gMapWidth;
+                            if (!(kTileColumnMasks[*nextTile][1] & 0x80)) {
                                 goto found;
                             }
-                            p = q;
+                            tile = nextTile;
                             y -= 8;
                             continue;
                         } else {
-                            for (;;) {
-                                C = y;
-                                sp = p;
-                                c ^= 1;
-                                f = c & 1;
-                                if (!f) {
-                                    p += (short)((unsigned short)gMapWidth);
-                                    y += 8;
-                                }
-                                p++;
-                                if (c != *p) {
-                                    break;
-                                }
-                                x += 8;
-                            }
-                            ox = 7;
-                            p = sp;
-                            y = C;
-                            C = f ? 3 : 7;
-                            if (!((kTileColumnMasks[p[1]][0] >> C) & 1)) {
+                            FOLLOW_GENTLE_SLOPE(!half, +=, +=);
+                            column = 7;
+                            row = half ? 3 : 7;
+                            if (!((kTileColumnMasks[tile[1]][0] >> row) & 1)) {
                                 goto found;
                             }
-                            p++;
+                            tile++;
                             x += 8;
                             continue;
                         }
                     }
                 } else {
-                    C = kTileTopRows[c];
-                    if (C != 0) {
-                        if (!(c = p[1] & 0x1F)) {
+                    row = kTileTopRows[shape];
+                    if (row != 0) {
+                        if (!(shape = tile[1] & TILE_SHAPE_MASK)) {
                             goto found;
                         }
-                        if (!((kTileColumnMasks[c][0] >> C) & 1)) {
+                        if (!((kTileColumnMasks[shape][0] >> row) & 1)) {
                             goto found;
                         }
-                        p++;
+                        tile++;
                         x += 8;
                         continue;
                     } else {
-                        q = p - (short)((unsigned short)gMapWidth);
-                        C = 0;
-                        if (!(*q & 0x1F) || !(kTileColumnMasks[*q & 0x1F][7] & 0x80)) {
-                            if (!(c = p[1] & 0x1F)) {
+                        nextTile = tile - gMapWidth;
+                        row = 0;
+                        if (!(*nextTile & TILE_SHAPE_MASK) ||
+                            !(kTileColumnMasks[*nextTile & TILE_SHAPE_MASK][7] & 0x80)) {
+                            if (!(shape = tile[1] & TILE_SHAPE_MASK)) {
                                 goto found;
                             }
-                            if (!(kTileColumnMasks[c][0] & 1)) {
+                            if (!(kTileColumnMasks[shape][0] & 1)) {
                                 goto found;
                             }
-                            p++;
+                            tile++;
                             x += 8;
                             continue;
                         }
                     }
                 }
-                p = q;
+                tile = nextTile;
                 y -= 8;
-                C = 7;
+                row = 7;
             } while ((gRopeStepBudget -= 3) > 0);
             return -1;
-        case 2:
+        case CORNER_LOWER_LEFT:
             do {
-                b = *p;
-                ox = 0;
-                if (!(c = b & 0x1F)) {
+                shapeBits = *tile;
+                column = 0;
+                if (!(shape = shapeBits & TILE_SHAPE_MASK)) {
                     goto found;
                 }
-                if ((b & 0x16) == 0x14) {
-                    if (b & 8) {
-                        if ((dir & 3) == 3) {
-                            for (;;) {
-                                C = x;
-                                sp = p;
-                                c ^= 1;
-                                f = c & 1;
-                                if (f) {
-                                    p--;
-                                    x -= 8;
-                                }
-                                p -= (short)((unsigned short)gMapWidth);
-                                if (c != *p) {
-                                    break;
-                                }
-                                y -= 8;
-                            }
-                            p = sp;
-                            x = C;
-                            ox = f ? 0 : 4;
-                            C = 1;
-                            if (ox != 0) {
+                if ((shapeBits & TILE_SLOPE_KIND_MASK) == TILE_SLOPE_CEILING_R) {
+                    if (shapeBits & TILE_SHAPE_STEEP) {
+                        if ((dir & LINE_SLOPE_MASK) == LINE_STEEP) {
+                            FOLLOW_STEEP_SLOPE(half, -=, -=);
+                            column = half ? 0 : 4;
+                            row = 1;
+                            if (column != 0) {
                                 goto found;
                             }
-                            if (!(kTileColumnMasks[p[-1]][7] & 2)) {
+                            if (!(kTileColumnMasks[tile[-1]][7] & 2)) {
                                 goto found;
                             }
-                            p--;
+                            tile--;
                             x -= 8;
                             continue;
                         } else {
-                            for (;;) {
-                                C = x;
-                                sp = p;
-                                c ^= 1;
-                                f = c & 1;
-                                if (!f) {
-                                    p++;
-                                    x += 8;
-                                }
-                                p += (short)((unsigned short)gMapWidth);
-                                if (c != *p) {
-                                    break;
-                                }
-                                y += 8;
-                            }
-                            p = sp;
-                            x = C;
-                            ox = f ? 3 : 7;
-                            C = 7;
-                            if (!(kTileColumnMasks[p[(short)((unsigned short)gMapWidth)]][ox] & 1)) {
+                            FOLLOW_STEEP_SLOPE(!half, +=, +=);
+                            column = half ? 3 : 7;
+                            row = 7;
+                            if (!(kTileColumnMasks[tile[gMapWidth]][column] & 1)) {
                                 goto found;
                             }
-                            p += (short)((unsigned short)gMapWidth);
+                            tile += gMapWidth;
                             y += 8;
                             continue;
                         }
                     } else {
-                        if ((dir & 3) == 2) {
-                            for (;;) {
-                                C = y;
-                                sp = p;
-                                c ^= 1;
-                                if (!(c & 1)) {
-                                    p += (short)((unsigned short)gMapWidth);
-                                    y += 8;
-                                }
-                                p++;
-                                if (c != *p) {
-                                    break;
-                                }
-                                x += 8;
-                            }
-                            p = sp;
-                            y = C;
-                            C = kTileBottomRows[c ^ 1] & 7;
-                            ox = 6;
-                            if (C != 7) {
+                        if ((dir & LINE_SLOPE_MASK) == LINE_FLAT) {
+                            FOLLOW_GENTLE_SLOPE(!(shape & 1), +=, +=);
+                            row = kTileBottomRows[shape ^ 1] & 7;
+                            column = 6;
+                            if (row != 7) {
                                 goto found;
                             }
-                            q = p + (short)((unsigned short)gMapWidth);
-                            if (!(kTileColumnMasks[*q][6] & 1)) {
+                            nextTile = tile + gMapWidth;
+                            if (!(kTileColumnMasks[*nextTile][6] & 1)) {
                                 goto found;
                             }
-                            p = q;
+                            tile = nextTile;
                             y += 8;
                             continue;
                         } else {
-                            for (;;) {
-                                C = y;
-                                sp = p;
-                                c ^= 1;
-                                f = c & 1;
-                                if (f) {
-                                    p -= (short)((unsigned short)gMapWidth);
-                                    y -= 8;
-                                }
-                                p--;
-                                if (c != *p) {
-                                    break;
-                                }
-                                x -= 8;
-                            }
-                            ox = 0;
-                            p = sp;
-                            y = C;
-                            C = f ? 0 : 4;
-                            if (!((kTileColumnMasks[p[-1]][7] >> C) & 1)) {
+                            FOLLOW_GENTLE_SLOPE(half, -=, -=);
+                            column = 0;
+                            row = half ? 0 : 4;
+                            if (!((kTileColumnMasks[tile[-1]][7] >> row) & 1)) {
                                 goto found;
                             }
-                            p--;
+                            tile--;
                             x -= 8;
                             continue;
                         }
                     }
                 } else {
-                    C = kTileBottomRows[c];
-                    if (!(C & 0x80)) {
-                        if (!(c = p[-1] & 0x1F)) {
+                    row = kTileBottomRows[shape];
+                    if (!(row & 0x80)) {
+                        if (!(shape = tile[-1] & TILE_SHAPE_MASK)) {
                             goto found;
                         }
-                        if (!((kTileColumnMasks[c][7] >> C) & 1)) {
+                        if (!((kTileColumnMasks[shape][7] >> row) & 1)) {
                             goto found;
                         }
-                        p--;
+                        tile--;
                         x -= 8;
                         continue;
                     } else {
-                        q = p + (short)((unsigned short)gMapWidth);
-                        C = 7;
-                        if (!(*q & 0x1F) || !(kTileColumnMasks[*q & 0x1F][0] & 1)) {
-                            if (!(c = p[-1] & 0x1F)) {
+                        nextTile = tile + gMapWidth;
+                        row = 7;
+                        if (!(*nextTile & TILE_SHAPE_MASK) ||
+                            !(kTileColumnMasks[*nextTile & TILE_SHAPE_MASK][0] & 1)) {
+                            if (!(shape = tile[-1] & TILE_SHAPE_MASK)) {
                                 goto found;
                             }
-                            if (!(kTileColumnMasks[c][7] >> 7)) {
+                            if (!(kTileColumnMasks[shape][7] >> 7)) {
                                 goto found;
                             }
-                            p--;
+                            tile--;
                             x -= 8;
                             continue;
                         }
                     }
                 }
-                p = q;
+                tile = nextTile;
                 y += 8;
-                C = 0;
+                row = 0;
             } while ((gRopeStepBudget -= 3) > 0);
             return -1;
-        case 3:
+        case CORNER_UPPER_LEFT:
             do {
-                b = *p;
-                ox = 0;
-                if (!(c = b & 0x1F)) {
+                shapeBits = *tile;
+                column = 0;
+                if (!(shape = shapeBits & TILE_SHAPE_MASK)) {
                     goto found;
                 }
-                if ((b & 0x16) == 0x10) {
-                    if (b & 8) {
-                        if ((dir & 3) == 3) {
-                            for (;;) {
-                                C = x;
-                                sp = p;
-                                c ^= 1;
-                                f = c & 1;
-                                if (f) {
-                                    p--;
-                                    x -= 8;
-                                }
-                                p += (short)((unsigned short)gMapWidth);
-                                if (c != *p) {
-                                    break;
-                                }
-                                y += 8;
-                            }
-                            p = sp;
-                            x = C;
-                            ox = f ? 0 : 4;
-                            C = 6;
-                            if (ox != 0) {
+                if ((shapeBits & TILE_SLOPE_KIND_MASK) == TILE_SLOPE_FLOOR_R) {
+                    if (shapeBits & TILE_SHAPE_STEEP) {
+                        if ((dir & LINE_SLOPE_MASK) == LINE_STEEP) {
+                            FOLLOW_STEEP_SLOPE(half, -=, +=);
+                            column = half ? 0 : 4;
+                            row = 6;
+                            if (column != 0) {
                                 goto found;
                             }
-                            if (!(kTileColumnMasks[p[-1]][7] & 0x40)) {
+                            if (!(kTileColumnMasks[tile[-1]][7] & 0x40)) {
                                 goto found;
                             }
-                            p--;
+                            tile--;
                             x -= 8;
                             continue;
                         } else {
-                            for (;;) {
-                                C = x;
-                                sp = p;
-                                c ^= 1;
-                                f = c & 1;
-                                if (!f) {
-                                    p++;
-                                    x += 8;
-                                }
-                                p -= (short)((unsigned short)gMapWidth);
-                                if (c != *p) {
-                                    break;
-                                }
-                                y -= 8;
-                            }
-                            p = sp;
-                            x = C;
-                            ox = f ? 3 : 7;
-                            C = 0;
-                            if (!(kTileColumnMasks[p[-(short)((unsigned short)gMapWidth)]][ox] & 0x80)) {
+                            FOLLOW_STEEP_SLOPE(!half, +=, -=);
+                            column = half ? 3 : 7;
+                            row = 0;
+                            if (!(kTileColumnMasks[tile[-gMapWidth]][column] & 0x80)) {
                                 goto found;
                             }
-                            p -= (short)((unsigned short)gMapWidth);
+                            tile -= gMapWidth;
                             y -= 8;
                             continue;
                         }
                     } else {
-                        if ((dir & 3) == 2) {
-                            for (;;) {
-                                C = y;
-                                sp = p;
-                                c ^= 1;
-                                if (!(c & 1)) {
-                                    p -= (short)((unsigned short)gMapWidth);
-                                    y -= 8;
-                                }
-                                p++;
-                                if (c != *p) {
-                                    break;
-                                }
-                                x += 8;
-                            }
-                            p = sp;
-                            y = C;
-                            C = kTileTopRows[c ^ 1] & 7;
-                            ox = 6;
-                            if (C != 0) {
+                        if ((dir & LINE_SLOPE_MASK) == LINE_FLAT) {
+                            FOLLOW_GENTLE_SLOPE(!(shape & 1), +=, -=);
+                            row = kTileTopRows[shape ^ 1] & 7;
+                            column = 6;
+                            if (row != 0) {
                                 goto found;
                             }
-                            q = p - (short)((unsigned short)gMapWidth);
-                            if (!(kTileColumnMasks[*q][6] & 0x80)) {
+                            nextTile = tile - gMapWidth;
+                            if (!(kTileColumnMasks[*nextTile][6] & 0x80)) {
                                 goto found;
                             }
-                            p = q;
+                            tile = nextTile;
                             y -= 8;
                             continue;
                         } else {
-                            for (;;) {
-                                C = y;
-                                sp = p;
-                                c ^= 1;
-                                f = c & 1;
-                                if (f) {
-                                    p += (short)((unsigned short)gMapWidth);
-                                    y += 8;
-                                }
-                                p--;
-                                if (c != *p) {
-                                    break;
-                                }
-                                x -= 8;
-                            }
-                            ox = 0;
-                            p = sp;
-                            y = C;
-                            C = f ? 7 : 3;
-                            if (!((kTileColumnMasks[p[-1]][7] >> C) & 1)) {
+                            FOLLOW_GENTLE_SLOPE(half, -=, +=);
+                            column = 0;
+                            row = half ? 7 : 3;
+                            if (!((kTileColumnMasks[tile[-1]][7] >> row) & 1)) {
                                 goto found;
                             }
-                            p--;
+                            tile--;
                             x -= 8;
                             continue;
                         }
                     }
                 } else {
-                    C = kTileTopRows[c];
-                    if (C != 0) {
-                        if (!(c = p[-1] & 0x1F)) {
+                    row = kTileTopRows[shape];
+                    if (row != 0) {
+                        if (!(shape = tile[-1] & TILE_SHAPE_MASK)) {
                             goto found;
                         }
-                        if (!((kTileColumnMasks[c][7] >> C) & 1)) {
+                        if (!((kTileColumnMasks[shape][7] >> row) & 1)) {
                             goto found;
                         }
-                        p--;
+                        tile--;
                         x -= 8;
                         continue;
                     } else {
-                        q = p - (short)((unsigned short)gMapWidth);
-                        C = 0;
-                        if (!(*q & 0x1F) || !(kTileColumnMasks[*q & 0x1F][0] & 0x80)) {
-                            if (!(c = p[-1] & 0x1F)) {
+                        nextTile = tile - gMapWidth;
+                        row = 0;
+                        if (!(*nextTile & TILE_SHAPE_MASK) ||
+                            !(kTileColumnMasks[*nextTile & TILE_SHAPE_MASK][0] & 0x80)) {
+                            if (!(shape = tile[-1] & TILE_SHAPE_MASK)) {
                                 goto found;
                             }
-                            if (!(kTileColumnMasks[c][7] & 1)) {
+                            if (!(kTileColumnMasks[shape][7] & 1)) {
                                 goto found;
                             }
-                            p--;
+                            tile--;
                             x -= 8;
                             continue;
                         }
                     }
                 }
-                p = q;
+                tile = nextTile;
                 y -= 8;
-                C = 7;
+                row = 7;
             } while ((gRopeStepBudget -= 3) > 0);
             return -1;
         default:
-            goto skip;
+            goto corner_done;
         }
     found:
-        x = (x & ~7) | ox;
-        y = (y & ~7) | C;
-    skip:
-        fl = (fl & ~0x1700) | ((*p & 0xE0) << 3);
-        C = mode | (fl & 0x2000) >> 11;
-        nx = x + kCornerOffsetX[C];
-        ny = y + kCornerOffsetY[C];
-        fl |= kCornerOffsetY[C] == 0 ? 0x1000 : 0;
-        d1 = nx - s->x < 0 ? 8 : 0;
-        d1 |= ny - s->y < 0 ? 4 : 0;
-        A = dx = nx - s->x;
-        B = dy = ny - s->y;
-        d2 = dx <= 0 ? 8 : 0;
-        d2 |= dy <= 0 ? 4 : 0;
+        x = (x & ~7) | column;
+        y = (y & ~7) | row;
+    corner_done:
+        flags = (flags & ~(ROPE_NODE_BESIDE | ROPE_NODE_SHAPE_MASK)) | ((*tile & 0xE0) << 3);
+        row = mode | (flags & ROPE_NODE_SIDE) >> 11;
+        nodeX = x + kCornerOffsetX[row];
+        nodeY = y + kCornerOffsetY[row];
+        flags |= kCornerOffsetY[row] == 0 ? ROPE_NODE_BESIDE : 0;
+        /* direction from the node to the corner; dir2 rounds the other way */
+        dir1 = nodeX - node->x < 0 ? LINE_LEFT : 0;
+        dir1 |= nodeY - node->y < 0 ? LINE_UP : 0;
+        absX = dx = nodeX - node->x;
+        absY = dy = nodeY - node->y;
+        dir2 = dx <= 0 ? LINE_LEFT : 0;
+        dir2 |= dy <= 0 ? LINE_UP : 0;
         if (dx < 0) {
-            A = -dx;
+            absX = -dx;
         }
         if (dy < 0) {
-            B = -dy;
+            absY = -dy;
         }
-        if (A >= B * 2) {
-            d1 |= 2;
+        if (absX >= absY * 2) {
+            dir1 |= LINE_FLAT;
         }
-        if (A * 2 < B) {
-            d1 |= 3;
+        if (absX * 2 < absY) {
+            dir1 |= LINE_STEEP;
         }
-        if (B * 2 < A) {
-            d2 |= 2;
+        if (absY * 2 < absX) {
+            dir2 |= LINE_FLAT;
         }
-        if (B >= A * 2) {
-            d2 |= 3;
+        if (absY >= absX * 2) {
+            dir2 |= LINE_STEEP;
         }
-        if (!(A | B) || dir == d1 || dir == d2) {
+        if (!(absX | absY) || dir == dir1 || dir == dir2) {
             break;
         }
-        if (d1 != d2) {
-            C = kRopeDirectionOrder[dir];
-            t = C - kRopeDirectionOrder[d1];
-            A = t & 0xF;
-            if (t & 8) {
-                A = 0x10 - A;
+        if (dir1 != dir2) {
+            /* take the one that is nearer to the last direction */
+            row = kRopeDirectionOrder[dir];
+            turn = row - kRopeDirectionOrder[dir1];
+            absX = turn & 0xF;
+            if (turn & 8) {
+                absX = 0x10 - absX;
             }
-            t = C - kRopeDirectionOrder[d2];
-            B = t & 0xF;
-            if (t & 8) {
-                B = 0x10 - B;
+            turn = row - kRopeDirectionOrder[dir2];
+            absY = turn & 0xF;
+            if (turn & 8) {
+                absY = 0x10 - absY;
             }
-            if (A > B) {
-                d1 = d2;
+            if (absX > absY) {
+                dir1 = dir2;
             }
         }
-        dir = d1;
+        dir = dir1;
         if ((gRopeStepBudget -= 0x10) <= 0) {
             return -1;
         }
     }
+    /* >= 0: the node before lies beyond the 45 degree line through the corner, so the new node
+       goes to the other free side of the corner */
     switch (mode) {
-    case 0:
-        C = (s->y - ny) - (nx - s->x);
+    case CORNER_LOWER_RIGHT:
+        row = (node->y - nodeY) - (nodeX - node->x);
         break;
-    case 1:
-        C = (ny - s->y) - (nx - s->x);
+    case CORNER_UPPER_RIGHT:
+        row = (nodeY - node->y) - (nodeX - node->x);
         break;
-    case 2:
-        C = (s->y - ny) + (nx - s->x);
+    case CORNER_LOWER_LEFT:
+        row = (node->y - nodeY) + (nodeX - node->x);
         break;
-    case 3:
-        C = (ny - s->y) + (nx - s->x);
+    case CORNER_UPPER_LEFT:
+        row = (nodeY - node->y) + (nodeX - node->x);
         break;
     }
-    if (C >= 0) {
-        C = (mode | (fl & 0x2000) >> 11) ^ 4;
-        fl ^= 0x1000;
-        nx = x + kCornerOffsetX[C];
-        ny = y + kCornerOffsetY[C];
-        if (s->contactX == nx && s->contactY == ny) {
-            s->flags |= 0xC0;
+    if (row >= 0) {
+        row = (mode | (flags & ROPE_NODE_SIDE) >> 11) ^ 4;
+        flags ^= ROPE_NODE_BESIDE;
+        nodeX = x + kCornerOffsetX[row];
+        nodeY = y + kCornerOffsetY[row];
+        if (node->contactX == nodeX && node->contactY == nodeY) {
+            node->flags |= ROPE_NODE_PAIR;
         }
-        fl &= ~0xC0;
+        flags &= ~ROPE_NODE_PAIR;
     } else {
-        fl = (fl & ~0x40) | 0x80;
+        flags = (flags & ~ROPE_NODE_PAIR) | ROPE_NODE_CAN_SPLIT;
     }
     out[0] = x;
     out[1] = y;
-    out[2] = nx;
-    out[3] = ny;
-    out[4] = fl;
+    out[2] = nodeX;
+    out[3] = nodeY;
+    out[4] = flags;
     return 0;
 }
 
-int RopeUpdate(Player *o, int a)
-{
-    RopeNode *base;
-    RopeNode *s;
-    short px, py;
-    short buf[4];
-    short buf2[5];
-    short n;
+/* Solves the line for one frame: puts its end at the player, moves the nodes with
+   the tiles, adds nodes where a segment runs into a tile, removes them where the
+   line is free again and sums up ropeLength. angle: wanted angle of the lure for
+   RopeUpdateAnchors. Returns 0, or not 0 if it fails. */
+int RopeUpdate(Player *player, int angle) {
+    RopeNode *nodes;
+    RopeNode *node;
+    short playerX, playerY;
+    short hit[4];    /* of MapTraceLine */
+    short corner[5]; /* of RopeFindCorner */
+    short last;
     short k; /* shift index, also the turn direction and the length sum */
     short i;
-    short f;
+    short advance;
 
-    base = o->ropeNodes;
-    if (!(o->ropeState & 0x8000)) {
+    nodes = player->ropeNodes;
+    if (!(player->ropeState & ROPE_OUT)) {
         return 0;
     }
-    gRopeStepBudget = 0x100;
-    s = &base[o->ropeNodeCount];
-    s[1].x = px = o->pixelX;
-    s[1].y = py = o->pixelY;
-    if ((px - s[1].prevX) | (py - s[1].prevY)) {
-        s[1].flags |= 0x4000;
+    gRopeStepBudget = ROPE_STEP_BUDGET;
+    node = &nodes[player->ropeNodeCount];
+    node[1].x = playerX = player->pixelX;
+    node[1].y = playerY = player->pixelY;
+    if ((playerX - node[1].prevX) | (playerY - node[1].prevY)) {
+        node[1].flags |= ROPE_NODE_MOVED;
     }
-    if (RopeUpdateAnchors(o, a)) {
+    if (RopeUpdateAnchors(player, angle)) {
         return 1;
     }
-    for (s = &o->ropeNodes[1]; s <= &base[o->ropeNodeCount];) {
-        f = 1;
-        if ((s->flags & 0x80C0) != 0x80C0 && MapTraceLine(s->x, s->y, s[1].x, s[1].y, buf)) {
-            if (RopeFindCorner(o, s, buf, buf2)) {
+    for (node = &player->ropeNodes[1]; node <= &nodes[player->ropeNodeCount];) {
+        advance = 1;
+        /* the segment runs into a tile: new node at its corner */
+        if (!IS_PAIR(node) && MapTraceLine(node->x, node->y, node[1].x, node[1].y, hit)) {
+            if (RopeFindCorner(player, node, hit, corner)) {
                 return 1;
             }
-            k = o->ropeNodeCount;
-            if (k >= 14) {
+            k = player->ropeNodeCount;
+            if (k >= ROPE_NODE_MAX - 2) {
                 return 1;
             }
-            o->ropeNodeCount = k + 1;
+            player->ropeNodeCount = k + 1;
             k++;
-            i = s - base;
+            i = node - nodes;
             for (; k >= i; k--) {
-                base[k + 1] = base[k];
+                nodes[k + 1] = nodes[k];
             }
-            s[1].prevX = s->prevX;
-            s[1].prevY = s->prevY;
-            s[1].flags = buf2[4] | 0xC000;
-            s[1].tileAttr = buf[2];
-            s[1].contactX = buf2[0];
-            s[1].contactY = buf2[1];
-            s[1].x = buf2[2];
-            s[1].y = buf2[3];
+            node[1].prevX = node->prevX;
+            node[1].prevY = node->prevY;
+            node[1].flags = corner[4] | (ROPE_NODE_WRAPPED | ROPE_NODE_MOVED);
+            node[1].tileAttr = hit[2];
+            node[1].contactX = corner[0];
+            node[1].contactY = corner[1];
+            node[1].x = corner[2];
+            node[1].y = corner[3];
         }
-        if ((s->flags & 0x80C0) == 0x8080 && ((s->flags | s[1].flags) & 0x4000)) {
-            switch ((((s->x - s->contactX) | (s->y - s->contactY)) & 4) | ((s->flags & 0x3000) >> 12)) {
+        /* the next node went past the 45 degree line through this corner: split the node into a pair, one
+           on each free side of the corner */
+        if (CAN_SPLIT(node) && ((node->flags | node[1].flags) & ROPE_NODE_MOVED)) {
+            switch (NODE_PLACE(node)) {
             case 3:
             case 4:
-                k = (s[1].y - s->y) - (s[1].x - s->x);
+                k = (node[1].y - node->y) - (node[1].x - node->x);
                 break;
             case 0:
             case 7:
-                k = (s->y - s[1].y) + (s[1].x - s->x);
+                k = (node->y - node[1].y) + (node[1].x - node->x);
                 break;
             case 5:
             case 6:
-                k = (s[1].y - s->y) + (s[1].x - s->x);
+                k = (node[1].y - node->y) + (node[1].x - node->x);
                 break;
             default:
-                k = (s->y - s[1].y) - (s[1].x - s->x);
+                k = (node->y - node[1].y) - (node[1].x - node->x);
                 break;
             }
             if (k > 0) {
-                k = o->ropeNodeCount;
-                if (k >= 14) {
+                k = player->ropeNodeCount;
+                if (k >= ROPE_NODE_MAX - 2) {
                     return 1;
                 }
-                o->ropeNodeCount = k + 1;
+                player->ropeNodeCount = k + 1;
                 k++;
-                i = s - base;
+                i = node - nodes;
                 for (; k >= i; k--) {
-                    base[k + 1] = base[k];
+                    nodes[k + 1] = nodes[k];
                 }
-                s[1].prevX = s->prevX;
-                s[1].prevY = s->prevY;
-                s[1].contactX = s->contactX;
-                s[1].contactY = s->contactY;
-                s[1].tileAttr = s->tileAttr;
-                s[1].flags = (s->flags & ~0x40C0) ^ 0x5000;
-                s->flags = (s->flags & ~0x40C0) | 0xC0;
-                if (s->flags & 0x2000) {
-                    s[1].x = s->contactX + (s->y - s[1].contactY);
-                    s[1].y = s[1].contactY - (s->x - s->contactX);
+                node[1].prevX = node->prevX;
+                node[1].prevY = node->prevY;
+                node[1].contactX = node->contactX;
+                node[1].contactY = node->contactY;
+                node[1].tileAttr = node->tileAttr;
+                node[1].flags = (node->flags & ~(ROPE_NODE_MOVED | ROPE_NODE_PAIR))
+                    ^ (ROPE_NODE_MOVED | ROPE_NODE_BESIDE);
+                node->flags = (node->flags & ~(ROPE_NODE_MOVED | ROPE_NODE_PAIR)) | ROPE_NODE_PAIR;
+                if (node->flags & ROPE_NODE_SIDE) {
+                    node[1].x = node->contactX + (node->y - node[1].contactY);
+                    node[1].y = node[1].contactY - (node->x - node->contactX);
                 } else {
-                    s[1].x = s->contactX - (s->y - s->contactY);
-                    s[1].y = s->contactY + (s->x - s->contactX);
+                    node[1].x = node->contactX - (node->y - node->contactY);
+                    node[1].y = node->contactY + (node->x - node->contactX);
                 }
             }
         }
-        if (s != &base[1] && (s->flags & 0x8000)) {
-            if ((s[-1].flags | (s->flags | s[1].flags)) & 0x4000) {
-                if ((s[-1].flags & 0x80C0) == 0x80C0) {
-                    switch ((((s[-1].x - s[-1].contactX) | (s[-1].y - s[-1].contactY)) & 4) | ((s[-1].flags & 0x3000) >> 12)) {
+        /* the line does not bend around this node any more: remove it */
+        if (node != &nodes[1] && (node->flags & ROPE_NODE_WRAPPED)) {
+            if ((node[-1].flags | (node->flags | node[1].flags)) & ROPE_NODE_MOVED) {
+                if (IS_PAIR(&node[-1])) {
+                    switch (NODE_PLACE(&node[-1])) {
                     case 3:
                     case 4:
-                        k = (s[-1].y - s[1].y) + (s[1].x - s[-1].x);
+                        k = (node[-1].y - node[1].y) + (node[1].x - node[-1].x);
                         break;
                     case 0:
                     case 7:
-                        k = (s[1].y - s[-1].y) - (s[1].x - s[-1].x);
+                        k = (node[1].y - node[-1].y) - (node[1].x - node[-1].x);
                         break;
                     case 5:
                     case 6:
-                        k = (s[-1].y - s[1].y) - (s[1].x - s[-1].x);
+                        k = (node[-1].y - node[1].y) - (node[1].x - node[-1].x);
                         break;
                     default:
-                        k = (s[1].y - s[-1].y) + (s[1].x - s[-1].x);
+                        k = (node[1].y - node[-1].y) + (node[1].x - node[-1].x);
                         break;
                     }
                 } else {
-                    k = (s->x - s[-1].x) * (s[1].y - s[-1].y) - (s->y - s[-1].y) * (s[1].x - s[-1].x);
-                    if (!(s->flags & 0x2000)) {
+                    k = (node->x - node[-1].x) * (node[1].y - node[-1].y)
+                        - (node->y - node[-1].y) * (node[1].x - node[-1].x);
+                    if (!(node->flags & ROPE_NODE_SIDE)) {
                         k = -k;
                     }
                 }
                 if (k >= 0) {
-                    k = s - base;
-                    s[-1].flags &= ~0x40;
-                    n = o->ropeNodeCount;
-                    for (; k <= n; k++) {
-                        base[k] = base[k + 1];
+                    k = node - nodes;
+                    node[-1].flags &= ~ROPE_NODE_IS_SPLIT;
+                    last = player->ropeNodeCount;
+                    for (; k <= last; k++) {
+                        nodes[k] = nodes[k + 1];
                     }
-                    s--;
-                    o->ropeNodeCount--;
-                    f = 0;
+                    node--;
+                    player->ropeNodeCount--;
+                    advance = 0;
                 }
             }
         }
-        if (f) {
-            if ((s->flags | s[1].flags) & 0x4000) {
-                if ((s->flags & 0x80C0) == 0x80C0) {
-                    s->length = 1;
+        if (advance) {
+            if ((node->flags | node[1].flags) & ROPE_NODE_MOVED) {
+                if (IS_PAIR(node)) {
+                    node->length = 1;
                 } else {
-                    s->length = MathLength2D(s[1].x - s->x, s[1].y - s->y);
+                    node->length = MathLength2D(node[1].x - node->x, node[1].y - node->y);
                 }
             }
-            s++;
+            node++;
         }
         if ((gRopeStepBudget -= 8) <= 0) {
             return -1;
         }
     }
-    s = &base[o->ropeNodeCount];
+    node = &nodes[player->ropeNodeCount];
     k = 0;
-    s[1].prevX = s[1].x;
-    s[1].prevY = s[1].y;
-    s[1].flags &= ~0x4030;
-    for (; s > base; s--) {
-        s->prevX = s->x;
-        s->prevY = s->y;
-        s->flags &= ~0x4030;
-        k += s->length;
+    node[1].prevX = node[1].x;
+    node[1].prevY = node[1].y;
+    node[1].flags &= ~ROPE_NODE_FRAME_MASK;
+    for (; node > nodes; node--) {
+        node->prevX = node->x;
+        node->prevY = node->y;
+        node->flags &= ~ROPE_NODE_FRAME_MASK;
+        k += node->length;
     }
-    o->ropeLength = k;
-    base->prevX = base->x;
-    base->prevY = base->y;
-    base->length = 12;
-    base->flags &= ~0x4000;
+    player->ropeLength = k;
+    nodes->prevX = nodes->x;
+    nodes->prevY = nodes->y;
+    nodes->length = 12; /* length of the lure */
+    nodes->flags &= ~ROPE_NODE_MOVED;
     return 0;
 }
 
-int RopeSegmentSide(RopeNode *s, int x, int y)
-{
-    short yy;
-    short px;
-    short py;
-    short idx;
+/* Tells on which side of the segment from node to node + 1, at its place in the
+   last frame, a point lies: -1 or 0. If the point is in a solid tile, the movement
+   of the tile in this frame is taken back first. */
+int RopeSegmentSide(RopeNode *node, int x, int y) {
+    short testY;
+    short pointX;
+    short pointY;
+    short tile;
     int a;
     int b;
-    int r;
+    int side;
 
-    px = x;
-    py = y;
-    yy = y;
-    if ((u16)py >= (u16)gMapPixelHeight) {
-        if (py < 0) {
-            yy = 0;
+    pointX = x;
+    pointY = y;
+    testY = y;
+    if ((u16)pointY >= (u16)gMapPixelHeight) {
+        if (pointY < 0) {
+            testY = 0;
         } else {
-            yy = gMapPixelHeight - 1;
+            testY = gMapPixelHeight - 1;
         }
     }
-    idx = ((unsigned short)gMapWidth) * (yy >> 3) + ((short)x >> 3);
-    if (gMapShapes[idx]) {
-        py -= ((unsigned short)gTileAttrMoveY[gMapAttrs[idx]]);
+    tile = gMapWidth * (testY >> 3) + ((short)x >> 3);
+    if (gMapShapes[tile]) {
+        pointY -= gTileAttrMoveY[gMapAttrs[tile]];
     }
-    a = (py - s->prevY) * (s[1].prevX - s->prevX);
-    b = (px - s->prevX) * (s[1].prevY - s->prevY);
-    r = 0;
+    a = (pointY - node->prevY) * (node[1].prevX - node->prevX);
+    b = (pointX - node->prevX) * (node[1].prevY - node->prevY);
+    side = 0;
     if (a - b < 0) {
-        r = -1;
+        side = -1;
     }
-    return r;
+    return side;
 }
 
-/* The hit code is written out per probe; cross-jumping merges the two tails. */
-short RopeProbeLure(u16 *p, short ang, short *out)
-{
-    short tmp[4];
-    short dx[5] = { 1, 0, -1, 0, 1 };
-    short dy[5] = { 0, 1, 0, -1, 0 };
-    short a;
-    short k;
-    int r;
+/* Tests whether the lure (12 pixels long) can lie at an angle (low byte, 0x100 =
+   full turn) from its hook end `pos` (x, y): the line between its ends and the
+   pixels beside its line end. Returns 0 if it is free, else the result of
+   MapTestPoint for the first hit, with its position in out (may be NULL). */
+short RopeProbeLure(u16 *pos, short angle, short *out) {
+    short ownOut[4];
+    short stepX[5] = { 1, 0, -1, 0, 1 }; /* right, down, left, up, right */
+    short stepY[5] = { 0, 1, 0, -1, 0 };
+    short index;
+    short quarter;
+    int hit;
     short x, y;
 
     if (out == NULL) {
-        out = tmp;
+        out = ownOut;
     }
-    a = ang >> 2;
-    x = p[0] + kLureOffsets[a & 0x3F][0];
-    y = p[1] + kLureOffsets[a & 0x3F][1];
-    if ((u16)x >= ((unsigned short)gMapPixelWidth)) {
+    index = angle >> 2;
+    x = pos[0] + kLureOffsets[index & 0x3F][0];
+    y = pos[1] + kLureOffsets[index & 0x3F][1];
+    if ((u16)x >= (u16)gMapPixelWidth) {
         out[0] = x;
         out[1] = y;
-        return -1;
+        return TILE_HIT_OUTSIDE;
     }
-    if (MapTraceLine(p[0], p[1], x, y, out)) {
-        return out[2] | 0x8000;
+    if (MapTraceLine(pos[0], pos[1], x, y, out)) {
+        return out[2] | TILE_HIT;
     }
-    k = (a & 0x30) >> 4;
-    r = MapTestPoint(x + dx[k], y + dy[k]);
-    if (r) {
-        out[0] = x + dx[k];
-        out[1] = y + dy[k];
-        return r;
+    quarter = (index & 0x30) >> 4;
+    hit = MapTestPoint(x + stepX[quarter], y + stepY[quarter]);
+    if (hit) {
+        out[0] = x + stepX[quarter];
+        out[1] = y + stepY[quarter];
+        return hit;
     }
-    if (a & 0xF) {
-        r = MapTestPoint(x + dx[k + 1], y + dy[k + 1]);
-        if (r) {
-            out[0] = x + dx[k + 1];
-            out[1] = y + dy[k + 1];
-            return r;
+    if (index & 0xF) {
+        hit = MapTestPoint(x + stepX[quarter + 1], y + stepY[quarter + 1]);
+        if (hit) {
+            out[0] = x + stepX[quarter + 1];
+            out[1] = y + stepY[quarter + 1];
+            return hit;
         }
     }
     return 0;
 }
 
-INCLUDE_RODATA("asm/nonmatchings/rope/rope", D_80010560);
+/* The strings of kBackgroundFiles (map_draw.c), which points to them from last to
+   first. The original has them at this place. */
+const char kBackgroundPictureNames[4][12] = {
+    "\\BGP3.TIM;1",
+    "\\BGP2.TIM;1",
+    "\\BGP1.TIM;1",
+    "\\BGP0.TIM;1",
+};
 
-/* Unit step per lift direction (0, 2, 4, 6 -> index 0-3). Const: the compiler
- * keeps the loaded value across the MapTestPoint call. */
+/* Defined here: reached through $gp. const: the compiler keeps the loaded value
+   across the call of MapTestPoint. */
 const short kDiagonalStepX[4];
 const short kDiagonalStepY[4];
 
 #define ABS(x) ((x) >= 0 ? (x) : -(x))
 
-/* step that moves a point out of the tile it hit: back to where it came
- * from, or along the slope of the tile if it did not move */
-#define PUSH_DIR(d, p, hit)                                           \
-    d = (p)->y - ((unsigned short)gTileAttrMoveY[(hit) & 0xFF]) - (p)->prevY;                \
-    if (d != 0) {                                                     \
-        d = d >= 0 ? -1 : 1;                                          \
-    } else {                                                          \
-        d = (short)((unsigned short)gTileAttrMoveY[(hit) & 0xFF]) >= 0 ? -1 : 1;            \
+/* step = direction (-1 or 1) that moves a node out of the tile that it is in: back
+   to where it came from, or against the movement of the tile if it did not move */
+#define PUSH_DIRECTION(step, node, hit) \
+    step = (node)->y - gTileAttrMoveY[TILE_HIT_ATTR(hit)] - (node)->prevY; \
+    if (step != 0) { \
+        step = step >= 0 ? -1 : 1; \
+    } else { \
+        step = gTileAttrMoveY[TILE_HIT_ATTR(hit)] >= 0 ? -1 : 1; \
     }
 
-/* Rope collision resolver. Lifts segment 0 off the wall it hangs on and pushes
- * every other segment out of the tiles (or drops it when its corner is gone).
- * Then, in state 0x8000 of o->unk6C, it places s[1] from the arm angle or moves
- * s to fit s[1]; otherwise it turns the arm towards s[2] by at most 12 (further
- * only to get out of a tile) and places s[1] at its end. Returns 0, 1 when
- * stuck, or -1 when the step budget gRopeStepBudget runs out.
- * Inferred from the target:
- * - three locals have a second, unrelated use: d ($s2) push step, then shift
- *   index; n ($s1) tries left, then last segment; k ($s4) loop counter, then new
- *   arm angle. The second use crosses no call, yet the target keeps it in the
- *   same saved register; a variable of its own gets a caller-saved one.
- * - hit is compared as u16 with 0xFFFF, k in the loop below it with -1.
- * - MathAtan2 has no declaration here: its real prototype (short parameters
- *   and result) does not match, so it was probably called undeclared.
- * - the budget is read and written with lui here but through $gp in the rest of
- *   the file. gRopeStepBudget_abs is our second name for it, only to get that; how the
- *   original did it is unknown. */
-int RopeUpdateAnchors(Player *o, short a)
-{
-    RopeNode *s;
-    short buf[4];
-    int f;
-    short r;
-    short d; /* push direction, also the shift index */
-    short k; /* counter, also the new arm angle */
-    short n; /* tries left, last segment */
+/* the side that a node keeps for RopeFindCorner */
+#define SIDE_MASK (ROPE_NODE_SIDE_KNOWN | ROPE_NODE_SIDE_VALUE)
+
+/* state of the line: ROPE_OUT = drawn in, | ROPE_FLYING, | ROPE_HOOKED */
+#define ROPE_PHASE_MASK (ROPE_OUT | ROPE_HOOKED | ROPE_FLYING)
+
+/* directions of ROPE_DIR_MASK; odd: diagonal */
+#define HOOK_RIGHT 0
+#define HOOK_DOWN 2
+#define HOOK_LEFT 4
+#define HOOK_UP 6
+
+/* angle of the lure in the flags of node 0; steps of 4 */
+#define LURE_ANGLE_MASK 0xFC
+#define LURE_ANGLE_STEP 4
+#define LURE_TURN_MAX 12 /* per frame */
+
+/* flags of the lure node that a new angle does not change */
+#define LURE_KEEP_MASK 0x5F00 /* ~(ROPE_NODE_WRAPPED | ROPE_NODE_SIDE | ROPE_NODE_ANGLE_MASK) */
+
+/* Moves the anchored parts of the line. First the hooked lure (node 0) and then
+   every wrapped node goes with its tile and is pushed out of tiles; the hook lets go
+   and a node is removed when the tile is gone. Then the lure turns: while the line is
+   drawn in it takes the given angle (0x400 = full turn; 0x8000: the next free angle),
+   otherwise it turns towards node 2 by at most 12 / 0x100 of a turn, or further if
+   it is in a tile. Returns 0, 1 when stuck, -1 when the step budget is used up.
+   push, tries and k have a second use without connection to the first one: the code
+   does not match with variables of their own. */
+int RopeUpdateAnchors(Player *player, short angle) {
+    RopeNode *nodes;
+    short hitPos[4];
+    int newAngle;
+    short hit;
+    short push;  /* movement of a node in y, also a shift index */
+    short k;     /* counter, also the new angle of the lure and other values */
+    short tries; /* tries left, also the index of the last bend */
     short x0, y0, x1, y1, x2, y2;
     short dx, dy;
-    short st;
-    short lim;
-    short ang;
+    short turn;  /* wanted change of the angle, subtracted */
+    short limit; /* what is left of LURE_TURN_MAX */
+    short lureAngle;
     short step;
-    short hit;
-    short bits; /* new flags for segment 0 */
-    u16 c;
+    short lureHit;
+    short lureFlags; /* new flags for node 0 besides the angle */
+    u16 oldFlags;
 
-    s = o->ropeNodes;
-    o->ropeState &= ~0x400;
-    if (o->hookTarget == 0) {
-        if ((o->ropeState & 0xE000) >= 0xC000 || ((o->ropeState & 0xE000) == 0x8000 && (a & 0x8000))) {
-            r = s->tileAttr;
-            if (r != 0) {
-                d = ((unsigned short)gTileAttrMoveY[r & 0xFF]);
-                if (MapTestPoint(s->contactX, s->contactY + d)) {
-                    o->ropeState |= 0x400;
-                    s->y += d;
-                    s->contactY += d;
-                    s->flags |= 0x4000;
+    nodes = player->ropeNodes;
+    player->ropeState &= ~ROPE_ANCHOR_MOVED;
+    /* the hook in a wall; one on an object is moved by the object */
+    if (player->hookTarget == 0) {
+        if ((player->ropeState & ROPE_PHASE_MASK) >= (ROPE_OUT | ROPE_HOOKED)
+            || ((player->ropeState & ROPE_PHASE_MASK) == ROPE_OUT && (angle & 0x8000))) {
+            hit = nodes->tileAttr;
+            if (hit != 0) {
+                push = gTileAttrMoveY[TILE_HIT_ATTR(hit)];
+                if (MapTestPoint(nodes->contactX, nodes->contactY + push)) {
+                    player->ropeState |= ROPE_ANCHOR_MOVED;
+                    nodes->y += push;
+                    nodes->contactY += push;
+                    nodes->flags |= ROPE_NODE_MOVED;
                 }
             }
-            r = MapTestPoint(s->x, s->y);
-            if (r) {
-                PUSH_DIR(d, s, r);
-                n = 8;
+            hit = MapTestPoint(nodes->x, nodes->y);
+            if (hit) {
+                /* the hook end is in a tile */
+                PUSH_DIRECTION(push, nodes, hit);
+                tries = 8;
                 do {
-                    s->y += d;
-                    s->contactY += d;
-                    if (!MapTestPoint(s->x, s->y)) {
+                    nodes->y += push;
+                    nodes->contactY += push;
+                    if (!MapTestPoint(nodes->x, nodes->y)) {
                         break;
                     }
-                } while (--n);
-                if (n == 0) {
+                } while (--tries);
+                if (tries == 0) {
                     return 1;
                 }
-                r = MapTestPoint(s->contactX, s->contactY);
-                if (r == 0) {
-                    int m;
+                hit = MapTestPoint(nodes->contactX, nodes->contactY);
+                if (hit == 0) {
+                    int state;
 
-                    s->contactX = s->x;
-                    s->contactY = s->y - d;
-                    m = o->ropeState & 0xFFF8;
-                    if (d >= 0) {
-                        o->ropeState = m | 6;
+                    nodes->contactX = nodes->x;
+                    nodes->contactY = nodes->y - push;
+                    state = player->ropeState & (u16)~ROPE_DIR_MASK;
+                    if (push >= 0) {
+                        player->ropeState = state | HOOK_UP;
                     } else {
-                        o->ropeState = m | 2;
+                        player->ropeState = state | HOOK_DOWN;
                     }
                 }
-                goto set_b;
+                goto set_attr;
             }
-            r = MapTestPoint(s->contactX, s->contactY);
-            if (r) {
-                goto set_b;
+            hit = MapTestPoint(nodes->contactX, nodes->contactY);
+            if (hit) {
+                goto set_attr;
             }
-            r = MapTestPoint(s->contactX, s->contactY + 1);
-            if (r) {
-                if (MapTestPoint(s->x, s->y + 1)) {
-                    goto release;
+            hit = MapTestPoint(nodes->contactX, nodes->contactY + 1);
+            if (hit) {
+                if (MapTestPoint(nodes->x, nodes->y + 1)) {
+                    goto let_go;
                 }
-                s->tileAttr = r;
-                s->y += 1;
-                s->contactY += 1;
-                goto probe;
+                nodes->tileAttr = hit;
+                nodes->y += 1;
+                nodes->contactY += 1;
+                goto follow_belt;
             }
-            r = MapTestPoint(s->contactX, s->contactY - 1);
-            if (r) {
-                if (MapTestPoint(s->x, s->y - 1)) {
-                    goto release;
+            hit = MapTestPoint(nodes->contactX, nodes->contactY - 1);
+            if (hit) {
+                if (MapTestPoint(nodes->x, nodes->y - 1)) {
+                    goto let_go;
                 }
-                s->tileAttr = r;
-                s->y -= 1;
-                s->contactY -= 1;
-                goto probe;
+                nodes->tileAttr = hit;
+                nodes->y -= 1;
+                nodes->contactY -= 1;
+                goto follow_belt;
             }
-            d = ((unsigned short)gTileAttrMoveY[s->tileAttr]);
-            if (d == 0) {
-                goto release;
+            /* no solid pixel within 1 pixel: look where the tile can have moved to */
+            push = gTileAttrMoveY[nodes->tileAttr];
+            if (push == 0) {
+                goto let_go;
             }
-            r = MapTestPoint(s->contactX, s->contactY + d * 2);
-            if (r && !MapTestPoint(s->x, s->y + d * 2)) {
-                s->tileAttr = r;
-                s->y += d * 2;
-                s->contactY += d * 2;
-                goto probe;
+            hit = MapTestPoint(nodes->contactX, nodes->contactY + push * 2);
+            if (hit && !MapTestPoint(nodes->x, nodes->y + push * 2)) {
+                nodes->tileAttr = hit;
+                nodes->y += push * 2;
+                nodes->contactY += push * 2;
+                goto follow_belt;
             }
-            r = MapTestPoint(s->x, s->y + d * 2);
-            if (r && !MapTestPoint(s->x, s->y + d)) {
-                int m;
+            hit = MapTestPoint(nodes->x, nodes->y + push * 2);
+            if (hit && !MapTestPoint(nodes->x, nodes->y + push)) {
+                int state;
 
-                s->y += d;
-                s->contactX = s->x;
-                s->contactY = s->y + d;
-                m = o->ropeState & 0xFF00;
-                if (d >= 0) {
-                    o->ropeState = m | 2;
+                nodes->y += push;
+                nodes->contactX = nodes->x;
+                nodes->contactY = nodes->y + push;
+                state = player->ropeState & 0xFF00;
+                if (push >= 0) {
+                    player->ropeState = state | HOOK_DOWN;
                 } else {
-                    o->ropeState = m | 6;
+                    player->ropeState = state | HOOK_UP;
                 }
-                goto set_b;
+                goto set_attr;
             }
-        release:
-            o->ropeState &= 0x9FFF;
-            a = (u8)s->flags << 2;
-            goto probe;
-        set_b:
-            s->tileAttr = r;
-        probe:
-            if (gTileAttrMoveX[s->tileAttr] != 0) {
-                u16 mode = o->ropeState;
+        let_go:
+            player->ropeState &= ~(ROPE_HOOKED | ROPE_FLYING);
+            angle = (u8)nodes->flags << 2;
+            goto follow_belt;
+        set_attr:
+            nodes->tileAttr = hit;
+        follow_belt:
+            if (gTileAttrMoveX[nodes->tileAttr] != 0) {
+                u16 state = player->ropeState;
 
-                if (mode & 1) {
-                    if (MapTestPoint(s->x + kDiagonalStepX[(mode & 6) >> 1], s->y + kDiagonalStepY[(mode & 6) >> 1])) {
-                        s->contactX = s->x + kDiagonalStepX[(mode & 6) >> 1];
-                        s->contactY = s->y + kDiagonalStepY[(mode & 6) >> 1];
+                if (state & 1) {
+                    if (MapTestPoint(nodes->x + kDiagonalStepX[(state & 6) >> 1],
+                            nodes->y + kDiagonalStepY[(state & 6) >> 1])) {
+                        nodes->contactX = nodes->x + kDiagonalStepX[(state & 6) >> 1];
+                        nodes->contactY = nodes->y + kDiagonalStepY[(state & 6) >> 1];
                     } else {
-                        s->x += kDiagonalStepX[(mode & 6) >> 1];
-                        s->y += kDiagonalStepY[(mode & 6) >> 1];
+                        nodes->x += kDiagonalStepX[(state & 6) >> 1];
+                        nodes->y += kDiagonalStepY[(state & 6) >> 1];
                     }
                 } else {
-                    k = gTileAttrMoveX[s->tileAttr];
-                    switch (mode & 6) {
-                    case 0:
+                    /* the hook goes along the belt: x0, y0 = its new contact point; dx, dy = into the tile */
+                    k = gTileAttrMoveX[nodes->tileAttr];
+                    switch (state & 6) {
+                    case HOOK_RIGHT:
                     default:
                         dx = 1;
                         dy = 0;
-                        x0 = s->contactX;
-                        y0 = s->contactY - k;
+                        x0 = nodes->contactX;
+                        y0 = nodes->contactY - k;
                         break;
-                    case 2:
+                    case HOOK_DOWN:
                         dx = 0;
                         dy = 1;
-                        x0 = s->contactX + k;
-                        y0 = s->contactY;
+                        x0 = nodes->contactX + k;
+                        y0 = nodes->contactY;
                         break;
-                    case 4:
+                    case HOOK_LEFT:
                         dx = -1;
                         dy = 0;
-                        x0 = s->contactX;
-                        y0 = s->contactY + k;
+                        x0 = nodes->contactX;
+                        y0 = nodes->contactY + k;
                         break;
-                    case 6:
+                    case HOOK_UP:
                         dx = 0;
                         dy = -1;
-                        x0 = s->contactX - k;
-                        y0 = s->contactY;
+                        x0 = nodes->contactX - k;
+                        y0 = nodes->contactY;
                         break;
                     }
-                    if ((u16)x0 < ((unsigned short)gMapPixelWidth)) {
+                    if ((u16)x0 < (u16)gMapPixelWidth) {
                         if ((u16)y0 >= (u16)gMapPixelHeight) {
-                            o->ropeState = (o->ropeState & 0x9FFF) | 0x100;
-                            a = (u8)s->flags << 2;
+                            player->ropeState = (player->ropeState & ~(ROPE_HOOKED | ROPE_FLYING)) | ROPE_NO_REHOOK;
+                            angle = (u8)nodes->flags << 2;
                         } else if (MapTestPoint(x0, y0)) {
+                            /* go back out of the tile, at most 2 pixels; deeper it is the next side of a belt */
                             x1 = x0 - dx;
                             y1 = y0 - dy;
                             if (MapTestPoint(x1, y1)) {
@@ -1252,175 +1125,186 @@ int RopeUpdateAnchors(Player *o, short a)
                                 y2 = y1 - dy;
                                 k = MapTestPoint(x2, y2);
                                 if (k) {
-                                    if (gTileAttrBeltSpeed[k & 0xFF] != 0 &&
-                                        (gTileAttrBeltSpeed[k & 0xFF] ^ gTileAttrBeltSpeed[s->tileAttr]) >= 0) {
-                                        s->contactX = x1;
-                                        s->contactY = y1;
-                                        s->flags ^= 0x1000;
+                                    if (gTileAttrBeltSpeed[TILE_HIT_ATTR(k)] != 0 &&
+                                        (gTileAttrBeltSpeed[TILE_HIT_ATTR(k)]
+                                            ^ gTileAttrBeltSpeed[nodes->tileAttr]) >= 0) {
+                                        nodes->contactX = x1;
+                                        nodes->contactY = y1;
+                                        nodes->flags ^= ROPE_NODE_BESIDE;
                                     }
                                 } else {
-                                    s->x = x2;
-                                    s->y = y2;
-                                    s->contactX = x1;
-                                    s->contactY = y1;
+                                    nodes->x = x2;
+                                    nodes->y = y2;
+                                    nodes->contactX = x1;
+                                    nodes->contactY = y1;
                                 }
                             } else {
-                                s->x = x1;
-                                s->y = y1;
-                                s->contactX = x0;
-                                s->contactY = y0;
+                                nodes->x = x1;
+                                nodes->y = y1;
+                                nodes->contactX = x0;
+                                nodes->contactY = y0;
                             }
                         } else {
+                            /* no belt here any more: around its end */
                             x2 = x0 + dx;
                             y2 = y0 + dy;
                             if (MapTestPoint(x2, y2)) {
-                                s->x = x0;
-                                s->y = y0;
-                                s->contactX = x2;
-                                s->contactY = y2;
+                                nodes->x = x0;
+                                nodes->y = y0;
+                                nodes->contactX = x2;
+                                nodes->contactY = y2;
                             } else {
-                                s->x = x0;
-                                s->y = y0;
-                                s->flags ^= 0x1000;
+                                nodes->x = x0;
+                                nodes->y = y0;
+                                nodes->flags ^= ROPE_NODE_BESIDE;
                             }
                         }
                     }
                 }
-                k = (s->contactY - s->y) & 3;
+                /* direction of the hook from its place beside the contact point: 0 right, 1 down, 2 left, 3 up */
+                k = (nodes->contactY - nodes->y) & 3;
                 if (k == 0) {
-                    k = (s->contactX - s->x) & 2;
+                    k = (nodes->contactX - nodes->x) & 2;
                 }
-                s->tileAttr = MapTestPoint(s->contactX, s->contactY);
-                o->ropeState = (o->ropeState & 0xFFF8) | (k << 1) | 0x400;
-                if (s->x != s->prevX || s->y != s->prevY) {
-                    s->flags |= 0x4000;
+                nodes->tileAttr = MapTestPoint(nodes->contactX, nodes->contactY);
+                player->ropeState = (player->ropeState & (u16)~ROPE_DIR_MASK) | (k << 1) | ROPE_ANCHOR_MOVED;
+                if (nodes->x != nodes->prevX || nodes->y != nodes->prevY) {
+                    nodes->flags |= ROPE_NODE_MOVED;
                 }
             }
         }
     }
 
-    for (k = o->ropeNodeCount; k > 0; k--) {
-        if (!((s + k)->flags & 0x8000)) {
+    /* the wrapped nodes, from the player to the lure; a pair is moved and removed together */
+    for (k = player->ropeNodeCount; k > 0; k--) {
+        if (!(nodes[k].flags & ROPE_NODE_WRAPPED)) {
             continue;
         }
-        if (((s + k - 1)->flags & 0x80C0) == 0x80C0) {
+        if (IS_PAIR(&nodes[k - 1])) {
             k--;
-            d = ((unsigned short)gTileAttrMoveY[(s + k)->tileAttr]);
-            if (d != 0 && ((((s + k)->y - (s + k)->contactY) + ((s + k + 1)->y - (s + k + 1)->contactY)) ^ d) & 0x8000) {
-                (s + k)->y += d;
-                (s + k + 1)->y += d;
-                (s + k + 1)->contactY = (s + k)->contactY += d;
-                (s + k)->flags |= 0x4000;
-                (s + k + 1)->flags |= 0x4000;
+            push = gTileAttrMoveY[nodes[k].tileAttr];
+            if (push != 0
+                && (((nodes[k].y - nodes[k].contactY) + (nodes[k + 1].y - nodes[k + 1].contactY)) ^ push) & 0x8000) {
+                nodes[k].y += push;
+                nodes[k + 1].y += push;
+                nodes[k + 1].contactY = nodes[k].contactY += push;
+                nodes[k].flags |= ROPE_NODE_MOVED;
+                nodes[k + 1].flags |= ROPE_NODE_MOVED;
             }
-            r = MapTestPoint((s + k)->x, (s + k)->y);
-            if (r || (r = MapTestPoint((s + k + 1)->x, (s + k + 1)->y))) {
-                PUSH_DIR(d, s + k, r);
+            hit = MapTestPoint(nodes[k].x, nodes[k].y);
+            if (hit || (hit = MapTestPoint(nodes[k + 1].x, nodes[k + 1].y))) {
+                PUSH_DIRECTION(push, &nodes[k], hit);
                 do {
-                    (s + k)->y += d;
-                    (s + k + 1)->y += d;
-                    (s + k + 1)->contactY = (s + k)->contactY += d;
-                    (s + k)->flags |= 0x4000;
-                    (s + k + 1)->flags |= 0x4000;
+                    nodes[k].y += push;
+                    nodes[k + 1].y += push;
+                    nodes[k + 1].contactY = nodes[k].contactY += push;
+                    nodes[k].flags |= ROPE_NODE_MOVED;
+                    nodes[k + 1].flags |= ROPE_NODE_MOVED;
                     if ((gRopeStepBudget_abs -= 4) <= 0) {
                         return -1;
                     }
-                } while (MapTestPoint((s + k)->x, (s + k)->y) || MapTestPoint((s + k + 1)->x, (s + k + 1)->y));
+                } while (MapTestPoint(nodes[k].x, nodes[k].y) || MapTestPoint(nodes[k + 1].x, nodes[k + 1].y));
             }
-            r = MapTestPoint((s + k)->contactX, (s + k)->contactY);
-            if (r == 0) {
-                n = o->ropeNodeCount -= 2;
-                (s + k)->x = (s + k + 2)->x;
-                (s + k)->y = (s + k + 2)->y;
-                (s + k)->prevX = (s + k + 1)->prevX;
-                (s + k)->prevY = (s + k + 1)->prevY;
-                (s + k)->flags = ((s + k + 2)->flags & 0xFFCF) | (((s + k)->flags & 0x2000) ? 0x30 : 0x20);
-                (s + k)->tileAttr = (s + k + 2)->tileAttr;
-                (s + k)->length = (s + k + 2)->length;
-                (s + k)->contactX = (s + k + 2)->contactX;
-                (s + k)->contactY = (s + k + 2)->contactY;
-                for (d = k + 1; d <= n + 1; d++) {
-                    *(s + d) = *(s + d + 2);
+            hit = MapTestPoint(nodes[k].contactX, nodes[k].contactY);
+            if (hit == 0) {
+                /* the corner is gone */
+                tries = player->ropeNodeCount -= 2;
+                nodes[k].x = nodes[k + 2].x;
+                nodes[k].y = nodes[k + 2].y;
+                nodes[k].prevX = nodes[k + 1].prevX;
+                nodes[k].prevY = nodes[k + 1].prevY;
+                nodes[k].flags = (nodes[k + 2].flags & (u16)~SIDE_MASK)
+                    | ((nodes[k].flags & ROPE_NODE_SIDE) ? SIDE_MASK : ROPE_NODE_SIDE_KNOWN);
+                nodes[k].tileAttr = nodes[k + 2].tileAttr;
+                nodes[k].length = nodes[k + 2].length;
+                nodes[k].contactX = nodes[k + 2].contactX;
+                nodes[k].contactY = nodes[k + 2].contactY;
+                for (push = k + 1; push <= tries + 1; push++) {
+                    nodes[push] = nodes[push + 2];
                 }
             } else {
-                (s + k)->tileAttr = (s + k + 1)->tileAttr = r;
+                nodes[k].tileAttr = nodes[k + 1].tileAttr = hit;
             }
         } else {
-            d = ((unsigned short)gTileAttrMoveY[(s + k)->tileAttr]);
-            if (d != 0 && ((s + k)->y == (s + k)->contactY || (((s + k)->y - (s + k)->contactY) ^ d) & 0x8000)) {
-                (s + k)->y += d;
-                (s + k)->contactY += d;
-                (s + k)->flags |= 0x4000;
+            push = gTileAttrMoveY[nodes[k].tileAttr];
+            if (push != 0
+                && (nodes[k].y == nodes[k].contactY || ((nodes[k].y - nodes[k].contactY) ^ push) & 0x8000)) {
+                nodes[k].y += push;
+                nodes[k].contactY += push;
+                nodes[k].flags |= ROPE_NODE_MOVED;
             }
-            r = MapTestPoint((s + k)->x, (s + k)->y);
-            if (r) {
-                PUSH_DIR(d, s + k, r);
+            hit = MapTestPoint(nodes[k].x, nodes[k].y);
+            if (hit) {
+                PUSH_DIRECTION(push, &nodes[k], hit);
                 do {
-                    (s + k)->y += d;
-                    (s + k)->contactY += d;
-                    (s + k)->flags |= 0x4000;
+                    nodes[k].y += push;
+                    nodes[k].contactY += push;
+                    nodes[k].flags |= ROPE_NODE_MOVED;
                     if ((gRopeStepBudget_abs -= 4) <= 0) {
                         return -1;
                     }
-                } while (MapTestPoint((s + k)->x, (s + k)->y));
+                } while (MapTestPoint(nodes[k].x, nodes[k].y));
             }
-            r = MapTestPoint((s + k)->contactX, (s + k)->contactY);
-            if (r == 0) {
-                n = o->ropeNodeCount -= 1;
-                (s + k)->x = (s + k + 1)->x;
-                (s + k)->y = (s + k + 1)->y;
-                (s + k)->prevX = (s + k + 1)->prevX;
-                (s + k)->prevY = (s + k + 1)->prevY;
-                (s + k)->flags = ((s + k + 1)->flags & 0xFFCF) | (((s + k)->flags & 0x2000) ? 0x30 : 0x20);
-                (s + k)->tileAttr = (s + k + 1)->tileAttr;
-                (s + k)->length = (s + k + 1)->length;
-                (s + k)->contactX = (s + k + 1)->contactX;
-                (s + k)->contactY = (s + k + 1)->contactY;
-                for (d = k + 1; d <= n + 1; d++) {
-                    *(s + d) = *(s + d + 1);
+            hit = MapTestPoint(nodes[k].contactX, nodes[k].contactY);
+            if (hit == 0) {
+                tries = player->ropeNodeCount -= 1;
+                nodes[k].x = nodes[k + 1].x;
+                nodes[k].y = nodes[k + 1].y;
+                nodes[k].prevX = nodes[k + 1].prevX;
+                nodes[k].prevY = nodes[k + 1].prevY;
+                nodes[k].flags = (nodes[k + 1].flags & (u16)~SIDE_MASK)
+                    | ((nodes[k].flags & ROPE_NODE_SIDE) ? SIDE_MASK : ROPE_NODE_SIDE_KNOWN);
+                nodes[k].tileAttr = nodes[k + 1].tileAttr;
+                nodes[k].length = nodes[k + 1].length;
+                nodes[k].contactX = nodes[k + 1].contactX;
+                nodes[k].contactY = nodes[k + 1].contactY;
+                for (push = k + 1; push <= tries + 1; push++) {
+                    nodes[push] = nodes[push + 1];
                 }
             } else {
-                (s + k)->tileAttr = r;
+                nodes[k].tileAttr = hit;
             }
         }
     }
 
-    if ((o->ropeState & 0xE000) == 0x8000) {
-        if (a & 0x8000) {
+    if ((player->ropeState & ROPE_PHASE_MASK) == ROPE_OUT) {
+        if (angle & 0x8000) {
+            /* free angle next to the last one: 0, -4, 4, -8, 8 ... */
             k = 0;
             do {
-                if (!RopeProbeLure((u16 *)s, s->flags + k, buf)) {
+                if (!RopeProbeLure((u16 *)nodes, nodes->flags + k, hitPos)) {
                     break;
                 }
                 if (k >= 0) {
-                    k = -k - 4;
+                    k = -k - LURE_ANGLE_STEP;
                 } else {
                     k = -k;
                 }
             } while (k != 0x80);
             if (k != 0x80) {
-                ang = s->flags + k;
-                f = ang & 0xFC;
-                s->flags = f | (s->flags & 0x5F00);
-                s[1].x = s->x + kLureOffsets[f >> 2][0];
-                s[1].y = s->y + kLureOffsets[f >> 2][1];
-                s[1].flags |= 0x4000;
+                lureAngle = nodes->flags + k;
+                newAngle = lureAngle & LURE_ANGLE_MASK;
+                nodes->flags = newAngle | (nodes->flags & LURE_KEEP_MASK);
+                nodes[1].x = nodes->x + kLureOffsets[newAngle >> 2][0];
+                nodes[1].y = nodes->y + kLureOffsets[newAngle >> 2][1];
+                nodes[1].flags |= ROPE_NODE_MOVED;
                 return 0;
             }
-            a = (u8)s->flags << 2;
-            if (a & 0x8000) {
+            angle = (u8)nodes->flags << 2;
+            if (angle & 0x8000) { /* never true: at most 0x3FC */
                 goto stuck;
             }
         }
-        x0 = s[1].x;
-        y0 = s[1].y;
+        x0 = nodes[1].x;
+        y0 = nodes[1].y;
         if (MapTestPoint(x0, y0)) {
-            if (RopeSegmentSide((RopeNode *)&s[1], x0, y0)) {
-                dx = s[1].prevY - s[2].prevY;
-                dy = s[2].prevX - s[1].prevX;
+            /* the line end is in a tile: move it at a right angle to the line, towards its last place */
+            if (RopeSegmentSide(&nodes[1], x0, y0)) {
+                dx = nodes[1].prevY - nodes[2].prevY;
+                dy = nodes[2].prevX - nodes[1].prevX;
             } else {
-                dx = s[2].prevY - s[1].prevY;
-                dy = s[1].prevX - s[2].prevX;
+                dx = nodes[2].prevY - nodes[1].prevY;
+                dy = nodes[1].prevX - nodes[2].prevX;
             }
             if (ABS(dx) >= ABS(dy)) {
                 dx = dx >= 0 ? 1 : -1;
@@ -1439,266 +1323,276 @@ int RopeUpdateAnchors(Player *o, short a)
             if (k >= 16) {
                 return 1;
             }
-            s[1].x = x1;
-            s[1].y = y1;
+            nodes[1].x = x1;
+            nodes[1].y = y1;
         }
-        k = ((a + 8) >> 2) & 0xFC;
-        c = s->flags;
-        if ((c & 0xFC) == k) {
-            short t = k - c;
+        k = ((angle + 8) >> 2) & LURE_ANGLE_MASK;
+        oldFlags = nodes->flags;
+        /* no effect: the low byte of difference is 0 to -3 here, so the inner condition is never true */
+        if ((oldFlags & LURE_ANGLE_MASK) == k) {
+            short difference = k - oldFlags;
 
-            if (((t + 0x20) & 0xFC) > 0x40) {
-                k = ((t & 0x80) ? c + 0x20 : c - 0x20) & 0xFC;
+            if (((difference + 0x20) & LURE_ANGLE_MASK) > 0x40) {
+                k = ((difference & 0x80) ? oldFlags + 0x20 : oldFlags - 0x20) & LURE_ANGLE_MASK;
             }
         }
-        s->flags = k | (s->flags & 0x5F00);
-        s->x = s[1].x - kLureOffsets[k >> 2][0];
-        s->y = s[1].y - kLureOffsets[k >> 2][1];
+        /* the line end pulls the lure */
+        nodes->flags = k | (nodes->flags & LURE_KEEP_MASK);
+        nodes->x = nodes[1].x - kLureOffsets[k >> 2][0];
+        nodes->y = nodes[1].y - kLureOffsets[k >> 2][1];
         return 0;
     }
 
-    f = MathAtan2(s[2].x - s->x, s[2].y - s->y);
-    bits = 0;
-    ang = s->flags & 0xFC;
-    st = ang - (((f - 0xF8) >> 2) & 0xFC);
-    if (st & 0x80) {
-        lim = -st & 0xFC;
+    /* MathAtan2 is not declared here: its real type (short) does not match. 0xF8: its angle 0 is up, that of the
+       lure is right; rounded to steps of 4 */
+    newAngle = MathAtan2(nodes[2].x - nodes->x, nodes[2].y - nodes->y);
+    lureFlags = 0;
+    lureAngle = nodes->flags & LURE_ANGLE_MASK;
+    turn = lureAngle - (((newAngle - 0xF8) >> 2) & LURE_ANGLE_MASK);
+    if (turn & 0x80) {
+        limit = -turn & LURE_ANGLE_MASK;
     } else {
-        lim = st & 0xFC;
+        limit = turn & LURE_ANGLE_MASK;
     }
-    if (lim > 12) {
-        lim = 12;
-        st = (st & 0x80) ? -12 : 12;
+    if (limit > LURE_TURN_MAX) {
+        limit = LURE_TURN_MAX;
+        turn = (turn & 0x80) ? -LURE_TURN_MAX : LURE_TURN_MAX;
     }
-    hit = RopeProbeLure((u16 *)s, ang, buf);
-    if (hit) {
-        short w, t;
+    lureHit = RopeProbeLure((u16 *)nodes, lureAngle, hitPos);
+    if (lureHit) {
+        /* the lure is in a tile: turn it out, away from the side that is hit */
+        short tileMove, move;
 
-        step = RopeSegmentSideInline(s, buf[0], buf[1]) < 0 ? -4 : 4;
-        if ((step ^ st) & 0x8000) {
-            lim = 0;
+        step = RopeSegmentSideInline(nodes, hitPos[0], hitPos[1]) < 0 ? -LURE_ANGLE_STEP : LURE_ANGLE_STEP;
+        if ((step ^ turn) & 0x8000) {
+            limit = 0;
         }
-        w = (u16)hit == 0xFFFF ? 0 : ((unsigned short)gTileAttrMoveY[hit & 0xFF]);
+        tileMove = (u16)lureHit == (u16)TILE_HIT_OUTSIDE ? 0 : gTileAttrMoveY[TILE_HIT_ATTR(lureHit)];
         for (;;) {
-            lim -= 4;
-            ang -= step;
-            k = RopeProbeLure((u16 *)s, ang, buf);
+            limit -= LURE_ANGLE_STEP;
+            lureAngle -= step;
+            k = RopeProbeLure((u16 *)nodes, lureAngle, hitPos);
             if (k == 0) {
                 break;
             }
-            t = k == -1 ? 0 : ((unsigned short)gTileAttrMoveY[k & 0xFF]);
-            if (lim < -0x100 || t != w) {
-                o->ropeState = (o->ropeState & 0x9FFF) | 0x200;
+            move = k == TILE_HIT_OUTSIDE ? 0 : gTileAttrMoveY[TILE_HIT_ATTR(k)];
+            /* a full turn without a free angle, or between tiles that move differently */
+            if (limit < -0x100 || move != tileMove) {
+                player->ropeState = (player->ropeState & ~(ROPE_HOOKED | ROPE_FLYING)) | ROPE_BREAK_WANTED;
                 return 1;
             }
         }
-        bits = step >= 0 ? -0x6000 : -0x8000;
+        lureFlags = step >= 0 ? ROPE_NODE_WRAPPED | ROPE_NODE_SIDE : ROPE_NODE_WRAPPED;
     }
-    if (lim > 0) {
-        ang -= st;
-        if (RopeProbeLure((u16 *)s, ang, NULL)) {
-            st = (st & 0x80) ? -4 : 4;
-            for (k = 0; k < 0x40; k++) {
-                ang += st;
-                if (!RopeProbeLure((u16 *)s, ang, NULL)) {
+    if (limit > 0) {
+        lureAngle -= turn;
+        if (RopeProbeLure((u16 *)nodes, lureAngle, NULL)) {
+            /* back until it is free */
+            turn = (turn & 0x80) ? -LURE_ANGLE_STEP : LURE_ANGLE_STEP;
+            for (k = 0; k < 0x100 / LURE_ANGLE_STEP; k++) {
+                lureAngle += turn;
+                if (!RopeProbeLure((u16 *)nodes, lureAngle, NULL)) {
                     break;
                 }
             }
-            if (k == 0x40) {
+            if (k == 0x100 / LURE_ANGLE_STEP) {
                 goto stuck;
             }
-            bits = st >= 0 ? -0x6000 : -0x8000;
+            lureFlags = turn >= 0 ? ROPE_NODE_WRAPPED | ROPE_NODE_SIDE : ROPE_NODE_WRAPPED;
         }
     }
-    f = ang & 0xFC;
-    s->flags = bits | (f | (s->flags & 0x5F00));
-    s[1].x = s->x + kLureOffsets[f >> 2][0];
-    s[1].y = s->y + kLureOffsets[f >> 2][1];
-    s[1].flags |= 0x4000;
+    newAngle = lureAngle & LURE_ANGLE_MASK;
+    nodes->flags = lureFlags | (newAngle | (nodes->flags & LURE_KEEP_MASK));
+    nodes[1].x = nodes->x + kLureOffsets[newAngle >> 2][0];
+    nodes[1].y = nodes->y + kLureOffsets[newAngle >> 2][1];
+    nodes[1].flags |= ROPE_NODE_MOVED;
     return 0;
 stuck:
     return 1;
 }
 
-int RopeSegmentSideUnused(RopeNode *s, int x, int y)
-{
-    short yy;
-    short px;
-    short py;
-    short idx;
+/* The same as RopeSegmentSide; not called. */
+int RopeSegmentSideUnused(RopeNode *node, int x, int y) {
+    short testY;
+    short pointX;
+    short pointY;
+    short tile;
     int a;
     int b;
-    int r;
+    int side;
 
-    px = x;
-    py = y;
-    yy = y;
-    if ((u16)py >= (u16)gMapPixelHeight) {
-        if (py < 0) {
-            yy = 0;
+    pointX = x;
+    pointY = y;
+    testY = y;
+    if ((u16)pointY >= (u16)gMapPixelHeight) {
+        if (pointY < 0) {
+            testY = 0;
         } else {
-            yy = gMapPixelHeight - 1;
+            testY = gMapPixelHeight - 1;
         }
     }
-    idx = ((unsigned short)gMapWidth) * (yy >> 3) + ((short)x >> 3);
-    if (gMapShapes[idx]) {
-        py -= ((unsigned short)gTileAttrMoveY[gMapAttrs[idx]]);
+    tile = gMapWidth * (testY >> 3) + ((short)x >> 3);
+    if (gMapShapes[tile]) {
+        pointY -= gTileAttrMoveY[gMapAttrs[tile]];
     }
-    a = (py - s->prevY) * (s[1].prevX - s->prevX);
-    b = (px - s->prevX) * (s[1].prevY - s->prevY);
-    r = 0;
+    a = (pointY - node->prevY) * (node[1].prevX - node->prevX);
+    b = (pointX - node->prevX) * (node[1].prevY - node->prevY);
+    side = 0;
     if (a - b < 0) {
-        r = -1;
+        side = -1;
     }
-    return r;
+    return side;
 }
 
+/* Defined here: reached through $gp */
 short gMapHeight;
 u8 *gMapShapesBuffer;
 u8 *gMapAttrsBuffer;
 u8 *gMapShapesBelow;
 u8 *gMapShapesAbove;
 
-/* Line-of-sight tile walk; dx doubles as the step counter. */
-short MapTraceLine(short x0, short y0, short x1, short y1, short *out)
-{
-    short fx, fy;
-    short cx, cy;
-    short sx, sy;
-    short dx, dy;
-    short stride;
-    short err;
-    short maj, mn;
+/* Walks along the line from (x0, y0) to (x1, y1) pixel by pixel (Bresenham) through
+   the tile shapes; above and below the map the border row counts. Returns 1 at the
+   first solid pixel, with its position in out[0] and out[1] and shape << 8 |
+   attribute in out[2]. Returns 0 if there is none or an end is beside the map. */
+short MapTraceLine(short x0, short y0, short x1, short y1, short *out) {
+    short bitX, bitY; /* pixel in the tile */
+    short tileX, tileY;
+    short stepX, stepY;
+    short dx, dy; /* dx is also the counter of the pixels */
+    short stride; /* to the tile in the next row in the direction of the line */
+    short error;
+    short major, minor;
     int mask;
-    short flag;
-    u8 *p;
-    u8 *q;
+    short tileChanged;
+    u8 *tile;
+    u8 *column;
 
-    if ((u16)x0 >= ((unsigned short)gMapPixelWidth) || (u16)x1 >= ((unsigned short)gMapPixelWidth)) {
+    if ((u16)x0 >= (u16)gMapPixelWidth || (u16)x1 >= (u16)gMapPixelWidth) {
         return 0;
     }
-    cx = x0 >> 3;
-    cy = y0 >> 3;
-    fx = x0 & 7;
-    fy = y0 & 7;
-    if ((u16)cy >= ((unsigned short)gMapHeight)) {
-        if (cy < 0) {
-            p = gMapShapesAbove + cx;
+    tileX = x0 >> 3;
+    tileY = y0 >> 3;
+    bitX = x0 & 7;
+    bitY = y0 & 7;
+    if ((u16)tileY >= (u16)gMapHeight) {
+        if (tileY < 0) {
+            tile = gMapShapesAbove + tileX;
         } else {
-            p = gMapShapesBelow + cx;
+            tile = gMapShapesBelow + tileX;
         }
     } else {
-        p = gMapShapes + cy * (short)((unsigned short)gMapWidth) + cx;
+        tile = gMapShapes + tileY * gMapWidth + tileX;
     }
     if (x0 <= x1) {
-        sx = 1;
+        stepX = 1;
         dx = x1 - x0;
     } else {
-        sx = -1;
+        stepX = -1;
         dx = x0 - x1;
     }
     if (y0 <= y1) {
-        sy = 1;
-        stride = ((unsigned short)gMapWidth);
+        stepY = 1;
+        stride = gMapWidth;
         dy = y1 - y0;
     } else {
-        sy = -1;
+        stepY = -1;
         dy = y0 - y1;
-        stride = -((unsigned short)gMapWidth);
+        stride = -gMapWidth;
     }
     if (dx > dy) {
-        mn = dy;
-        maj = dx;
-        err = maj / 2;
-        mask = 1 << fy;
-        flag = 0;
-        q = &kTileColumnMasks[*p][fx];
-        for (dx = maj + 1; dx != 0; dx--) {
-            if (*q & mask) {
-                out[0] = fx + cx * 8;
-                out[1] = fy + cy * 8;
-                out[2] = p[gMapAttrsBuffer - gMapShapesBuffer] | (*p << 8);
+        minor = dy;
+        major = dx;
+        error = major / 2;
+        mask = 1 << bitY;
+        tileChanged = 0;
+        column = &kTileColumnMasks[*tile][bitX];
+        for (dx = major + 1; dx != 0; dx--) {
+            if (*column & mask) {
+                out[0] = bitX + tileX * 8;
+                out[1] = bitY + tileY * 8;
+                out[2] = tile[gMapAttrsBuffer - gMapShapesBuffer] | (*tile << 8);
                 return 1;
             }
-            err -= mn;
-            if (err < 0) {
-                err += maj;
-                fy += sy;
-                if ((u16)fy >= 8) {
-                    fy &= 7;
-                    cy += sy;
-                    p += stride;
-                    if ((u16)cy >= ((unsigned short)gMapHeight)) {
-                        if (cy < 0) {
-                            p = gMapShapesAbove + cx;
+            error -= minor;
+            if (error < 0) {
+                error += major;
+                bitY += stepY;
+                if ((u16)bitY >= 8) {
+                    bitY &= 7;
+                    tileY += stepY;
+                    tile += stride;
+                    if ((u16)tileY >= (u16)gMapHeight) {
+                        if (tileY < 0) {
+                            tile = gMapShapesAbove + tileX;
                         } else {
-                            p = gMapShapesBelow + cx;
+                            tile = gMapShapesBelow + tileX;
                         }
                     }
-                    flag = 1;
+                    tileChanged = 1;
                 }
-                mask = 1 << fy;
+                mask = 1 << bitY;
             }
-            fx += sx;
-            if ((u16)fx >= 8) {
-                fx &= 7;
-                cx += sx;
-                p += sx;
-                flag = 1;
+            bitX += stepX;
+            if ((u16)bitX >= 8) {
+                bitX &= 7;
+                tileX += stepX;
+                tile += stepX;
+                tileChanged = 1;
             } else {
-                q += sx;
+                column += stepX;
             }
-            if (flag) {
-                flag = 0;
-                q = &kTileColumnMasks[*p][fx];
+            if (tileChanged) {
+                tileChanged = 0;
+                column = &kTileColumnMasks[*tile][bitX];
             }
         }
         return 0;
     } else {
-        mn = dx;
-        maj = dy;
-        err = maj / 2;
-        mask = 1 << fy;
-        flag = 0;
-        q = &kTileColumnMasks[*p][fx];
-        for (dx = maj + 1; dx != 0; dx--) {
-            if (*q & mask) {
-                out[0] = fx + cx * 8;
-                out[1] = fy + cy * 8;
-                out[2] = p[gMapAttrsBuffer - gMapShapesBuffer] | (*p << 8);
+        minor = dx;
+        major = dy;
+        error = major / 2;
+        mask = 1 << bitY;
+        tileChanged = 0;
+        column = &kTileColumnMasks[*tile][bitX];
+        for (dx = major + 1; dx != 0; dx--) {
+            if (*column & mask) {
+                out[0] = bitX + tileX * 8;
+                out[1] = bitY + tileY * 8;
+                out[2] = tile[gMapAttrsBuffer - gMapShapesBuffer] | (*tile << 8);
                 return 1;
             }
-            err -= mn;
-            if (err < 0) {
-                err += maj;
-                fx += sx;
-                if ((u16)fx >= 8) {
-                    fx &= 7;
-                    cx += sx;
-                    p += sx;
-                    flag = 1;
+            error -= minor;
+            if (error < 0) {
+                error += major;
+                bitX += stepX;
+                if ((u16)bitX >= 8) {
+                    bitX &= 7;
+                    tileX += stepX;
+                    tile += stepX;
+                    tileChanged = 1;
                 } else {
-                    q += sx;
+                    column += stepX;
                 }
             }
-            fy += sy;
-            if ((u16)fy >= 8) {
-                fy &= 7;
-                cy += sy;
-                p += stride;
-                if ((u16)cy >= ((unsigned short)gMapHeight)) {
-                    if (cy < 0) {
-                        p = gMapShapesAbove + cx;
+            bitY += stepY;
+            if ((u16)bitY >= 8) {
+                bitY &= 7;
+                tileY += stepY;
+                tile += stride;
+                if ((u16)tileY >= (u16)gMapHeight) {
+                    if (tileY < 0) {
+                        tile = gMapShapesAbove + tileX;
                     } else {
-                        p = gMapShapesBelow + cx;
+                        tile = gMapShapesBelow + tileX;
                     }
                 }
-                flag = 1;
+                tileChanged = 1;
             }
-            mask = 1 << fy;
-            if (flag) {
-                flag = 0;
-                q = &kTileColumnMasks[*p][fx];
+            mask = 1 << bitY;
+            if (tileChanged) {
+                tileChanged = 0;
+                column = &kTileColumnMasks[*tile][bitX];
             }
         }
     }

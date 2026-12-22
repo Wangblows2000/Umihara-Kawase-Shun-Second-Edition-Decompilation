@@ -1,217 +1,186 @@
+/* Name entry window and message boxes of the menus as character maps, and the memory card
+   operations that show messages. */
 #include "common.h"
 #include "game/menu.h"
+#include "game/replay.h"
 #include "game/save.h"
-#include "game/stage.h"
 
+/* Defined here: reached through $gp */
 short gNameEntryArea;
 short gNameEntryResult;
 short gNameEntryBlocks;
-
-unsigned char kDialogDeleteDone[1][6];
-
+u_char kDialogDeleteDone[1][6];
 short gMenuBlinkTimer;
-
 short gNameEntryClosed;
 short gNameCursor;
 short gNameGridColumn;
 short gNameGridRow;
 short gNameGridScroll;
+short gMenuCardFile;
+short gCardListShowBlocks;
 
-void MenuBuildNameEntry(short n, unsigned short *dst) {
+/* Window for the name of a replay: name, size, area icon and the visible part of the character grid. */
+void MenuBuildNameEntry(short hiddenRows, u_short *dst) {
     short name[12];
-    short buf[8][16];
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
-    short v;
-    short r;
+    short blocks;
+    short rest;
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = 0;
-        }
-    }
-    MenuPutFrame(&buf[0][0], 16, 8, 1);
-    MenuPutString(kTextNameTitle, &buf[0][1]);
-    for (i = 0; i != 9; i++) {
+    MENU_MAP_FILL(map, i, j, MENU_CELL_EMPTY);
+    MenuPutFrame(&map[0][0], MENU_MAP_WIDTH, MENU_MAP_HEIGHT, MENU_CLUT_TEXT);
+    MenuPutString(kTextNameTitle, &map[0][1]);
+    for (i = 0; i != MENU_NAME_TEXT_LENGTH + 1; i++) {
         if (gNameEntryText[i] != 0) {
-            name[i] = gNameEntryText[i] | 0x100;
+            name[i] = gNameEntryText[i] | TEXT_CLUT(MENU_CLUT_TEXT);
         } else {
             name[i] = 0;
         }
     }
     if (gNameEntryClosed == 0) {
-        if ((gNameGridColumn == 13) & (gNameGridRow == 0) & (gNameGridScroll == 0)) {
-            if (gMenuBlinkTimer & 8) {
-                MenuPutString(name, &buf[1][2]);
+        if ((gNameGridColumn == NAME_GRID_END) & (gNameGridRow == 0) & (gNameGridScroll == 0)) {
+            if (gMenuBlinkTimer & MENU_BLINK_ON) {
+                MenuPutString(name, &map[1][2]);
             }
         } else {
-            MenuPutString(name, &buf[1][2]);
-            if (gMenuBlinkTimer & 8) {
-                buf[1][gNameCursor + 2] = 0x5CE;
+            MenuPutString(name, &map[1][2]);
+            if (gMenuBlinkTimer & MENU_BLINK_ON) {
+                map[1][gNameCursor + 2] = MENU_CHR_BOX | TEXT_CLUT(MENU_CLUT_BOX);
             }
         }
     } else {
-        MenuPutString(name, &buf[1][2]);
+        MenuPutString(name, &map[1][2]);
     }
-    v = gNameEntryBlocks;
-    r = v % 100;
-    buf[1][13] = r % 10 + 0x510;
-    if (v >= 10) {
-        buf[1][12] = r / 10 + 0x510;
+    blocks = gNameEntryBlocks;
+    rest = blocks % 100;
+    map[1][13] = rest % 10 + (TEXT_DIGIT | TEXT_CLUT(MENU_CLUT_BOX));
+    if (blocks >= 10) {
+        map[1][12] = rest / 10 + (TEXT_DIGIT | TEXT_CLUT(MENU_CLUT_BOX));
     }
-    if (v >= 100) {
-        buf[1][11] = v / 100 + 0x510;
+    if (blocks >= 100) {
+        map[1][11] = blocks / 100 + (TEXT_DIGIT | TEXT_CLUT(MENU_CLUT_BOX));
     }
-    if (gNameEntryResult == 0) {
-        buf[1][14] = (gNameEntryArea + 0xD0) | 0x100;
-    }
-    if (gNameEntryResult == 1) {
-        buf[1][14] = (gNameEntryArea + 0xD0) | 0x200;
-    }
-    if (gNameEntryResult == 2) {
-        buf[1][14] = (gNameEntryArea + 0xD0) | 0x300;
-    }
-    for (i = 0; i != 5; i++) {
-        for (j = 0; j != 14; j++) {
-            buf[i + 2][j + 1] = kNameGridChars[i + gNameGridScroll][j] + 0x100;
+    MENU_PUT_AREA_ICON(map[1][14], gNameEntryArea, gNameEntryResult);
+    for (i = 0; i != NAME_GRID_VISIBLE_ROWS; i++) {
+        for (j = 0; j != NAME_GRID_COLUMNS; j++) {
+            map[i + 2][j + 1] = kNameGridChars[i + gNameGridScroll][j] + TEXT_CLUT(MENU_CLUT_TEXT);
         }
     }
-    if (gMenuBlinkTimer & 8) {
-        buf[gNameGridRow + 2][gNameGridColumn + 1] = 0x5CE;
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[gNameGridRow + 2][gNameGridColumn + 1] = MENU_CHR_BOX | TEXT_CLUT(MENU_CLUT_BOX);
     }
     if (gNameGridScroll > 0) {
-        buf[1][1] = 0x1C8;
+        map[1][1] = MENU_CHR_ARROW_UP | TEXT_CLUT(MENU_CLUT_TEXT);
     }
-    if (gNameGridScroll + 5 < 8) {
-        buf[7][1] = 0x1C9;
+    if (gNameGridScroll + NAME_GRID_VISIBLE_ROWS < NAME_GRID_ROWS) {
+        map[7][1] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_TEXT);
     }
-    for (i = 0; i != 8 - n; i++) {
-        for (j = 0; j != 16; j++) {
-            *dst++ = buf[i][j];
-        }
-    }
+    MENU_MAP_COPY_WINDOW(dst, map, i, j, hiddenRows);
 }
 
-void DialogBuildSaveConfirm(short n, unsigned short *dst) {
-    short buf[8][16];
-    short i, j;
-    short v;
-    short r;
+/* Message boxes. Each function puts its text, the frame and a blinking arrow into a map and copies the box
+   to dst. closed: columns hidden on both sides, the frame is drawn around the visible part. */
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
-    }
-    for (i = 0; i != 4; i++) {
-        for (j = 0; j != 14; j++) {
-            buf[i + 2][j + 1] = kDialogSaveConfirm[i][j] | 0x100;
-        }
-    }
-    for (i = 0; i != 8; i++) {
+/* "Save <name> to the memory card": name, size and area icon of the replay stand over the question. */
+void DialogBuildSaveConfirm(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
+    short i, j;
+    short blocks;
+    short rest;
+
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 2, 1, kDialogSaveConfirm, 4, 14);
+    for (i = 0; i != CARD_NAME_LENGTH; i++) {
         if (gNameEntryText[i] == 0) {
             break;
         }
-        buf[2][i + 2] = gNameEntryText[i] | 0x100;
+        map[2][i + 2] = gNameEntryText[i] | TEXT_CLUT(MENU_CLUT_TEXT);
     }
-    v = gNameEntryBlocks;
-    r = v % 100;
-    buf[5][4] = 0x5D5;
-    buf[2][13] = r % 10 + 0x510;
-    if (v >= 10) {
-        buf[2][12] = r / 10 + 0x510;
+    blocks = gNameEntryBlocks;
+    rest = blocks % 100;
+    map[5][4] = MENU_CHR_CANCEL_BUTTON | TEXT_CLUT(MENU_CLUT_BOX);
+    map[2][13] = rest % 10 + (TEXT_DIGIT | TEXT_CLUT(MENU_CLUT_BOX));
+    if (blocks >= 10) {
+        map[2][12] = rest / 10 + (TEXT_DIGIT | TEXT_CLUT(MENU_CLUT_BOX));
     }
-    if (v >= 100) {
-        buf[2][11] = v / 100 + 0x510;
+    if (blocks >= 100) {
+        map[2][11] = blocks / 100 + (TEXT_DIGIT | TEXT_CLUT(MENU_CLUT_BOX));
     }
-    if (gNameEntryResult == 0) {
-        buf[2][14] = (gNameEntryArea + 0xD0) | 0x100;
+    MENU_PUT_AREA_ICON(map[2][14], gNameEntryArea, gNameEntryResult);
+    MenuPutFrame(&map[1][closed], (8 - closed) * 2, 6, MENU_CLUT_BOX);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[6][14] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_BOX);
     }
-    if (gNameEntryResult == 1) {
-        buf[2][14] = (gNameEntryArea + 0xD0) | 0x200;
-    }
-    if (gNameEntryResult == 2) {
-        buf[2][14] = (gNameEntryArea + 0xD0) | 0x300;
-    }
-    MenuPutFrame(&buf[1][n], (8 - n) * 2, 6, 5);
-    if (gMenuBlinkTimer & 8) {
-        buf[6][14] = 0x5C9;
-    }
-    dst += n + 16;
-    for (i = 1; i != 7; i++) {
-        for (j = n; j != (8 - n) * 2 + n; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (8 - n) * 2 - 16;
-    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 1, 6, 0, 8);
 }
 
-void DialogBuildRenameConfirm(short n, unsigned short *dst) {
-    short buf[8][16];
+/* "Change <old name> to <new name>". The loop over the text reads two columns too many (the start of the next
+   row or the bytes behind the table); they fall on the columns of the frame, so they are never visible. */
+void DialogBuildRenameConfirm(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
 
-    for (i = 0; i < 0x80; i++) {
-        ((short *)buf)[i] = -1;
+    for (i = 0; i < MENU_MAP_HEIGHT * MENU_MAP_WIDTH; i++) {
+        ((short *)map)[i] = MENU_CELL_UNSET;
     }
     for (i = 0; i < 4; i++) {
         for (j = 0; j < 16; j++) {
-            buf[i + 2][j + 1] = kDialogRenameConfirm[i][j] | 0x100;
+            map[i + 2][j + 1] = kDialogRenameConfirm[i][j] | TEXT_CLUT(MENU_CLUT_TEXT);
         }
     }
-    buf[5][4] = 0x5D5;
-    for (i = 0; i < 8; i++) {
+    map[5][4] = MENU_CHR_CANCEL_BUTTON | TEXT_CLUT(MENU_CLUT_BOX);
+    for (i = 0; i < CARD_NAME_LENGTH; i++) {
         if (gNameEntryOldText[i] == 0) {
             break;
         }
-        buf[2][i + 2] = gNameEntryOldText[i] | 0x100;
+        map[2][i + 2] = gNameEntryOldText[i] | TEXT_CLUT(MENU_CLUT_TEXT);
     }
-    for (i = 0; i < 8; i++) {
+    for (i = 0; i < CARD_NAME_LENGTH; i++) {
         if (gNameEntryText[i] == 0) {
             break;
         }
-        buf[3][i + 2] = gNameEntryText[i] | 0x100;
+        map[3][i + 2] = gNameEntryText[i] | TEXT_CLUT(MENU_CLUT_TEXT);
     }
-    MenuPutFrame(&buf[1][n], (8 - n) * 2, 6, 5);
-    if (gMenuBlinkTimer & 8) {
-        buf[6][14] = 0x5C9;
+    MenuPutFrame(&map[1][closed], (8 - closed) * 2, 6, MENU_CLUT_BOX);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[6][14] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_BOX);
     }
-    dst += n + 16;
-    for (i = 1; i != 7; i++) {
-        for (j = n; j != (8 - n) * 2 + n; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (8 - n) * 2 - 16;
-    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 1, 6, 0, 8);
 }
 
-int ReplaySaveWithDialogs(short arg) {
-    short r;
+/* The three functions below run a card operation with its messages: 0 = done, -1 = not.
+   A card without format is formatted after a question, then the loop starts again. */
+
+/* Saves a replay of the memory (0 = newest) under the name gNameEntryText. */
+int ReplaySaveWithDialogs(short replayIndex) {
+    short answer;
 
     while (1) {
         switch (CardRefresh()) {
-        case 0:
-            switch (CardSaveReplay(&gNameEntryText, arg)) {
-            case 0:
+        case CARD_READY:
+            switch (CardSaveReplay(gNameEntryText, replayIndex)) {
+            case CARD_SAVE_OK:
                 DialogShowSaveDone();
                 return 0;
-            case 1:
+            case CARD_SAVE_FULL:
                 DialogShowCardFull();
                 return -1;
             default:
                 DialogShowSaveFailed();
                 return -1;
             }
-        case 1:
+        case CARD_NONE:
             DialogShowNoCard();
             return -1;
-        case 2:
+        case CARD_ERROR:
             DialogShowCardBroken();
             return -1;
-        case 4:
-            r = DialogConfirmFormat();
-            if (r == -1) {
+        case CARD_UNFORMATTED:
+            answer = DialogConfirmFormat();
+            if (answer == -1) {
                 return -1;
             }
-            if (r != 0) {
+            if (answer != 0) {
                 break;
             }
             if ((short)CardFormat() == 0) {
@@ -224,66 +193,68 @@ int ReplaySaveWithDialogs(short arg) {
     }
 }
 
+/* Loads the system file: records of the stages and ranking. Offers no formatting. */
 int GameDataLoadWithDialogs(void) {
     while (1) {
         switch (CardRefresh()) {
-        case 0:
+        case CARD_READY:
             switch (CardLoadSystem()) {
-            case 0:
+            case CARD_LOAD_OK:
                 DialogShowLoadDone();
                 return 0;
-            case 3:
+            case CARD_LOAD_NO_FILE:
                 DialogShowFileNotFound();
                 return -1;
-            case 4:
+            case CARD_LOAD_BAD_DATA:
                 DialogShowFileBroken();
                 return -1;
             default:
                 DialogShowLoadFailed();
                 return -1;
             }
-        case 1:
+        case CARD_NONE:
             DialogShowNoCard();
             return -1;
-        case 2:
+        case CARD_ERROR:
             DialogShowCardBroken();
             return -1;
-        case 4:
+        case CARD_UNFORMATTED:
             DialogShowCardUnformatted();
             return -1;
         }
     }
 }
 
+/* Saves the system file. */
 int GameDataSaveWithDialogs(void) {
-    short r;
+    short answer;
 
     while (1) {
         switch (CardRefresh()) {
-        case 0:
+        case CARD_READY:
             switch (CardSaveSystem()) {
-            case 0:
+            case CARD_SAVE_OK:
                 DialogShowSaveDone();
                 return 0;
-            case 1:
+            case CARD_SAVE_FULL:
                 DialogShowCardFull();
                 return -1;
             default:
                 DialogShowSaveFailed();
                 return -1;
             }
-        case 1:
+        case CARD_NONE:
             DialogShowNoCard();
             return -1;
-        case 2:
+        case CARD_ERROR:
             DialogShowCardBroken();
             return -1;
-        case 4:
-            r = DialogConfirmFormat();
-            if (r == -1) {
+        case CARD_UNFORMATTED:
+            answer = DialogConfirmFormat();
+            if (answer == -1) {
                 return -1;
             }
-            if (r != 0) {
+            if (answer != 0) {
                 break;
             }
             if ((short)CardFormat() == 0) {
@@ -296,517 +267,253 @@ int GameDataSaveWithDialogs(void) {
     }
 }
 
-void DialogBuildLoadDone(short n, unsigned short *dst) {
-    short buf[8][16];
+void DialogBuildLoadDone(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 4, 3, kDialogLoadDone, 1, 10);
+    MenuPutFrame(&map[3][closed + 2], (6 - closed) * 2, 3, MENU_CLUT_BOX);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[5][12] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_BOX);
     }
-    for (i = 0; i != 1; i++) {
-        for (j = 0; j != 10; j++) {
-            buf[i + 4][j + 3] = kDialogLoadDone[i][j] | 0x100;
-        }
-    }
-    MenuPutFrame(&buf[3][n + 2], (6 - n) * 2, 3, 5);
-    if (gMenuBlinkTimer & 8) {
-        buf[5][12] = 0x5C9;
-    }
-    dst += n + 2 + 48;
-    for (i = 3; i != 6; i++) {
-        for (j = n + 2; j != (6 - n) * 2 + n + 2; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (6 - n) * 2 - 16;
-    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 3, 3, 2, 6);
 }
 
-void DialogBuildLoadFailed(short n, unsigned short *dst) {
-    short buf[8][16];
+void DialogBuildLoadFailed(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 4, 2, kDialogLoadFailed, 2, 12);
+    MenuPutFrame(&map[3][closed + 1], (7 - closed) * 2, 4, MENU_CLUT_BOX);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[6][13] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_BOX);
     }
-    for (i = 0; i != 2; i++) {
-        for (j = 0; j != 12; j++) {
-            buf[i + 4][j + 2] = kDialogLoadFailed[i][j] | 0x100;
-        }
-    }
-    MenuPutFrame(&buf[3][n + 1], (7 - n) * 2, 4, 5);
-    if (gMenuBlinkTimer & 8) {
-        buf[6][13] = 0x5C9;
-    }
-    dst += n + 1 + 48;
-    for (i = 3; i != 7; i++) {
-        for (j = n + 1; j != (7 - n) * 2 + n + 1; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (7 - n) * 2 - 16;
-    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 3, 4, 1, 7);
 }
 
-void DialogBuildFileNotFound(short n, unsigned short *dst) {
-    short buf[8][16];
+void DialogBuildFileNotFound(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 4, 1, kDialogFileNotFound, 1, 14);
+    MenuPutFrame(&map[3][closed], (8 - closed) * 2, 3, MENU_CLUT_BOX);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[5][14] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_BOX);
     }
-    for (i = 0; i != 1; i++) {
-        for (j = 0; j != 14; j++) {
-            buf[i + 4][j + 1] = kDialogFileNotFound[i][j] | 0x100;
-        }
-    }
-    MenuPutFrame(&buf[3][n], (8 - n) * 2, 3, 5);
-    if (gMenuBlinkTimer & 8) {
-        buf[5][14] = 0x5C9;
-    }
-    dst += n + 48;
-    for (i = 3; i != 6; i++) {
-        for (j = n; j != (8 - n) * 2 + n; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (8 - n) * 2 - 16;
-    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 3, 3, 0, 8);
 }
 
-void DialogBuildFileBroken(short n, unsigned short *dst) {
-    short buf[8][16];
+void DialogBuildFileBroken(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 4, 1, kDialogFileBroken, 1, 14);
+    MenuPutFrame(&map[3][closed], (8 - closed) * 2, 3, MENU_CLUT_BOX);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[5][14] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_BOX);
     }
-    for (i = 0; i != 1; i++) {
-        for (j = 0; j != 14; j++) {
-            buf[i + 4][j + 1] = kDialogFileBroken[i][j] | 0x100;
-        }
-    }
-    MenuPutFrame(&buf[3][n], (8 - n) * 2, 3, 5);
-    if (gMenuBlinkTimer & 8) {
-        buf[5][14] = 0x5C9;
-    }
-    dst += n + 48;
-    for (i = 3; i != 6; i++) {
-        for (j = n; j != (8 - n) * 2 + n; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (8 - n) * 2 - 16;
-    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 3, 3, 0, 8);
 }
 
-void DialogBuildSaveDone(short n, unsigned short *dst) {
-    short buf[8][16];
+void DialogBuildSaveDone(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 4, 3, kDialogSaveDone, 1, 10);
+    MenuPutFrame(&map[3][closed + 2], (6 - closed) * 2, 3, MENU_CLUT_BOX);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[5][12] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_BOX);
     }
-    for (i = 0; i != 1; i++) {
-        for (j = 0; j != 10; j++) {
-            buf[i + 4][j + 3] = kDialogSaveDone[i][j] | 0x100;
-        }
-    }
-    MenuPutFrame(&buf[3][n + 2], (6 - n) * 2, 3, 5);
-    if (gMenuBlinkTimer & 8) {
-        buf[5][12] = 0x5C9;
-    }
-    dst += n + 2 + 48;
-    for (i = 3; i != 6; i++) {
-        for (j = n + 2; j != (6 - n) * 2 + n + 2; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (6 - n) * 2 - 16;
-    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 3, 3, 2, 6);
 }
 
-void DialogBuildSaveFailed(short n, unsigned short *dst) {
-    short buf[8][16];
+void DialogBuildSaveFailed(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 3, 2, kDialogSaveFailed, 2, 12);
+    MenuPutFrame(&map[2][closed + 1], (7 - closed) * 2, 4, MENU_CLUT_BOX);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[5][13] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_BOX);
     }
-    for (i = 0; i != 2; i++) {
-        for (j = 0; j != 12; j++) {
-            buf[i + 3][j + 2] = kDialogSaveFailed[i][j] | 0x100;
-        }
-    }
-    MenuPutFrame(&buf[2][n + 1], (7 - n) * 2, 4, 5);
-    if (gMenuBlinkTimer & 8) {
-        buf[5][13] = 0x5C9;
-    }
-    dst += n + 1 + 32;
-    for (i = 2; i != 6; i++) {
-        for (j = n + 1; j != (7 - n) * 2 + n + 1; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (7 - n) * 2 - 16;
-    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 2, 4, 1, 7);
 }
 
-void DialogBuildNoCard(short n, unsigned short *dst) {
-    short buf[8][16];
+void DialogBuildNoCard(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 4, 2, kDialogNoCard, 2, 12);
+    MenuPutFrame(&map[3][closed + 1], (7 - closed) * 2, 4, MENU_CLUT_BOX);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[6][13] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_BOX);
     }
-    for (i = 0; i != 2; i++) {
-        for (j = 0; j != 12; j++) {
-            buf[i + 4][j + 2] = kDialogNoCard[i][j] | 0x100;
-        }
-    }
-    MenuPutFrame(&buf[3][n + 1], (7 - n) * 2, 4, 5);
-    if (gMenuBlinkTimer & 8) {
-        buf[6][13] = 0x5C9;
-    }
-    dst += n + 1 + 48;
-    for (i = 3; i != 7; i++) {
-        for (j = n + 1; j != (7 - n) * 2 + n + 1; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (7 - n) * 2 - 16;
-    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 3, 4, 1, 7);
 }
 
-void DialogBuildCardBroken(short n, unsigned short *dst) {
-    short buf[8][16];
+void DialogBuildCardBroken(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 3, 2, kDialogCardBroken, 2, 12);
+    MenuPutFrame(&map[2][closed + 1], (7 - closed) * 2, 4, MENU_CLUT_BOX);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[5][13] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_BOX);
     }
-    for (i = 0; i != 2; i++) {
-        for (j = 0; j != 12; j++) {
-            buf[i + 3][j + 2] = kDialogCardBroken[i][j] | 0x100;
-        }
-    }
-    MenuPutFrame(&buf[2][n + 1], (7 - n) * 2, 4, 5);
-    if (gMenuBlinkTimer & 8) {
-        buf[5][13] = 0x5C9;
-    }
-    dst += n + 1 + 32;
-    for (i = 2; i != 6; i++) {
-        for (j = n + 1; j != (7 - n) * 2 + n + 1; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (7 - n) * 2 - 16;
-    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 2, 4, 1, 7);
 }
 
-void DialogBuildCardFull(short n, unsigned short *dst) {
-    short buf[8][16];
+void DialogBuildCardFull(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 4, 1, kDialogCardFull, 2, 14);
+    MenuPutFrame(&map[3][closed], (8 - closed) * 2, 4, MENU_CLUT_BOX);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[6][14] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_BOX);
     }
-    for (i = 0; i != 2; i++) {
-        for (j = 0; j != 14; j++) {
-            buf[i + 4][j + 1] = kDialogCardFull[i][j] | 0x100;
-        }
-    }
-    MenuPutFrame(&buf[3][n], (8 - n) * 2, 4, 5);
-    if (gMenuBlinkTimer & 8) {
-        buf[6][14] = 0x5C9;
-    }
-    dst += n + 48;
-    for (i = 3; i != 7; i++) {
-        for (j = n; j != (8 - n) * 2 + n; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (8 - n) * 2 - 16;
-    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 3, 4, 0, 8);
 }
 
-void DialogBuildFormatConfirm(short n, unsigned short *dst) {
-    short buf[8][16];
+void DialogBuildFormatConfirm(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 3, 1, kDialogFormatConfirm, 3, 14);
+    map[5][5] = MENU_CHR_CANCEL_BUTTON | TEXT_CLUT(MENU_CLUT_BOX);
+    MenuPutFrame(&map[2][closed], (8 - closed) * 2, 5, MENU_CLUT_ALERT);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[6][14] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_ALERT);
     }
-    for (i = 0; i != 3; i++) {
-        for (j = 0; j != 14; j++) {
-            buf[i + 3][j + 1] = kDialogFormatConfirm[i][j] | 0x100;
-        }
-    }
-    buf[5][5] = 0x5D5;
-    MenuPutFrame(&buf[2][n], (8 - n) * 2, 5, 2);
-    if (gMenuBlinkTimer & 8) {
-        buf[6][14] = 0x2C9;
-    }
-    dst += n + 32;
-    for (i = 2; i != 7; i++) {
-        for (j = n; j != (8 - n) * 2 + n; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (8 - n) * 2 - 16;
-    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 2, 5, 0, 8);
 }
 
-void DialogBuildFormatDone(short n, unsigned short *dst) {
-    short buf[8][16];
+/* The arrow is set below the box, so it is never visible. */
+void DialogBuildFormatDone(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 4, 2, kDialogFormatDone, 1, 12);
+    MenuPutFrame(&map[3][closed + 1], (7 - closed) * 2, 3, MENU_CLUT_BOX);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[7][13] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_BOX);
     }
-    for (i = 0; i != 1; i++) {
-        for (j = 0; j != 12; j++) {
-            buf[i + 4][j + 2] = kDialogFormatDone[i][j] | 0x100;
-        }
-    }
-    MenuPutFrame(&buf[3][n + 1], (7 - n) * 2, 3, 5);
-    if (gMenuBlinkTimer & 8) {
-        buf[7][13] = 0x5C9;
-    }
-    dst += n + 1 + 48;
-    for (i = 3; i != 6; i++) {
-        for (j = n + 1; j != (7 - n) * 2 + n + 1; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (7 - n) * 2 - 16;
-    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 3, 3, 1, 7);
 }
 
-void DialogBuildFormatFailed(short n, unsigned short *dst) {
-    short buf[8][16];
+void DialogBuildFormatFailed(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 3, 1, kDialogFormatFailed, 2, 14);
+    MenuPutFrame(&map[2][closed], (8 - closed) * 2, 4, MENU_CLUT_BOX);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[5][14] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_BOX);
     }
-    for (i = 0; i != 2; i++) {
-        for (j = 0; j != 14; j++) {
-            buf[i + 3][j + 1] = kDialogFormatFailed[i][j] | 0x100;
-        }
-    }
-    MenuPutFrame(&buf[2][n], (8 - n) * 2, 4, 5);
-    if (gMenuBlinkTimer & 8) {
-        buf[5][14] = 0x5C9;
-    }
-    dst += n + 32;
-    for (i = 2; i != 6; i++) {
-        for (j = n; j != (8 - n) * 2 + n; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (8 - n) * 2 - 16;
-    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 2, 4, 0, 8);
 }
 
-void DialogBuildCardUnformatted(short n, unsigned short *dst) {
-    short buf[8][16];
+void DialogBuildCardUnformatted(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 4, 1, kDialogCardUnformatted, 2, 14);
+    MenuPutFrame(&map[3][closed], (8 - closed) * 2, 3, MENU_CLUT_BOX);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[5][14] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_BOX);
     }
-    for (i = 0; i != 2; i++) {
-        for (j = 0; j != 14; j++) {
-            buf[i + 4][j + 1] = kDialogCardUnformatted[i][j] | 0x100;
-        }
-    }
-    MenuPutFrame(&buf[3][n], (8 - n) * 2, 3, 5);
-    if (gMenuBlinkTimer & 8) {
-        buf[5][14] = 0x5C9;
-    }
-    dst += n + 48;
-    for (i = 3; i != 6; i++) {
-        for (j = n; j != (8 - n) * 2 + n; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (8 - n) * 2 - 16;
-    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 3, 3, 0, 8);
 }
 
-void DialogBuildDeleteFailed(short n, unsigned short *dst) {
-    short buf[8][16];
+void DialogBuildDeleteFailed(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 3, 4, kDialogDeleteFailed, 2, 10);
+    MenuPutFrame(&map[2][closed + 3], (6 - closed) * 2, 4, MENU_CLUT_ALERT);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[5][13] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_ALERT);
     }
-    for (i = 0; i != 2; i++) {
-        for (j = 0; j != 10; j++) {
-            buf[i + 3][j + 4] = kDialogDeleteFailed[i][j] | 0x100;
-        }
-    }
-    MenuPutFrame(&buf[2][n + 3], (6 - n) * 2, 4, 2);
-    if (gMenuBlinkTimer & 8) {
-        buf[5][13] = 0x2C9;
-    }
-    dst += n + 3 + 32;
-    for (i = 2; i != 6; i++) {
-        for (j = n + 3; j != (6 - n) * 2 + n + 3; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (6 - n) * 2 - 16;
-    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 2, 4, 3, 6);
 }
 
-void DialogBuildDeleteDone(short n, unsigned short *dst) {
-    short buf[8][16];
+void DialogBuildDeleteDone(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 4, 5, kDialogDeleteDone, 1, 6);
+    MenuPutFrame(&map[3][closed + 4], (4 - closed) * 2, 3, MENU_CLUT_BOX);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[5][10] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_BOX);
     }
-    for (i = 0; i != 1; i++) {
-        for (j = 0; j != 6; j++) {
-            buf[i + 4][j + 5] = kDialogDeleteDone[i][j] | 0x100;
-        }
-    }
-    MenuPutFrame(&buf[3][n + 4], (4 - n) * 2, 3, 5);
-    if (gMenuBlinkTimer & 8) {
-        buf[5][10] = 0x5C9;
-    }
-    dst += n + 4 + 48;
-    for (i = 3; i != 6; i++) {
-        for (j = n + 4; j != (4 - n) * 2 + n + 4; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (4 - n) * 2 - 16;
-    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 3, 3, 4, 4);
 }
 
-void DialogBuildRenameFailed(short n, unsigned short *dst) {
-    short buf[8][16];
+void DialogBuildRenameFailed(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 3, 4, kDialogRenameFailed, 2, 10);
+    MenuPutFrame(&map[2][closed + 3], (6 - closed) * 2, 4, MENU_CLUT_ALERT);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[5][13] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_ALERT);
     }
-    for (i = 0; i != 2; i++) {
-        for (j = 0; j != 10; j++) {
-            buf[i + 3][j + 4] = kDialogRenameFailed[i][j] | 0x100;
-        }
-    }
-    MenuPutFrame(&buf[2][n + 3], (6 - n) * 2, 4, 2);
-    if (gMenuBlinkTimer & 8) {
-        buf[5][13] = 0x2C9;
-    }
-    dst += n + 3 + 32;
-    for (i = 2; i != 6; i++) {
-        for (j = n + 3; j != (6 - n) * 2 + n + 3; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (6 - n) * 2 - 16;
-    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 2, 4, 3, 6);
 }
 
-void DialogBuildRenameDone(short n, unsigned short *dst) {
-    short buf[8][16];
+void DialogBuildRenameDone(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
 
-    for (i = 0; i < 0x80; i++) {
-        ((short *)buf)[i] = -1;
+    for (i = 0; i < MENU_MAP_HEIGHT * MENU_MAP_WIDTH; i++) {
+        ((short *)map)[i] = MENU_CELL_UNSET;
     }
     for (i = 0; i < 10; i++) {
-        buf[4][i + 3] = kDialogRenameDone[i] | 0x100;
+        map[4][i + 3] = kDialogRenameDone[i] | TEXT_CLUT(MENU_CLUT_TEXT);
     }
-    MenuPutFrame(&buf[3][n + 2], (6 - n) * 2, 3, 5);
-    if (gMenuBlinkTimer & 8) {
-        buf[5][12] = 0x5C9;
+    MenuPutFrame(&map[3][closed + 2], (6 - closed) * 2, 3, MENU_CLUT_BOX);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[5][12] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_BOX);
     }
-    dst += n + 2 + 48;
-    for (i = 3; i != 6; i++) {
-        for (j = n + 2; j != (6 - n) * 2 + n + 2; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (6 - n) * 2 - 16;
-    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 3, 3, 2, 6);
 }
 
-short gMenuCardFile;
-short gCardListShowBlocks;
-
-void DialogBuildDeleteConfirm(short n, unsigned short *dst) {
-    short buf[8][16];
+/* "Delete <name>, press the START button": the word START is written over the text in another color. */
+void DialogBuildDeleteConfirm(short closed, u_short *dst) {
+    short map[MENU_MAP_HEIGHT][MENU_MAP_WIDTH];
     short i, j;
-    CardFileEntry *p;
+    CardFileEntry *file;
 
-    for (i = 0; i != 8; i++) {
-        for (j = 0; j != 16; j++) {
-            buf[i][j] = -1;
-        }
-    }
-    for (i = 0; i != 3; i++) {
-        for (j = 0; j != 14; j++) {
-            buf[i + 3][j + 1] = kDialogDeleteConfirm[i][j] | 0x100;
-        }
-    }
+    MENU_MAP_FILL(map, i, j, MENU_CELL_UNSET);
+    MENU_MAP_PUT_ROWS(map, i, j, 3, 1, kDialogDeleteConfirm, 3, 14);
     for (i = 0; i != 5; i++) {
-        buf[3][i + 8] = kDialogStartWord[i] | 0x500;
+        map[3][i + 8] = kDialogStartWord[i] | TEXT_CLUT(MENU_CLUT_BOX);
     }
-    buf[5][4] = 0x5D5;
-    p = CardGetFileEntry(gMenuCardFile);
-    for (i = 0; i != 8; i++) {
-        buf[2][i + 2] = p->name[i] | 0x100;
+    map[5][4] = MENU_CHR_CANCEL_BUTTON | TEXT_CLUT(MENU_CLUT_BOX);
+    file = CardGetFileEntry(gMenuCardFile);
+    for (i = 0; i != CARD_NAME_LENGTH; i++) {
+        map[2][i + 2] = file->name[i] | TEXT_CLUT(MENU_CLUT_TEXT);
     }
-    if (gCardListShowBlocks == 0) {
-        buf[2][13] = (gStageDefs[p->stage].fieldNumber % 10 + 0x10) | 0x500;
-        if (gStageDefs[p->stage].fieldNumber >= 10) {
-            buf[2][12] = (gStageDefs[p->stage].fieldNumber / 10 + 0x10) | 0x500;
-        }
-    } else {
-        buf[2][13] = (p->blocks % 10 + 0x10) | 0x500;
-        if (p->blocks >= 10) {
-            buf[2][12] = (p->blocks / 10 + 0x10) | 0x500;
-        }
+    MENU_PUT_FILE_INFO(map[2], 12, file);
+    MenuPutFrame(&map[1][closed], (8 - closed) * 2, 6, MENU_CLUT_ALERT);
+    if (gMenuBlinkTimer & MENU_BLINK_ON) {
+        map[6][14] = MENU_CHR_ARROW_DOWN | TEXT_CLUT(MENU_CLUT_ALERT);
     }
-    if (p->result == 0) {
-        buf[2][14] = (gStageDefs[p->stage].area + 0xD0) | 0x100;
-    }
-    if (p->result == 1) {
-        buf[2][14] = (gStageDefs[p->stage].area + 0xD0) | 0x200;
-    }
-    if (p->result == 2) {
-        buf[2][14] = (gStageDefs[p->stage].area + 0xD0) | 0x300;
-    }
-    MenuPutFrame(&buf[1][n], (8 - n) * 2, 6, 2);
-    if (gMenuBlinkTimer & 8) {
-        buf[6][14] = 0x2C9;
-    }
-    dst += n + 16;
-    for (i = 1; i != 7; i++) {
-        for (j = n; j != (8 - n) * 2 + n; j++) {
-            *dst++ = buf[i][j];
-        }
-        dst -= (8 - n) * 2 - 16;
-    }
+    MENU_MAP_COPY_BOX(dst, map, i, j, closed, 1, 6, 0, 8);
 }

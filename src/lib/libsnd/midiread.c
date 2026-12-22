@@ -1,97 +1,86 @@
+/* libsnd midiread.c: reads the events of a sequence */
+
 #include "libsnd/libsnd_int.h"
 
 long _SsGetSeqData(short sep_no, short seq_no);
-void _SsSndNextSep(short sep_no, short seq_no);
-void _SsVmSeqKeyOff(short seq_sep_no);
 
-/* _SsSndPlay */
+/* One tick: runs all events that are due */
 void _SsSeqPlay(short sep_no, short seq_no)
 {
     SEQ_STRUCT *score = _ss_score[sep_no] + seq_no;
     long t;
 
-    if (score->delta_value - score->unk54 > 0) {
-        if (score->unk52 > 0) {
-            score->unk52--;
-        } else if (score->unk52 == 0) {
-            score->unk52 = score->unk54;
+    if (score->delta_value - score->tick_num > 0) {
+        if (score->tick_wait > 0) {
+            score->tick_wait--;
+        } else if (score->tick_wait == 0) {
+            score->tick_wait = score->tick_num;
             score->delta_value--;
         } else {
-            score->delta_value -= score->unk54;
+            score->delta_value -= score->tick_num;
         }
-    } else if (score->unk54 >= score->delta_value) {
+    } else if (score->tick_num >= score->delta_value) {
         t = score->delta_value;
         do {
             do {
                 _SsGetSeqData(sep_no, seq_no);
             } while (score->delta_value == 0);
             t += score->delta_value;
-        } while (t < score->unk54);
-        score->delta_value = t - score->unk54;
+        } while (t < score->tick_num);
+        score->delta_value = t - score->tick_num;
     }
 }
 
-/* _SsSndNextSep? end-of-sequence handling */
+/* End of a sequence: repeats it, or stops it and starts the next one */
 void _SsSeqGetEof(short sep_no, short seq_no, u_char data)
 {
     SEQ_STRUCT *score = _ss_score[sep_no] + seq_no;
 
-    score->unk21++;
-    if (score->unk20 == 0) {
-        score->unk88 = 0;
-        score->unk1C = 0;
+    score->played++;
+    if (score->l_count == 0) {
+        score->total_delta = 0;
+        score->loop_count_wait = 0;
         score->delta_value = 0;
-        if (_ss_score[sep_no][seq_no].flags & 0x400) {
-            score->read_pos = score->unk0C;
+        if (_ss_score[sep_no][seq_no].flags & SEQ_RANGE) {
+            score->read_pos = score->range_start;
         } else {
-            score->read_pos = score->loop_pos;
+            score->read_pos = score->start_pos;
         }
-    } else if (score->unk21 < score->unk20) {
-        score->unk88 = 0;
-        score->unk1C = 0;
+    } else if (score->played < score->l_count) {
+        score->total_delta = 0;
+        score->loop_count_wait = 0;
         score->delta_value = 0;
-        if (_ss_score[sep_no][seq_no].flags & 0x400) {
-            score->read_pos = score->unk0C;
-            score->unk08 = score->unk0C;
+        if (_ss_score[sep_no][seq_no].flags & SEQ_RANGE) {
+            score->read_pos = score->range_start;
+            score->loop_pos = score->range_start;
         } else {
-            score->read_pos = score->loop_pos;
-            score->unk08 = score->loop_pos;
+            score->read_pos = score->start_pos;
+            score->loop_pos = score->start_pos;
         }
     } else {
-        _ss_score[sep_no][seq_no].flags &= ~1;
-        _ss_score[sep_no][seq_no].flags &= ~8;
-        _ss_score[sep_no][seq_no].flags &= ~2;
-        _ss_score[sep_no][seq_no].flags |= 0x200;
-        _ss_score[sep_no][seq_no].flags |= 4;
-        score->unk14 = 0;
-        if (_ss_score[sep_no][seq_no].flags & 0x400) {
-            score->unk08 = score->unk0C;
+        _ss_score[sep_no][seq_no].flags &= ~SEQ_PLAY;
+        _ss_score[sep_no][seq_no].flags &= ~SEQ_REPLAY;
+        _ss_score[sep_no][seq_no].flags &= ~SEQ_PAUSE;
+        _ss_score[sep_no][seq_no].flags |= SEQ_FINISHED;
+        _ss_score[sep_no][seq_no].flags |= SEQ_STOP;
+        score->play_mode = 0;
+        if (_ss_score[sep_no][seq_no].flags & SEQ_RANGE) {
+            score->loop_pos = score->range_start;
         } else {
-            score->unk08 = score->loop_pos;
+            score->loop_pos = score->start_pos;
         }
-        if (score->unk22 != -1) {
-            score->unk14 = 0;
-            _SsSndNextSep(score->unk22, score->unk23);
+        if (score->next_sep != -1) {
+            score->play_mode = 0;
+            _SsSndNextSep(score->next_sep, score->next_seq);
             _SsVmSeqKeyOff(sep_no | (seq_no << 8));
         }
         _SsVmSeqKeyOff(sep_no | (seq_no << 8));
-        score->delta_value = score->unk54;
+        score->delta_value = score->tick_num;
     }
 }
 
-typedef struct {
-    void (*noteon)();
-    void (*programchange)();
-    void (*pitchbend)();
-    void (*metaevent)();
-    void (*control[13])();
-    void (*ccentry[20])();
-} SsFCALL;
-
-extern SsFCALL _SsFCALL; /* _SsFCALL */
-long _SsReadDeltaValue(short sep_no, short seq_no); /* _SsReadDeltaValue */
-
-/* _SsGetSeqData */
+/* Reads one event and calls its function in _SsFCALL. Returns 1 at the end of the
+   track, -1 at the end of a range, else 0. */
 long _SsGetSeqData(short sep_no, short seq_no)
 {
     SEQ_STRUCT *score = _ss_score[sep_no] + seq_no;
@@ -103,68 +92,68 @@ long _SsGetSeqData(short sep_no, short seq_no)
     long ret = 0;
 
     c = *score->read_pos++;
-    if ((_ss_score[sep_no][seq_no].flags & 0x401) == 0x401
-        && score->read_pos == (u_char *)score->unk10 + 1) {
-        _SsSeqGetEof(sep_no, seq_no, ((u_char *)score->unk10)[1]);
+    if ((_ss_score[sep_no][seq_no].flags & (SEQ_RANGE | SEQ_PLAY)) == (SEQ_RANGE | SEQ_PLAY)
+        && score->read_pos == (u_char *)score->range_end + 1) {
+        _SsSeqGetEof(sep_no, seq_no, ((u_char *)score->range_end)[1]);
         return -1;
     }
     if (c & 0x80) {
         score->channel = c & 0xF;
         st = c & 0xF0;
         switch (st) {
-        case 0x90:
-            score->unk16 = st;
+        case MIDI_NOTE_ON:
+            score->run_status = st;
             note = *score->read_pos++;
             vel = *score->read_pos++;
             score->delta_value = _SsReadDeltaValue(sep_no, seq_no);
             _SsFCALL.noteon(sep_no, seq_no, note, vel);
             break;
-        case 0xB0:
-            score->unk16 = st;
+        case MIDI_CONTROL:
+            score->run_status = st;
             data = *score->read_pos++;
             _SsFCALL.control[0](sep_no, seq_no, data);
             break;
-        case 0xC0:
-            score->unk16 = st;
+        case MIDI_PROGRAM:
+            score->run_status = st;
             data = *score->read_pos++;
             _SsFCALL.programchange(sep_no, seq_no, data);
             break;
-        case 0xE0:
-            score->unk16 = st;
+        case MIDI_PITCH_BEND:
+            score->run_status = st;
             score->read_pos++;
             _SsFCALL.pitchbend(sep_no, seq_no);
             break;
-        case 0xF0:
-            score->unk16 = 0xFF;
+        case MIDI_SYSTEM:
+            score->run_status = MIDI_META;
             data = *score->read_pos++;
-            if (data == 0x2F) {
+            if (data == MIDI_META_END) {
                 ret = 1;
-                _SsSeqGetEof(sep_no, seq_no, 0x2F);
+                _SsSeqGetEof(sep_no, seq_no, MIDI_META_END);
             } else {
                 _SsFCALL.metaevent(sep_no, seq_no, data);
             }
             break;
         }
     } else {
-        switch (score->unk16) {
-        case 0x90:
+        switch (score->run_status) {
+        case MIDI_NOTE_ON:
             vel = *score->read_pos++;
             score->delta_value = _SsReadDeltaValue(sep_no, seq_no);
             _SsFCALL.noteon(sep_no, seq_no, c, vel);
             break;
-        case 0xB0:
+        case MIDI_CONTROL:
             _SsFCALL.control[0](sep_no, seq_no, c);
             break;
-        case 0xC0:
+        case MIDI_PROGRAM:
             _SsFCALL.programchange(sep_no, seq_no, c);
             break;
-        case 0xE0:
+        case MIDI_PITCH_BEND:
             _SsFCALL.pitchbend(sep_no, seq_no);
             break;
-        case 0xFF:
-            if (c == 0x2F) {
+        case MIDI_META:
+            if (c == MIDI_META_END) {
                 ret = 1;
-                _SsSeqGetEof(sep_no, seq_no, 0x2F);
+                _SsSeqGetEof(sep_no, seq_no, MIDI_META_END);
             } else {
                 _SsFCALL.metaevent(sep_no, seq_no, c);
             }

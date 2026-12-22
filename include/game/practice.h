@@ -38,6 +38,10 @@ extern Panel *gPracticePanels;
 #define PANEL_RIGHT 3
 #define PANEL_LEAVING 4 /* field that is being left */
 
+#define PANEL_SIZE 80       /* half of the width of the panel of the selected field */
+#define PANEL_SIZE_SMALL 20 /* the other ones */
+#define PANEL_PARTS 4       /* parts in each direction, each with its own light */
+
 /* start values: brightness, highlightWidth and highlightLevel of each panel */
 typedef struct {
     short values[PANEL_COUNT][3];
@@ -48,24 +52,57 @@ extern Vec3s kPanelExitOffsetX[]; /* one Vec3s: left, down, right */
 extern Vec3s kPanelExitOffsetY[];
 
 /* pictures in VRAM */
-extern short gPanelSlotFields[5]; /* field in each slot, PANEL_SLOT_* */
+#define PANEL_SLOT_COUNT 5
+extern short gPanelSlotFields[PANEL_SLOT_COUNT]; /* field in each slot, PANEL_SLOT_* */
 #define PANEL_SLOT_FREE (-1)
 #define PANEL_SLOT_ENDING (-2)    /* picture of the last exit */
-extern RECT kPanelTextureSlots[]; /* [5] x, y: texture page; w, h: u, v in it */
+extern RECT kPanelTextureSlots[]; /* [PANEL_SLOT_COUNT] x, y: texture page; w, h: u, v in it */
 int PanelGetTextureSlot(short field);
 void PanelFreeTextureSlot(short slot);
 /* (short slot, short area, short number); no parameters here because callers pass int values: */
 void PanelUploadTexture();
 void PanelDrawDigit(u_char *dst, u_char *digit);
 
+/* picture of an area, 8 bits per pixel */
+#define PANEL_PICTURE_SIZE 80 /* pixels in each direction */
+#define PANEL_PICTURE_BYTES (PANEL_PICTURE_SIZE * PANEL_PICTURE_SIZE)
+#define PANEL_PICTURE_ENDING 4 /* number of the picture of the last exit */
+#define PANEL_DIGIT_WIDTH 24
+#define PANEL_DIGIT_HEIGHT 48
+#define PANEL_DIGIT_BYTES (PANEL_DIGIT_WIDTH / 8 * PANEL_DIGIT_HEIGHT)
+
+/* CLUTs of the pictures: row 0 normal, the last row white */
+#define PANEL_CLUT_X 0x300
+#define PANEL_CLUT_Y 0x1E0
+#define PANEL_CLUT_LEVELS 32
+
 /* state */
 extern short gPracticeField;     /* selected field, index of gStageDefs */
-extern short gPracticePath[256]; /* ring: fields on the way to it, -1 = empty */
+#define PRACTICE_PATH_LENGTH 256
+#define PRACTICE_PATH_MASK (PRACTICE_PATH_LENGTH - 1)
+extern short gPracticePath[PRACTICE_PATH_LENGTH]; /* ring: fields on the way to it, -1 = empty */
 extern short gPracticePathPos;   /* index of the selected field in it */
 extern short gPracticeLeftField; /* field that was selected before "up" */
 extern short gPracticeOpenMenu;  /* 1 = open the menu at once */
-extern short gPracticeTransition; /* movement: bits 0-7 frames left (0x1F to 0), bits 12-15 direction: 1 down,
-                                     2 right, 4 left, 8 back; bits 8-11 for "back": exit of the old field */
+extern short gPracticeTransition; /* movement to another field, 0 = none */
+#define PRACTICE_MOVE_TIMER_MASK 0x00FF /* frames left */
+#define PRACTICE_MOVE_FRAMES 0x001F
+#define PRACTICE_MOVE_DIRECTION_MASK 0xF000
+#define PRACTICE_MOVE_DOWN 0x1000
+#define PRACTICE_MOVE_RIGHT 0x2000
+#define PRACTICE_MOVE_LEFT 0x4000
+#define PRACTICE_MOVE_BACK 0x8000
+/* with PRACTICE_MOVE_BACK: exit that leads to the old field */
+#define PRACTICE_MOVE_EXIT_MASK 0x0F00
+#define PRACTICE_MOVE_EXIT_DOWN 0x0100
+#define PRACTICE_MOVE_EXIT_RIGHT 0x0200
+#define PRACTICE_MOVE_EXIT_LEFT 0x0400
+
+/* index of StageDef.exits, bit of StageDef.clearedExits */
+#define PRACTICE_EXIT_DOWN 0
+#define PRACTICE_EXIT_LEFT 1
+#define PRACTICE_EXIT_RIGHT 2
+#define PRACTICE_EXIT_IS_OPEN(field, exit) (gStageDefs[field].clearedExits & (1 << (exit)))
 
 void PracticeResetPath(void);
 void PracticeResetPanels(void);
@@ -79,18 +116,23 @@ void PracticeDrawFieldInfo(short field);
 void PracticeDrawString(short x, short y, u_short *text);
 void PanelDrawRotating(Panel *panel, int x, int y, int z, short size);
 void PanelProjectQuad(Vec3s a, Vec3s b, Vec3s c, Vec3s d, POLY_FT4 *poly);
-/* declared by the callers:
-     void PanelProjectLitQuad(Vec3s a, Vec3s b, Vec3s c, Vec3s d, Vec3s normal, Vec3s material, int unused, POLY_FT4 *poly);
-         (practice_draw.c) practice_select.c passes a PanelMaterial, which fills the last vector and the unused word */
+void PanelProjectLitQuad(Vec3s a, Vec3s b, Vec3s c, Vec3s d, Vec3s normal, PanelMaterial material, POLY_FT4 *poly);
+
+/* entries of the ordering table */
+#define PRACTICE_OT_BACKGROUND 0
+#define PRACTICE_OT_EDGE 1
+#define PRACTICE_OT_FACE 2
+#define PRACTICE_OT_TEXT 3
 
 /* packets: one array for each frame buffer */
 #define PRACTICE_SPRITE_MAX 256
+#define PRACTICE_DRAW_MODE_MAX 32
 extern SPRT **gPracticeSprites;
 extern DR_MODE **gPracticeDrawModes;
 extern short gPracticeSpriteCount;
 extern short gPracticeDrawModeCount;
 
-/* RENSYUU.BIN */
+/* RENSYUU.BIN: background, digits, area pictures */
 extern const char kPracticeFileName[];
 extern char *gPanelDigitBitmaps; /* 10 digits, 24x48 pixels of 1 bit */
 extern char *gPanelTimData;      /* unpacked TIM with the area pictures */

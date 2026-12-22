@@ -1,8 +1,7 @@
+/* libsnd contpanpot.c: control change 10 (pan) */
+
 #include "libsnd/libsnd_int.h"
 
-long _SsVmSetVol(short seq_sep_no, short vab_id, short prog, u_short vol, u_short pan);
-
-/* _SsContPanpot */
 void _SsContPanpot(short sep_no, short seq_no, char pan)
 {
     short n = sep_no | (seq_no << 8);

@@ -1,60 +1,11 @@
+/* libsnd vm_setvol.c: channel volume and pan, selection of a VAB, SsVabClose */
+
 #include "libsnd/libsnd_int.h"
 
-typedef struct {
-    u_char tones;
-    u_char mvol;
-    u_char prior;
-    u_char mode;
-    u_char mpan;
-    u_char reserved0;
-    short attr;
-    u_char unk8;
-    u_char pad9[7];
-} ProgAtr;
-
-typedef struct {
-    char vab_id;  /* 0x941 */
-    char pad[4];
-    char prog;    /* 0x946 */
-    char tones;   /* 0x947 */
-} SVM_CUR1;
-
-extern u_char _svm_vab_used[];     /* _svm_vab_used */
-extern long _svm_vab_start[];       /* _svm_vab_start */
-extern u_short _svm_vab_count;      /* _svm_vab_count? */
-extern short kMaxPrograms;        /* kMaxPrograms */
-typedef struct {
-    char pad0[0x18];
-    u_char mvol; /* 0x18 */
-} VabHdr;
-
-extern VabHdr *_svm_vab_vh[];   /* _svm_vab_vh */
-extern ProgAtr *_svm_vab_pg[];
-extern VagAtr *_svm_vab_tn[];
-extern ProgAtr *_svm_pg;     /* _svm_pg */
-extern VabHdr *_svm_vh;     /* _svm_vh */
-extern SVM_CUR1 _svm_cur_vab;
-void SpuFree(long addr); /* SpuFree */
-long _spu_getInTransfer(void);
-void _spu_setInTransfer(long mode);
-
-extern char spuVmMaxVoice;            /* spuVmMaxVoice */
-extern unsigned int _snd_vmask;    /* _snd_vmask */
-extern short _svm_cur_seq;
-extern short _svm_stereo_mono;           /* mono flag */
-extern u_short _svm_sreg_buf[];       /* _svm_sreg_buf, 8 per voice */
-extern u_char _svm_sreg_dirty[];        /* _svm_sreg_dirty */
-short _SsVmVSetUp(short vab_id, short prog);
-
-/* _SsVmSetVol
- * Two results below are computed and then overwritten; the target keeps traces
- * of both, but no code, so their exact wording is inferred:
- * - the gain in the `vol` block: the /127 and /(127*127) constants are hoisted
- *   out of the loop although only one use is left;
- * - the note pan clamp before the last `balance`: the register order of v, pan
- *   and count is explained by one more in-loop read of both v and pan plus a
- *   branch that jump2 removed. The target has no load of the voice pan, so that
- *   operand is a guess. */
+/* Computes the volumes of the voices of a program again after a change of the
+   channel volume or pan. Returns their number. The first computation of lvol and
+   the clamp of balance have no effect, but the compiled code shows that something
+   like them was there. */
 long _SsVmSetVol(short seq_sep_no, short vab_id, short prog, u_short vol, u_short pan)
 {
     long count = 0;
@@ -67,7 +18,7 @@ long _SsVmSetVol(short seq_sep_no, short vab_id, short prog, u_short vol, u_shor
     long tone_index;
 
     _SsVmVSetUp(vab_id, prog);
-    _svm_cur_seq = seq_sep_no;
+    _svm_cur.seq_sep_no = seq_sep_no;
     if (pan == 0) {
         pan = 1;
     }
@@ -78,7 +29,7 @@ long _SsVmSetVol(short seq_sep_no, short vab_id, short prog, u_short vol, u_shor
         if (_snd_vmask & (1 << v)) {
             continue;
         }
-        if (_svm_voice[v].seq_sep_no != seq_sep_no || _svm_voice[v].pg != prog
+        if (_svm_voice[v].seq_sep_no != seq_sep_no || _svm_voice[v].fake_prog != prog
             || _svm_voice[v].vab_id != vab_id) {
             continue;
         }
@@ -105,7 +56,7 @@ long _SsVmSetVol(short seq_sep_no, short vab_id, short prog, u_short vol, u_shor
             right = rvol;
             left = (lvol * (127 - balance)) / 63;
         }
-        balance = _svm_pg[_svm_voice[v].pg].mpan;
+        balance = _svm_pg[_svm_voice[v].fake_prog].mpan;
         if (balance < 64) {
             right = (right * balance) / 63;
         } else {
@@ -132,29 +83,27 @@ long _SsVmSetVol(short seq_sep_no, short vab_id, short prog, u_short vol, u_shor
         right = (right * right) / 0x3FFF;
         _svm_sreg_buf[v * 8] = left;
         _svm_sreg_buf[v * 8 + 1] = right;
-        _svm_sreg_dirty[v] |= 3;
+        _svm_sreg_dirty[v] |= SVM_DIRTY_VOLL | SVM_DIRTY_VOLR;
         count++;
     }
     return count;
 }
 
-/* _SsVmVSetUp */
-short _SsVmVSetUp(short vab_id, short prog)
+/* Selects the tables of a VAB and a program; returns 0, or -1 */
+long _SsVmVSetUp(short vab_id, short prog)
 {
-    if ((u_short)vab_id >= 16 || _svm_vab_used[vab_id] != 1 || prog >= kMaxPrograms)
+    if ((u_short)vab_id >= SVM_VAB_MAX || _svm_vab_used[vab_id] != 1 || prog >= kMaxPrograms)
         return -1;
     _svm_vh = _svm_vab_vh[vab_id];
     _svm_pg = _svm_vab_pg[vab_id];
     _svm_tn = _svm_vab_tn[vab_id];
-    _svm_cur_vab.vab_id = vab_id;
-    _svm_cur_vab.prog = prog;
-    _svm_cur_vab.tones = _svm_pg[prog].unk8;
+    _svm_cur.vab_id = vab_id;
+    _svm_cur.fake_prog = prog;
+    _svm_cur.prog = ((SVM_PROG *)_svm_pg)[prog].index;
     return 0;
 }
 
-extern char spuVmMaxVoice; /* reserved voices */
-
-/* SsSetReservedVoice */
+/* the voice manager uses only the first voices (1-24); returns the number, or -1 */
 char SsSetReservedVoice(char voices)
 {
     if (voices < 1 || voices > 24)
@@ -163,12 +112,12 @@ char SsSetReservedVoice(char voices)
     return voices;
 }
 
-/* SsVabClose */
+/* also frees the sound memory of the VAB */
 void SsVabClose(short vab_id)
 {
     long used;
 
-    if ((u_short)vab_id >= 16) {
+    if ((u_short)vab_id >= SVM_VAB_MAX) {
         return;
     }
     used = _svm_vab_used[vab_id];

@@ -4,7 +4,7 @@ glabel _ExitCard
     .set at
     sw      $ra, _ExitCard_ra         # no stack frame: $ra goes to a global
     .set noat
-    jal     EnterCriticalSection           # EnterCriticalSection
+    jal     EnterCriticalSection
      nop
     bios_jal BIOS_B0, 0x56          # GetC0Table
     lw      $v0, 6 * 4($v0)         # exception handler
@@ -17,9 +17,9 @@ glabel _ExitCard
     addiu   $t2, $t2, 4
     bne     $t2, $t1, .Lexit_copy
      addiu  $v0, $v0, 4
-    jal     FlushCache           # FlushCache
+    jal     FlushCache
      nop
-    jal     ExitCriticalSection           # ExitCriticalSection
+    jal     ExitCriticalSection
      nop
     lw      $ra, _ExitCard_ra
     nop

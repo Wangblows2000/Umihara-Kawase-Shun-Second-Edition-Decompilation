@@ -1,12 +1,11 @@
+/* libsnd contexternal.c: control change 91 (external effect depth): reverb depth */
+
 #include "libsnd/libsnd_int.h"
 
-void SsUtSetReverbDepth(short l, short r); /* SsUtSetReverbDepth */
-
-/* _SsSndSetReverbDepth? */
-void _SsContExternal(short seq_no, short sep_no, u_char depth)
+void _SsContExternal(short sep_no, short seq_no, u_char depth)
 {
-    SEQ_STRUCT *score = _ss_score[seq_no] + sep_no;
+    SEQ_STRUCT *score = &_ss_score[sep_no][seq_no];
 
     SsUtSetReverbDepth(depth, depth);
-    score->delta_value = _SsReadDeltaValue(seq_no, sep_no);
+    score->delta_value = _SsReadDeltaValue(sep_no, seq_no);
 }

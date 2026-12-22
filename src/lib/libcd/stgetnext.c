@@ -1,7 +1,10 @@
+/* libcd streaming: StGetNext */
+
 #include "lib.h"
 #include "libcd/libcd_int.h"
 
-/* the sector status is volatile (the CD interrupt updates it) */
+/* Gives out the next complete frame: its data and header. Returns 1 if there is
+   none. The header is volatile because the CD interrupt changes it. */
 int StGetNext(u_long **addr, u_long **header)
 {
     volatile u_short *h = (volatile u_short *)&StRingAddr[StRingIdx3];

@@ -1,3 +1,5 @@
+"""Replace the lvalue casts in GCC's obstack.h, which modern host compilers
+reject (used by build_gcc.sh).   patch_obstack.py OBSTACK.h"""
 import sys
 p = sys.argv[1]
 s = open(p).read()

@@ -1,3 +1,5 @@
+/* libc strcpy: copies a string; returns d */
+
 #include "lib.h"
 #include "psyq/strings.h"
 

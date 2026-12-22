@@ -1,3 +1,5 @@
+/* Message boxes and questions of the menus, the actions on the replay files of the memory card,
+   the sliding of the windows and the rows of the list of replays in memory. */
 #include "common.h"
 #include "game/input.h"
 #include "game/menu.h"
@@ -5,6 +7,7 @@
 #include "game/save.h"
 #include "game/sound.h"
 
+/* Defined here: reached through $gp */
 short gMenuDialog;
 short gMenuDialogClosed;
 u_int gPadPressed;
@@ -13,112 +16,82 @@ short gMenuSubSlide;
 short gMenuMainWindow;
 short gMenuSubWindow;
 
+/* Messages: open the box, wait for a button, close it. */
+
 void DialogShowNoCard(void) {
-    gMenuDialog = 3;
-    gMenuDialogClosed = 7;
-    DialogOpen();
-    do {
-        MenuBeginFrame();
-        MenuDraw();
-    } while (!(((int)gPadPressed) & 0xC0));
-    DialogClose(7);
+    DialogShowMessage(MENU_DLG_NO_CARD, 7);
 }
 
 void DialogShowCardBroken(void) {
-    gMenuDialog = 4;
-    gMenuDialogClosed = 7;
-    DialogOpen();
-    do {
-        MenuBeginFrame();
-        MenuDraw();
-    } while (!(((int)gPadPressed) & 0xC0));
-    DialogClose(7);
+    DialogShowMessage(MENU_DLG_CARD_BROKEN, 7);
 }
 
 void DialogShowCardFull(void) {
-    gMenuDialog = 5;
-    gMenuDialogClosed = 8;
-    DialogOpen();
-    do {
-        MenuBeginFrame();
-        MenuDraw();
-    } while (!(((int)gPadPressed) & 0xC0));
-    DialogClose(8);
+    DialogShowMessage(MENU_DLG_CARD_FULL, 8);
 }
 
+/* Questions: 0 = yes (PAD_CONFIRM, START to delete a file), -1 = cancelled. */
+
 int DialogConfirmFormat(void) {
-    gMenuDialog = 6;
+    gMenuDialog = MENU_DLG_FORMAT_CONFIRM;
     gMenuDialogClosed = 8;
     DialogOpen();
     do {
         MenuBeginFrame();
         MenuDraw();
-        if (((int)gPadPressed) & 0x80) {
-            SoundPlaySe(0x14);
+        if (gPadPressed & PAD_CONFIRM) {
+            SoundPlaySe(SE_CONFIRM);
             DialogClose(8);
             return 0;
         }
-    } while (!(((int)gPadPressed) & 0x40));
+    } while (!(gPadPressed & PAD_CANCEL));
     DialogClose(8);
     return -1;
 }
 
 void DialogShowFormatDone(void) {
-    gMenuDialog = 7;
-    gMenuDialogClosed = 7;
-    DialogOpen();
-    do {
-        MenuBeginFrame();
-        MenuDraw();
-    } while (!(((int)gPadPressed) & 0xC0));
-    DialogClose(7);
+    DialogShowMessage(MENU_DLG_FORMAT_DONE, 7);
 }
 
+/* The box is 8 columns wide on each side, but opens from step 7. */
 void DialogShowFormatFailed(void) {
-    gMenuDialog = 8;
+    gMenuDialog = MENU_DLG_FORMAT_FAILED;
     gMenuDialogClosed = 7;
     DialogOpen();
     do {
         MenuBeginFrame();
         MenuDraw();
-    } while (!(((int)gPadPressed) & 0xC0));
+    } while (!(gPadPressed & (PAD_CONFIRM | PAD_CANCEL)));
     DialogClose(8);
 }
 
 void DialogShowCardUnformatted(void) {
-    gMenuDialog = 0x18;
-    gMenuDialogClosed = 8;
-    DialogOpen();
-    do {
-        MenuBeginFrame();
-        MenuDraw();
-    } while (!(((int)gPadPressed) & 0xC0));
-    DialogClose(8);
+    DialogShowMessage(MENU_DLG_CARD_UNFORMATTED, 8);
 }
 
-/* a0 is not used; the only caller (MenuRunMode) passes 0 and sign-extends
- * the result to short. */
-short DialogConfirmReplay(int a0) {
-    gMenuDialog = 9;
+short DialogConfirmReplay(int unused) {
+    gMenuDialog = MENU_DLG_PLAY_CONFIRM;
     gMenuDialogClosed = 8;
     DialogOpen();
     do {
         MenuBeginFrame();
         MenuDraw();
-        if (((int)gPadPressed) & 0x80) {
-            SoundPlaySe(0x14);
+        if (gPadPressed & PAD_CONFIRM) {
+            SoundPlaySe(SE_CONFIRM);
             DialogClose(8);
             return 0;
         }
-    } while (!(((int)gPadPressed) & 0x40));
+    } while (!(gPadPressed & PAD_CANCEL));
     DialogClose(8);
     return -1;
 }
 
+/* Checks that the card can be read before a replay is loaded. 0 = yes, -1 = no, after the message
+   "playback failed". No CARD_* state has the value 3, which is accepted too. */
 int ReplayCheckCard(void) {
-    short r = CardPoll();
+    short state = CardPoll();
 
-    if (r == 0 || r == 3) {
+    if (state == CARD_READY || state == 3) {
         return 0;
     }
     DialogShowReplayFailed();
@@ -126,26 +99,20 @@ int ReplayCheckCard(void) {
 }
 
 void DialogShowReplayFailed(void) {
-    gMenuDialog = 0xA;
-    gMenuDialogClosed = 6;
-    DialogOpen();
-    do {
-        MenuBeginFrame();
-        MenuDraw();
-    } while (!(((int)gPadPressed) & 0xC0));
-    DialogClose(6);
+    DialogShowMessage(MENU_DLG_PLAY_FAILED, 6);
 }
 
-int ReplayDeleteFile(short a0) {
+/* Deletes a replay file. 0 = done, -1 = not, after a message. The case 3 cannot occur (see above). */
+int ReplayDeleteFile(short fileIndex) {
     switch (CardRefresh()) {
-    case 0:
-        if (CardDeleteReplay(a0) == 0) {
+    case CARD_READY:
+        if (CardDeleteReplay(fileIndex) == 0) {
             return 0;
         }
         DialogShowDeleteFailed();
         return -1;
     case 3:
-        if (CardDeleteReplay(a0) == 0) {
+        if (CardDeleteReplay(fileIndex) == 0) {
             return 0;
         }
     }
@@ -154,99 +121,87 @@ int ReplayDeleteFile(short a0) {
 }
 
 void DialogShowDeleteFailed(void) {
-    gMenuDialog = 0xB;
-    gMenuDialogClosed = 6;
-    DialogOpen();
-    do {
-        MenuBeginFrame();
-        MenuDraw();
-    } while (!(((int)gPadPressed) & 0xC0));
-    DialogClose(6);
+    DialogShowMessage(MENU_DLG_DELETE_FAILED, 6);
 }
 
 int DialogConfirmDelete(void) {
-    gMenuDialog = 0xC;
+    gMenuDialog = MENU_DLG_DELETE_CONFIRM;
     gMenuDialogClosed = 8;
     DialogOpen();
     do {
         MenuBeginFrame();
         MenuDraw();
-        if (((int)gPadPressed) & 0x800) {
-            SoundPlaySe(0x14);
+        if (gPadPressed & PAD_START) {
+            SoundPlaySe(SE_CONFIRM);
             DialogClose(8);
             return 0;
         }
-    } while (!(((int)gPadPressed) & 0x40));
+    } while (!(gPadPressed & PAD_CANCEL));
     DialogClose(8);
     return -1;
 }
 
 void DialogShowDeleteDone(void) {
-    gMenuDialog = 0xD;
-    gMenuDialogClosed = 4;
-    DialogOpen();
-    do {
-        MenuBeginFrame();
-        MenuDraw();
-    } while (!(((int)gPadPressed) & 0xC0));
-    DialogClose(4);
+    DialogShowMessage(MENU_DLG_DELETE_DONE, 4);
 }
 
 int DialogConfirmQuit(void) {
-    gMenuDialog = 0xE;
+    gMenuDialog = MENU_DLG_QUIT_CONFIRM;
     gMenuDialogClosed = 8;
     DialogOpen();
     do {
         MenuBeginFrame();
         MenuDraw();
-        if (((int)gPadPressed) & 0x80) {
-            SoundPlaySe(0x14);
+        if (gPadPressed & PAD_CONFIRM) {
+            SoundPlaySe(SE_CONFIRM);
             DialogClose(8);
             return 0;
         }
-    } while (!(((int)gPadPressed) & 0x40));
+    } while (!(gPadPressed & PAD_CANCEL));
     DialogClose(8);
     return -1;
 }
 
 int DialogConfirmLoad(void) {
-    gMenuDialog = 0x11;
+    gMenuDialog = MENU_DLG_LOAD_CONFIRM;
     gMenuDialogClosed = 8;
     DialogOpen();
     do {
         MenuBeginFrame();
         MenuDraw();
-        if (((int)gPadPressed) & 0x80) {
-            SoundPlaySe(0x14);
+        if (gPadPressed & PAD_CONFIRM) {
+            SoundPlaySe(SE_CONFIRM);
             DialogClose(8);
             return 0;
         }
-    } while (!(((int)gPadPressed) & 0x40));
+    } while (!(gPadPressed & PAD_CANCEL));
     DialogClose(8);
     return -1;
 }
 
 int DialogConfirmSave(void) {
-    gMenuDialog = 0x12;
+    gMenuDialog = MENU_DLG_SAVE_DATA_CONFIRM;
     gMenuDialogClosed = 8;
     DialogOpen();
     do {
         MenuBeginFrame();
         MenuDraw();
-        if (((int)gPadPressed) & 0x80) {
-            SoundPlaySe(0x14);
+        if (gPadPressed & PAD_CONFIRM) {
+            SoundPlaySe(SE_CONFIRM);
             DialogClose(8);
             return 0;
         }
-    } while (!(((int)gPadPressed) & 0x40));
+    } while (!(gPadPressed & PAD_CANCEL));
     DialogClose(8);
     return -1;
 }
 
-void MenuSlideOut(short val, short sel) {
+/* Moves a window down until it is out of view, one row of characters in each frame.
+   isSub: 0 = main window, else the sub window that lies over it. */
+void MenuSlideOut(short window, short isSub) {
     int done;
 
-    if (sel == 0) {
+    if (isSub == 0) {
         gMenuMainSlide = 0;
     } else {
         gMenuSubSlide = 0;
@@ -254,96 +209,104 @@ void MenuSlideOut(short val, short sel) {
     done = 0;
     do {
         MenuBeginFrame();
-        if (sel == 0) {
-            if (gMenuMainSlide != 8) {
+        if (isSub == 0) {
+            if (gMenuMainSlide != MENU_MAP_HEIGHT) {
                 gMenuMainSlide++;
             } else {
                 done = 1;
             }
-            gMenuMainWindow = val;
+            gMenuMainWindow = window;
         } else {
-            if (gMenuSubSlide != 8) {
+            if (gMenuSubSlide != MENU_MAP_HEIGHT) {
                 gMenuSubSlide++;
             } else {
                 done = 1;
             }
-            gMenuSubWindow = val;
+            gMenuSubWindow = window;
         }
         MenuDraw();
     } while (done != 1);
 }
 
-void MenuSlideIn(short val, short sel) {
+/* Moves a window up into view; the counterpart of MenuSlideOut. */
+void MenuSlideIn(short window, short isSub) {
     int done;
 
-    if (sel == 0) {
-        gMenuMainSlide = 7;
+    if (isSub == 0) {
+        gMenuMainSlide = MENU_MAP_HEIGHT - 1;
     } else {
-        gMenuSubSlide = 7;
+        gMenuSubSlide = MENU_MAP_HEIGHT - 1;
     }
     done = 0;
     do {
         MenuBeginFrame();
-        if (sel == 0) {
+        if (isSub == 0) {
             if (gMenuMainSlide != 0) {
                 gMenuMainSlide--;
             } else {
                 done = 1;
             }
-            gMenuMainWindow = val;
+            gMenuMainWindow = window;
         } else {
             if (gMenuSubSlide != 0) {
                 gMenuSubSlide--;
             } else {
                 done = 1;
             }
-            gMenuSubWindow = val;
+            gMenuSubWindow = window;
         }
         MenuDraw();
     } while (done != 1);
 }
 
-short ReplayListGetRow(short idx) {
-    if (idx == 0) {
-        return -3;
+/* Row of the list of replays in memory: "back" is row 0, then the newest replay follows.
+   Returns the stage of the replay or REPLAY_LIST_*. */
+short ReplayListGetRow(short row) {
+    if (row == 0) {
+        return REPLAY_LIST_BACK;
     }
-    if (idx >= ReplayGetCount() + 1) {
-        return -2;
+    if (row >= ReplayGetCount() + 1) {
+        return REPLAY_LIST_EMPTY;
     }
-    return *ReplayGetInfo(idx - 1);
+    return *ReplayGetInfo(row - 1);
 }
 
-short *ReplayListGetInfo(short idx) {
-    return ReplayGetInfo(idx - 1);
+/* Information about the replay in a row (not row 0): the four values from gReplayInfo on. */
+short *ReplayListGetInfo(short row) {
+    return ReplayGetInfo(row - 1);
 }
 
+/* Number of replays that can be used. */
 short ReplayListCountValid(void) {
-    short n = ReplayGetCount();
+    short count = ReplayGetCount();
     short i;
-    short cnt;
+    short valid;
 
     i = 0;
-    cnt = 0;
-    for (; i != n; i++) {
-        if (*ReplayGetInfo(i) != -1) {
-            cnt++;
+    valid = 0;
+    for (; i != count; i++) {
+        if (*ReplayGetInfo(i) != REPLAY_LIST_LOST) {
+            valid++;
         }
     }
-    return cnt;
+    return valid;
 }
 
+/* Number of rows with "back". */
 short ReplayListRowCount(void) {
     return ReplayGetCount() + 1;
 }
 
-int ReplayRenameFile(short a0) {
+/* Renames a replay file to gNameEntryText. 0 = done, -1 = not, after a message.
+   After a failure the first case falls through, so the card is tried a second time. */
+int ReplayRenameFile(short fileIndex) {
     switch (CardRefresh()) {
-    case 0:
-        if (!CardRenameReplay(gNameEntryText, a0)) {
+    case CARD_READY:
+        if (!CardRenameReplay(gNameEntryText, fileIndex)) {
             return 0;
         }
-    case 3:
-        if (!CardRenameReplay(gNameEntryText, a0)) {
+    case 3: /* not a CARD_* state */
+        if (!CardRenameReplay(gNameEntryText, fileIndex)) {
             return 0;
         }
         break;

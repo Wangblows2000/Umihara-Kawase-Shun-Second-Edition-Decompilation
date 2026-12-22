@@ -6,11 +6,15 @@
 #include "psyq/libgpu.h"
 
 #define SCREEN_WIDTH 320
-#define SCREEN_HEIGHT 224 /* drawing area; the display area has 240 lines */
+#define SCREEN_HEIGHT 224  /* drawing area ... */
+#define SCREEN_TOP 8       /* ... and its first line in the display area */
+#define DISPLAY_HEIGHT 240 /* display area; the second frame buffer stands below the first */
 
 /* ---- Ordering tables ---- */
 
 #define OT_LENGTH 0x50
+#define OT_HUD 0x4E   /* entry of the HUD */
+#define OT_FRONT 0x4F /* last entry, drawn over everything */
 
 typedef struct {
     u_long ot[OT_LENGTH];
@@ -24,6 +28,14 @@ extern short gDisplayBufferIndex; /* pair of gDrawEnvs and gDispEnvs in use, 0 o
 extern short gDrawBufferIndex;    /* ordering table and packet buffers being built, 0 or 1 */
 extern short gFlipEnabled;        /* set while waiting for VSync: the handler may swap the buffers and draw */
 
+/* Default environments of both frame buffers; width: 320 or 256 pixels. */
+static inline void ScreenSetup(int width) {
+    SetDefDispEnv(&gDispEnvs[0], 0, 0, width, DISPLAY_HEIGHT);
+    SetDefDispEnv(&gDispEnvs[1], 0, DISPLAY_HEIGHT, width, DISPLAY_HEIGHT);
+    SetDefDrawEnv(&gDrawEnvs[0], 0, SCREEN_TOP, width, SCREEN_HEIGHT);
+    SetDefDrawEnv(&gDrawEnvs[1], 0, DISPLAY_HEIGHT + SCREEN_TOP, width, SCREEN_HEIGHT);
+}
+
 void VSyncHandler(void);
 void FrameSwap(void);
 short FrameFlipWait(void);
@@ -31,12 +43,15 @@ void ScreenClear(void); /* util.c */
 
 /* ---- Stage loop ---- */
 
-/* mode argument of StageLoop */
+/* mode argument of StageLoop; the result is -1 when it is left early, else 0 */
 #define STAGE_MODE_NEW_GAME (-1)
 #define STAGE_MODE_DEMO 0x0000     /* | demo number: attract mode of the title */
 #define STAGE_MODE_PRACTICE 0x1000 /* | stage index */
 #define STAGE_MODE_REPLAY 0x2000   /* the replay in gReplayLoadBuffer */
 #define STAGE_MODE_LESSON 0x3000   /* | lesson number: short replay shown before a stage */
+#define STAGE_MODE_MASK 0xF000
+#define STAGE_MODE_NUMBER_MASK 0x00FF
+#define DEMO_COUNT 4
 
 int StageLoop(short mode);
 void StageDrawFrozenFrame(void);
@@ -59,14 +74,14 @@ extern RECT gStaffRollRect;   /* window in VRAM */
 extern u_short kTextTimeUp[]; /* HudSetMessage: "TIME UP"; "GAME OVER" follows it, not used */
 extern u_short kTextPause[];  /* "PAUSE" */
 
-extern char sStaffRollFileName[]; /* "\\U3STAFF.BIN;1" */
-extern char sGameOverFileName[];  /* "\\U3GMOV.BIN;1" */
+extern const char sStaffRollFileName[]; /* "\\U3STAFF.BIN;1" */
+extern const char sGameOverFileName[];  /* "\\U3GMOV.BIN;1" */
 extern short kGameOverImagePos[][2]; /* [3] VRAM positions of the three game over pictures */
 
 /* ---- Errors and empty debug functions ---- */
 
 void FatalError(void);
-void DebugPrintf(char *format, ...);
+void DebugPrintf(const char *format, ...);
 void DebugStubStageStart(void);
 void DebugFrameStub(short unused);
 void DebugEmptyStub1(void);

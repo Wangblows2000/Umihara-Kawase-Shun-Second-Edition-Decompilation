@@ -26,8 +26,8 @@ glabel __SN_ENTRY_POINT
     sltu    $at, $v0, $v1
     bnez    $at, .Lclear_bss
      nop
-    li      $v0, 4                  # patched by the linker / debug stub: index
-    nop                             # into the RAM size table below
+    li      $v0, 4                  # byte offset into the table .Lram_size
+    nop
     nop
     nop
     nop
@@ -54,7 +54,7 @@ glabel __SN_ENTRY_POINT
      addi   $a0, $a0, 4
     lw      $ra, _sn_saved_ra
     nop
-    jal     main           # main
+    jal     main
      nop
     break   0, 1                    # main must not return
 .Lram_size:

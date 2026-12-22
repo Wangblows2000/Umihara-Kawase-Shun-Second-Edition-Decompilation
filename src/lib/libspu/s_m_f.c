@@ -1,8 +1,9 @@
-#include "libsnd/libsnd_int.h"
+/* libspu s_m_f.c: SpuFree */
 
-void _spu_gcSPU(void); /* _spu_gcSPU */
+#include "libspu/libspu_int.h"
 
-/* _spu_gcSPU */
+/* Joins free blocks that touch, removes empty entries, sorts the list, and gives
+   free blocks at its end back to the rest */
 void _spu_gcSPU(void)
 {
     long i, j;
@@ -10,17 +11,18 @@ void _spu_gcSPU(void)
 
     i = 0;
     while (i <= _spu_AllocLastNum) {
-        if (_spu_memList[i].addr & 0x80000000) {
+        if (_spu_memList[i].addr & SPU_BLOCK_FREE) {
             j = i + 1;
             while (1) {
-                if (_spu_memList[j].addr != 0x2FFFFFFF) {
+                if (_spu_memList[j].addr != SPU_BLOCK_UNUSED) {
                     break;
                 }
                 j++;
             }
-            if ((_spu_memList[j].addr & 0x80000000)
-                && (_spu_memList[j].addr & 0x0FFFFFFF) == (_spu_memList[i].addr & 0x0FFFFFFF) + _spu_memList[i].size) {
-                _spu_memList[j].addr = 0x2FFFFFFF;
+            if ((_spu_memList[j].addr & SPU_BLOCK_FREE)
+                && (_spu_memList[j].addr & SPU_BLOCK_ADDR)
+                       == (_spu_memList[i].addr & SPU_BLOCK_ADDR) + _spu_memList[i].size) {
+                _spu_memList[j].addr = SPU_BLOCK_UNUSED;
                 _spu_memList[i].size += _spu_memList[j].size;
                 continue;
             }
@@ -29,18 +31,18 @@ void _spu_gcSPU(void)
     }
     for (i = 0; i <= _spu_AllocLastNum; i++) {
         if (_spu_memList[i].size == 0) {
-            _spu_memList[i].addr = 0x2FFFFFFF;
+            _spu_memList[i].addr = SPU_BLOCK_UNUSED;
         }
     }
     for (i = 0; i <= _spu_AllocLastNum; i++) {
-        if (_spu_memList[i].addr & 0x40000000) {
+        if (_spu_memList[i].addr & SPU_BLOCK_LAST) {
             break;
         }
         for (j = i + 1; j <= _spu_AllocLastNum; j++) {
-            if (_spu_memList[j].addr & 0x40000000) {
+            if (_spu_memList[j].addr & SPU_BLOCK_LAST) {
                 break;
             }
-            if ((_spu_memList[j].addr & 0x0FFFFFFF) < (_spu_memList[i].addr & 0x0FFFFFFF)) {
+            if ((_spu_memList[j].addr & SPU_BLOCK_ADDR) < (_spu_memList[i].addr & SPU_BLOCK_ADDR)) {
                 addr = _spu_memList[i].addr;
                 size = _spu_memList[i].size;
                 _spu_memList[i].addr = _spu_memList[j].addr;
@@ -51,10 +53,10 @@ void _spu_gcSPU(void)
         }
     }
     for (i = 0; i <= _spu_AllocLastNum; i++) {
-        if (_spu_memList[i].addr & 0x40000000) {
+        if (_spu_memList[i].addr & SPU_BLOCK_LAST) {
             break;
         }
-        if (_spu_memList[i].addr == 0x2FFFFFFF) {
+        if (_spu_memList[i].addr == SPU_BLOCK_UNUSED) {
             _spu_memList[i].addr = _spu_memList[_spu_AllocLastNum].addr;
             _spu_memList[i].size = _spu_memList[_spu_AllocLastNum].size;
             _spu_AllocLastNum = i;
@@ -62,26 +64,25 @@ void _spu_gcSPU(void)
         }
     }
     for (i = _spu_AllocLastNum - 1; i >= 0; i--) {
-        if (!(_spu_memList[i].addr & 0x80000000)) {
+        if (!(_spu_memList[i].addr & SPU_BLOCK_FREE)) {
             break;
         }
-        _spu_memList[i].addr = (_spu_memList[i].addr & 0x0FFFFFFF) | 0x40000000;
+        _spu_memList[i].addr = (_spu_memList[i].addr & SPU_BLOCK_ADDR) | SPU_BLOCK_LAST;
         _spu_memList[i].size += _spu_memList[_spu_AllocLastNum].size;
         _spu_AllocLastNum = i;
     }
 }
 
-/* SpuFree; 1 diff: maspsx puts the load-delay nop of the memList (symbol) load after the loop label, ASPSX puts it before */
 void SpuFree(u_long addr)
 {
     long i = 0;
 
     if (_spu_AllocBlockNum > 0) {
         do {
-            if (_spu_memList[i].addr & 0x40000000)
+            if (_spu_memList[i].addr & SPU_BLOCK_LAST)
                 goto end;
             if (_spu_memList[i].addr == addr) {
-                _spu_memList[i].addr = addr | 0x80000000;
+                _spu_memList[i].addr = addr | SPU_BLOCK_FREE;
                 goto end;
             }
             i++;
@@ -90,5 +91,3 @@ void SpuFree(u_long addr)
 end:
     _spu_gcSPU();
 }
-
-

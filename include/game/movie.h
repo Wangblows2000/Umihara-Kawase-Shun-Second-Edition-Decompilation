@@ -6,13 +6,17 @@
 #include "psyq/libgpu.h"
 #include "psyq/libcd.h"
 
+#define MOVIE_TIMEOUT 0x800000 /* tries before a wait loop gives up */
+#define MOVIE_RING_SECTORS 32  /* size of the ring buffer of the stream */
+#define MOVIE_SLICE_WIDTH 16   /* the MDEC gives the picture in columns of this width */
+
 /* ---- logo_movie.c ---- */
 
-/* 0x38 bytes. Instance: gLogoMovieDecoder. The buffers are addresses kept as int */
+/* 0x38 bytes. Instance: gLogoMovieDecoder */
 typedef struct {
-    int vlcBuffers[2];   /* 0x00 frames after DecDCTvlc */
+    u_long *vlcBuffers[2];    /* 0x00 frames after DecDCTvlc */
     int vlcIndex;        /* 0x08 buffer that is being filled */
-    int imageBuffers[2]; /* 0x0C slices from the MDEC */
+    u_short *imageBuffers[2]; /* 0x0C slices from the MDEC */
     int imageIndex;      /* 0x14 */
     RECT rects[2];       /* 0x18 place of the picture in each frame buffer */
     int rectIndex;       /* 0x28 */
@@ -21,17 +25,17 @@ typedef struct {
 } LogoMovieDecoder;
 
 extern LogoMovieDecoder gLogoMovieDecoder;
-extern int gLogoMovieRingBuffer;
-extern int gLogoMovieVlcBuffer0, gLogoMovieVlcBuffer1;
-extern int gLogoMovieImageBuffer0, gLogoMovieImageBuffer1;
+extern u_long *gLogoMovieRingBuffer;
+extern u_long *gLogoMovieVlcBuffer0, *gLogoMovieVlcBuffer1;
+extern u_short *gLogoMovieImageBuffer0, *gLogoMovieImageBuffer1;
 extern int gLogoMovieWidth, gLogoMovieHeight;
 extern int gLogoMovieDone; /* last frame reached */
 
 int LogoMoviePlay(void);
 void LogoMovieInitDecoder(LogoMovieDecoder *decoder, short x0, short y0, short x1, short y1);
-void LogoMovieInitStream(int cdPos, int callback);
-void LogoMovieStartRead(int cdPos);
-int LogoMovieReadFrame(LogoMovieDecoder *decoder);
+void LogoMovieInitStream(CdlLOC *cdPos, void (*callback)(void));
+void LogoMovieStartRead(CdlLOC *cdPos);
+u_long *LogoMovieReadFrame(LogoMovieDecoder *decoder);
 void LogoMovieDecodeVlc(LogoMovieDecoder *decoder);
 void LogoMovieDecodeCallback(void);
 /* (LogoMovieDecoder *decoder); no parameters here because LogoMoviePlay passes a second argument: */
@@ -59,6 +63,12 @@ extern RECT gTvMovieSliceRect; /* slice to be uploaded */
 extern int gTvMovieWidth, gTvMovieHeight;
 extern int gTvMovieDone; /* last frame reached */
 
+#define TV_X 0x200 /* place of the pictures in VRAM */
+#define TV_Y 0x100
+#define TV_WIDTH 16
+#define TV_HEIGHT 64
+#define TV_PICTURES 4 /* one below the other */
+
 int TvMoviePlay(void);
 void TvMovieInitDecoder(TvMovieDecoder *decoder, int x, int y, int step);
 void TvMovieInitStream(CdlLOC *cdPos, void (*callback)(void));
@@ -77,6 +87,6 @@ void TvMovieVSyncCallback(void);
 
 extern SPRT gTvMovieSprites[];      /* [2] */
 extern DR_MODE gTvMovieDrawModes[]; /* [2] */
-extern short gTvMovieLastVSync;     /* VSync(-1) at the last picture */
+extern short gTvMovieLastVSync;     /* VSync(1) when the screen was drawn last */
 
 #endif /* GAME_MOVIE_H */

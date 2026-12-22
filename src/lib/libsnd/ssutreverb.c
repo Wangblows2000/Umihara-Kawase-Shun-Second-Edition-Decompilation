@@ -1,23 +1,18 @@
+/* libsnd ssutreverb.c: SsUtReverbOff, SsUtReverbOn, SsUtSetVagAtr */
+
 #include "libsnd/libsnd_int.h"
 
-long SpuSetReverb(long on_off); /* SpuSetReverb */
-
-/* SsUtReverbOff */
 void SsUtReverbOff(void)
 {
-    SpuSetReverb(0);
+    SpuSetReverb(SPU_OFF);
 }
 
-/* SsUtReverbOn */
 void SsUtReverbOn(void)
 {
-    SpuSetReverb(1);
+    SpuSetReverb(SPU_ON);
 }
 
-extern u_char _svm_vab_used[]; /* _svm_vab_used */
-long _SsVmVSetUp(short vab_id, short prog);
-
-/* SsUtSetVagAtr */
+/* sets the attributes of a tone; returns 0, or -1 if the VAB is not open */
 short SsUtSetVagAtr(short vabId, short progNum, short toneNum, VagAtr *vagatr)
 {
     short idx;

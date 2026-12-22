@@ -5,7 +5,7 @@ glabel _patch_pad
     .set at
     sw      $ra, _patch_pad_ra         # no stack frame: $ra goes to a global
     .set noat
-    jal     EnterCriticalSection           # EnterCriticalSection
+    jal     EnterCriticalSection
      nop
     bios_jal BIOS_B0, 0x57          # GetB0Table
     lw      $v0, 0x5B * 4($v0)      # ChangeClearPad handler
@@ -24,7 +24,7 @@ glabel _patch_pad
     addiu   $t1, $t1, -1
     bnez    $t1, .Lpad_clear
      nop
-    jal     FlushCache           # FlushCache
+    jal     FlushCache
      nop
     lw      $ra, _patch_pad_ra
     nop

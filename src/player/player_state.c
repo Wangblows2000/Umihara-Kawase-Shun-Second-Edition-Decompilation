@@ -1,53 +1,56 @@
+/* State changes of the player: hit by an enemy, reset at the start of a stage, stepping off a ladder. */
 #include "common.h"
 #include "psyq/libgpu.h"
 #include "game/collision.h"
 #include "game/player.h"
 #include "game/sound.h"
 
+/* Defined here: reached through $gp */
 u16 gPlayerInputHeld;
-
 short gPlayerClutX;
 short gPlayerClutY;
 short gHookClutX;
 short gHookClutY;
 
-/* case 1 sets unk6C before unk0 (statement order found with decomp-permuter). */
-void PlayerKnockOut(Player *o, short a1, short a2) {
-    switch (a1 & 0xFF) {
-    case 0:
-        if ((o->flags & 0x8000) && o->hitCooldown == 0 && o->doorTimer == 0 && o->deathTimer == 0) {
-            if (a1 & 0x8000) {
-                o->vx = a2;
+/* Throws the player up and sideways and stuns him, unless he is dying, in a door or still protected from the
+   last hit. hit: PLAYER_HIT_DAZE or PLAYER_HIT_PANIC (this one also turns him to the side to which he flies),
+   with PLAYER_HIT_FROM_LEFT he flies to the right; speed: sideways speed. */
+void PlayerKnockOut(Player *o, short hit, short speed) {
+    switch (hit & 0xFF) {
+    case PLAYER_HIT_DAZE:
+        if ((o->flags & PLAYER_ACTIVE) && o->hitCooldown == 0 && o->doorTimer == 0 && o->deathTimer == 0) {
+            if (hit & PLAYER_HIT_FROM_LEFT) {
+                o->vx = speed;
             } else {
-                o->vx = -a2;
+                o->vx = -speed;
             }
-            o->vy = -0x400;
-            o->hitCooldown = 0x3C;
-            o->ropeState |= 0x80;
+            o->vy = -PLAYER_JUMP_SPEED;
+            o->hitCooldown = PLAYER_HIT_COOLDOWN;
+            o->ropeState |= ROPE_LET_GO;
             if (o->stunTimer == 0) {
-                o->stunTimer = 0x78;
-                o->stunKind = 0;
-                SoundPlaySe(0xC);
+                o->stunTimer = PLAYER_STUN_FRAMES;
+                o->stunKind = PLAYER_HIT_DAZE;
+                SoundPlaySe(SE_STUN);
             }
         } else {
             o->hitCooldown = 2;
         }
         break;
-    case 1:
-        if ((o->flags & 0x8000) && o->hitCooldown == 0 && o->doorTimer == 0 && o->deathTimer == 0) {
-            if (a1 & 0x8000) {
-                o->vx = a2;
+    case PLAYER_HIT_PANIC:
+        if ((o->flags & PLAYER_ACTIVE) && o->hitCooldown == 0 && o->doorTimer == 0 && o->deathTimer == 0) {
+            if (hit & PLAYER_HIT_FROM_LEFT) {
+                o->vx = speed;
             } else {
-                o->vx = -a2;
+                o->vx = -speed;
             }
-            o->vy = -0x400;
-            o->hitCooldown = 0x3C;
-            o->ropeState |= 0x80;
-            o->flags = (o->flags & 0xFFFE) | ((a1 & 0x8000) == 0);
+            o->vy = -PLAYER_JUMP_SPEED;
+            o->hitCooldown = PLAYER_HIT_COOLDOWN;
+            o->ropeState |= ROPE_LET_GO;
+            o->flags = (o->flags & (u16)~PLAYER_FACING_LEFT) | ((hit & PLAYER_HIT_FROM_LEFT) == 0);
             if (o->stunTimer == 0) {
-                o->stunTimer = 0x78;
-                o->stunKind = 1;
-                SoundPlaySe(0xC);
+                o->stunTimer = PLAYER_STUN_FRAMES;
+                o->stunKind = PLAYER_HIT_PANIC;
+                SoundPlaySe(SE_STUN);
             }
         } else {
             o->hitCooldown = 2;
@@ -56,14 +59,16 @@ void PlayerKnockOut(Player *o, short a1, short a2) {
     }
 }
 
+/* Resets the movement, stun, death and door state and builds the packets of the player, the lure and the line.
+   The line itself is reset by RopeInit. */
 void PlayerInit(Player *o) {
     short i;
     short j;
 
-    o->flags = -0x8000;
-    o->x = 0x8000;
+    o->flags = PLAYER_ACTIVE;
+    o->x = 0x80 << 8;
     o->halfWidth = 7;
-    o->halfHeight = 0xB;
+    o->halfHeight = 11;
     o->inputHeld = -1;
     o->inputPressed = -1;
     o->loadedArmFrame = -1;
@@ -75,7 +80,7 @@ void PlayerInit(Player *o) {
     o->prevVy = 0;
     o->prevVx = 0;
     o->boxOffsetY = 0;
-    o->bodyFrame = 0;
+    o->bodyFrame = PLAYER_FRAME_WALK;
     o->animTimer = 0;
     o->crouchTimer = 0;
     o->slopeStickTimer = 0;
@@ -85,14 +90,14 @@ void PlayerInit(Player *o) {
     o->ledgeTimer = 0;
     o->ropePullX = 0;
     o->ropePullY = 0;
-    o->airSpeedLimit = 0x1E0;
+    o->airSpeedLimit = PLAYER_RUN_SPEED;
     o->doorTimer = 0;
     o->deathTimer = 0;
-    o->deathMode = 0;
+    o->deathMode = DEATH_MODE_FALL_OVER;
     o->deathAnimStep = 0;
     o->hitCooldown = 0;
     o->stunTimer = 0;
-    o->stunKind = 0;
+    o->stunKind = PLAYER_HIT_DAZE;
     o->tumbleDirection = 0;
     o->depthOffset = 0;
     for (i = 0; i < 2; i++) {
@@ -112,39 +117,41 @@ void PlayerInit(Player *o) {
         SetSemiTrans(&o->lureBodySprites[i], 0);
         SetSemiTrans(&o->lureHookSprites[i], 0);
         o->lureBodySprites[i].clut = o->lureHookSprites[i].clut = GetClut(gHookClutX, gHookClutY);
-        for (j = 0; j < 24; j++) {
-            ((P_TAG *)&o->ropeLines[i][j])->len = 3;
-            ((P_TAG *)&o->ropeLines[i][j])->code = 0x40;
+        for (j = 0; j < ROPE_LINE_MAX; j++) {
+            setLineF2(&o->ropeLines[i][j]);
         }
     }
 }
 
-int PlayerLeaveLadder(Player *o, int a1) {
-    int s10;
-    int s4;
-    int s8;
-    int r;
+/* Lets the player step or drop off the ladder. oldY: y before the climb step of this frame, restored when UP is
+   held and there is no floor below. Returns -1 when he left the ladder, 0 when he stays on it. */
+int PlayerLeaveLadder(Player *o, int oldY) {
+    int savedVy;
+    int savedX;
+    int savedY;
+    int hit;
 
     if (MapIsBoxBlocked16x32((short)(o->x >> 8), (short)(o->y >> 8))) {
         return 0;
     }
-    s10 = o->vy;
-    s4 = o->x;
-    s8 = o->y;
+    /* look for a floor one pixel below */
+    savedVy = o->vy;
+    savedX = o->x;
+    savedY = o->y;
     o->vy = 0x100;
-    r = CollideMove16x32(o);
-    o->x = s4;
-    o->y = s8;
-    o->vy = s10;
-    if (r & 1) {
+    hit = CollideMove16x32(o);
+    o->x = savedX;
+    o->y = savedY;
+    o->vy = savedVy;
+    if (hit & HIT_STUCK) {
         return 0;
     }
-    if (!(r & 0x8000)) {
-        if (gPlayerInputHeld & 1) {
-            o->y = a1;
+    if (!(hit & HIT_FLOOR)) {
+        if (gPlayerInputHeld & PLAYER_INPUT_UP) {
+            o->y = oldY;
             return 0;
         }
-        o->flags &= ~0x2002;
+        o->flags &= ~(PLAYER_ON_LADDER | PLAYER_ON_GROUND);
         if (o->stunTimer) {
             o->crouchTimer = 6;
             o->crouchPull = 0;
@@ -153,18 +160,18 @@ int PlayerLeaveLadder(Player *o, int a1) {
             return -1;
         }
     } else {
-        o->flags = (o->flags & ~0x2000) | 2;
+        o->flags = (o->flags & ~PLAYER_ON_LADDER) | PLAYER_ON_GROUND;
     }
     o->walkDelay = 0;
     o->vy = 0;
     o->vx = 0;
-    if (gPlayerInputHeld & 8) {
+    if (gPlayerInputHeld & PLAYER_INPUT_LEFT) {
         o->vx = -0x100;
-        o->flags |= 1;
+        o->flags |= PLAYER_FACING_LEFT;
     }
-    if (gPlayerInputHeld & 2) {
+    if (gPlayerInputHeld & PLAYER_INPUT_RIGHT) {
         o->vx = 0x100;
-        o->flags &= ~1;
+        o->flags &= ~PLAYER_FACING_LEFT;
     }
     o->crouchTimer = 6;
     o->crouchPull = 0;

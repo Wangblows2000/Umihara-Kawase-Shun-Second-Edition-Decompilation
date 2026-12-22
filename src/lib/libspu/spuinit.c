@@ -1,25 +1,18 @@
-#include "lib.h"
+/* libspu spuinit.c: SpuInit, SpuClearReverbWorkArea */
 
-void _SpuInit(long mode); /* _SpuInit */
+#include "libspu/libspu_int.h"
+#include "psyq/libapi.h"
 
-/* SpuInit */
+#define ZEROBUF_SIZE 0x400
+extern u_char _spu_zerobuf[]; /* ZEROBUF_SIZE zeros */
+
 void SpuInit(void)
 {
     _SpuInit(0);
 }
 
-extern long _spu_rev_startaddr[]; /* _spu_rev_startaddr */
-extern long _spu_mem_mode_plus;   /* _spu_mem_mode_plus */
-extern long _spu_transMode;   /* _spu_transMode */
-extern void (*volatile _spu_transferCallback)(void); /* _spu_transferCallback */
-extern long _spu_EVdma;   /* _spu_EVdma */
-extern u_char _spu_zerobuf[]; /* _spu_zerobuf */
-
-long _SpuIsInAllocateArea_(u_long addr); /* _SpuIsInAllocateArea_ */
-long _spu_t();           /* _spu_t */
-void WaitEvent(long ev);
-
-/* SpuClearReverbWorkArea */
+/* Clears the work area of the reverb mode rev_mode by DMA and waits for the end.
+   Returns 0, or -1 if the area is in use. */
 long SpuClearReverbWorkArea(u_long rev_mode)
 {
     void (*volatile cb)(void) = 0;
@@ -28,10 +21,10 @@ long SpuClearReverbWorkArea(u_long rev_mode)
     long more;
     u_long size, addr, n;
 
-    if (rev_mode >= 10 || _SpuIsInAllocateArea_(_spu_rev_startaddr[rev_mode])) {
+    if (rev_mode >= SPU_REV_MODE_MAX || _SpuIsInAllocateArea_(_spu_rev_startaddr[rev_mode])) {
         return -1;
     }
-    if (rev_mode == 0) {
+    if (rev_mode == SPU_REV_MODE_OFF) {
         size = 0x10 << _spu_mem_mode_plus;
         addr = 0xFFF0 << _spu_mem_mode_plus;
     } else {
@@ -39,8 +32,8 @@ long SpuClearReverbWorkArea(u_long rev_mode)
         addr = _spu_rev_startaddr[rev_mode] << _spu_mem_mode_plus;
     }
     trans_mode = _spu_transMode;
-    if (trans_mode == 1) {
-        _spu_transMode = 0;
+    if (trans_mode == SpuTransByIO) {
+        _spu_transMode = SpuTransByDMA;
         mode_fix = 1;
     }
     more = 1;
@@ -49,17 +42,17 @@ long SpuClearReverbWorkArea(u_long rev_mode)
         _spu_transferCallback = 0;
     }
     do {
-        n = 0x400;
-        if (size <= 0x400) {
+        n = ZEROBUF_SIZE;
+        if (size <= ZEROBUF_SIZE) {
             n = size;
             more = 0;
         }
-        _spu_t(2, addr);
-        _spu_t(1);
-        _spu_t(3, _spu_zerobuf, n);
+        _spu_t(SPU_T_ADDR, addr);
+        _spu_t(SPU_T_WRITE);
+        _spu_t(SPU_T_START, _spu_zerobuf, n);
         WaitEvent(_spu_EVdma);
-        size -= 0x400;
-        addr += 0x400;
+        size -= ZEROBUF_SIZE;
+        addr += ZEROBUF_SIZE;
     } while (more);
     if (mode_fix) {
         _spu_transMode = trans_mode;

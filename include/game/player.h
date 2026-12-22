@@ -12,9 +12,12 @@ typedef struct {
     short flags;        /* 0x8 ROPE_NODE_* */
 #define ROPE_NODE_ANGLE_MASK 0x00FF /* node 0 only: angle of the lure, 0x100 = full turn, steps of 4, 0 = right */
 #define ROPE_NODE_SIDE_VALUE 0x0010 /* ROPE_NODE_SIDE for ROPE_NODE_SIDE_KNOWN */
-#define ROPE_NODE_SIDE_KNOWN 0x0020 /* a node before this one was removed in this frame: RopeFindCorner takes its side */
-#define ROPE_NODE_PAIR 0x00C0       /* both bits: this node and the next stand at the same corner, the segment counts 1 pixel;
-                                       only 0x80: the node can still be split into such a pair */
+#define ROPE_NODE_SIDE_KNOWN 0x0020 /* a node before this one was removed in this frame: RopeFindCorner takes
+                                       its side */
+#define ROPE_NODE_PAIR 0x00C0       /* both bits: this node and the next stand at the same corner, the segment
+                                       between them counts 1 pixel */
+#define ROPE_NODE_CAN_SPLIT 0x0080  /* alone: the node can still be split into such a pair */
+#define ROPE_NODE_IS_SPLIT 0x0040
 #define ROPE_NODE_SHAPE_MASK 0x0700 /* bits 5-7 of the tile shape, only written */
 #define ROPE_NODE_BESIDE 0x1000     /* the node is left or right of its tile, not above or below */
 #define ROPE_NODE_SIDE 0x2000       /* side on which the line bends (RopeSegmentSide) */
@@ -44,13 +47,15 @@ typedef struct {
 typedef struct Player {
     short flags;           /* 0x000 PLAYER_* */
 #define PLAYER_FACING_LEFT 0x0001
-#define PLAYER_ON_GROUND 0x0002
+#define PLAYER_ON_GROUND 0x0002     /* while dying: lies on the floor */
 #define PLAYER_WALKING 0x0004       /* walk input or speed on the ground */
 #define PLAYER_AT_LADDER_TOP 0x0010 /* may step off sideways */
 #define PLAYER_LADDER_ODD 0x0020    /* parity of the ladder length, never read */
 #define PLAYER_PUSH_RIGHT 0x0040    /* = HIT_CEILING_SLOPE_RIGHT: a ceiling slope pushes to the right */
 #define PLAYER_PUSH_LEFT 0x0080     /* = HIT_CEILING_SLOPE_LEFT */
 #define PLAYER_SLOPE_MASK 0x0F00    /* HIT_SLOPE_* of the floor */
+#define PLAYER_SLOPE_GENTLE 0x0500  /* HIT_SLOPE_RIGHT | HIT_SLOPE_LEFT */
+#define PLAYER_SLOPE_STEEP 0x0A00   /* HIT_SLOPE_RIGHT_STEEP | HIT_SLOPE_LEFT_STEEP */
 #define PLAYER_ON_LEDGE 0x1000      /* hangs on a ledge or climbs it */
 #define PLAYER_ON_LADDER 0x2000
 #define PLAYER_ACTIVE 0x8000        /* without it there is no update and no drawing */
@@ -66,6 +71,7 @@ typedef struct Player {
 #define PLAYER_INPUT_RIGHT 0x0002
 #define PLAYER_INPUT_DOWN 0x0004
 #define PLAYER_INPUT_LEFT 0x0008
+#define PLAYER_INPUT_DIRECTIONS 0x000F
 #define PLAYER_INPUT_JUMP 0x0010       /* PAD_CANCEL */
 #define PLAYER_INPUT_CAST 0x0020       /* PAD_CONFIRM: cast in the direction held */
 #define PLAYER_INPUT_CAST_UP 0x0100    /* shoulder buttons, diagonal cast: R1 = up + right, R2 = right + down, */
@@ -74,8 +80,8 @@ typedef struct Player {
 #define PLAYER_INPUT_CAST_LEFT 0x0800
 #define PLAYER_INPUT_CAST_ANY 0x0F20
     short inputPressed;    /* 0x01E the same, newly pressed */
-    short bodyFrame;       /* 0x020 index of kPlayerBodyCels */
-    short armFrame;        /* 0x022 index of kPlayerArmCels */
+    short bodyFrame;       /* 0x020 PLAYER_FRAME_*, index of kPlayerBodyCels */
+    short armFrame;        /* 0x022 index of kPlayerArmCels: bodyFrame or PLAYER_FRAME_AIM + aimIndex */
     short loadedBodyFrame; /* 0x024 frame that is in VRAM, -1 = none */
     short loadedArmFrame;  /* 0x026 */
     short animTimer;       /* 0x028 walk phase (0-0x7FF) on the ground, frames in the air otherwise */
@@ -99,8 +105,10 @@ typedef struct Player {
     short deathAnimTimer;  /* 0x054 */
     short deathAnimStep;   /* 0x056 step in kDeathBodyFrames */
     short crushHeight;     /* 0x058 height that is left when crushed, 0x20 down to 8 */
-    short flutterFlags;    /* 0x05A bit 0: goes down, bit 1: first swing */
-    short doorTimer;       /* 0x05C frame of the door sequence (1-0xC0), 0 = not in a door */
+    short flutterFlags;    /* 0x05A FLUTTER_* */
+#define FLUTTER_DOWN 0x0001    /* vy grows */
+#define FLUTTER_FIRST 0x0002   /* first swing, only written */
+    short doorTimer;       /* 0x05C frame of the door sequence (1-PLAYER_DOOR_FRAMES), 0 = not in a door */
     short exitIndex;       /* 0x05E door taken, index of StageDef.exits */
     short hitCooldown;     /* 0x060 frames until the player can be hit again */
     short stunTimer;       /* 0x062 frames of stun left */
@@ -127,10 +135,14 @@ typedef struct Player {
     short castInput;       /* 0x070 inputHeld when the cast was requested */
     short castStepX, castStepY; /* 0x072 fraction counters of the flying lure */
     short castTimer;       /* 0x076 frames since the cast (to 0x20), then back to 0 after the line is in */
-    short aimIndex;        /* 0x078 direction of the arms: 0-31, 0x20 on a ladder, 0x21 on a ledge */
+    short aimIndex;        /* 0x078 direction of the arms: 0-31 (0 back, 8 up, 16 forward) or PLAYER_AIM_* */
+#define PLAYER_AIM_LADDER 0x20
+#define PLAYER_AIM_LEDGE 0x21
     short reelFrames;      /* 0x07A frames the line length has been changing; bit 2 shakes the arms */
     short hookTarget;      /* 0x07C ROPE_TARGET_OBJECT | index in gObjects, 0 = none */
-#define ROPE_TARGET_OBJECT 0x1000
+#define ROPE_TARGET_OBJECT 0x1000  /* the functions that remove an object compare it with
+                                      &gObjects[hookTarget] without taking this bit off (bug of the
+                                      original): the line never lets go there */
     short hookPullScale;   /* 0x07E pull of the hooked object on the player, 0x800 = full */
     short catchProgress;   /* 0x080 0x200 down to 0 while a caught object is brought in (gPlayerCatchProgress) */
     short hookOffsetX, hookOffsetY; /* 0x082 hook relative to the hooked object */
@@ -140,7 +152,8 @@ typedef struct Player {
     short lostLureVx, lostLureVy; /* 0x092 */
     short overstretch;     /* 0x096 grows while the line is stretched too far; at 0x40 it breaks */
     short ropeLength;      /* 0x098 length along the nodes */
-    short ropeRestLength;  /* 0x09A length without tension, changed by reeling: at most 0x70, below 0 only with an object */
+    short ropeRestLength;  /* 0x09A length without tension, changed by reeling: at most ROPE_REST_LENGTH_MAX,
+                              below 0 only with an object */
     short reelInput;       /* 0x09C direction input of the last frame while hooked */
     short reelHoldTime;    /* 0x09E frames it has been held (to 8) */
     short armX, armY;      /* 0x0A0 map pixel where the arms are attached */
@@ -149,7 +162,8 @@ typedef struct Player {
     short pad1A6;
     int score;             /* 0x1A8 at most SCORE_MAX */
 #define SCORE_MAX 999999
-    short lives;           /* 0x1AC lives left, 8 at the start, at most LIVES_MAX; -1 = game over */
+    short lives;           /* 0x1AC lives left, at most LIVES_MAX; -1 = game over */
+#define START_LIVES 8
 #define LIVES_MAX 99
     short pad1AE;
     /* packets, one set for each frame buffer */
@@ -169,10 +183,47 @@ extern u_short gPlayerGroundType[];  /* .floorAttr */
 extern short gPlayerPadHeld[];       /* .inputHeld */
 
 /* declared by the callers:
-     gPlayerCatchProgress (.catchProgress, u_short): scalar in boss_update.c and enemy_update.c, array in object.c */
+     gPlayerCatchProgress (.catchProgress, short): scalar in boss_update.c and enemy_update.c, array in object.c */
 
+/* Player.bodyFrame. In brackets: number of frames */
+#define PLAYER_FRAME_WALK 0x00         /* [8] */
+#define PLAYER_FRAME_STAND 0x08
+#define PLAYER_FRAME_JUMP 0x0B         /* [4] in the air, by animTimer */
+#define PLAYER_FRAME_TUMBLE 0x0F       /* [4] fast flight, by tumbleDirection - 1 */
+#define PLAYER_FRAME_CROUCH_HALF 0x13
+#define PLAYER_FRAME_CROUCH 0x14
+#define PLAYER_FRAME_LEDGE 0x15        /* [6] by ledgeTimer */
+#define PLAYER_FRAME_LADDER 0x1B       /* [8] by the height on the ladder; kLadderTopFrames has the 4 after them */
+#define PLAYER_FRAME_CAST 0x2B         /* [8] cast forward or down */
+#define PLAYER_FRAME_CAST_BACK 0x33    /* [8] cast backward or up */
+#define PLAYER_FRAME_AIM 0x3B          /* [32] arms by aimIndex; the body has 4 more sets, by tumbleDirection */
+#define PLAYER_FRAME_DOOR 0xDB         /* [19] every 8 frames of the door sequence */
+#define PLAYER_FRAME_NONE 0xEE         /* nothing is drawn */
+#define PLAYER_FRAME_DEATH_FIRST 0xEF  /* the others are in kDeathBodyFrames */
+#define PLAYER_FRAME_CRUSHED 0xF5
+#define PLAYER_FRAME_DAZED_UP 0xF6
+#define PLAYER_FRAME_DAZED_DOWN 0xF7
+#define PLAYER_FRAME_DAZED_FLOOR 0xF8
+#define PLAYER_FRAME_PANIC 0xF9        /* [4] */
+#define PLAYER_FRAME_FLUTTER 0xFD      /* [3] */
+
+/* speeds: 1/256 pixel per frame */
 #define PLAYER_GRAVITY 0x48     /* added to vy in each frame */
 #define PLAYER_MAX_FALL_SPEED 0x600
+#define PLAYER_JUMP_SPEED 0x400
+#define PLAYER_RUN_SPEED 0x1E0  /* highest speed by walking or by steering in the air */
+
+/* times in frames */
+#define PLAYER_DOOR_FRAMES 0xC0
+#define PLAYER_DEATH_FRAMES 0x3C   /* first part of the death sequence */
+#define PLAYER_FLUTTER_FRAMES 0x78 /* second part */
+#define PLAYER_STUN_FRAMES 0x78
+#define PLAYER_HIT_COOLDOWN 0x3C   /* no second hit */
+
+#define PLAYER_BELOW_MAP 0xE0 /* pixels below the map where the player dies */
+
+#define ROPE_REST_LENGTH_MAX 0x70 /* longest line by reeling out */
+#define ROPE_CAST_LENGTH 0x68     /* the lure flies until the line has this length */
 
 /* ---- State ---- */
 
@@ -194,16 +245,20 @@ void PlayerLoad(void);
 void PlayerDrawAll(void);
 
 /* type argument of PlayerStartDeath */
-#define DEATH_BY_ENEMY 0   /* 1 does the same */
+#define DEATH_BY_ENEMY 0   /* 1 does the same; also used for spikes */
 #define DEATH_BY_FALL 2    /* below the map, no sound */
 #define DEATH_BY_CRUSH 3
 #define DEATH_BY_TIME 4
 
-/* player_rope.c */
+/* ---- player_rope.c ---- */
+
 /* (short x, short y, short facingLeft); no parameters here because callers pass int values: */
 void PlayerPlaceAtStart();
 void PlayerStartDeath(Player *player, short type);
 void DoorStartOpening(short x, short y);
+/* switches 3 cells of a row of the door (gMapBackCells) to the open door, 0x2A lines further down in the texture */
+#define DOOR_ROW_OPEN(cells) \
+    (MAP_CELL_V(&(cells)[0]) += 0x2A, MAP_CELL_V(&(cells)[1]) += 0x2A, MAP_CELL_V(&(cells)[2]) += 0x2A)
 void PlayerUpdateMain(void);
 void PlayerMaskHeldPad(void);
 
@@ -216,6 +271,7 @@ void PlayerAddLives();
 
 void RopeInitMain(void);
 void RopeUpdateMain(void);
+void PlayerUpdateRope(Player *player); /* the line for one frame: cast, flight, hooked, drawing in */
 void RopeInit(Player *player);
 void RopeDetachLure(Player *player);
 void RopeDropLure(Player *player);
@@ -227,7 +283,6 @@ void LureDraw(Player *player, short x, short y, short angle, short direction, sh
 
 /* ---- Line solver: rope.c ---- */
 
-void PlayerUpdateRope(Player *player); /* player_rope.c: the line for one frame: cast, flight, hooked, drawing in */
 int RopeUpdate(Player *player, int angle);
 int RopeUpdateAnchors(Player *player, short angle);
 short RopeFindCorner(Player *player, RopeNode *node, short *hit, short *out);
@@ -283,7 +338,7 @@ extern short kLedgeClimbStep[2][6][2]; /* up, down: x, y (1/256 pixel) at each p
 extern short kLedgeHandOffset[][2];   /* [20], used: 6 climb phases facing right, 6 facing left; place of the hand */
 extern short kLadderTopFrames[];      /* [16] body frame near the ladder top, by distance */
 extern short kLedgeHangOffsetY[2][32]; /* by side and tile shape */
-extern char kRopeErrorText[];         /* debug text for a failure of the solver */
+extern const char kRopeErrorText[16]; /* debug text for a failure of the solver */
 /* directions of the cast are eighths as in ROPE_DIR_MASK */
 extern short kPadToDirection[];       /* [32], used: the first 16, by the direction bits of the pad; -1 = none */
 extern u_short kCastStartAngle[];     /* [8] first angle of the lure (ROPE_NODE_ANGLE_MASK) by direction */
@@ -293,7 +348,8 @@ extern u_short kStepToDirection[];    /* [12] direction by (x + 1) | (y + 1) << 
 extern Vec2s kRodTipOffset[];         /* [34] rod tip relative to armX, armY for each aimIndex */
 extern Vec2s gLureEyeOffsets[];       /* [32] line end relative to the lure centre, by angle; radius 14 */
 extern u_short kLureOffsets[][2];     /* [64] vector from the hook end to the line end of the lure, by angle; 12 long */
-extern short kRopeOutlineModes[];     /* [32] quadrant in which RopeFindCorner follows the outline, by direction | side */
+extern short kRopeOutlineModes[];     /* [32] quadrant in which RopeFindCorner follows the outline, by
+                                         direction | side */
 extern u_short kCornerOffsetX[];      /* [8] step from a corner to the free point beside it, by mode | side << 2 */
 extern u_short kCornerOffsetY[];
 extern u_short kRopeDirectionOrder[]; /* [16] position of each direction code on the circle */

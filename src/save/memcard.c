@@ -1,3 +1,6 @@
+/* Memory card: state of the card, directory, and the replay files and the
+   system file. Slot 1 only. Every file starts with CARD_HEADER_SIZE bytes of
+   title and icon; the data follows. */
 #include "common.h"
 #include "psyq/kernel.h"
 #include "psyq/libapi.h"
@@ -7,6 +10,18 @@
 #include "game/save.h"
 #include "game/stage.h"
 
+/* codes of the game font */
+#define GAME_CHAR_0 0x10
+#define GAME_CHAR_ASTERISK 0x4F
+#define GAME_CHAR_GREATER 0x59
+#define GAME_CHAR_QUESTION 0x5A
+#define GAME_CHAR_LOWER_A 0x62
+
+#define REPLAY_FLAGS_OFFSET 6 /* ReplayHeader.flags */
+#define CARD_HEADER_BLOCKS 3  /* offset of the number of blocks in the header */
+#define CARD_CHANNEL 0 /* slot 1 */
+
+/* Defined here: reached through $gp */
 short gCardInfoResult;
 short gCardState;
 short gCardUsedBlocks;
@@ -21,268 +36,236 @@ int gCardHwEventError;
 int gCardHwEventTimeout;
 int gCardHwEventNew;
 short gCardJustFormatted;
+char kCardWildcard[8];
 
-extern char kCardFilePrefix[];
-
-static inline void CardClearSwEventsInline(void)
-{
+/* Inline copies of the event functions at the end of the file. A test also clears an event. */
+static inline void CardClearSwEventsInline(void) {
     TestEvent(gCardSwEventDone);
     TestEvent(gCardSwEventError);
     TestEvent(gCardSwEventTimeout);
     TestEvent(gCardSwEventNew);
 }
 
-static inline short CardWaitSwEventInline(void)
-{
+/* One test of the events of the file system; -1: none yet. After CardFormat the first
+   "done" counts as a new card. */
+static inline short CardTestSwEventInline(void) {
+    if (TestEvent(gCardSwEventDone) == 1) {
+        if (!gCardJustFormatted) {
+            return CARD_EVENT_DONE;
+        }
+    } else if (TestEvent(gCardSwEventError) == 1) {
+        return CARD_EVENT_ERROR;
+    } else if (TestEvent(gCardSwEventTimeout) == 1) {
+        return CARD_EVENT_TIMEOUT;
+    } else if (TestEvent(gCardSwEventNew) != 1) {
+        return -1;
+    }
+    gCardJustFormatted = 0;
+    return CARD_EVENT_NEW;
+}
+
+static inline short CardWaitSwEventInline(void) {
     short r;
 
     do {
-        if (TestEvent(gCardSwEventDone) == 1) {
-            if (!gCardJustFormatted) {
-                r = 0;
-                continue;
-            }
-        } else if (TestEvent(gCardSwEventError) == 1) {
-            r = 1;
-            continue;
-        } else if (TestEvent(gCardSwEventTimeout) == 1) {
-            r = 2;
-            continue;
-        } else if (TestEvent(gCardSwEventNew) != 1) {
-            r = -1;
-            continue;
-        }
-        gCardJustFormatted = 0;
-        r = 3;
+        r = CardTestSwEventInline();
     } while (r < 0);
     return r;
 }
 
-static inline void CardClearHwEventsInline(void)
-{
+static inline void CardClearHwEventsInline(void) {
     TestEvent(gCardHwEventDone);
     TestEvent(gCardHwEventError);
     TestEvent(gCardHwEventTimeout);
     TestEvent(gCardHwEventNew);
 }
 
-static inline int CardWaitHwEventInline(void)
-{
+static inline int CardWaitHwEventInline(void) {
     for (;;) {
         if (TestEvent(gCardHwEventDone) == 1) {
-            return 0;
+            return CARD_EVENT_DONE;
         }
         if (TestEvent(gCardHwEventError) == 1) {
-            return 1;
+            return CARD_EVENT_ERROR;
         }
         if (TestEvent(gCardHwEventTimeout) == 1) {
-            return 2;
+            return CARD_EVENT_TIMEOUT;
         }
         if (TestEvent(gCardHwEventNew) == 1) {
-            return 3;
+            return CARD_EVENT_NEW;
         }
     }
 }
 
-char kCardWildcard[8];
-
-static inline unsigned char CardAsciiToGameInline(unsigned char c)
-{
-    if ((unsigned char)(c - 0x20) >= 0x5F) {
+/* Code in the game font, 0 for a character that it does not have */
+static inline u_char CardAsciiToGameInline(u_char c) {
+    if ((u_char)(c - CARD_CHAR_FIRST) >= CARD_CHAR_COUNT) {
         return 0;
     }
-    return kAsciiToGameChar[c - 0x20];
+    return kAsciiToGameChar[c - CARD_CHAR_FIRST];
 }
 
-void CardReadDirectory(void)
-{
-    struct DIRENTRY de;
-    CardReplaySector hdr;
+/* Reads the directory: used blocks of all files, and the replays of this game with
+   stage, result and name. The system file has only the prefix as its name and is left out.
+   Escaped wildcards in the names are restored, see CardMakeFileName. */
+void CardReadDirectory(void) {
+    struct DIRENTRY entry;
+    CardReplaySector sector;
     short blocks;
-    short n;
+    short count;
     short i;
-    unsigned char c;
-    unsigned char *q;
-    int mask;
+    u_char c;
+    u_char *name;
+    int escapeMask;
     int j;
     int fd;
 
     blocks = 0;
-    n = 0;
-    if (firstfile(kCardWildcard, &de) == &de) {
+    count = 0;
+    if (firstfile(kCardWildcard, &entry) == &entry) {
         do {
-            blocks += (de.size + 0x1FFF) / 0x2000;
-            if (strncmp(de.name, "BISLPS-00643", 12) == 0 && strcmp(de.name, "BISLPS-00643") != 0) {
-                for (i = 0; i < 8; i++) {
-                    c = de.name[12 + i];
-                    if (c < 0x20) {
+            blocks += (entry.size + CARD_BLOCK_SIZE - 1) / CARD_BLOCK_SIZE;
+            if (strncmp(entry.name, CARD_FILE_ID, CARD_FILE_ID_LENGTH) == 0
+                && strcmp(entry.name, CARD_FILE_ID) != 0) {
+                for (i = 0; i < CARD_NAME_LENGTH; i++) {
+                    c = entry.name[CARD_FILE_ID_LENGTH + i];
+                    if (c < CARD_CHAR_FIRST) {
                         break;
                     }
-                    gCardFiles[n].name[i] = CardAsciiToGameInline(c);
+                    gCardFiles[count].name[i] = CardAsciiToGameInline(c);
                 }
-                for (; i < 8; i++) {
-                    gCardFiles[n].name[i] = 0;
+                for (; i < CARD_NAME_LENGTH; i++) {
+                    gCardFiles[count].name[i] = 0;
                 }
-                gCardFiles[n].size = de.size;
-                gCardFiles[n].blocks = (de.size + 0x1FFF) / 0x2000;
-                if (n >= 15) {
+                gCardFiles[count].size = entry.size;
+                gCardFiles[count].blocks = (entry.size + CARD_BLOCK_SIZE - 1) / CARD_BLOCK_SIZE;
+                if (count >= CARD_BLOCK_COUNT) { /* tested after the entry was written */
                     break;
                 }
-                n++;
+                count++;
             }
-        } while (nextfile(&de) == &de);
+        } while (nextfile(&entry) == &entry);
     }
-    for (i = 0; i < n; i++) {
+    for (i = 0; i < count; i++) {
         gCardFiles[i].stage = 0;
         gCardFiles[i].result = 0;
-        fd = open(CardMakeFileName(gCardFiles[i].name, -1), 1);
+        fd = open(CardMakeFileName(gCardFiles[i].name, -1), FREAD);
         if (fd != -1) {
-            if (lseek(fd, 0x100, 0) != -1 && read(fd, &hdr, 0x80) == 0x80) {
-                gCardFiles[i].stage = hdr.header.stage;
-                gCardFiles[i].result = (hdr.header.flags >> 8) & 3;
-                gCardFileEscaped[i] = hdr.header.flags & 0x400;
+            if (lseek(fd, CARD_HEADER_SIZE, 0) != -1 && read(fd, &sector, CARD_SECTOR_SIZE) == CARD_SECTOR_SIZE) {
+                gCardFiles[i].stage = sector.header.stage;
+                gCardFiles[i].result = (sector.header.flags >> REPLAY_FLAG_RESULT_SHIFT) & 3;
+                gCardFileEscaped[i] = sector.header.flags & REPLAY_FLAG_ESCAPED;
             }
             close(fd);
         }
         if (gCardFileEscaped[i] != 0) {
-            q = gCardFiles[i].name;
-            if ((unsigned char)(q[6] - 0x10) < 8 && (c = q[7]) >= 0x10 && c < 0x18) {
-                mask = ((q[6] - 0x10) << 3) + (c - 0x10);
-                for (j = 0; j < 6; j++) {
-                    if (mask & 0x20) {
-                        if (q[j] == 0x62) {
-                            q[j] = 0x4F;
+            name = gCardFiles[i].name;
+            if ((u_char)(name[6] - GAME_CHAR_0) < 8 && (c = name[7]) >= GAME_CHAR_0 && c < GAME_CHAR_0 + 8) {
+                escapeMask = ((name[6] - GAME_CHAR_0) << 3) + (c - GAME_CHAR_0);
+                for (j = 0; j < CARD_ESCAPE_LENGTH; j++) {
+                    if (escapeMask & 0x20) {
+                        if (name[j] == GAME_CHAR_LOWER_A) {
+                            name[j] = GAME_CHAR_ASTERISK;
                         }
-                        if (q[j] == 0x59) {
-                            q[j] = 0x5A;
+                        if (name[j] == GAME_CHAR_GREATER) {
+                            name[j] = GAME_CHAR_QUESTION;
                         }
                     }
-                    mask <<= 1;
+                    escapeMask <<= 1;
                 }
-                q[6] = q[7] = q[8] = 0;
+                name[6] = name[7] = name[8] = 0; /* [8] is the first byte of the next entry, which is set later */
             }
         }
     }
     gCardUsedBlocks = blocks;
-    gCardFileCount = n;
+    gCardFileCount = count;
 }
 
-int CardCheck(void)
-{
+/* Asks whether a card is in the slot. */
+static inline void CardRequestInfo(void) {
+    CardClearSwEventsInline();
+    _card_info(CARD_CHANNEL);
+}
+
+/* Makes the BIOS accept a new card, then requests the reading of its directory. */
+static inline void CardRequestLoad(void) {
+    CardClearHwEventsInline();
+    _card_clear(CARD_CHANNEL);
+    CardWaitHwEventInline();
+    CardClearSwEventsInline();
+    _card_load(CARD_CHANNEL);
+}
+
+/* The CARD_* state for the event (not CARD_EVENT_DONE) that ended the loading of the directory. */
+static inline int CardStateFromEvent(short event) {
+    switch (event) {
+    case CARD_EVENT_ERROR:
+    default:
+        return CARD_ERROR;
+    case CARD_EVENT_TIMEOUT:
+        return CARD_NONE;
+    case CARD_EVENT_NEW:
+        return CARD_UNFORMATTED;
+    }
+}
+
+/* Checks the card twice, if the first try fails. Returns the CARD_* state, CARD_RETRY when
+   the two tries differ. */
+int CardCheck(void) {
     short r;
     short first;
 
-    CardClearSwEventsInline();
-    _card_info(0);
-    r = CardWaitSwEventInline();
-    gCardInfoResult = r;
-    CardClearHwEventsInline();
-    _card_clear(0);
-    CardWaitHwEventInline();
-    CardClearSwEventsInline();
-    _card_load(0);
-    r = CardWaitSwEventInline();
-    first = r;
-    if (first == 0) {
-        return 0;
+    CardRequestInfo();
+    gCardInfoResult = CardWaitSwEventInline();
+    CardRequestLoad();
+    first = CardWaitSwEventInline();
+    if (first == CARD_EVENT_DONE) {
+        return CARD_READY;
     }
-    CardClearSwEventsInline();
-    _card_info(0);
-    r = CardWaitSwEventInline();
-    CardClearHwEventsInline();
-    _card_clear(0);
-    CardWaitHwEventInline();
-    CardClearSwEventsInline();
-    _card_load(0);
+    CardRequestInfo();
+    CardWaitSwEventInline();
+    CardRequestLoad();
     r = CardWaitSwEventInline();
     if (r != first) {
-        return -1;
+        return CARD_RETRY;
     }
-    switch (r) {
-    case 1:
-    default:
-        return 2;
-    case 2:
-        return 1;
-    case 3:
-        return 4;
-    }
+    return CardStateFromEvent(r);
 }
 
-int CardCheckAndRead(void)
-{
+/* Like CardCheck; also empties the list of files and reads it again when the card is ready. */
+int CardCheckAndRead(void) {
     short r;
     short first;
 
-    CardClearSwEventsInline();
-    _card_info(0);
-    r = CardWaitSwEventInline();
-    gCardInfoResult = r;
-    CardClearHwEventsInline();
-    _card_clear(0);
-    CardWaitHwEventInline();
-    CardClearSwEventsInline();
-    _card_load(0);
-    r = CardWaitSwEventInline();
+    CardRequestInfo();
+    gCardInfoResult = CardWaitSwEventInline();
+    CardRequestLoad();
+    first = CardWaitSwEventInline();
     gCardFileCount = 0;
-    first = r;
-    if (first == 0) {
+    if (first == CARD_EVENT_DONE) {
         CardReadDirectory();
-        return 0;
+        return CARD_READY;
     }
-    CardClearSwEventsInline();
-    _card_info(0);
-    r = CardWaitSwEventInline();
-    CardClearHwEventsInline();
-    _card_clear(0);
-    CardWaitHwEventInline();
-    CardClearSwEventsInline();
-    _card_load(0);
+    CardRequestInfo();
+    CardWaitSwEventInline();
+    CardRequestLoad();
     r = CardWaitSwEventInline();
     if (r != first) {
-        return -1;
+        return CARD_RETRY;
     }
-switch (r) {
-    case 1:
-    default:
-        return 2;
-    case 2:
-        return 1;
-    case 3:
-        return 4;
-    }
+    return CardStateFromEvent(r);
 }
 
-short CardPoll(void)
-{
+/* Called in each frame of a menu: looks for a change of the card without waiting.
+   Returns the CARD_* state. */
+short CardPoll(void) {
     short r;
 
     if (!gCardRequestPending) {
-        TestEvent(gCardSwEventDone);
-        TestEvent(gCardSwEventError);
-        TestEvent(gCardSwEventTimeout);
-        TestEvent(gCardSwEventNew);
-        _card_info(0);
+        CardRequestInfo();
         gCardRequestPending = 1;
     }
-    if (TestEvent(gCardSwEventDone) == 1) {
-        if (!gCardJustFormatted) {
-            r = 0;
-            goto end;
-        }
-    } else if (TestEvent(gCardSwEventError) == 1) {
-        r = 1;
-        goto end;
-    } else if (TestEvent(gCardSwEventTimeout) == 1) {
-        r = 2;
-        goto end;
-    } else if (TestEvent(gCardSwEventNew) != 1) {
-        r = -1;
-        goto end;
-    }
-    gCardJustFormatted = 0;
-    r = 3;
-end:
+    r = CardTestSwEventInline();
     if (r >= 0) {
         gCardRequestPending = 0;
         if (r != gCardInfoResult) {
@@ -295,205 +278,168 @@ end:
     return gCardState;
 }
 
-int CardFormat(void)
-{
-    short r;
-    int t;
+/* Formats the card if it is unformatted. Returns 0 = done, 1 = failed, -1 = other state. */
+int CardFormat(void) {
+    int result;
 
     if (gCardRequestPending) {
-        do {
-            if (TestEvent(gCardSwEventDone) == 1) {
-                if (!gCardJustFormatted) {
-                    r = 0;
-                    continue;
-                }
-            } else if (TestEvent(gCardSwEventError) == 1) {
-                r = 1;
-                continue;
-            } else if (TestEvent(gCardSwEventTimeout) == 1) {
-                r = 2;
-                continue;
-            } else if (TestEvent(gCardSwEventNew) != 1) {
-                r = -1;
-                continue;
-            }
-            gCardJustFormatted = 0;
-            r = 3;
-        } while (r < 0);
+        CardWaitSwEventInline();
     }
     gCardRequestPending = 0;
     do {
         gCardState = CardCheckAndRead();
     } while (gCardState < 0);
-    if (gCardState == 4) {
-        t = _card_format(0);
+    if (gCardState == CARD_UNFORMATTED) {
+        result = _card_format(CARD_CHANNEL);
         gCardJustFormatted = 1;
-        t = t != 1;
+        result = result != 1;
     } else {
-        t = -1;
+        result = -1;
     }
-    return t;
+    return result;
 }
 
-/* Renames a save file on the card and rewrites the title in its header, with
- * a new checksum. Every failure after the open leaves through `break`, so
- * the file is always closed. The one-trip do/while (0) is inferred from the
- * register allocation: size, flag, i and the title index get the target
- * registers only with one more loop level around this code. */
-
-static inline unsigned char CardGameToAsciiInline(unsigned char c)
-{
+/* ASCII code of a character of the game font, 0 if it has none */
+static inline u_char CardGameToAsciiInline(u_char c) {
     short i;
 
-    for (i = 0; i < 0x5F; i++) {
+    for (i = 0; i < CARD_CHAR_COUNT; i++) {
         if (kAsciiToGameChar[i] == c) {
-            return i + 0x20;
+            return i + CARD_CHAR_FIRST;
         }
     }
     return 0;
 }
 
-short CardRenameReplay(unsigned char *name, short slot)
-{
-    unsigned char buf[0x100];
-    short ret;
-    char *p;
+/* Renames a replay file, writes the new name into the title of its header, sets
+   REPLAY_FLAG_ESCAPED and corrects the checksum. Returns 0 = done, 1 = failed. */
+short CardRenameReplay(u_char *name, short index) {
+    u_char buf[CARD_HEADER_SIZE];
+    short failed;
+    char *path;
     int fd;
     int i;
     int c;
     int size;
-    int off;
+    int offset;
     int n;
-    int len;
-    int flag;
-    u16 sum;
-    u16 *w;
+    int length;
+    int isChanged;
+    u_short sum;
     int j;
-    int k;
 
-    if (slot >= gCardFileCount) {
+    if (index >= gCardFileCount) {
         return 1;
     }
-    p = CardMakeFileName(name, 1);
-    if (p == 0) {
+    path = CardMakeFileName(name, 1);
+    if (path == 0) {
         return 1;
     }
-    strcpy(gCardNewFileName, p);
-    p = CardMakeFileName(gCardFiles[slot].name, gCardFileEscaped[slot]);
-    if (p == 0) {
+    strcpy(gCardNewFileName, path);
+    path = CardMakeFileName(gCardFiles[index].name, gCardFileEscaped[index]);
+    if (path == 0) {
         return 1;
     }
-    ret = rename(p, gCardNewFileName) != 1;
-    if (ret) {
-        return ret;
+    failed = rename(path, gCardNewFileName) != 1;
+    if (failed) {
+        return failed;
     }
-    fd = open(gCardNewFileName, 3);
+    fd = open(gCardNewFileName, FREAD | FWRITE);
     if (fd == -1) {
         return 1;
     }
-    ret = 1;
-    do {
-        if (read(fd, buf, 0x100) != 0x100) {
+    failed = 1;
+    do { /* runs once; any error leaves it with break */
+        if (read(fd, buf, CARD_HEADER_SIZE) != CARD_HEADER_SIZE) {
             break;
         }
-        for (i = 0; i < 8; i++) {
+        for (i = 0; i < CARD_NAME_LENGTH; i++) {
             c = CardGameToAsciiInline(name[i]);
-            if (c < 0x20) {
+            if (c < CARD_CHAR_FIRST) {
                 break;
             }
-            buf[0x24 + i * 2] = kAsciiToSjis[c - 0x20][0];
-            buf[0x25 + i * 2] = kAsciiToSjis[c - 0x20][1];
+            buf[CARD_HEADER_NAME + i * 2] = kAsciiToSjis[c - CARD_CHAR_FIRST][0];
+            buf[CARD_HEADER_NAME + 1 + i * 2] = kAsciiToSjis[c - CARD_CHAR_FIRST][1];
         }
-        for (; i < 8; i++) {
-            buf[0x24 + i * 2] = kAsciiToSjis[0][0];
-            buf[0x25 + i * 2] = kAsciiToSjis[0][1];
+        for (; i < CARD_NAME_LENGTH; i++) {
+            buf[CARD_HEADER_NAME + i * 2] = kAsciiToSjis[0][0];
+            buf[CARD_HEADER_NAME + 1 + i * 2] = kAsciiToSjis[0][1];
         }
         if (lseek(fd, 0, 0) == -1) {
             break;
         }
-        if (write(fd, buf, 0x100) != 0x100) {
+        if (write(fd, buf, CARD_HEADER_SIZE) != CARD_HEADER_SIZE) {
             break;
         }
-            size = 0x80;
-            sum = 0;
-            off = 0;
-            do {
-                n = size - off;
-                flag = 0;
-                if (n >= 0x100) {
-                    n = 0x100;
-                }
-                len = (n + 0x7F) & ~0x7F;
-                if (lseek(fd, off + 0x100, 0) == -1) {
-                    break;
-                }
-                if (read(fd, buf, len) != len) {
-                    break;
-                }
-                if (off == 0) {
-                    size = ((short *)buf)[1] * 2 + 2;
-                    ((u16 *)buf)[3] |= 0x400;
-                    if (size < n) {
-                        n = size;
-                    }
-                    flag = 1;
-                }
-                for (j = 0; j < n / 2; j++) {
-                    if (off + j * 2 >= size - 2) {
-                        ((u16 *)buf)[j] = sum;
-                        flag = 1;
-                    } else {
-                        sum += ((u16 *)buf)[j];
-                    }
-                }
-                if (flag) {
-                    len = (n + 0x7F) & ~0x7F;
-                    if (lseek(fd, off + 0x100, 0) == -1) {
-                        break;
-                    }
-                    if (write(fd, buf, len) != len) {
-                        break;
-                    }
-                }
-                off += n;
-            } while (off < size);
-            if (off >= size) {
-                ret = 0;
+        size = CARD_SECTOR_SIZE; /* until the header is read */
+        sum = 0;
+        offset = 0;
+        do {
+            n = size - offset;
+            isChanged = 0;
+            if (n >= (int)sizeof(buf)) {
+                n = sizeof(buf);
             }
+            length = CARD_ROUND_UP(n);
+            if (lseek(fd, offset + CARD_HEADER_SIZE, 0) == -1) {
+                break;
+            }
+            if (read(fd, buf, length) != length) {
+                break;
+            }
+            if (offset == 0) {
+                size = REPLAY_FILE_SIZE((short)((ReplayHeader *)buf)->length);
+                ((ReplayHeader *)buf)->flags |= REPLAY_FLAG_ESCAPED;
+                if (size < n) {
+                    n = size;
+                }
+                isChanged = 1;
+            }
+            for (j = 0; j < n / 2; j++) {
+                if (offset + j * 2 >= size - 2) {
+                    ((u_short *)buf)[j] = sum;
+                    isChanged = 1;
+                } else {
+                    sum += ((u_short *)buf)[j];
+                }
+            }
+            if (isChanged) {
+                length = CARD_ROUND_UP(n);
+                if (lseek(fd, offset + CARD_HEADER_SIZE, 0) == -1) {
+                    break;
+                }
+                if (write(fd, buf, length) != length) {
+                    break;
+                }
+            }
+            offset += n;
+        } while (offset < size);
+        if (offset >= size) {
+            failed = 0;
+        }
     } while (0);
     close(fd);
-    return ret;
+    return failed;
 }
 
-static inline unsigned char CardGameToAsciiInline2(unsigned char c)
-{
-    short i;
-
-    for (i = 0; i < 0x5F; i++) {
-        if (kAsciiToGameChar[i] == c) {
-            return i + 0x20;
-        }
-    }
-    return 0;
-}
-
-short CardSaveReplay(unsigned char *name, short slot)
-{
-    u16 buf[0x100];
+/* Writes a replay from the ring buffer to the card. name: codes of the game font,
+   index: 0 = newest replay. Returns CARD_SAVE_*, -1 = other error. */
+short CardSaveReplay(u_char *name, short index) {
+    u_short buf[0x100];
     short r;
     short i;
     short j;
-    short k;
-    unsigned char c;
-    char *p;
+    short ringPos;
+    u_char c;
+    char *path;
     int fd;
-    int fd0;
-    u32 size;
-    u32 blocks;
-    u32 off;
-    u32 n;
-    u32 idx;
-    u16 sum;
+    int noFile; /* -1 */
+    u_long size;
+    u_long blocks;
+    u_long offset;
+    u_long n;
+    u_long position;
+    u_short sum;
     short err;
 
     if (gCardRequestPending) {
@@ -502,75 +448,75 @@ short CardSaveReplay(unsigned char *name, short slot)
     do {
         r = CardCheck();
     } while (r < 0);
-    if (r != 0) {
+    if (r != CARD_READY) {
         return -1;
     }
-    p = (char *)CardMakeFileName(name, 1);
-    if (p == 0) {
+    path = CardMakeFileName(name, 1);
+    if (path == 0) {
         return -1;
     }
-    size = ReplayGetInfo(slot)[1] * 2 + 2;
-    blocks = (size + 0x20FF) >> 13;
-    fd = open(p, 2);
-    fd0 = fd;
-    if (fd == -1) {
-        fd = open(p, (blocks << 16) | 0x200);
-        if (fd == fd0) {
-            return 1;
+    size = REPLAY_FILE_SIZE(ReplayGetInfo(index)[REPLAY_INFO_LENGTH]);
+    blocks = (size + CARD_HEADER_SIZE + CARD_BLOCK_SIZE - 1) / CARD_BLOCK_SIZE;
+    fd = open(path, FWRITE);
+    noFile = fd;
+    if (fd == -1) { /* new file: create it, then open it again */
+        fd = open(path, (blocks << 16) | FCREAT);
+        if (fd == noFile) {
+            return CARD_SAVE_FULL;
         }
         close(fd);
-        fd = open(p, 2);
-        if (fd == fd0) {
+        fd = open(path, FWRITE);
+        if (fd == noFile) {
             return -1;
         }
     }
-    for (i = 0; i < 8; i++) {
-        c = CardGameToAsciiInline2(name[i]);
-        if (c < 0x20) {
+    for (i = 0; i < CARD_NAME_LENGTH; i++) {
+        c = CardGameToAsciiInline(name[i]);
+        if (c < CARD_CHAR_FIRST) {
             break;
         }
-        gReplayCardHeader[0x24 + i * 2] = kAsciiToSjis[c - 0x20][0];
-        gReplayCardHeader[0x25 + i * 2] = kAsciiToSjis[c - 0x20][1];
+        gReplayCardHeader[CARD_HEADER_NAME + i * 2] = kAsciiToSjis[c - CARD_CHAR_FIRST][0];
+        gReplayCardHeader[CARD_HEADER_NAME + 1 + i * 2] = kAsciiToSjis[c - CARD_CHAR_FIRST][1];
     }
-    for (; i < 8; i++) {
-        gReplayCardHeader[0x24 + i * 2] = kAsciiToSjis[0][0];
-        gReplayCardHeader[0x25 + i * 2] = kAsciiToSjis[0][1];
+    for (; i < CARD_NAME_LENGTH; i++) {
+        gReplayCardHeader[CARD_HEADER_NAME + i * 2] = kAsciiToSjis[0][0];
+        gReplayCardHeader[CARD_HEADER_NAME + 1 + i * 2] = kAsciiToSjis[0][1];
     }
     sum = 0;
     err = 1;
-    k = ReplayGetIndex(slot);
-    if (write(fd, gReplayCardHeader, 0x100) == 0x100) {
-        for (off = 0; off < size; off += n) {
-            n = size - off;
-            if (n > 0x200) {
-                n = 0x200;
+    ringPos = ReplayGetIndex(index);
+    if (write(fd, gReplayCardHeader, CARD_HEADER_SIZE) == CARD_HEADER_SIZE) {
+        for (offset = 0; offset < size; offset += n) {
+            n = size - offset;
+            if (n > sizeof(buf)) {
+                n = sizeof(buf);
             }
             for (j = 0; j < (int)(n / 2); j++) {
-                idx = off + j * 2;
-                if (idx != 0) {
-                    buf[j] = gReplayRing[k];
-                    if (idx == 6) {
-                        buf[j] |= 0x400;
+                position = offset + j * 2;
+                if (position != 0) {
+                    buf[j] = gReplayRing[ringPos];
+                    if (position == REPLAY_FLAGS_OFFSET) {
+                        buf[j] |= REPLAY_FLAG_ESCAPED;
                     }
                 } else {
-                    buf[j] = 0;
+                    buf[j] = 0; /* ReplayHeader.next */
                 }
-                if (off + j * 2 >= size - 2) {
+                if (offset + j * 2 >= size - 2) {
                     buf[j] = sum;
                 } else {
                     sum += buf[j];
                 }
-                k++;
-                if (k >= 0x1000) {
-                    k = 0;
+                ringPos++;
+                if (ringPos >= REPLAY_RING_SIZE) {
+                    ringPos = 0;
                 }
             }
-            n = (n + 0x7F) & ~0x7F;
+            n = CARD_ROUND_UP(n);
             if (write(fd, buf, n) != n) {
                 break;
             }
         }
-        if (off >= size) {
+        if (offset >= size) {
             err = 0;
         }
     }
@@ -580,162 +526,136 @@ short CardSaveReplay(unsigned char *name, short slot)
     if (err) {
         return -1;
     }
-    return 0;
+    return CARD_SAVE_OK;
 }
 
-/* Checks a save file: reads its size, then its data, and compares the
- * checksum stored in the last halfword. Returns 0 (good), 4 (bad) or the card
- * status.
- * - The bound is `size / 2 - 1`: size is even, so combine drops the sign-bit
- *   add; its leftover `use` gives the 8 spare frame bytes.
- * - `if (size <= 0) len = 0;` never matters (len is set again before it is
- *   read). Its presence is inferred: 2*x is live in two basic blocks in the
- *   target although no branch is left between them, which is what a removed
- *   `if` with a dead store leaves behind. The exact wording is not known.
- * - `for (i = sum = 0; ...)`: the first test is against r, known 0. */
-extern short gReplayLoadBuffer[];
+extern short gReplayLoadBuffer[]; /* not in replay.h: replay.c needs another type */
 
-static inline CardFileEntry *CardGetFileEntryInline(short i)
-{
+static inline CardFileEntry *CardGetFileEntryInline(short i) {
     return &gCardFiles[i];
 }
 
-short CardLoadReplay(short slot)
-{
+/* Reads a replay file into gReplayLoadBuffer and checks its checksum. Returns CARD_LOAD_*,
+   -1 = other error. */
+short CardLoadReplay(short index) {
     short r;
     short n;
     int size;
     short i;
     short sum;
     short err;
-    int len;
-    int p;
+    int length;
+    u_char *path;
     int fd;
 
     if (gCardRequestPending) {
-        do {
-            if (TestEvent(gCardSwEventDone) == 1) {
-                if (!gCardJustFormatted) {
-                    r = 0;
-                    continue;
-                }
-            } else if (TestEvent(gCardSwEventError) == 1) {
-                r = 1;
-                continue;
-            } else if (TestEvent(gCardSwEventTimeout) == 1) {
-                r = 2;
-                continue;
-            } else if (TestEvent(gCardSwEventNew) != 1) {
-                r = -1;
-                continue;
-            }
-            gCardJustFormatted = 0;
-            r = 3;
-        } while (r < 0);
+        CardWaitSwEventInline();
     }
     do {
         r = CardCheck();
     } while (r < 0);
-    if (r == 1) {
-        return 1;
+    if (r == CARD_NONE) {
+        return CARD_LOAD_NO_CARD;
     }
-    if (r == 4) {
-        return 2;
+    if (r == CARD_UNFORMATTED) {
+        return CARD_LOAD_UNFORMATTED;
     }
-    if (r != 0) {
+    if (r != CARD_READY) {
         return -1;
     }
-    if (slot >= gCardFileCount || !(p = CardMakeFileName(CardGetFileEntryInline(slot)->name, gCardFileEscaped[slot]))) {
+    if (index >= gCardFileCount
+        || !(path = CardMakeFileName(CardGetFileEntryInline(index)->name, gCardFileEscaped[index]))) {
         return -1;
     }
-    fd = open(p, 1);
+    fd = open(path, FREAD);
     err = -1;
     if (fd == -1) {
-        return 3;
+        return CARD_LOAD_NO_FILE;
     }
-    if (lseek(fd, 0x100, 0) != -1 && read(fd, gReplayLoadBuffer, 0x80) == 0x80) {
-        n = gReplayLoadBuffer[1] * 2 + 2;
+    if (lseek(fd, CARD_HEADER_SIZE, 0) != -1
+        && read(fd, gReplayLoadBuffer, CARD_SECTOR_SIZE) == CARD_SECTOR_SIZE) {
+        n = REPLAY_FILE_SIZE(gReplayLoadBuffer[1]);
         size = n;
         if (size <= 0) {
-            len = 0;
+            length = 0; /* no effect, but the original code needs it */
         }
-        if (n > 0 && n <= 0x2000) {
-            if (size > 0x80) {
-                len = (size - 1) & 0xFFFF80;
-                if (read(fd, &gReplayLoadBuffer[0x40], len) != len) {
-                    goto close;
+        if (n > 0 && n <= REPLAY_RING_SIZE * 2) {
+            if (size > CARD_SECTOR_SIZE) {
+                length = (size - 1) & 0xFFFF80; /* the rest in whole sectors */
+                if (read(fd, &gReplayLoadBuffer[CARD_SECTOR_SIZE / 2], length) != length) {
+                    goto done;
                 }
             }
             for (i = sum = 0; i < size / 2 - 1; i++) {
                 sum += gReplayLoadBuffer[i];
             }
-            err = (gReplayLoadBuffer[i] != sum) ? 4 : 0;
+            err = (gReplayLoadBuffer[i] != sum) ? CARD_LOAD_BAD_DATA : CARD_LOAD_OK;
         }
     }
-close:
+done:
     if (close(fd) == -1) {
         err = -1;
     }
-    return err ? 4 : 0;
+    return err ? CARD_LOAD_BAD_DATA : CARD_LOAD_OK;
 }
 
-short CardSaveSystem(void)
-{
+/* Writes the stage records and the ranking to the system file. Returns CARD_SAVE_*, -1 = other error. */
+short CardSaveSystem(void) {
     SystemSave save;
     short r;
     short i;
     int sum;
-    int *w;
+    int *words;
     int fd;
-    int fd0;
+    int noFile; /* -1 */
     short err;
 
     do {
         r = CardCheck();
     } while (r < 0);
-    if (r != 0) {
+    if (r != CARD_READY) {
         return -1;
     }
-    for (i = 0; i < 0x40; i++) {
+    for (i = 0; i < STAGE_COUNT; i++) {
         save.stages[i].bestMinutes = gStageDefs[i].bestMinutes;
         save.stages[i].bestSeconds = gStageDefs[i].bestSeconds;
         save.stages[i].bestFrames = gStageDefs[i].bestFrames;
         save.stages[i].clearedExits = gStageDefs[i].clearedExits;
         save.stages[i].reserved18 = gStageDefs[i].reserved18;
         save.stages[i].reserved1C = gStageDefs[i].reserved1C;
-        save.stages[i].unkC = 0;
-        save.stages[i].unkE = 0;
-        save.stages[i].unk10 = 0;
+        save.stages[i].reservedC = 0;
+        save.stages[i].reservedE = 0;
+        save.stages[i].reserved10 = 0;
     }
-    for (i = 0; i < 5; i++) {
+    for (i = 0; i < RANKING_SIZE; i++) {
         save.ranking[i] = gRanking[i];
     }
     for (i = 0; i < 4; i++) {
-        save.unk53C[i] = 0;
+        save.reserved53C[i] = 0;
     }
-    w = (int *)&save;
+    words = (int *)&save;
     sum = 0;
-    for (i = 0; i < 0x153; i++) {
-        sum += w[i];
+    for (i = 0; i < SYSTEM_SAVE_WORDS; i++) {
+        sum += words[i];
     }
     save.checksum = sum;
-    gSystemCardHeader[3] = 1;
-    fd = open(kCardFilePrefix, 2);
-    fd0 = fd;
-    if (fd == -1) {
-        fd = open(kCardFilePrefix, 0x10200);
-        if (fd == fd0) {
-            return 1;
+    gSystemCardHeader[CARD_HEADER_BLOCKS] = 1;
+    fd = open(kCardFilePrefix, FWRITE);
+    noFile = fd;
+    if (fd == -1) { /* new file: create it, then open it again */
+        fd = open(kCardFilePrefix, (1 << 16) | FCREAT);
+        if (fd == noFile) {
+            return CARD_SAVE_FULL;
         }
         close(fd);
-        fd = open(kCardFilePrefix, 2);
-        if (fd == fd0) {
+        fd = open(kCardFilePrefix, FWRITE);
+        if (fd == noFile) {
             return -1;
         }
     }
     err = 1;
-    if (write(fd, gSystemCardHeader, 0x100) == 0x100) {
-        if (write(fd, &save, 0x580) != 0x580) {
+    if (write(fd, gSystemCardHeader, CARD_HEADER_SIZE) == CARD_HEADER_SIZE) {
+        if (write(fd, &save, SYSTEM_SAVE_BYTES) != SYSTEM_SAVE_BYTES) {
             err = 1;
         } else {
             err = 0;
@@ -747,59 +667,59 @@ short CardSaveSystem(void)
     if (err) {
         return -1;
     }
-    return 0;
+    return CARD_SAVE_OK;
 }
 
-short CardLoadSystem(void)
-{
+/* Reads the stage records and the ranking from the system file. Returns CARD_LOAD_*, -1 = other error. */
+short CardLoadSystem(void) {
     SystemSave save;
-    unsigned char hdr[0x100];
+    u_char header[CARD_HEADER_SIZE];
     short r;
     int fd;
     short err;
     short i;
     int sum;
-    int *w;
+    int *words;
 
     do {
         r = CardCheck();
     } while (r < 0);
-    if (r == 1) {
-        return 1;
+    if (r == CARD_NONE) {
+        return CARD_LOAD_NO_CARD;
     }
-    if (r == 4) {
-        return 2;
+    if (r == CARD_UNFORMATTED) {
+        return CARD_LOAD_UNFORMATTED;
     }
-    if (r != 0) {
+    if (r != CARD_READY) {
         return -1;
     }
-    fd = open(kCardFilePrefix, 1);
+    fd = open(kCardFilePrefix, FREAD);
     if (fd == -1) {
-        return 3;
+        return CARD_LOAD_NO_FILE;
     }
-    err = 4;
-    if (read(fd, hdr, 0x100) == 0x100 && hdr[3] == 1) {
-        if (read(fd, &save, 0x580) != 0x580) {
-            err = 4;
+    err = CARD_LOAD_BAD_DATA;
+    if (read(fd, header, CARD_HEADER_SIZE) == CARD_HEADER_SIZE && header[CARD_HEADER_BLOCKS] == 1) {
+        if (read(fd, &save, SYSTEM_SAVE_BYTES) != SYSTEM_SAVE_BYTES) {
+            err = CARD_LOAD_BAD_DATA;
         } else {
-            err = 0;
+            err = CARD_LOAD_OK;
         }
     }
     if (close(fd) == -1) {
-        err = 4;
+        err = CARD_LOAD_BAD_DATA;
     }
     if (err) {
         return err;
     }
-    w = (int *)&save;
+    words = (int *)&save;
     sum = 0;
-    for (i = 0; i < 0x153; i++) {
-        sum += w[i];
+    for (i = 0; i < SYSTEM_SAVE_WORDS; i++) {
+        sum += words[i];
     }
     if (save.checksum != sum) {
-        return 4;
+        return CARD_LOAD_BAD_DATA;
     }
-    for (i = 0; i < 0x40; i++) {
+    for (i = 0; i < STAGE_COUNT; i++) {
         gStageDefs[i].bestMinutes = save.stages[i].bestMinutes;
         gStageDefs[i].bestSeconds = save.stages[i].bestSeconds;
         gStageDefs[i].bestFrames = save.stages[i].bestFrames;
@@ -807,27 +727,26 @@ short CardLoadSystem(void)
         gStageDefs[i].reserved18 = save.stages[i].reserved18;
         gStageDefs[i].reserved1C = save.stages[i].reserved1C;
     }
-    for (i = 0; i < 5; i++) {
+    for (i = 0; i < RANKING_SIZE; i++) {
         gRanking[i] = save.ranking[i];
     }
-    return 0;
+    return CARD_LOAD_OK;
 }
 
-short CardGetFileCount(void)
-{
+short CardGetFileCount(void) {
     return gCardFileCount;
 }
 
-CardFileEntry *CardGetFileEntry(short i)
-{
-    if (i < 0 || i >= gCardFileCount) {
+/* 0 when there is no such file */
+CardFileEntry *CardGetFileEntry(short index) {
+    if (index < 0 || index >= gCardFileCount) {
         return 0;
     }
-    return &gCardFiles[i];
+    return &gCardFiles[index];
 }
 
-short CardRefresh(void)
-{
+/* Checks the card, reads its directory and returns the CARD_* state. */
+short CardRefresh(void) {
     gCardRequestPending = 0;
     do {
         gCardState = CardCheckAndRead();
@@ -835,148 +754,81 @@ short CardRefresh(void)
     return gCardState;
 }
 
-short CardGetFreeBlocks(void)
-{
+/* -1 when the card is not ready */
+short CardGetFreeBlocks(void) {
     if (!gCardState) {
-        return 15 - gCardUsedBlocks;
+        return CARD_BLOCK_COUNT - gCardUsedBlocks;
     }
     return -1;
 }
 
-short CardDeleteReplay(short i)
-{
-    int r;
+/* Returns 0 = done, 1 = failed. */
+short CardDeleteReplay(short index) {
+    u_char *path;
 
-    if (i < gCardFileCount) {
-        r = CardMakeFileName(gCardFiles[i].name, gCardFileEscaped[i]);
-        if (r) {
-            return erase(r) != 1;
+    if (index < gCardFileCount) {
+        path = CardMakeFileName(gCardFiles[index].name, gCardFileEscaped[index]);
+        if (path) {
+            return erase(path) != 1;
         }
     }
     return 1;
 }
 
-short CardTestSwEvent(void)
-{
+/* The functions from here on are never called; the code above has inline copies of them. */
+short CardTestSwEvent(void) {
     if (TestEvent(gCardSwEventDone) == 1) {
         if (!gCardJustFormatted) {
-            return 0;
+            return CARD_EVENT_DONE;
         }
     } else if (TestEvent(gCardSwEventError) == 1) {
-        return 1;
+        return CARD_EVENT_ERROR;
     } else if (TestEvent(gCardSwEventTimeout) == 1) {
-        return 2;
+        return CARD_EVENT_TIMEOUT;
     } else if (TestEvent(gCardSwEventNew) != 1) {
         return -1;
     }
     gCardJustFormatted = 0;
-    return 3;
+    return CARD_EVENT_NEW;
 }
 
-short CardWaitSwEvent(void)
-{
-    short r;
-
-    do {
-        if (TestEvent(gCardSwEventDone) == 1) {
-            if (!gCardJustFormatted) {
-                r = 0;
-                continue;
-            }
-        } else if (TestEvent(gCardSwEventError) == 1) {
-            r = 1;
-            continue;
-        } else if (TestEvent(gCardSwEventTimeout) == 1) {
-            r = 2;
-            continue;
-        } else if (TestEvent(gCardSwEventNew) != 1) {
-            r = -1;
-            continue;
-        }
-        gCardJustFormatted = 0;
-        r = 3;
-    } while (r < 0);
-    return r;
+short CardWaitSwEvent(void) {
+    return CardWaitSwEventInline();
 }
 
-void CardClearSwEvents(void)
-{
-    TestEvent(gCardSwEventDone);
-    TestEvent(gCardSwEventError);
-    TestEvent(gCardSwEventTimeout);
-    TestEvent(gCardSwEventNew);
+void CardClearSwEvents(void) {
+    CardClearSwEventsInline();
 }
 
-int CardWaitHwEvent(void)
-{
-    for (;;) {
-        if (TestEvent(gCardHwEventDone) == 1) {
-            return 0;
-        }
-        if (TestEvent(gCardHwEventError) == 1) {
-            return 1;
-        }
-        if (TestEvent(gCardHwEventTimeout) == 1) {
-            return 2;
-        }
-        if (TestEvent(gCardHwEventNew) == 1) {
-            return 3;
-        }
-    }
+int CardWaitHwEvent(void) {
+    return CardWaitHwEventInline();
 }
 
-void CardClearHwEvents(void)
-{
-    TestEvent(gCardHwEventDone);
-    TestEvent(gCardHwEventError);
-    TestEvent(gCardHwEventTimeout);
-    TestEvent(gCardHwEventNew);
+void CardClearHwEvents(void) {
+    CardClearHwEventsInline();
 }
 
-unsigned char CardGameToAscii(unsigned char c)
-{
+u_char CardGameToAscii(u_char c) {
     short i;
 
-    for (i = 0; i < 0x5F; i++) {
+    for (i = 0; i < CARD_CHAR_COUNT; i++) {
         if (kAsciiToGameChar[i] == c) {
-            return i + 0x20;
+            return i + CARD_CHAR_FIRST;
         }
     }
     return 0;
 }
 
-unsigned char CardAsciiToGame(unsigned char c)
-{
-    if ((unsigned char)(c - 0x20) >= 0x5F) {
+u_char CardAsciiToGame(u_char c) {
+    if ((u_char)(c - CARD_CHAR_FIRST) >= CARD_CHAR_COUNT) {
         return 0;
     }
-    return kAsciiToGameChar[c - 0x20];
+    return kAsciiToGameChar[c - CARD_CHAR_FIRST];
 }
 
-void CardWaitPending(void)
-{
-    short r;
-
+void CardWaitPending(void) {
     if (gCardRequestPending) {
-        do {
-            if (TestEvent(gCardSwEventDone) == 1) {
-                if (!gCardJustFormatted) {
-                    r = 0;
-                    continue;
-                }
-            } else if (TestEvent(gCardSwEventError) == 1) {
-                r = 1;
-                continue;
-            } else if (TestEvent(gCardSwEventTimeout) == 1) {
-                r = 2;
-                continue;
-            } else if (TestEvent(gCardSwEventNew) != 1) {
-                r = -1;
-                continue;
-            }
-            gCardJustFormatted = 0;
-            r = 3;
-        } while (r < 0);
+        CardWaitSwEventInline();
     }
 }
 

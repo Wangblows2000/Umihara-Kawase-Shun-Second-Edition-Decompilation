@@ -1,6 +1,7 @@
+/* libsnd nrpnvab6.c: NRPN attribute 6: decay rate of a tone */
+
 #include "libsnd/libsnd_int.h"
 
-/* _SsSetNrpnVabAttr6 */
 void _SsSetNrpnVabAttr6(short vab_id, short prog, short tone, VagAtr vagatr, short fn, u_char data)
 {
     ADSR adsr;

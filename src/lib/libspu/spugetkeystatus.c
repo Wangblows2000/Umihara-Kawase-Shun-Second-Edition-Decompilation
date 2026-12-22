@@ -1,8 +1,9 @@
-#include "libsnd/libsnd_int.h"
+/* libspu spugetkeystatus.c: SpuGetKeyStatus, SpuSetKeyOnWithAttr, SpuWrite */
 
-extern long _spu_keystat; /* _spu_keystat */
+#include "libspu/libspu_int.h"
 
-/* SpuGetKeyStatus: `voice + ch` (not `voice[ch]`) computes ch*16 first; that also keeps the ch == -1 branch layout */
+/* State of the first voice in voice_bit: SPU_ON, SPU_OFF, SPU_OFF_ENV_ON,
+   SPU_ON_ENV_OFF. voice + ch, not voice[ch]: that gives other code. */
 long SpuGetKeyStatus(u_long voice_bit)
 {
     long ch = -1;
@@ -20,36 +21,28 @@ long SpuGetKeyStatus(u_long voice_bit)
     vol = (_spu_RXX->voice + ch)->volumex;
     if (_spu_keystat & (1 << ch)) {
         if (vol)
-            return 1;
+            return SPU_ON;
         else
-            return 3;
+            return SPU_ON_ENV_OFF;
     } else {
         if (vol)
-            return 2;
+            return SPU_OFF_ENV_ON;
         else
-            return 0;
+            return SPU_OFF;
     }
 }
 
-void SpuSetVoiceAttr(void *attr); /* SpuSetVoiceAttr */
-void SpuSetKey(long on_off, u_long voice_bit); /* SpuSetKey */
-
-/* SpuSetKeyOnWithAttr */
-void SpuSetKeyOnWithAttr(u_long *attr)
+void SpuSetKeyOnWithAttr(SpuVoiceAttr *attr)
 {
     SpuSetVoiceAttr(attr);
-    SpuSetKey(1, attr[0]);
+    SpuSetKey(SPU_ON, attr->voice);
 }
 
-extern long _spu_transferCallback; /* _spu_transferCallback */
-extern long _spu_inTransfer; /* _spu_inTransfer */
-void _spu_Fw(u_char *addr, u_long size); /* _spu_Fw */
-
-/* SpuWrite */
+/* writes to the sound memory; returns the number of bytes */
 u_long SpuWrite(u_char *addr, u_long size)
 {
-    if (size > 0x7EFF0) {
-        size = 0x7EFF0;
+    if (size > SPU_TRANS_MAX) {
+        size = SPU_TRANS_MAX;
     }
     _spu_Fw(addr, size);
     if (_spu_transferCallback == 0) {

@@ -27,7 +27,10 @@ void HudCopyGlyph(short glyph, u_char *dest, short stride);
 #define HUD_GLYPH_BLANK 0xFF
 #define HUD_GLYPH_UNSET 0xFE /* only in the caches: differs from every text */
 #define HUD_GLYPH_COUNT 14
-#define HUD_GLYPH_BYTES 40 /* 10 x 8 pixels, 4 bits */
+#define HUD_GLYPH_WIDTH 10
+#define HUD_GLYPH_HEIGHT 8
+#define HUD_GLYPH_ROW_BYTES 5 /* 4 bits per pixel */
+#define HUD_GLYPH_BYTES 40
 
 extern u_char kHudGlyphCodes[];              /* [HUD_GLYPH_COUNT] codes in the font */
 extern u_char gHudGlyphs[][HUD_GLYPH_BYTES]; /* [HUD_GLYPH_COUNT] */
@@ -47,12 +50,17 @@ extern SPRT gHudScoreLabelSprites[]; /* [2] */
 extern SPRT gHudScoreSprites[]; /* [2] */
 extern SPRT gHudTimeSprites[];  /* [2] */
 extern DR_MODE gHudDrawModes[]; /* [2] */
-extern OTBUF gHudOrderTable[];  /* &x[i] = &gOrderingTables[i].ot[0x4E] */
+extern OTBUF gHudOrderTable[];  /* &x[i] = &gOrderingTables[i].ot[OT_HUD] */
 
 /* message in the middle of the screen */
 #define HUD_MESSAGE_MAX 12
 #define HUD_MESSAGE_BLINK 0x8000 /* bit of the number of frames */
-extern u_short gHudMessageText[]; /* [HUD_MESSAGE_MAX] bit 15: 16 pixels wide, bits 8-11: CLUT, low byte: code */
+#define HUD_MESSAGE_FRAMES_MASK 0x7FFF
+extern u_short gHudMessageText[]; /* [HUD_MESSAGE_MAX] HUD_CHAR_WIDE, bits 8-11: CLUT, low byte: code, 0 = space */
+#define HUD_CHAR_WIDE 0x8000 /* 16 pixels wide, otherwise 12 */
+/* one character of a message; c: ASCII code, color: number of the CLUT */
+#define HUD_CHAR(c, color) (((color) << 8) | ((c) - ' '))
+#define HUD_WIDE_CHAR(c, color) (HUD_CHAR_WIDE | HUD_CHAR(c, color))
 extern short gHudMessageLength;
 extern short gHudMessageWidth; /* pixels */
 extern short gHudMessageTimer; /* frames left | HUD_MESSAGE_BLINK */

@@ -12,11 +12,12 @@ typedef struct {
     short dct[64];   /* 0x80 coefficients of the transformation */
 } DECDCTENV;
 
-void DecDCTReset(int mode);
+void DecDCTReset(int mode); /* 0: all, 1: only stop the decoding */
 DECDCTENV *DecDCTGetEnv(DECDCTENV *env);
 DECDCTENV *DecDCTPutEnv(DECDCTENV *env);
 
-/* bitstream -> run-level data, in software */
+/* bitstream -> run-level data, in software; bs 0: continue. Returns 1 if the limit
+   of DecDCTvlcSize (words for one call, 0: none) has stopped it, 0 at the end */
 int DecDCTvlc(u_long *bs, u_long *buf);
 int DecDCTvlcSize(int size);
 

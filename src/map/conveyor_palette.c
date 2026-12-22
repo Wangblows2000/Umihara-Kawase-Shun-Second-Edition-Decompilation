@@ -1,23 +1,21 @@
+/* Palette animation of the conveyor belts: two ranges of 8 colors rotate, one
+   copy for each direction. */
 #include "common.h"
 #include "psyq/libgpu.h"
 #include "game/map.h"
 
+/* Defined here: reached through $gp */
 short gConveyorPalettePhase;
 
+/* Reads the two color ranges from VRAM and prepares their 8 rotations. */
 void ConveyorPaletteInit(void) {
-    RECT r;
+    RECT rect;
     short i, j;
 
-    r.x = 0xC8;
-    r.y = 0x1E3;
-    r.w = 8;
-    r.h = 1;
-    StoreImage(&r, gConveyorPaletteA);
-    r.x = 0xE8;
-    r.y = 0x1E3;
-    r.w = 8;
-    r.h = 1;
-    StoreImage(&r, gConveyorPaletteB);
+    setRECT(&rect, BELT_CLUT_A_X, BELT_CLUT_Y, 8, 1);
+    StoreImage(&rect, gConveyorPaletteA);
+    setRECT(&rect, BELT_CLUT_B_X, BELT_CLUT_Y, 8, 1);
+    StoreImage(&rect, gConveyorPaletteB);
     DrawSync(0);
     for (i = 0; i < 8; i++) {
         for (j = 0; j < 8; j++) {
@@ -28,28 +26,18 @@ void ConveyorPaletteInit(void) {
     gConveyorPalettePhase = 0;
 }
 
+/* Advances the rotation by the speed of the belts and uploads both ranges for
+   both directions. */
 void ConveyorPaletteUpdate(void) {
-    RECT r;
+    RECT rect;
 
-    r.x = 0xC8;
-    r.y = 0x1E3;
-    r.w = 8;
-    r.h = 1;
-    gConveyorPalettePhase = (gConveyorPalettePhase + 0xA0) & 0x7FF;
-    LoadImage(&r, gConveyorPaletteA[7 - (gConveyorPalettePhase >> 8)]);
-    r.x = 0xD8;
-    r.y = 0x1E3;
-    r.w = 8;
-    r.h = 1;
-    LoadImage(&r, gConveyorPaletteA[gConveyorPalettePhase >> 8]);
-    r.x = 0xE8;
-    r.y = 0x1E3;
-    r.w = 8;
-    r.h = 1;
-    LoadImage(&r, gConveyorPaletteB[7 - (gConveyorPalettePhase >> 8)]);
-    r.x = 0xF8;
-    r.y = 0x1E3;
-    r.w = 8;
-    r.h = 1;
-    LoadImage(&r, gConveyorPaletteB[gConveyorPalettePhase >> 8]);
+    setRECT(&rect, BELT_CLUT_A_X, BELT_CLUT_Y, 8, 1);
+    gConveyorPalettePhase = (gConveyorPalettePhase + BELT_SPEED) & 0x7FF;
+    LoadImage(&rect, gConveyorPaletteA[7 - (gConveyorPalettePhase >> 8)]);
+    setRECT(&rect, BELT_CLUT_A_X + 0x10, BELT_CLUT_Y, 8, 1);
+    LoadImage(&rect, gConveyorPaletteA[gConveyorPalettePhase >> 8]);
+    setRECT(&rect, BELT_CLUT_B_X, BELT_CLUT_Y, 8, 1);
+    LoadImage(&rect, gConveyorPaletteB[7 - (gConveyorPalettePhase >> 8)]);
+    setRECT(&rect, BELT_CLUT_B_X + 0x10, BELT_CLUT_Y, 8, 1);
+    LoadImage(&rect, gConveyorPaletteB[gConveyorPalettePhase >> 8]);
 }

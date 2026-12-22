@@ -1,9 +1,9 @@
+/* libapi pad.c: start and stop of the memory card and controller drivers. The BIOS functions
+   (names with a 2) are called through these and some patches of the kernel. */
+
 #include "lib.h"
 #include "psyq/libapi.h"
 #include "psyq/libetc.h"
-
-/* libapi: start and stop of the memory card and controller drivers. The BIOS
-   functions (names with a 2) are called through these and some kernel patches. */
 
 /* BIOS */
 void InitCARD2(long val);
@@ -25,7 +25,7 @@ void _remove_ChgclrPAD(void);
 void EnablePAD(void);
 void DisablePAD(void);
 
-/* entry of a kernel interrupt list (SysEnqIntRP), 0x10 bytes */
+/* entry of an interrupt list of the kernel (SysEnqIntRP), 0x10 bytes */
 typedef struct {
     void *next;     /* 0x0 */
     int (*func1)(); /* 0x4 handler */
@@ -34,7 +34,7 @@ typedef struct {
 } INTRQ;
 
 extern INTRQ _pad_intrq;
-extern int _pad_active;          /* 1: InitPAD or PAD_init was called */
+extern int _pad_active;          /* 1 from InitPAD or PAD_init until StopPAD */
 extern volatile short *_joy_reg; /* registers: controller port */
 extern volatile int *_intr_reg;  /* [0] I_STAT, [1] I_MASK */
 
@@ -44,6 +44,7 @@ int _remove_pad_intr(void);
 int _pad_intr_handler(void);
 int _pad_intr_check(void);
 
+/* val 1: controllers are used too; becomes 0 if their driver is not active */
 void InitCARD(long val)
 {
     int s;
@@ -92,7 +93,7 @@ int _get_pad_active(void)
     return _pad_active;
 }
 
-/* PadInit (libetc/pad.c) passes only two arguments */
+/* for PadInit, which passes only two arguments */
 void PAD_init(void *a, void *b, void *c, void *d)
 {
     _remove_ChgclrPAD();
@@ -105,6 +106,7 @@ void PAD_init(void *a, void *b, void *c, void *d)
     _pad_active = 1;
 }
 
+/* two buffers for the data of the controllers and their sizes */
 void InitPAD(char *buf1, long size1, char *buf2, long size2)
 {
     _remove_ChgclrPAD();
@@ -133,16 +135,14 @@ void StopPAD(void)
     _pad_active = 0;
 }
 
-/* The original stores func1/func2 through a base register (&q.func1) but
-   next/mask absolutely: those two stores come from an inlined function
-   (integrate.c substitutes the constant argument into the addresses, and cse
-   never rewrites a constant address). */
+/* inline function: the code for next and mask differs from that for func1 and func2 */
 static inline void intrq_unlink(INTRQ *q)
 {
     q->next = 0;
     q->mask = 0;
 }
 
+/* puts _pad_intrq into the interrupt list 1 of the kernel */
 int _patch_pad_intr(void)
 {
     EnterCriticalSection();
@@ -163,24 +163,24 @@ int _remove_pad_intr(void)
     return 1;
 }
 
-/* pad interrupt handler (the 16-byte frame implies more unused volatile
-   locals than i) */
+/* resets the control register of the port and waits a moment */
 int _pad_intr_handler(void)
 {
-    volatile int i, j, k;
+    volatile int i, j, k; /* j and k are not used, but take space in the frame */
 
-    _joy_reg[5] = 0;
+    _joy_reg[5] = 0; /* control register */
     i = 10;
     while (--i != -1)
         ;
     return 0;
 }
 
+/* is it the vertical blank interrupt? */
 int _pad_intr_check(void)
 {
     volatile int *p = _intr_reg;
-    if (p[1] & 1) {
-        if (p[0] & 1)
+    if (p[1] & (1 << INT_VBLANK)) {
+        if (p[0] & (1 << INT_VBLANK))
             goto ok;
     }
     return 0;

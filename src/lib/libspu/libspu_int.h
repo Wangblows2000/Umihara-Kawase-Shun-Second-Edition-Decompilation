@@ -3,13 +3,24 @@
 
 /* Private declarations of libspu: registers and allocation of the sound memory. */
 
-#include "psyq/types.h"
+#include "lib.h"
+#include "psyq/libspu.h"
+
+/* the sound memory */
+#define SPU_MEM_SIZE 0x80000
+#define SPU_MEM_START 0x1010 /* first byte for waveforms: sound buffers and _spu_dummy are below */
+#define SPU_TRANS_MAX (SPU_MEM_SIZE - SPU_MEM_START) /* size of the longest transfer */
 
 /* block of the sound memory (SpuInitMalloc, SpuMalloc, SpuFree), 8 bytes */
 typedef struct {
-    u_long addr; /* bit 31: free, bit 30: rest at the end of the list, 0x2FFFFFFF: entry not used */
+    u_long addr; /* and SPU_BLOCK_* */
     u_long size;
 } SPU_MALLOC;
+#define SPU_BLOCK_FREE 0x80000000
+#define SPU_BLOCK_LAST 0x40000000   /* rest at the end of the list */
+#define SPU_BLOCK_UNUSED 0x2FFFFFFF /* addr of an entry that is not used */
+#define SPU_BLOCK_ADDR 0x0FFFFFFF   /* mask of the address */
+
 extern long _spu_AllocBlockNum;
 extern long _spu_AllocLastNum;
 extern SPU_MALLOC *_spu_memList;
@@ -60,9 +71,26 @@ typedef struct {
 
 extern volatile SPU_RXX *_spu_RXX;
 
-/* The rest is for converted sources, which include psyq/libspu.h before this
-   header. The others have their own copies, some with other types. */
-#ifdef PSYQ_LIBSPU_H
+/* registers as index (offset / 2) */
+#define SPU_REG(idx) (((volatile u_short *)_spu_RXX)[idx])
+#define SPU_REG_KEY_ON 0xC4
+#define SPU_REG_KEY_OFF 0xC6
+#define SPU_REG_NOISE 0xCA
+#define SPU_REG_REV_ON 0xCC
+#define SPU_REG_REV_ADDR 0xD1
+
+/* SPU_RXX.spucnt */
+#define SPU_CNT_CD_MIX 0x1
+#define SPU_CNT_EXT_MIX 0x2
+#define SPU_CNT_CD_REV 0x4
+#define SPU_CNT_EXT_REV 0x8
+#define SPU_CNT_TRANS_MASK 0x30
+#define SPU_CNT_TRANS_IO 0x10
+#define SPU_CNT_TRANS_WRITE 0x20 /* DMA */
+#define SPU_CNT_TRANS_READ 0x30  /* DMA */
+#define SPU_CNT_REVERB 0x80
+#define SPU_CNT_NOISE_CLOCK 0x3F00
+#define SPU_CNT_ON 0xC000        /* on and not muted */
 
 /* ---- State ---- */
 
@@ -115,9 +143,13 @@ extern u_short _spu_tsa;     /* transfer address, >> 3 */
 void _spu_setInTransfer(long on);
 long _spu_getInTransfer(void);
 
-/* mode 2: set the address, 1: prepare writing, 0: prepare reading,
-   3: start the DMA (address, size) */
+/* the steps of a DMA transfer; -2 after a timeout */
 long _spu_t(long mode, ...);
+#define SPU_T_READ 0  /* prepare reading */
+#define SPU_T_WRITE 1 /* prepare writing */
+#define SPU_T_ADDR 2  /* set the address in the sound memory; one more argument */
+#define SPU_T_START 3 /* start the DMA; address, size */
+
 u_long _spu_Fw(u_char *addr, u_long size); /* write with the mode in use */
 void _spu_FiDMA(void);                     /* DMA interrupt */
 void _SpuDataCallback(void (*func)());
@@ -141,7 +173,5 @@ long _SpuIsInAllocateArea_(u_long addr); /* addr >> 3 */
 void _spu_gcSPU(void);                   /* joins and sorts the free blocks */
 /* pitch of a note for a waveform with the note cen; the lo parts are 1/128 */
 u_short _spu_note2pitch(short cen_hi, short cen_lo, short note_hi, short note_lo);
-
-#endif /* PSYQ_LIBSPU_H */
 
 #endif /* LIBSPU_INT_H */

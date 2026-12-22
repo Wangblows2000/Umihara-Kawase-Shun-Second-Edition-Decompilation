@@ -14,6 +14,8 @@
 #define GIMMICK_SHAFT_MAX 8
 #define GIMMICK_ACTIVE 0x8000 /* bit of the flags: in use */
 
+#define TILES_TO_PIXELS(n) ((n) << 3) /* a shift: `* 8` compiles to another load of the short fields */
+
 /* Row of rotating pegs, 0xA4 bytes. Instances: gPegRows[PEG_ROW_COUNT] */
 typedef struct {
     short flags;       /* 0x00 GIMMICK_ACTIVE */
@@ -41,10 +43,10 @@ typedef struct {
     short restSpeed;   /* 0x0A load lift: speed without load */
     short maxSpeed;    /* 0x0C load lift: speed limit */
     short height[GIMMICK_SHAFT_MAX];    /* 0x0E height of the shaft in tiles, 0 = not used */
-    u_short tileX[GIMMICK_SHAFT_MAX];   /* 0x1E */
-    u_short tileY[GIMMICK_SHAFT_MAX];   /* 0x2E */
-    short spacing[GIMMICK_SHAFT_MAX]; /* 0x3E loop lift: pixels between two blocks */
-    short pos[GIMMICK_SHAFT_MAX];       /* 0x4E position of the block in the shaft in pixels */
+    short tileX[GIMMICK_SHAFT_MAX];     /* 0x1E */
+    short tileY[GIMMICK_SHAFT_MAX];     /* 0x2E */
+    short spacing[GIMMICK_SHAFT_MAX];   /* 0x3E loop lift: pixels between two blocks */
+    short pos[GIMMICK_SHAFT_MAX];       /* 0x4E position of the lower edge of the block in the shaft, in pixels */
 } Lift;
 
 /* Piston, 0x42 bytes. Instances: gPistons[PISTON_COUNT] */
@@ -65,12 +67,14 @@ typedef struct {
 
 #define PEG_ROW_COUNT 4
 #define LOOP_LIFT_COUNT 16
-#define PISTON_COUNT 16 /* the first 8 stand on the floor, the others hang from the ceiling */
+#define LOOP_LIFT_UP_COUNT 8 /* the first ones go up, the others down */
+#define PISTON_COUNT 16
+#define FLOOR_PISTON_COUNT 8 /* the first ones stand on the floor, the others hang from the ceiling */
 #define LOAD_LIFT_COUNT 8
 #define TALL_LOAD_LIFT_COUNT 8
 
 extern PegRow gPegRows[];
-extern Lift gLoopLifts[]; /* the first 8 go up, the others down */
+extern Lift gLoopLifts[];
 extern Piston gPistons[];
 extern Lift gLoadLifts[];     /* 6 x 3 tiles */
 extern Lift gTallLoadLifts[]; /* 3 x 6 tiles */
@@ -94,6 +98,7 @@ extern int gActiveGimmickKinds; /* kinds that the stage has */
 extern int gGimmickPrimBuffers[][GIMMICK_PRIM_WORDS]; /* [2] one for each frame buffer */
 extern int *gGimmickPrims;     /* the one of this frame */
 extern short gGimmickPrimUsed; /* words used in it */
+#define GIMMICK_PRIM_SIZE(type) (sizeof(type) / sizeof(int)) /* in words */
 
 /* sprite sets of U3TRAP.BIN */
 extern int *gTrapFile; /* the file while its sprites are loaded: offsets of the sets */
@@ -103,6 +108,26 @@ extern int *gTrapFile; /* the file while its sprites are loaded: offsets of the 
 #define TRAP_SPRITE_PISTON 0xC  /* + (number & 1) */
 #define TRAP_SPRITE_PEG 0x10    /* + (number & 1) */
 
+/* textures of the walls and lifts: BGS.BIN and BG0.BIN to BG3.BIN (texture.c); palettes: from row MAP_CLUT_Y on */
+#define WALL_TILE_WIDTH 96     /* wall texture, two pictures side by side on the page (0x200, 0x100); */
+#define WALL_TILE_HEIGHT 80    /* 8 bits per pixel */
+#define WALL_CLUT_ROW_EVEN 0xE /* palette row of the picture for even surfaces, from MAP_CLUT_Y */
+#define WALL_CLUT_ROW_ODD 0xD
+
+/* Light: direction to it (left, up, towards the viewer), length 1024. Grey level of a face:
+   part of the light (0-1024) / 8 + LIGHT_AMBIENT; 0x80 = colors of the texture */
+#define LIGHT_X 373
+#define LIGHT_Y 748
+#define LIGHT_Z 592
+#define LIGHT_AMBIENT 0x40
+#define SHADE_FACE_UP (LIGHT_Y / 8 + LIGHT_AMBIENT)
+#define SHADE_FACE_LEFT (LIGHT_X / 8 + LIGHT_AMBIENT)
+#define SHADE_FACE_AWAY LIGHT_AMBIENT /* faces down or to the right */
+
+/* pixels that the drawn sides and spikes may reach past a block, for the test if it is on the screen */
+#define GIMMICK_MARGIN_X 0x15
+#define GIMMICK_MARGIN_Y 0x0F
+
 /* ---- gimmick.c ---- */
 
 void GimmickInit(void);
@@ -110,14 +135,14 @@ void GimmickLoadSprites(void);
 void GimmickUpdateAll(void);
 void GimmickDrawAll(void);
 /* called by MapScanAttributes for the markers of a shaft; surface = TILE_ATTR_* + number */
-void PegRowAdd(short tileX, int tileY, short surface);
-void LoopLiftAdd(short tileX, int tileY, short surface);
-void PistonAdd(short tileX, int tileY, short surface);
-void LoadLiftAdd(short tileX, int tileY, short surface);
+void PegRowAdd(short tileX, short tileY, short surface);
+void LoopLiftAdd(short tileX, short tileY, short surface);
+void PistonAdd(short tileX, short tileY, short surface);
+void LoadLiftAdd(short tileX, short tileY, short surface);
 
 /* ---- peg_row.c ---- */
 
-/* (PegRow *row, u_char surface); no parameters here because callers pass int values: */
+/* (PegRow *row, u_char surface); no parameters here because the caller passes a short: */
 void PegRowUpdate();
 void PegRowDraw(PegRow *row, short surface);
 void PegDrawCap(short x, short y, short angle, short spriteIndex, u_short shade);
@@ -129,7 +154,9 @@ extern u_char *kPegLowerTiles[2];
 
 /* ---- lift.c, load_lift.c ---- */
 
+#define LIFT_BLOCK_WIDTH 0x30
 #define LIFT_BLOCK_HEIGHT 0x18
+#define TALL_LIFT_BLOCK_WIDTH 0x18
 #define TALL_LIFT_BLOCK_HEIGHT 0x30
 
 void LoopLiftUpdate(Lift *lift, short surface);
@@ -140,9 +167,11 @@ void TallLoadLiftDraw(Lift *lift, short surface, short blockHeight);
 void LoadLiftApplyLoad(Lift *lift, short surface, short restSpeed);
 void LoadLiftMoveTiles(Lift *lift, short surface, short newPos, short oldPos, short clear, short blockHeight);
 void TallLoadLiftMoveTiles(Lift *lift, short surface, short newPos, short oldPos, short clear, short blockHeight);
-void LiftStampTiles(short tileX, short pixelY, int surface, short shaftHeight, short movesDown);
-void TallLiftStampTiles(short tileX, short pixelY, int surface, short shaftHeight, short movesDown);
-void LiftClearTiles(short tileX, short pixelY, short shaftHeight, short unused);
+/* tile: index of the upper left tile of the shaft in the collision layers, pixelY: position of the block in
+   the shaft, shaftHeight: in tiles */
+void LiftStampTiles(short tile, short pixelY, int surface, short shaftHeight, short movesDown);
+void TallLiftStampTiles(short tile, short pixelY, int surface, short shaftHeight, short movesDown);
+void LiftClearTiles(short tile, short pixelY, short shaftHeight, short unused);
 short RopeGetPullOnSurface(short surface, Player *player);
 
 /* tile shapes of a block by its y & 7; + 1 when it moves down */
@@ -152,6 +181,8 @@ extern u_char kTallLiftTopTiles[];
 extern u_char kTallLiftBottomTiles[];
 
 /* ---- piston.c ---- */
+
+#define PISTON_WIDTH 0x30
 
 void FloorPistonUpdate(Piston *piston, short surface);
 void CeilingPistonUpdate(Piston *piston, short surface);
@@ -181,8 +212,8 @@ short GimmickLoadSprite(short *cache, short entry);
 short MapClearAttrRunDown(short tileX, short tileY, short surface);
 short MapClearAttrRunRight(short tileX, short tileY, short surface);
 short LightDot3(short x, short y, short z);
-short LightDot2(short x, short y);
-void TallLiftClearTiles(short tileX, short pixelY, short shaftHeight);
+short LightDot2(short x, short z);
+void TallLiftClearTiles(short tile, short pixelY, short shaftHeight);
 int PlayerIsCrushed(int unused, BoxBody *player);
 short PistonStep(Piston *piston);
 short PegGetHeight(short phase, short sinkPhase);

@@ -16,7 +16,8 @@ int TitleRun(short skipLoad);
 void TitleLoad(void);
 void TitleResetMenu(void);
 int TitleUpdate(void);
-short TitleUpdateMenu(void); /* -1 = still open */
+short TitleUpdateMenu(void); /* chosen item or: */
+#define TITLE_MENU_OPEN (-1) /* nothing chosen yet */
 #define TITLE_MENU_CANCEL (-2)
 void TitleDraw(void);
 void TitleDrawBackground(void);

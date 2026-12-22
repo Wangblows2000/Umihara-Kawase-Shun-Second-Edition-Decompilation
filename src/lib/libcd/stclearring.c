@@ -1,17 +1,18 @@
+/* libcd streaming: StClearRing, StUnSetRing, data_ready_callback, StGetBackloc */
+
 #include "lib.h"
 #include "libcd/libcd_int.h"
 #include "psyq/libapi.h"
 #include "psyq/libds.h"
 
-/* libcd streaming: StClearRing, StUnSetRing, data_ready_callback, StGetBackloc */
-
 extern volatile int StRingIdx2;
 extern int DS_active; /* 1: libds is in use */
 extern volatile u_char *cdread2_CDREG0;
 extern volatile u_char *cdread2_CDREG3;
-extern CdlLOC StLastLoc; /* last complete frame */
-extern volatile int StLastFrame;
+extern CdlLOC StLastLoc;         /* last complete frame: position of its first sector ... */
+extern volatile int StLastFrame; /* ... and its number */
 
+/* empties the ring buffer */
 void StClearRing(void)
 {
     StRingIdx3 = 0;
@@ -24,8 +25,7 @@ void StClearRing(void)
     Stframe_no = 0;
 }
 
-/* volatile registers: reorg leaves the stores out of the jal slot, so the
-   assembler fills it and keeps the load-delay nop */
+/* ends streaming: removes the callbacks */
 void StUnSetRing(void)
 {
     EnterCriticalSection();
@@ -41,7 +41,7 @@ void StUnSetRing(void)
     ExitCriticalSection();
 }
 
-/* volatile StRingIdx2 / StLastFrame keep the two stores in source order */
+/* DMA callback: the last sector of the frame has come, the frame is complete */
 void data_ready_callback(void)
 {
     StHEADER *h = &StRingAddr[StRingIdx2];
@@ -55,6 +55,8 @@ void data_ready_callback(void)
     StFinalSector = 0;
 }
 
+/* loc = position of the second sector of the last complete frame. Returns the frame
+   number, or -1 if the sectors come without their position (StMode 1). */
 int StGetBackloc(CdlLOC *loc)
 {
     if (StMode != 0)

@@ -1,12 +1,8 @@
+/* libsnd vm_keynow.c: key off and key on of the voice _svm_cur.voice */
+
 #include "libsnd/libsnd_int.h"
 
-extern u_short _svm_okof1;
-extern u_short _svm_okof2;
-extern u_short _svm_okon1;
-extern u_short _svm_okon2;
-
-/* _SsVmKeyOffNow? clears the current voice and marks it in the key-off masks */
-void _SsVmKeyOffNow(void)
+void _SsVmKeyOffNow(long unused)
 {
     u_short v = _svm_cur.voice;
     u_short lo, hi;
@@ -18,33 +14,18 @@ void _SsVmKeyOffNow(void)
         lo = 0;
         hi = 1 << (v - 16);
     }
-    _svm_voice[v].unk1D = 0;
-    _svm_voice[v].unk4 = 0;
-    _svm_voice[v].unk0 = 0;
+    _svm_voice[v].keystat = 0;
+    _svm_voice[v].pitch = 0;
+    _svm_voice[v].vag = 0;
     _svm_okof1 |= lo;
     _svm_okof2 |= hi;
     _svm_okon1 &= ~_svm_okof1;
     _svm_okon2 &= ~_svm_okof2;
 }
 
-typedef struct {
-    char pad0[0x18];
-    u_char mvol; /* 0x18 */
-} VabHdr;
-
-extern VabHdr *_svm_vh;   /* _svm_vh */
-extern short _svm_stereo_mono;     /* _svm_stereo_mono */
-extern u_short _svm_sreg_buf[]; /* _svm_sreg_buf, 8 per voice */
-extern u_short _svm_sreg_volR[];
-extern u_short _svm_sreg_pitch[];
-extern u_char _svm_sreg_dirty[];  /* _svm_sreg_dirty */
-extern u_short _svm_orev1;   /* _svm_orev1 */
-extern u_short _svm_orev2;   /* _svm_orev2 */
-extern u_short _svm_onos1;   /* _svm_onos1 */
-extern u_short _svm_onos2;   /* _svm_onos2 */
-
-/* _SsVmKeyOnNow: score index ((x & 0xFF00) >> 8 combined to srl), sreg_buf address anchors and l/r registers differ */
-void _SsVmKeyOnNow(short vag_count, u_short pitch)
+/* Computes the volumes from those of the VAB, program, tone, note and sequence and
+   the three pans, and keys the voice on. vag_count is not used. */
+void _SsVmKeyOnNow(u_char vag_count, u_short pitch)
 {
     long vab_vol;
     u_long seq_left;
@@ -65,7 +46,7 @@ void _SsVmKeyOnNow(short vag_count, u_short pitch)
     seq_sep_no = _svm_cur.seq_sep_no;
     score = &_ss_score[seq_sep_no & 0xFF][(seq_sep_no & 0xFF00) >> 8];
     seq_left = seq_right;
-    if (seq_sep_no != 0x21) {
+    if (seq_sep_no != SVM_SEQ_SE) {
         seq_left = (seq_right * (u_short)score->voll) / 127;
         seq_right = (seq_right * (u_short)score->volr) / 127;
     }
@@ -96,15 +77,15 @@ void _SsVmKeyOnNow(short vag_count, u_short pitch)
             right = left;
         }
     }
-    if (_svm_cur.seq_sep_no != 0x21) {
+    if (_svm_cur.seq_sep_no != SVM_SEQ_SE) {
         left = (left * left) / 0x3FFF;
         right = (right * right) / 0x3FFF;
     }
-    _svm_sreg_pitch[vi] = pitch;
+    _svm_sreg_buf[vi + 2] = pitch;
     _svm_sreg_buf[vi] = left;
-    _svm_sreg_volR[vi] = right;
-    _svm_sreg_dirty[_svm_cur.voice] |= 7;
-    _svm_voice[_svm_cur.voice].unk4 = pitch;
+    _svm_sreg_buf[vi + 1] = right;
+    _svm_sreg_dirty[_svm_cur.voice] |= SVM_DIRTY_VOLL | SVM_DIRTY_VOLR | SVM_DIRTY_PITCH;
+    _svm_voice[_svm_cur.voice].pitch = pitch;
     if (_svm_cur.voice < 16) {
         lo = 1 << _svm_cur.voice;
         hi = 0;
@@ -112,7 +93,7 @@ void _SsVmKeyOnNow(short vag_count, u_short pitch)
         lo = 0;
         hi = 1 << (_svm_cur.voice - 16);
     }
-    if (_svm_cur.mode & 4) {
+    if (_svm_cur.mode & VAG_MODE_REVERB) {
         _svm_orev1 |= lo;
         _svm_orev2 |= hi;
     } else {

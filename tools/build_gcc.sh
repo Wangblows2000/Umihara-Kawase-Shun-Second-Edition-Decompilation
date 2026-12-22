@@ -59,5 +59,5 @@ case "${1:-all}" in
     dbg272) DBG=bdbg272 build 2.7.2 2.7.2.3 9f75fc7a5f13b691aabe8c1b775a4604 ;;
     all)  build 2.8.1 2.8.1 311829e9c36080fb54b0145285746a9e
            build 2.7.2 2.7.2.3 9f75fc7a5f13b691aabe8c1b775a4604 ;;
-    *)     echo "usage: $0 [2.8.1|2.7.2]"; exit 1 ;;
+    *)     echo "usage: $0 [2.8.1|2.7.2|dbg|dbg272]"; exit 1 ;;
 esac

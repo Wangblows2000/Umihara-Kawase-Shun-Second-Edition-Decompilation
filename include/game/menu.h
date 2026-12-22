@@ -4,6 +4,18 @@
 #define GAME_MENU_H
 
 #include "psyq/libgpu.h"
+#include "game/input.h"
+
+/* ---- Texts of 16-bit characters, ended by 0 (also used by title, practice and ranking) ----
+   bits 0-7: code in the font, bits 8-11: CLUT (color), bits 12-14: size */
+
+#define TEXT_CLUT(n) ((n) << 8)
+#define TEXT_10X8 0x0000
+#define TEXT_12X16 0x1000
+#define TEXT_16X16 0x2000
+#define TEXT_DIGIT 0x10 /* code of "0" */
+#define TEXT_BLANK 0x40
+#define TEXT_DASH 0x50
 
 /* ---- Menu (menu_windows.c) ---- */
 
@@ -30,8 +42,12 @@ int MenuRunMode(short mode, void (*drawBackground)(void));
 #define MENU_ACT_LOAD_DATA 6
 #define MENU_ACT_SAVE_DATA 7
 
-/* entry: 0 = slide the window in, 1 = slide the window before it out, 2 = neither.
-   Result: 0 = "back", -1 = cancel, else the row or item */
+/* how a window is entered */
+#define MENU_ENTRY_SLIDE_IN 0
+#define MENU_ENTRY_RETURN 1 /* the window gMenuReturnWindow, which lies over it, slides out */
+#define MENU_ENTRY_STAY 2   /* it is already open */
+
+/* entry: MENU_ENTRY_*. Result: 0 = "back", -1 = cancel, else the row or item */
 short MenuSelectMainItem(short entry, short mode);
 short MenuSelectCardFile(short entry);
 short MenuSelectBufferReplay(short entry);
@@ -51,7 +67,7 @@ extern u_short kReplayMenuActions[]; /* [5] MENU_ACT_* of each item in MENU_WIN_
 extern short gMenuMainWindow;
 extern short gMenuSubWindow;
 extern short gMenuReturnWindow; /* window to slide out by entry 1 */
-extern short gMenuMainSlide;    /* rows hidden: 0 = open, 8 = out of view */
+extern short gMenuMainSlide;    /* rows hidden: 0 = open, MENU_MAP_HEIGHT = out of view */
 extern short gMenuSubSlide;
 
 extern short gMenuMainCursor;   /* item of the main window */
@@ -60,9 +76,13 @@ extern short gMenuPlayedFile;   /* last one played, never read */
 extern short gMenuBufferReplay; /* selected replay in the memory, 0 = newest */
 extern short gCardListCursor;   /* row 0-4 on the screen */
 extern short gCardListScroll;   /* first row shown */
+#define CARD_LIST_BACK 0         /* rows of the list; the files follow */
+#define CARD_LIST_DISPLAY 1      /* switches gCardListShowBlocks */
+#define CARD_LIST_FIRST_FILE 2
 extern short gCardListShowBlocks; /* 0: field number, 1: size in blocks */
 extern short gBufferListCursor;
 extern short gBufferListScroll;
+#define MENU_LIST_ROWS 5 /* rows of a list on the screen */
 
 /* window texts: dst = map of 16x8 characters, hiddenRows = rows outside the screen */
 void MenuBuildReplayMain(short hiddenRows, u_short *dst);
@@ -73,8 +93,16 @@ void MenuBuildCardList(short hiddenRows, u_short *dst);
 void MenuBuildBufferList(short hiddenRows, u_short *dst);
 void MenuBuildNameEntry(short hiddenRows, u_short *dst); /* menu_dialogs.c */
 
-/* characters of the maps besides the font; bits 8-11: CLUT */
-#define MENU_CHR_FRAME 0xC0 /* 8 corners and edges */
+/* codes of the font for the maps */
+#define MENU_CHR_FRAME 0xC0 /* 8 corners and edges: */
+#define MENU_CHR_FRAME_TOP_LEFT 0xC0
+#define MENU_CHR_FRAME_TOP 0xC1
+#define MENU_CHR_FRAME_TOP_RIGHT 0xC2
+#define MENU_CHR_FRAME_BOTTOM_LEFT 0xC3
+#define MENU_CHR_FRAME_BOTTOM 0xC4
+#define MENU_CHR_FRAME_BOTTOM_RIGHT 0xC5
+#define MENU_CHR_FRAME_LEFT 0xC6
+#define MENU_CHR_FRAME_RIGHT 0xC7
 #define MENU_CHR_ARROW_UP 0xC8
 #define MENU_CHR_ARROW_DOWN 0xC9
 #define MENU_CHR_CURSOR 0xCA
@@ -84,13 +112,93 @@ void MenuBuildNameEntry(short hiddenRows, u_short *dst); /* menu_dialogs.c */
 #define MENU_CHR_BOX 0xCE   /* cursor of the name entry */
 #define MENU_CHR_AREA 0xD0  /* icon, + StageDef.area */
 #define MENU_CHR_CANCEL_BUTTON 0xD5
-#define MENU_CHR_BLANK 0x40
+#define MENU_CHR_BLANK TEXT_BLANK
+
+/* background picture of the menus in VRAM: 320 pixels wide, 8 bits per pixel, in two texture pages */
+#define MENU_PICTURE_X 0x200
+#define MENU_PICTURE_CLUT_Y 0x1FF
+
+/* CLUTs */
+#define MENU_CLUT_TEXT 1  /* also the frames of the windows */
+#define MENU_CLUT_ALERT 2 /* frames of the boxes for failures, formatting and deleting */
+#define MENU_CLUT_BOX 5   /* frames of the other boxes, numbers, cursors of the name entry */
+
+/* ---- Building the maps ----
+   Windows and boxes are put together in a map of the function and copied to dst as far as they are in view.
+   Macros with the loop counters i, j of the caller, because inline functions do not give the original code. */
+
+#define MENU_MAP_WIDTH 16
+#define MENU_MAP_HEIGHT 8
+#define MENU_CELL_EMPTY 0   /* not drawn */
+#define MENU_CELL_UNSET (-1) /* sub window: the main window stays visible; also not drawn */
+
+#define MENU_MAP_FILL(map, i, j, value) \
+    for (i = 0; i != MENU_MAP_HEIGHT; i++) { \
+        for (j = 0; j != MENU_MAP_WIDTH; j++) { \
+            map[i][j] = value; \
+        } \
+    }
+
+/* text: table of 8-bit codes with `columns` columns */
+#define MENU_MAP_PUT_ROWS(map, i, j, top, left, text, rows, columns) \
+    for (i = 0; i != (rows); i++) { \
+        for (j = 0; j != (columns); j++) { \
+            map[i + (top)][j + (left)] = text[i][j] | TEXT_CLUT(MENU_CLUT_TEXT); \
+        } \
+    }
+
+/* copies the upper rows of a window; moves dst */
+#define MENU_MAP_COPY_WINDOW(dst, map, i, j, hiddenRows) \
+    for (i = 0; i != MENU_MAP_HEIGHT - (hiddenRows); i++) { \
+        for (j = 0; j != MENU_MAP_WIDTH; j++) { \
+            *dst++ = map[i][j]; \
+        } \
+    }
+
+/* copies a message box to the same place in dst; left, halfWidth: columns of the open box, of which `closed`
+   are hidden on each side; moves dst */
+#define MENU_MAP_COPY_BOX(dst, map, i, j, closed, top, height, left, halfWidth) \
+    dst += closed + (left) + (top) * MENU_MAP_WIDTH; \
+    for (i = (top); i != (top) + (height); i++) { \
+        for (j = closed + (left); j != ((halfWidth) - closed) * 2 + closed + (left); j++) { \
+            *dst++ = map[i][j]; \
+        } \
+        dst -= ((halfWidth) - closed) * 2 - MENU_MAP_WIDTH; \
+    }
+
+/* icon of the area in the color of the REPLAY_RESULT_* */
+#define MENU_PUT_AREA_ICON(cell, area, result) \
+    if ((result) == REPLAY_RESULT_ABORTED) { \
+        cell = ((area) + MENU_CHR_AREA) | TEXT_CLUT(1); \
+    } \
+    if ((result) == REPLAY_RESULT_FAILED) { \
+        cell = ((area) + MENU_CHR_AREA) | TEXT_CLUT(2); \
+    } \
+    if ((result) == REPLAY_RESULT_CLEARED) { \
+        cell = ((area) + MENU_CHR_AREA) | TEXT_CLUT(3); \
+    }
+
+/* CardFileEntry *file: field number or size (gCardListShowBlocks) in 2 columns, then the area icon */
+#define MENU_PUT_FILE_INFO(row, column, file) \
+    if (gCardListShowBlocks == 0) { \
+        row[(column) + 1] = (gStageDefs[file->stage].fieldNumber % 10 + TEXT_DIGIT) | TEXT_CLUT(MENU_CLUT_BOX); \
+        if (gStageDefs[file->stage].fieldNumber >= 10) { \
+            row[column] = (gStageDefs[file->stage].fieldNumber / 10 + TEXT_DIGIT) | TEXT_CLUT(MENU_CLUT_BOX); \
+        } \
+    } else { \
+        row[(column) + 1] = (file->blocks % 10 + TEXT_DIGIT) | TEXT_CLUT(MENU_CLUT_BOX); \
+        if (file->blocks >= 10) { \
+            row[column] = (file->blocks / 10 + TEXT_DIGIT) | TEXT_CLUT(MENU_CLUT_BOX); \
+        } \
+    } \
+    MENU_PUT_AREA_ICON(row[(column) + 2], gStageDefs[file->stage].area, file->result)
 
 /* ---- Entry of the replay name ---- */
 
-#define MENU_NAME_LENGTH 6 /* characters that can be changed */
-extern u_char gNameEntryText[];    /* [9] codes of the font */
-extern u_char gNameEntryOldText[]; /* [9] before the change */
+#define MENU_NAME_LENGTH 6      /* characters that can be changed */
+#define MENU_NAME_TEXT_LENGTH 8 /* with the blanks behind them, = CARD_NAME_LENGTH; then a 0 */
+extern u_char gNameEntryText[];    /* [MENU_NAME_TEXT_LENGTH + 1] codes of the font */
+extern u_char gNameEntryOldText[]; /* [MENU_NAME_TEXT_LENGTH + 1] before the change */
 extern short gNameCursor;          /* character being changed */
 extern short gNameGridColumn, gNameGridRow; /* cursor in the visible part of kNameGridChars */
 extern short gNameGridScroll;      /* first row shown */
@@ -98,7 +206,14 @@ extern short gNameEntryClosed;     /* "end" chosen: nothing blinks */
 extern short gNameEntryArea;       /* of the replay: StageDef.area, */
 extern short gNameEntryResult;     /* REPLAY_RESULT_*, */
 extern short gNameEntryBlocks;     /* size in blocks */
-extern u_char kNameGridChars[][14]; /* [8] */
+#define NAME_GRID_COLUMNS 14
+#define NAME_GRID_ROWS 8
+#define NAME_GRID_VISIBLE_ROWS 5
+/* columns of the first row that are no characters */
+#define NAME_GRID_LEFT 11
+#define NAME_GRID_RIGHT 12
+#define NAME_GRID_END 13
+extern u_char kNameGridChars[][NAME_GRID_COLUMNS]; /* [NAME_GRID_ROWS] */
 extern u_char kDefaultNamePrefix[]; /* "FLD" */
 
 /* ---- Frame and drawing (menu_draw.c) ---- */
@@ -115,11 +230,15 @@ void MenuSlideOutMain(short mode);
 void MenuSlideOutFileList(void);
 void ReplayMenuInitScreen(short picture);
 void ReplayMenuDrawBackground(void);
-extern char kReplayMenuPictureFile[]; /* "\\REG.BIN;1" */
+extern const char kReplayMenuPictureFile[]; /* "\\REG.BIN;1" */
 
 extern void (*gMenuDrawCallback)(void); /* argument of MenuRunMode: draws what is behind the windows */
 extern short gMenuBlinkTimer;   /* frame counter */
-extern short gMenuRepeatState;  /* directions: 0 = none, 1 = held, 2 = repeats */
+#define MENU_BLINK_ON 8          /* bit of it: blinking parts are visible */
+extern short gMenuRepeatState;  /* auto-repeat of the directions */
+#define MENU_REPEAT_OFF 0
+#define MENU_REPEAT_DELAY 1 /* held, waits for the first repeat */
+#define MENU_REPEAT_ON 2
 extern short gMenuRepeatTimer;
 
 /* packets: one array for each frame buffer */
@@ -133,7 +252,10 @@ extern TILE gMenuShadowTiles[]; /* [2] */
 
 /* ---- List of the replays in memory (menu_messages.c) ---- */
 
-short ReplayListGetRow(short row);
+short ReplayListGetRow(short row); /* stage index or: */
+#define REPLAY_LIST_LOST (-1)  /* replay that cannot be used */
+#define REPLAY_LIST_EMPTY (-2) /* behind the last replay */
+#define REPLAY_LIST_BACK (-3)
 short *ReplayListGetInfo(short row);
 short ReplayListCountValid(void);
 short ReplayListRowCount(void);
@@ -177,10 +299,10 @@ extern short gMenuDialog; /* the one that is open */
 #define MENU_DLG_RENAME_DONE 23
 #define MENU_DLG_CARD_UNFORMATTED 24
 
-extern short gMenuDialogClosed; /* columns hidden on both sides: 0 = open, 8 = closed */
+extern short gMenuDialogClosed; /* columns hidden on both sides: 0 = open, half of the width = closed */
 
 void DialogOpen(void);
-void DialogClose(short lastStep);
+void DialogClose(short halfWidth);
 
 /* questions: 0 = yes, -1 = no */
 short DialogConfirmSaveReplay(int unused);
@@ -192,7 +314,18 @@ int DialogConfirmQuit(void);
 int DialogConfirmLoad(void);
 int DialogConfirmSave(void);
 
-/* messages: wait for a button */
+/* opens a message, waits for a button and closes it; halfWidth: half of the columns of the box */
+static inline void DialogShowMessage(short dialog, short halfWidth) {
+    gMenuDialog = dialog;
+    gMenuDialogClosed = halfWidth;
+    DialogOpen();
+    do {
+        MenuBeginFrame();
+        MenuDraw();
+    } while (!(gPadPressed & (PAD_CONFIRM | PAD_CANCEL)));
+    DialogClose(halfWidth);
+}
+
 void DialogShowSaveDone(void);
 void DialogShowSaveFailed(void);
 void DialogShowLoadDone(void);

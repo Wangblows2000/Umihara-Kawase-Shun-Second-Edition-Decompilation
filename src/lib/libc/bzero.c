@@ -1,3 +1,5 @@
+/* libc bzero: clears n bytes; and _card_read of libcard */
+
 #include "lib.h"
 #include "psyq/memory.h"
 

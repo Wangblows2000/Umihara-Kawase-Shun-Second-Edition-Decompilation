@@ -1,6 +1,7 @@
-#include "libsnd/libsnd_int.h"
+/* libspu spusetnoiseclock.c: clock of the noise generator, 0-63 */
 
-/* SpuSetNoiseClock */
+#include "libspu/libspu_int.h"
+
 long SpuSetNoiseClock(long n)
 {
     long clock;
@@ -11,6 +12,6 @@ long SpuSetNoiseClock(long n)
         clock = 0x3F;
     else
         clock = n;
-    _spu_RXX->spucnt = (_spu_RXX->spucnt & 0xC0FF) | ((clock & 0x3F) << 8);
+    _spu_RXX->spucnt = (_spu_RXX->spucnt & ~SPU_CNT_NOISE_CLOCK) | ((clock & 0x3F) << 8);
     return clock;
 }

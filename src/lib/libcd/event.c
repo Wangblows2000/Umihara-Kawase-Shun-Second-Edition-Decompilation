@@ -1,24 +1,23 @@
+/* libcd event.c: CdInit and the callbacks it installs, which only send events */
+
 #include "lib.h"
 #include "libcd/libcd_int.h"
 #include "psyq/libapi.h"
 #include "psyq/stdio.h"
-
-/* libcd: CdInit and the callbacks it installs, which only send events */
-
-extern char str_CdInit_failed[]; /* "CdInit: Init failed\n" */
 
 int cdinit_reset(void);
 void def_cbsync(void);
 void def_cbready(void);
 void def_cbread(void);
 
+/* resets the drive, up to 5 times, and installs the callbacks; 1 = ok */
 int CdInit(void)
 {
     int i = 4;
 
     while (cdinit_reset() != 1) {
         if (--i == -1) {
-            printf(str_CdInit_failed);
+            printf("CdInit: Init failed\n");
             return 0;
         }
     }
@@ -50,5 +49,3 @@ void def_cbread(void)
 {
     DeliverEvent(HwCdRom, EvSpDR);
 }
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd/event", str_CdInit_failed);

@@ -1,58 +1,31 @@
+/* libsnd vab_open.c: opening of VABs */
+
 #include "libsnd/libsnd_int.h"
 
 short _SsVabOpenHeadWithMode(u_char *addr, short vabid, long (*alloc)(), long sb);
 long _SsVabDummy();
 
-/* SsVabOpenHeadSticky */
+/* sb: address in the sound memory for the waveforms */
 short SsVabOpenHeadSticky(u_char *addr, short vabid, long sb)
 {
     return _SsVabOpenHeadWithMode(addr, vabid, _SsVabDummy, sb);
 }
 
-/* SsVabFakeHead */
+/* the same */
 short SsVabFakeHead(u_char *addr, short vabid, long sb)
 {
     return _SsVabOpenHeadWithMode(addr, vabid, _SsVabDummy, sb);
 }
 
-/* _SsVabDummy */
+/* allocation function of both: returns the address that the program has given */
 long _SsVabDummy(long a, long b)
 {
     return b;
 }
 
-typedef struct {
-    u_long form;     /* 0x00 */
-    long ver;        /* 0x04 */
-    long id;         /* 0x08 */
-    u_long fsize;    /* 0x0C */
-    u_short reserved0; /* 0x10 */
-    u_short ps;      /* 0x12 */
-    u_short ts;      /* 0x14 */
-    u_short vs;      /* 0x16 */
-} VabHdr;
-
-/* ProgAtr as the voice manager keeps it */
-typedef struct {
-    u_char tones;
-    u_char pad1[7];
-    long reserved1;      /* 0x08 index of the first used program */
-    u_short vag_addr[2]; /* 0x0C SPU addresses of the VAGs, >> 3 */
-} SVM_PROG;
-
-extern u_char _svm_vab_used[];     /* _svm_vab_used */
-extern u_short _svm_vab_count;      /* _svm_vab_count */
-extern VabHdr *_svm_vab_vh[];    /* _svm_vab_vh */
-extern long _svm_vab_not_send_size;
-extern short kMaxPrograms;        /* kMaxPrograms */
-extern SVM_PROG *_svm_vab_pg[];  /* _svm_vab_pg */
-extern VagAtr *_svm_vab_tn[];    /* _svm_vab_tn */
-extern long _svm_vab_start[];       /* _svm_vab_start */
-extern long _svm_vab_total[];       /* _svm_vab_total */
-long _spu_getInTransfer(void);       /* _spu_getInTransfer */
-void _spu_setInTransfer(long mode);  /* _spu_setInTransfer */
-
-/* _SsVabOpenHeadWithMode: the original keeps the constant 1 of the in-transfer test in s1 and branches straight to the epilogue */
+/* Takes a VAB number (vabid, or any free one for -1), checks the header at addr
+   and computes the addresses of the waveforms from the one that alloc returns.
+   Returns the VAB number, or -1. */
 short _SsVabOpenHeadWithMode(u_char *addr, short vabid, long (*alloc)(), long sb)
 {
     long vag_lens[256];
@@ -64,18 +37,18 @@ short _SsVabOpenHeadWithMode(u_char *addr, short vabid, long (*alloc)(), long sb
     u_short *vag_size;
     long i;
     long n;
-    u_char vs;
+    u_char vs; /* number of the last waveform */
     u_short sz;
     u_long spu_addr;
 
-    vab_id = 16;
+    vab_id = SVM_VAB_MAX;
     if (_spu_getInTransfer() == 1) {
         return -1;
     }
     _spu_setInTransfer(1);
-    if (vabid < 16) {
+    if (vabid < SVM_VAB_MAX) {
         if (vabid == -1) {
-            for (i = 0; i < 16; i++) {
+            for (i = 0; i < SVM_VAB_MAX; i++) {
                 if (_svm_vab_used[i] == 0) {
                     _svm_vab_used[i] = 1;
                     _svm_vab_count++;
@@ -91,17 +64,18 @@ short _SsVabOpenHeadWithMode(u_char *addr, short vabid, long (*alloc)(), long sb
     } else {
         goto fail;
     }
-    if (vab_id >= 16) {
+    if (vab_id >= SVM_VAB_MAX) {
     fail:
         _spu_setInTransfer(0);
         return -1;
     }
     p = addr;
     _svm_vab_vh[vab_id] = (VabHdr *)p;
-    p += 0x20;
+    p += sizeof(VabHdr);
     hdr = (VabHdr *)addr;
     _svm_vab_not_send_size = 0;
     form = hdr->form;
+    /* the identification is "VABp" */
     if ((form >> 8) != 0x564142) {
         _svm_vab_used[vab_id] = 0;
         _spu_setInTransfer(0);
@@ -119,18 +93,18 @@ short _SsVabOpenHeadWithMode(u_char *addr, short vabid, long (*alloc)(), long sb
         _svm_vab_count--;
         return -1;
     }
-    _svm_vab_pg[vab_id] = (SVM_PROG *)p;
+    _svm_vab_pg[vab_id] = (ProgAtr *)p;
     prog = (SVM_PROG *)p;
-    p += kMaxPrograms * 16;
+    p += kMaxPrograms * sizeof(ProgAtr);
     for (i = 0, n = 0; i < kMaxPrograms; i++) {
-        prog[i].reserved1 = n;
+        prog[i].index = n;
         if (prog[i].tones != 0) {
             n++;
         }
     }
     n = 0;
     _svm_vab_tn[vab_id] = (VagAtr *)p;
-    p += hdr->ps * 512;
+    p += hdr->ps * 16 * sizeof(VagAtr);
     vag_size = (u_short *)p;
     vs = hdr->vs;
     for (i = 0; i < 256; i++) {
@@ -145,12 +119,12 @@ short _SsVabOpenHeadWithMode(u_char *addr, short vabid, long (*alloc)(), long sb
         }
         vag_size++;
     }
-    n = (n + 0x3F) & ~0x3F;
+    n = (n + 0x3F) & ~0x3F; /* the DMA sends blocks of 64 bytes */
     spu_addr = alloc(n, sb, vab_id);
     if (spu_addr == -1) {
         return -1;
     }
-    if (spu_addr + n > 0x80000) {
+    if (spu_addr + n > SPU_MEM_SIZE) {
         _svm_vab_used[vab_id] = 0;
         _spu_setInTransfer(0);
         _svm_vab_count--;
@@ -167,6 +141,6 @@ short _SsVabOpenHeadWithMode(u_char *addr, short vabid, long (*alloc)(), long sb
         }
     }
     _svm_vab_total[vab_id] = n;
-    _svm_vab_used[vab_id] = 2;
+    _svm_vab_used[vab_id] = 2; /* the waveforms are missing */
     return vab_id;
 }

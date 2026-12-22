@@ -1,6 +1,6 @@
-#include "lib.h"
+/* libsnd vm_damperoff.c: damper pedal off */
 
-extern short _svm_damper;
+#include "libsnd/libsnd_int.h"
 
 void _SsVmDamperOff(void)
 {

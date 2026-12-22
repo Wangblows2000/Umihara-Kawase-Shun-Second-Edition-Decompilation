@@ -1,32 +1,34 @@
+/* Replays: recording of the pad input into the ring buffer gReplayRing, playback
+   from the ring, the memory card or the data of the program, and access to the
+   records. The format is described in replay.h. */
 #include "common.h"
+#include "game/main.h"
 #include "game/replay.h"
+#include "game/save.h"
 #include "game/stage.h"
 
+extern ReplayHeader gReplayLoadBuffer[]; /* not in replay.h: memcard.c needs another type */
+
+/* Defined here: reached through $gp */
 short gReplayInfo;
 short gReplayInfoLength;
 short gReplayInfoResult;
 short gReplayInfoBlocks;
-
-extern ReplayHeader gReplayLoadBuffer[];
-
-unsigned short *gReplayData;
-unsigned short gReplayRepeatCount;
-unsigned short gReplayFirst;
-unsigned short gReplayPos;
+u_short *gReplayData;
+u_short gReplayRepeatCount;
+u_short gReplayFirst;
+u_short gReplayPos;
 short gReplayRecordIndex;
-short gReplayState;
+u_short gReplayState;
 
-/* PsyQ movie sample DECENV (MDEC streaming decode environment) */
-
-/* Inline copies of ReplayGetCount / ReplayRingAt (the originals are inlined
- * into earlier functions of this TU, so they must be visible before use). */
+/* Inline copies of ReplayGetCount, ReplayClear and ReplayRingAdd for this file */
 static inline short ReplayGetCountInline(void) {
-    unsigned short i = gReplayFirst;
+    u_short i = gReplayFirst;
     int n = 0;
 
     for (;;) {
-        if (gReplayRing[i] == 0xFFFF) {
-            if (!(gReplayRing[i + 3] & 0x8000)) {
+        if (gReplayRing[i] == REPLAY_LAST) {
+            if (!(gReplayRing[i + REPLAY_FLAGS] & REPLAY_FLAG_UNUSED)) {
                 n++;
             }
             return n;
@@ -36,203 +38,185 @@ static inline short ReplayGetCountInline(void) {
     }
 }
 
-static inline unsigned short *ReplayRingAtInline(short x) {
-    int t;
-
-    while ((unsigned short)x >= 0x1000) {
-        t = x;
-        if (t >= 0) {
-            x = t - ((t >> 12) << 12);
-        } else {
-            x += 0x1000;
-        }
-    }
-    return &gReplayRing[x];
+static inline void ReplayClearInline(void) {
+    gReplayRing[0] = REPLAY_LAST;
+    gReplayRing[REPLAY_LENGTH] = REPLAY_HEADER_LENGTH;
+    gReplayFirst = 0;
+    gReplayRecordIndex = 0;
+    gReplayPos = 0;
+    gReplayState = 0;
+    gReplayRing[REPLAY_STAGE] = 0;
+    gReplayRing[REPLAY_FLAGS] = REPLAY_FLAG_UNUSED;
 }
 
+/* Drops the oldest record, unless it is the only one. */
 void ReplayDropOldest(void) {
-    if (*ReplayRingAtInline(gReplayFirst) != 0xFFFF) {
+    if (*ReplayRingAtInline(gReplayFirst) != REPLAY_LAST) {
         gReplayFirst = *ReplayRingAtInline(gReplayFirst);
     }
 }
 
-void ReplayBegin(short id) {
-    short d;
+/* Starts the record gReplayRecordIndex; old records are dropped until the
+   ring has room for it. */
+static inline void ReplayOpenRecord(void) {
+    short used;
 
+    for (;;) {
+        gReplayRecordIndex = ReplayAddRecord();
+        used = gReplayRecordIndex - gReplayFirst;
+        if (used < 0) {
+            used += REPLAY_RING_SIZE;
+        }
+        if (used < REPLAY_RING_SIZE - REPLAY_NEW_LENGTH) {
+            break;
+        }
+        ReplayDropOldest();
+    }
+}
+
+/* Starts the playback of a replay (id: STAGE_MODE_* | number) or, with a negative id,
+   a new recording for the current stage. */
+void ReplayBegin(short id) {
     if (id >= 0) {
-        switch (id & 0xFF00) {
-        case 0:
-            gReplayData = (unsigned short *)kDemoReplays[id & 0xFF];
-            gReplayPos = 2;
+        switch (id & 0xFF00) { /* STAGE_MODE_* */
+        case STAGE_MODE_DEMO:
+            gReplayData = (u_short *)kDemoReplays[id & STAGE_MODE_NUMBER_MASK];
+            gReplayPos = REPLAY_HEADER_LENGTH - 2; /* before the first pair */
             gReplayRepeatCount = 0;
             break;
-        case 0x2000:
-            gReplayData = (unsigned short *)gReplayLoadBuffer;
-            gReplayPos = 2;
+        case STAGE_MODE_REPLAY:
+            gReplayData = (u_short *)gReplayLoadBuffer;
+            gReplayPos = REPLAY_HEADER_LENGTH - 2; /* before the first pair */
             gReplayRepeatCount = 0;
             break;
-        case 0x3000:
-            gReplayData = (unsigned short *)kLessonReplays[id & 0xFF];
-            gReplayPos = 2;
+        case STAGE_MODE_LESSON:
+            gReplayData = (u_short *)kLessonReplays[id & STAGE_MODE_NUMBER_MASK];
+            gReplayPos = REPLAY_HEADER_LENGTH - 2; /* before the first pair */
             gReplayRepeatCount = 0;
             break;
         }
         return;
     }
     gReplayData = gReplayRing;
-    if ((unsigned short)gReplayState & 0x8000) {
-        gReplayRing[0] = 0xFFFF;
-        gReplayRing[1] = 4;
-        gReplayFirst = 0;
-        gReplayRecordIndex = 0;
-        gReplayPos = 0;
-        gReplayState = 0;
-        gReplayRing[2] = 0;
-        gReplayRing[3] = 0x8000;
+    if (gReplayState & REPLAY_STATE_INVALID) {
+        ReplayClearInline();
     }
-    for (;;) {
-        gReplayRecordIndex = ReplayAddRecord();
-        d = gReplayRecordIndex - gReplayFirst;
-        if (d < 0) {
-            d += 0x1000;
-        }
-        if (d < 0xFFA) {
-            break;
-        }
-        ReplayDropOldest();
-    }
-    gReplayState &= 0xBFFF;
-    *ReplayRingAtInline(gReplayRecordIndex) = 0xFFFF;
-    *ReplayRingAtInline(gReplayRecordIndex + 1) = 6;
-    *ReplayRingAtInline(gReplayRecordIndex + 2) = gStageIndex;
-    *ReplayRingAtInline(gReplayRecordIndex + 3) = gStageRunFlags & 1;
+    ReplayOpenRecord();
+    gReplayState &= ~REPLAY_STATE_CLOSED;
+    *ReplayRingAtInline(gReplayRecordIndex) = REPLAY_LAST;
+    *ReplayRingAtInline(gReplayRecordIndex + REPLAY_LENGTH) = REPLAY_NEW_LENGTH;
+    *ReplayRingAtInline(gReplayRecordIndex + REPLAY_STAGE) = gStageIndex;
+    *ReplayRingAtInline(gReplayRecordIndex + REPLAY_FLAGS) = gStageRunFlags & STAGE_RUN_LIFE_TAKEN;
     gReplayRepeatCount = 0;
-    gReplayPos = gReplayRecordIndex + 4;
-    *ReplayRingAtInline(gReplayPos) = 0xFFFF;
-    *ReplayRingAtInline(gReplayPos + 1) = 0xFFFF;
+    gReplayPos = gReplayRecordIndex + REPLAY_HEADER_LENGTH;
+    *ReplayRingAtInline(gReplayPos) = REPLAY_NO_PAD;
+    *ReplayRingAtInline(gReplayPos + 1) = REPLAY_NO_PAD;
 }
 
+/* Adds an empty record that separates two games. */
 void ReplayAddSeparator(void) {
-    short d;
-
-    if ((unsigned short)gReplayState & 0x8000) {
-        gReplayRing[0] = 0xFFFF;
-        gReplayRing[1] = 4;
-        gReplayFirst = 0;
-        gReplayRecordIndex = 0;
-        gReplayPos = 0;
-        gReplayState = 0;
-        gReplayRing[2] = 0;
-        gReplayRing[3] = 0x8000;
+    if (gReplayState & REPLAY_STATE_INVALID) {
+        ReplayClearInline();
     }
-    for (;;) {
-        gReplayRecordIndex = ReplayAddRecord();
-        d = gReplayRecordIndex - gReplayFirst;
-        if (d < 0) {
-            d += 0x1000;
-        }
-        if (d < 0xFFA) {
-            break;
-        }
-        ReplayDropOldest();
-    }
-    *ReplayRingAtInline(gReplayRecordIndex) = 0xFFFF;
-    *ReplayRingAtInline(gReplayRecordIndex + 1) = 4;
-    *ReplayRingAtInline(gReplayRecordIndex + 2) = 0;
-    *ReplayRingAtInline(gReplayRecordIndex + 3) = 0x4000;
+    ReplayOpenRecord();
+    *ReplayRingAtInline(gReplayRecordIndex) = REPLAY_LAST;
+    *ReplayRingAtInline(gReplayRecordIndex + REPLAY_LENGTH) = REPLAY_HEADER_LENGTH;
+    *ReplayRingAtInline(gReplayRecordIndex + REPLAY_STAGE) = 0;
+    *ReplayRingAtInline(gReplayRecordIndex + REPLAY_FLAGS) = REPLAY_FLAG_SEPARATOR;
 }
 
-void ReplayEndRecording(unsigned short a) {
-    short s;
-    short d;
-    short t;
+/* Closes the recording with a REPLAY_RESULT_*. Older records are dropped until
+   there is room for the next header behind the record. */
+void ReplayEndRecording(u_short result) {
+    short end;
+    short used;
+    short sum;
 
-    if ((unsigned short)gReplayState & 0x8000) {
-        gReplayRing[0] = 0xFFFF;
-        gReplayRing[1] = 4;
-        gReplayRing[3] = 0x8000;
-        gReplayFirst = 0;
-        gReplayRecordIndex = 0;
-        gReplayPos = 0;
-        gReplayState = 0;
-        gReplayRing[2] = 0;
-        gReplayState = 0x4000;
+    if (gReplayState & REPLAY_STATE_INVALID) {
+        ReplayClearInline();
+        gReplayState = REPLAY_STATE_CLOSED;
         return;
     }
-    if ((unsigned short)gReplayState & 0x4000) {
+    if (gReplayState & REPLAY_STATE_CLOSED) {
         return;
     }
-    gReplayState |= 0x4000;
-    *ReplayRingAtInline(gReplayRecordIndex + 3) = (*ReplayRingAtInline(gReplayRecordIndex + 3) & 0xFCFF) | ((a & 3) << 8);
-    s = gReplayRecordIndex;
-    t = s + *ReplayRingAtInline(s + 1);
-    if ((unsigned short)t < 0x1000) {
-        s = t;
+    gReplayState |= REPLAY_STATE_CLOSED;
+    *ReplayRingAtInline(gReplayRecordIndex + REPLAY_FLAGS) =
+        (*ReplayRingAtInline(gReplayRecordIndex + REPLAY_FLAGS) & ~REPLAY_FLAG_RESULT_MASK)
+        | ((result & 3) << REPLAY_FLAG_RESULT_SHIFT);
+    end = gReplayRecordIndex;
+    sum = end + *ReplayRingAtInline(end + REPLAY_LENGTH);
+    if ((u_short)sum < REPLAY_RING_SIZE) {
+        end = sum;
     } else {
-        s = t - 0x1000;
+        end = sum - REPLAY_RING_SIZE;
     }
     for (;;) {
-        d = s - gReplayFirst;
-        if (d < 0) {
-            d += 0x1000;
+        used = end - gReplayFirst;
+        if (used < 0) {
+            used += REPLAY_RING_SIZE;
         }
-        if (d < 0xFFA) {
+        if (used < REPLAY_RING_SIZE - REPLAY_NEW_LENGTH) {
             break;
         }
         ReplayDropOldest();
     }
 }
 
-void ReplayRecordPad(unsigned short v) {
-    short d;
+/* Records the pad state of one frame: the counter of the last pair goes up or a new pair
+   starts. When the ring is full the oldest record is dropped; when the record fills the
+   ring alone, the recording is given up. */
+void ReplayRecordPad(u_short pad) {
+    short length;
 
-    if ((unsigned short)gReplayState & 0xC000) {
+    if (gReplayState & (REPLAY_STATE_CLOSED | REPLAY_STATE_INVALID)) {
         return;
     }
-    if (*ReplayRingAtInline(gReplayPos) == v) {
-        ReplayRingAtInline(gReplayPos + 1); /* result unused in the original */
+    if (*ReplayRingAtInline(gReplayPos) == pad) {
+        ReplayRingAtInline(gReplayPos + 1); /* no effect, but the original code has it */
         (*ReplayRingAtInline(gReplayPos + 1))++;
         return;
     }
-    if (*ReplayRingAtInline(gReplayPos) != 0xFFFF) {
-        d = gReplayPos;
-        gReplayPos = d + 2;
-        if (gReplayPos >= 0x1000) {
+    if (*ReplayRingAtInline(gReplayPos) != REPLAY_NO_PAD) {
+        length = gReplayPos;
+        gReplayPos = length + 2;
+        if (gReplayPos >= REPLAY_RING_SIZE) {
             gReplayPos = 0;
         }
         if (gReplayPos == gReplayFirst) {
             ReplayDropOldest();
-            if (gReplayPos == gReplayFirst) {
-                *ReplayRingAtInline(gReplayRecordIndex + 1) = 4;
-                *ReplayRingAtInline(gReplayRecordIndex + 3) = 0x8000;
-                gReplayState |= 0x8000;
+            if (gReplayPos == gReplayFirst) { /* it was the only one */
+                *ReplayRingAtInline(gReplayRecordIndex + REPLAY_LENGTH) = REPLAY_HEADER_LENGTH;
+                *ReplayRingAtInline(gReplayRecordIndex + REPLAY_FLAGS) = REPLAY_FLAG_UNUSED;
+                gReplayState |= REPLAY_STATE_INVALID;
                 return;
             }
         }
     }
-    *ReplayRingAtInline(gReplayPos) = v;
+    *ReplayRingAtInline(gReplayPos) = pad;
     *ReplayRingAtInline(gReplayPos + 1) = 0;
-    d = gReplayPos - gReplayRecordIndex;
-    if (d < 0) {
-        d += 0x1000;
+    length = gReplayPos - gReplayRecordIndex;
+    if (length < 0) {
+        length += REPLAY_RING_SIZE;
     }
-    *ReplayRingAtInline(gReplayRecordIndex + 1) = d + 2;
+    *ReplayRingAtInline(gReplayRecordIndex + REPLAY_LENGTH) = length + 2;
 }
 
-short ReplayGetIndex(short idx) {
-    short n = ReplayGetCountInline();
-    unsigned short i;
+/* Place in the ring of a record, 0 = newest; the oldest one if index is too large. */
+short ReplayGetIndex(short index) {
+    short count = ReplayGetCountInline();
+    u_short i;
     short k;
 
-    if (idx < n) {
-        idx++;
-        idx = n - idx;
+    if (index < count) {
+        index++;
+        index = count - index;
     } else {
-        idx = 0;
+        index = 0;
     }
     i = gReplayFirst;
-    for (k = 0; k < idx; k++) {
-        if (gReplayRing[i] == 0xFFFF) {
+    for (k = 0; k < index; k++) {
+        if (gReplayRing[i] == REPLAY_LAST) {
             return -1;
         }
         i = gReplayRing[i];
@@ -240,71 +224,68 @@ short ReplayGetIndex(short idx) {
     return i;
 }
 
-static inline short ReplayRingAddInline(short a, short b) {
+static inline short ReplayRingAddInline(short index, short offset) {
     short r;
 
-    if (b >= 0) {
-        r = a + b;
-        if (r >= 0x1000) {
-            r -= 0x1000;
+    if (offset >= 0) {
+        r = index + offset;
+        if (r >= REPLAY_RING_SIZE) {
+            r -= REPLAY_RING_SIZE;
         }
     } else {
-        r = a + b;
+        r = index + offset;
         if (r < 0) {
-            r += 0x1000;
+            r += REPLAY_RING_SIZE;
         }
     }
     return r;
 }
 
-short *ReplayGetInfo(short a) {
-    short r = ReplayGetIndex(a);
-    short t;
-    unsigned short v;
+/* Sets and returns gReplayInfo to gReplayInfoBlocks for a record, 0 = newest. The size in blocks is
+   too small for long replays: the original takes the length in halfwords for bytes. */
+short *ReplayGetInfo(short index) {
+    short record = ReplayGetIndex(index);
+    short lengthIndex;
+    u_short flags;
 
-    v = gReplayRing[ReplayRingAddInline(r, 3)];
-    if (v & 0xC000) {
+    flags = gReplayRing[ReplayRingAddInline(record, REPLAY_FLAGS)];
+    if (flags & (REPLAY_FLAG_SEPARATOR | REPLAY_FLAG_UNUSED)) {
         gReplayInfo = -1;
         gReplayInfoBlocks = 0;
         gReplayInfoLength = 0;
         gReplayInfoResult = 0;
     } else {
-        gReplayInfo = gReplayRing[ReplayRingAddInline(r, 2)];
-        t = r;
-        t++;
-        if (t >= 0x1000) {
-            t -= 0x1000;
+        gReplayInfo = gReplayRing[ReplayRingAddInline(record, REPLAY_STAGE)];
+        lengthIndex = record;
+        lengthIndex++;
+        if (lengthIndex >= REPLAY_RING_SIZE) {
+            lengthIndex -= REPLAY_RING_SIZE;
         }
-        gReplayInfoLength = gReplayRing[t];
-        gReplayInfoResult = (v >> 8) & 3;
-        gReplayInfoBlocks = (gReplayInfoLength + 0x2101) / 0x2000;
+        gReplayInfoLength = gReplayRing[lengthIndex];
+        gReplayInfoResult = (flags >> REPLAY_FLAG_RESULT_SHIFT) & 3;
+        gReplayInfoBlocks = (gReplayInfoLength + 2 + CARD_HEADER_SIZE + CARD_BLOCK_SIZE - 1) / CARD_BLOCK_SIZE;
     }
     return &gReplayInfo;
 }
 
+/* Empties the ring; called at the start of the program. */
 void ReplayInit(void) {
-    gReplayRing[0] = 0xFFFF;
-    gReplayRing[1] = 4;
-    gReplayFirst = 0;
-    gReplayRecordIndex = 0;
-    gReplayPos = 0;
-    gReplayState = 0;
-    gReplayRing[2] = 0;
-    gReplayRing[3] = 0x8000;
+    ReplayClearInline();
 }
 
-unsigned short ReplayReadPad(void) {
-    unsigned short idx = gReplayPos;
+/* Pad state of the next frame of the playback; REPLAY_NO_PAD at the end. */
+u_short ReplayReadPad(void) {
+    u_short pos = gReplayPos;
 
-    if (idx >= 0x1000) {
-        return 0xFFFF;
+    if (pos >= REPLAY_RING_SIZE) {
+        return REPLAY_NO_PAD;
     }
-    if (idx >= gReplayData[1]) {
-        return 0xFFFF;
+    if (pos >= gReplayData[REPLAY_LENGTH]) {
+        return REPLAY_NO_PAD;
     }
     if (--gReplayRepeatCount == 0xFFFF) {
-        gReplayPos = idx + 2;
-        if (gReplayPos >= 0x1000) {
+        gReplayPos = pos + 2;
+        if (gReplayPos >= REPLAY_RING_SIZE) {
             return 0;
         }
         gReplayRepeatCount = gReplayData[gReplayPos + 1];
@@ -312,13 +293,14 @@ unsigned short ReplayReadPad(void) {
     return gReplayData[gReplayPos];
 }
 
+/* Number of records; the last one only counts when it is in use. */
 short ReplayGetCount(void) {
-    unsigned short i = gReplayFirst;
+    u_short i = gReplayFirst;
     int n = 0;
 
     for (;;) {
-        if (gReplayRing[i] == 0xFFFF) {
-            if (!(gReplayRing[i + 3] & 0x8000)) {
+        if (gReplayRing[i] == REPLAY_LAST) {
+            if (!(gReplayRing[i + REPLAY_FLAGS] & REPLAY_FLAG_UNUSED)) {
                 n++;
             }
             return n;
@@ -328,68 +310,35 @@ short ReplayGetCount(void) {
     }
 }
 
-unsigned short *ReplayRingAt(short x) {
-    int t;
-
-    while ((unsigned short)x >= 0x1000) {
-        t = x;
-        if (t >= 0) {
-            x = t - ((t >> 12) << 12);
-        } else {
-            x += 0x1000;
-        }
-    }
-    return &gReplayRing[x];
+/* Element x of the ring; x may be outside of the range. Never called. */
+u_short *ReplayRingAt(short x) {
+    return ReplayRingAtInline(x);
 }
 
+/* The same as ReplayInit. Never called. */
 void ReplayClear(void) {
-    gReplayRing[0] = 0xFFFF;
-    gReplayRing[1] = 4;
-    gReplayFirst = 0;
-    gReplayRecordIndex = 0;
-    gReplayPos = 0;
-    gReplayState = 0;
-    gReplayRing[2] = 0;
-    gReplayRing[3] = 0x8000;
+    ReplayClearInline();
 }
 
+/* Takes the stage and the run flags from the header of a replay; id as in ReplayBegin. */
 void ReplayLoadStage(int id) {
-    switch (id & 0xFF00) {
-    case 0:
-        gStageIndex = kDemoReplays[id & 0xFF]->stage;
-        gStageRunFlags = kDemoReplays[id & 0xFF]->flags & 0xF;
+    switch (id & 0xFF00) { /* STAGE_MODE_* */
+    case STAGE_MODE_DEMO:
+        gStageIndex = kDemoReplays[id & STAGE_MODE_NUMBER_MASK]->stage;
+        gStageRunFlags = kDemoReplays[id & STAGE_MODE_NUMBER_MASK]->flags & 0xF;
         break;
-    case 0x2000:
+    case STAGE_MODE_REPLAY:
         gStageIndex = gReplayLoadBuffer[0].stage;
         gStageRunFlags = gReplayLoadBuffer[0].flags & 0xF;
         break;
-    case 0x3000:
-        gStageIndex = kLessonReplays[id & 0xFF]->stage;
-        gStageRunFlags = kLessonReplays[id & 0xFF]->flags & 0xF;
+    case STAGE_MODE_LESSON:
+        gStageIndex = kLessonReplays[id & STAGE_MODE_NUMBER_MASK]->stage;
+        gStageRunFlags = kLessonReplays[id & STAGE_MODE_NUMBER_MASK]->flags & 0xF;
         break;
     }
 }
 
-short ReplayRingAdd(short a, short b) {
-    short r;
-
-    if (b >= 0) {
-        r = a + b;
-        if (r >= 0x1000) {
-            r -= 0x1000;
-        }
-    } else {
-        r = a + b;
-        if (r < 0) {
-            r += 0x1000;
-        }
-    }
-    return r;
+/* index + offset with one wrap at the end of the ring. Never called. */
+short ReplayRingAdd(short index, short offset) {
+    return ReplayRingAddInline(index, offset);
 }
-
-/* The pad word gPadRaw is read with an absolute lui/lw here although the
- * rest of this TU reaches it through $gp (the original assembler only saw
- * its definition later in the file). maspsx makes every access to a symbol
- * defined in the TU gp-relative, so name it as gMapAttrsAbove + 4 (same address,
- * not defined here) to keep the absolute form. */
-

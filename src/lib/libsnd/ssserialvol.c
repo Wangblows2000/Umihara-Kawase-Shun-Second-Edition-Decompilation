@@ -1,29 +1,14 @@
-#include "libsnd/libsnd_int.h"
+/* libsnd ssserialvol.c: volume (0-127) of the CD (SS_SERIAL_A) or the external input (SS_SERIAL_B) */
 
-typedef struct {
-    SpuVolume volume;
-    long reverb;
-    long mix;
-} SpuExtAttr;
+#include "psyq/libsnd.h"
+#include "psyq/libspu.h"
 
-typedef struct {
-    u_long mask;
-    SpuVolume mvol;
-    SpuVolume mvolmode;
-    SpuVolume mvolx;
-    SpuExtAttr cd;
-    SpuExtAttr ext;
-} SpuCommonAttr;
-
-void SpuSetCommonAttr(SpuCommonAttr *attr); /* SpuSetCommonAttr */
-
-/* SsSetSerialVol */
 void SsSetSerialVol(char s_num, short voll, short volr)
 {
     SpuCommonAttr attr;
 
-    if (s_num == 0) {
-        attr.mask = 0xC0;
+    if (s_num == SS_SERIAL_A) {
+        attr.mask = SPU_COMMON_CDVOLL | SPU_COMMON_CDVOLR;
         if (voll >= 0x80) {
             voll = 0x7F;
         }
@@ -33,8 +18,8 @@ void SsSetSerialVol(char s_num, short voll, short volr)
         attr.cd.volume.left = voll * 258;
         attr.cd.volume.right = volr * 258;
     }
-    if (s_num == 1) {
-        attr.mask = 0xC00;
+    if (s_num == SS_SERIAL_B) {
+        attr.mask = SPU_COMMON_EXTVOLL | SPU_COMMON_EXTVOLR;
         if (voll >= 0x80) {
             voll = 0x7F;
         }

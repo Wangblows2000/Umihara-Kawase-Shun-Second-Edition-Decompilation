@@ -1,39 +1,41 @@
+/* libds dscb.c: callback functions of libds; all return the old one. DsSyncCallback and
+   DsStartCallback are not used in this program. */
+
 #include "lib.h"
+#include "psyq/libds.h"
+#include "psyq/libetc.h"
 
+/* the functions; arrays, because the code needs their addresses in a register */
 extern void (*DS_cbsync[])();
+extern void (*DS_cbready[])();
+extern void (*DS_cbstart[])();
 
-/* DsSyncCallback */
 void *DsSyncCallback(void (*func)())
 {
     void (*old)() = DS_cbsync[0];
+
     DS_cbsync[0] = func;
     return old;
 }
 
-extern void (*DS_cbready[])();
-
-/* DsReadyCallback */
 void *DsReadyCallback(void (*func)())
 {
     void (*old)() = DS_cbready[0];
+
     DS_cbready[0] = func;
     return old;
 }
 
-extern void (*DS_cbstart[])();
-
-/* DsStartReadySystemCallback */
 void *DsStartCallback(void (*func)())
 {
     void (*old)() = DS_cbstart[0];
+
     DS_cbstart[0] = func;
     return old;
 }
 
-void *DMACallback(int dma, void (*func)());
-
-/* DsDataCallback */
-void DsDataCallback(void (*func)())
+/* end of a DMA transfer from the CD */
+void *DsDataCallback(void (*func)())
 {
-    DMACallback(3, func);
+    return DMACallback(DMA_CDROM, func);
 }

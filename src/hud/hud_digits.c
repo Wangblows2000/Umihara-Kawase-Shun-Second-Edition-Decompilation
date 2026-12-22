@@ -1,26 +1,29 @@
+/* Text and digits of the display: upload of changed glyphs, digits of the score. */
+
 #include "common.h"
 #include "psyq/libgpu.h"
 #include "game/hud.h"
 
-/* Redraws the changed span of a text line: glyphs are 8 rows x 5 bytes */
-void HudUpdateGlyphs(char *old, char *str, short len, unsigned char *buf, RECT *r)
-{
+/* Compares a text with the glyphs that are in VRAM (shown), takes it over and uploads the changed part. pixels: buffer
+   for the glyphs, rect: place of the first glyph (y and h set; x and w are changed). Glyphs are 10 pixels wide: an even
+   number of them is sent, so that the part starts and ends on units of 4 pixels. */
+void HudUpdateGlyphs(char *shown, char *text, short length, u_char *pixels, RECT *rect) {
     short i, j;
-    short first, n;
-    unsigned char *dst;
-    unsigned char *src;
-    short c;
+    short first, count;
+    u_char *dest;
+    u_char *src;
+    short glyph;
     short odd, stride;
 
     first = -1;
-    n = 0;
-    for (i = 0; i < len; i++) {
-        if (str[i] != old[i]) {
-            old[i] = str[i];
+    count = 0;
+    for (i = 0; i < length; i++) {
+        if (text[i] != shown[i]) {
+            shown[i] = text[i];
             if (first < 0) {
                 first = i;
             }
-            n = i - first + 1;
+            count = i - first + 1;
         }
     }
     if (first < 0) {
@@ -28,74 +31,61 @@ void HudUpdateGlyphs(char *old, char *str, short len, unsigned char *buf, RECT *
     }
     odd = first & 1;
     first -= odd;
-    n = (n + odd + 1) & ~1;
-    stride = n * 5;
-    for (i = 0; i < n; i++) {
-        c = str[first + i];
-        dst = (unsigned char *)(i * 5 + (int)buf);
-        if (c >= 0) {
-            src = gHudGlyphs[c];
-            for (j = 0; j < 8; j++) {
-                dst[0] = src[0];
-                dst[1] = src[1];
-                dst[2] = src[2];
-                dst[3] = src[3];
-                dst[4] = src[4];
-                dst += stride;
-                src += 5;
+    count = (count + odd + 1) & ~1;
+    stride = count * HUD_GLYPH_ROW_BYTES;
+    for (i = 0; i < count; i++) {
+        glyph = text[first + i];
+        /* sum in int: the original adds the offset first */
+        dest = (u_char *)(i * HUD_GLYPH_ROW_BYTES + (int)pixels);
+        if (glyph >= 0) {
+            src = gHudGlyphs[glyph];
+            for (j = 0; j < HUD_GLYPH_HEIGHT; j++) {
+                dest[0] = src[0];
+                dest[1] = src[1];
+                dest[2] = src[2];
+                dest[3] = src[3];
+                dest[4] = src[4];
+                dest += stride;
+                src += HUD_GLYPH_ROW_BYTES;
             }
         } else {
-            for (j = 0; j < 8; j++) {
-                dst[0] = dst[1] = dst[2] = dst[3] = dst[4] = 0;
-                dst += stride;
+            for (j = 0; j < HUD_GLYPH_HEIGHT; j++) {
+                dest[0] = dest[1] = dest[2] = dest[3] = dest[4] = 0;
+                dest += stride;
             }
         }
     }
-    r->x += first * 10 / 4;
-    r->w = n * 10 / 4;
-    LoadImage(r, buf);
+    rect->x += first * HUD_GLYPH_WIDTH / 4;
+    rect->w = count * HUD_GLYPH_WIDTH / 4;
+    LoadImage(rect, pixels);
 }
 
-/* Writes n as 6 decimal digits, leading zeros as 0xFF (blank).
- * Each digit needs its own block-scoped `d` to match the register allocation. */
-#define DIGIT(i, k)                 \
-    {                               \
-        int d = n / (k);            \
-        c = d;                      \
-        z |= d;                     \
-        if (z) {                    \
-            buf[i] = c;             \
-            n -= d * (k);           \
-        } else {                    \
-            buf[i] = 0xFF;          \
-        }                           \
+/* One digit: value of its place in the rest of the score; blank as long as all digits so far are 0. The two copies of
+   the digit and the block for each of them are needed for matching. */
+#define SCORE_DIGIT(index, placeValue)        \
+    {                                         \
+        int quotient = score / (placeValue);  \
+        digit = quotient;                     \
+        started |= quotient;                  \
+        if (started) {                        \
+            dest[index] = digit;              \
+            score -= quotient * (placeValue); \
+        } else {                              \
+            dest[index] = HUD_GLYPH_BLANK;    \
+        }                                     \
     }
 
-void FormatScoreDigits(unsigned char *buf, int n)
-{
-    short z;
-    short c;
+/* Writes a score as 6 decimal digits, blanks for leading zeros; the last two digits are always written. */
+void FormatScoreDigits(u_char *dest, int score) {
+    short started;
+    short digit;
 
-    {
-        int d = n / 100000;
-        c = d;
-        z = d;
-        if (z) {
-            buf[0] = c;
-            n -= d * 100000;
-        } else {
-            buf[0] = 0xFF;
-        }
-    }
-    DIGIT(1, 10000)
-    DIGIT(2, 1000)
-    DIGIT(3, 100)
-    {
-        int d = n / 10;
-        buf[4] = d;
-        n -= d * 10;
-        buf[5] = n;
-    }
+    started = 0;
+    SCORE_DIGIT(0, 100000)
+    SCORE_DIGIT(1, 10000)
+    SCORE_DIGIT(2, 1000)
+    SCORE_DIGIT(3, 100)
+    dest[4] = score / 10;
+    score -= score / 10 * 10;
+    dest[5] = score;
 }
-
-#undef DIGIT

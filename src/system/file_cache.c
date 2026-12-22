@@ -1,3 +1,5 @@
+/* Cache of loaded files on the heap, and the start of the file system. Slot 0
+   is the file used last, so the oldest one has the highest index. */
 #include "common.h"
 #include "psyq/libcd.h"
 #include "psyq/strings.h"
@@ -5,124 +7,113 @@
 #include "game/player.h"
 #include "game/util.h"
 
-int FileCacheReclaim(char *name)
-{
+/* Looks for a released file with this name, marks it used and moves it to slot 0.
+   Returns its buffer, or NULL if it is not there. */
+void *FileCacheReclaim(const char *name) {
     short i;
-    int a;
-    int b;
+    void *buffer;
+    int size;
 
-    for (i = 0; i < 0x20; i++) {
-        if (gFileCacheStates[i] == 2 && strcmp(gFileCacheNames[i], name) == 0) {
-            a = gFileCacheBuffers[i];
-            b = gFileCacheSizes[i];
+    for (i = 0; i < FILE_CACHE_SLOTS; i++) {
+        if (gFileCacheStates[i] == FILE_CACHE_RELEASED && strcmp(gFileCacheNames[i], name) == 0) {
+            buffer = gFileCacheBuffers[i];
+            size = gFileCacheSizes[i];
             for (; i > 0; i--) {
                 gFileCacheBuffers[i] = gFileCacheBuffers[i - 1];
                 gFileCacheSizes[i] = gFileCacheSizes[i - 1];
                 gFileCacheStates[i] = gFileCacheStates[i - 1];
-                strncpy(gFileCacheNames[i], gFileCacheNames[i - 1], 0x20);
+                strncpy(gFileCacheNames[i], gFileCacheNames[i - 1], FILE_CACHE_NAME_SIZE);
             }
-            gFileCacheBuffers[0] = a;
-            gFileCacheSizes[0] = b;
-            gFileCacheStates[0] = 1;
-            strncpy(gFileCacheNames[0], name, 0x20);
-            return a;
+            gFileCacheBuffers[0] = buffer;
+            gFileCacheSizes[0] = size;
+            gFileCacheStates[0] = FILE_CACHE_USED;
+            strncpy(gFileCacheNames[0], name, FILE_CACHE_NAME_SIZE);
+            return buffer;
         }
     }
-    return 0;
+    return NULL;
 }
 
-static inline int FileCacheEvictInline(void)
-{
+/* Allocates size bytes on the heap, freeing released files if necessary, and
+   enters the block into slot 0 under this name. Returns the block, or NULL if there
+   is not enough memory. If all slots are in use, the block is not entered. */
+void *FileCacheAlloc(int size, const char *name) {
     short i;
+    void *buffer;
 
-    for (i = 0x1F; i >= 0; i--) {
-        if (gFileCacheStates[i] == 2) {
-            break;
-        }
-    }
-    if (i >= 0) {
-        gFileCacheStates[i] = 0;
-        HeapFree(gFileCacheBuffers[i]);
-        return 0;
-    }
-    return 1;
-}
-
-int FileCacheAlloc(int size, char *name)
-{
-    short i;
-    int p;
-
-    while (!(p = HeapAlloc(size))) {
+    while ((buffer = HeapAlloc(size)) == NULL) {
         if (FileCacheEvictInline()) {
-            return 0;
+            return NULL;
         }
     }
-    for (i = 0; i < 0x20; i++) {
-        if (gFileCacheStates[i] == 0) {
+    for (i = 0; i < FILE_CACHE_SLOTS; i++) {
+        if (gFileCacheStates[i] == FILE_CACHE_FREE) {
             break;
         }
     }
-    if (i >= 0x20) {
-        return p;
+    if (i >= FILE_CACHE_SLOTS) {
+        return buffer;
     }
     for (; i > 0; i--) {
         gFileCacheBuffers[i] = gFileCacheBuffers[i - 1];
         gFileCacheSizes[i] = gFileCacheSizes[i - 1];
         gFileCacheStates[i] = gFileCacheStates[i - 1];
-        strncpy(gFileCacheNames[i], gFileCacheNames[i - 1], 0x20);
+        strncpy(gFileCacheNames[i], gFileCacheNames[i - 1], FILE_CACHE_NAME_SIZE);
     }
-    gFileCacheBuffers[0] = p;
+    gFileCacheBuffers[0] = buffer;
     gFileCacheSizes[0] = size;
-    gFileCacheStates[0] = 1;
-    strncpy(gFileCacheNames[0], name, 0x20);
-    return p;
+    gFileCacheStates[0] = FILE_CACHE_USED;
+    strncpy(gFileCacheNames[0], name, FILE_CACHE_NAME_SIZE);
+    return buffer;
 }
 
+/* Defined here: reached through $gp */
 int gEnemyArchiveSector;
 int gMapArchiveSector;
 
-static inline void FileCacheClearInline(void)
-{
+/* inline copy of FileCacheClear (file.c) */
+static inline void FileCacheClearInline(void) {
     short i;
 
-    for (i = 0; i < 0x20; i++) {
-        gFileCacheStates[i] = 0;
+    for (i = 0; i < FILE_CACHE_SLOTS; i++) {
+        gFileCacheStates[i] = FILE_CACHE_FREE;
     }
 }
 
-void FileSystemInit(void)
-{
-    int *p;
-    short n;
+/* Starts the CD library, loads the player graphics and reads where the parts of
+   the two archives (stage maps, enemy sprites) are. The number of parts is a
+   quarter of the first offset, but at most ARCHIVE_PART_MAX. */
+void FileSystemInit(void) {
+    int *table; /* byte offset and size of each part */
+    short count;
     short i;
 
     CdInit();
     CdSetDebug(0);
     FileCacheClearInline();
-    gPlayerGfxFile = FileLoad("\\U3PLY.BIN;1", 0);
+    gPlayerGfxFile = FileLoad("\\U3PLY.BIN;1", NULL);
 
-    p = FileLoadPart("\\U3MAP.BIN;1", 0, 0x200);
+    table = FileLoadPart("\\U3MAP.BIN;1", NULL, ARCHIVE_TABLE_SIZE);
     gMapArchiveSector = CdPosToInt(&gLastFileInfo.pos);
-    n = p[0] >> 2;
-    if (n > 0x40) {
-        n = 0x40;
+    count = table[0] >> 2;
+    if (count > ARCHIVE_PART_MAX) {
+        count = ARCHIVE_PART_MAX;
     }
-    for (i = 0; i < n; i++) {
-        gMapFileSectors[i] = p[i * 2] / 2048;
-        gMapFileSizes[i] = p[i * 2 + 1];
+    for (i = 0; i < count; i++) {
+        gMapFileSectors[i] = table[i * 2] / CD_SECTOR_SIZE;
+        gMapFileSizes[i] = table[i * 2 + 1];
     }
-    FileRelease(p);
+    FileRelease(table);
 
-    p = FileLoadPart("\\U3TEKI.BIN;1", 0, 0x200);
+    table = FileLoadPart("\\U3TEKI.BIN;1", NULL, ARCHIVE_TABLE_SIZE);
     gEnemyArchiveSector = CdPosToInt(&gLastFileInfo.pos);
-    n = p[0] >> 2;
-    if (n > 0x40) {
-        n = 0x40;
+    count = table[0] >> 2;
+    if (count > ARCHIVE_PART_MAX) {
+        count = ARCHIVE_PART_MAX;
     }
-    for (i = 0; i < n; i++) {
-        gEnemyFileSectors[i] = p[i * 2] / 2048;
-        gEnemyFileSizes[i] = p[i * 2 + 1];
+    for (i = 0; i < count; i++) {
+        gEnemyFileSectors[i] = table[i * 2] / CD_SECTOR_SIZE;
+        gEnemyFileSizes[i] = table[i * 2 + 1];
     }
-    FileRelease(p);
+    FileRelease(table);
 }

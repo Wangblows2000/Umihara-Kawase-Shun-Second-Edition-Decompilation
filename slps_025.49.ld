@@ -112,6 +112,7 @@ SECTIONS
         build/src/lib/libc/bzero.o(.rodata);
         build/src/lib/libcard/card_status.o(.rodata);
         build/src/lib/libpress/libpress.o(.rodata);
+        build/src/lib/libpress/vlc.o(.rodata);
         build/src/lib/libgpu/sys.o(.rodata);
         build/src/lib/libgpu/gpu_cw.o(.rodata);
         build/src/lib/libc/memcpy.o(.rodata);
@@ -357,6 +358,7 @@ SECTIONS
         build/src/lib/libc/bzero.o(.text);
         build/src/lib/libcard/card_status.o(.text);
         build/src/lib/libpress/libpress.o(.text);
+        build/src/lib/libpress/vlc.o(.text);
         build/src/lib/libgpu/sys.o(.text);
         build/src/lib/libgpu/gpu_cw.o(.text);
         build/src/lib/libc/memcpy.o(.text);

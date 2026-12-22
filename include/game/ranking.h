@@ -68,7 +68,7 @@ extern RankingPlaceName kRankingPlaceNames[];
 extern u_short kTextCleared[];   /* "CL" for RANKING_FIELD_COMPLETED */
 extern u_short kRankingColon[];
 extern u_short kRankingPeriod[];
-extern char kRankingPictureFile[]; /* "\\REG.BIN;1" */
+extern const char kRankingPictureFile[]; /* "\\REG.BIN;1" */
 
 /* ---- Name entry ---- */
 
@@ -93,43 +93,17 @@ extern short gNameEntryChar;      /* selected character, index of kNameEntryChar
 extern short gNameEntryPos;       /* characters entered */
 extern short gNameEntryPrevGlyph; /* character shown while it shrinks */
 extern short gNameEntryGlyphAnim; /* low byte: frames left; bit 15: the old character shrinks */
-extern short gNameEntryFinished;  /* 0xFF after NAME_ENTRY_END: no more input */
+extern short gNameEntryFinished;  /* NAME_ENTRY_FINISHED after NAME_ENTRY_END: no more input */
+#define NAME_ENTRY_FINISHED 0xFF
 extern short gNameEntryEndTimer;  /* frames since then */
 extern short gNameEntryDone;      /* ends the movie of the ending */
-
-/* ---- TIM files as read by TimLoadPacked and the exit pictures ---- */
-
-typedef struct {
-    u_int id;        /* 0x00 0x10 */
-    u_int flags;     /* 0x04 bit 3: has a CLUT */
-    u_int blockSize; /* 0x08 first block: CLUT or picture */
-    short x, y;      /* 0x0C place in VRAM */
-    short w, h;      /* 0x10 */
-} TimHeader; /* 0x14 bytes */
-
-/* TIM with 256 colors */
-typedef struct {
-    TimHeader header;    /* 0x000 */
-    u_short clut[256];   /* 0x014 */
-    u_int imageSize;     /* 0x214 */
-    short imageX, imageY; /* 0x218 */
-    u_short imageW, imageH; /* 0x21C */
-    u_short pixels[1];   /* 0x220 */
-} Tim8;
-
-/* block of a TIM */
-typedef struct {
-    u_int size;   /* 0x0 */
-    short x, y;   /* 0x4 */
-    short w, h;   /* 0x8 */
-} TimBlock; /* 0xC bytes */
 
 /* ---- Exit pictures (exit_picture.c) ---- */
 
 /* 8 bytes. Instances: kExitPictures[5] */
 typedef struct {
     char *fileName;    /* 0x0 "\\MUSIC\\EX_A.BIN;1" ... */
-    short waitTime;    /* 0x4 frames; the caption blinks in the last 64 */
+    short waitTime;    /* 0x4 frames; the caption appears 64 frames before their end and blinks from then on */
     short scrollSpeed; /* 0x6 lines per frame; negative: starts at the lower edge */
 } ExitPictureDef;
 

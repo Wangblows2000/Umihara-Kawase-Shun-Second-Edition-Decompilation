@@ -1,6 +1,7 @@
+/* libsnd nrpnvab7.c: NRPN attribute 7: sustain level of a tone */
+
 #include "libsnd/libsnd_int.h"
 
-/* _SsSetNrpnVabAttr7 */
 void _SsSetNrpnVabAttr7(short vab_id, short prog, short tone, VagAtr vagatr, short fn, u_char data)
 {
     ADSR adsr;

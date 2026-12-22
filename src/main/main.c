@@ -1,3 +1,5 @@
+/* Program entry: start of the hardware and the libraries, the loop around the
+   title screen, and the VSync handler that swaps the frame buffers. */
 #include "common.h"
 #include "psyq/libapi.h"
 #include "psyq/libetc.h"
@@ -16,47 +18,42 @@
 #include "game/title.h"
 #include "game/util.h"
 
-/* Globals defined by this TU (gp-relative here, absolute elsewhere) */
-short gDisplayBufferIndex;           /* current display buffer index */
-short gFlipEnabled;           /* display enable flag */
-unsigned int gPadRaw;    /* pad state */
-short gDrawBufferIndex;           /* current OT index */
+#define REPLAY_MENU_PICTURES 5
 
-/* PsyQ libgpu primitives */
+/* Defined here: reached through $gp */
+short gDisplayBufferIndex;
+short gFlipEnabled;
+u_int gPadRaw;
+short gDrawBufferIndex;
 
-/* Player object (instance: gPlayer) */
-
-/* VSync callback: flip display/draw buffers, kick OT, sample pad */
-void VSyncHandler(void)
-{
+/* VSync callback. When a frame is ready (gFlipEnabled) it swaps the frame
+   buffers and starts the drawing of the new one. Then it reads the pad, with
+   triangle counted as cross and circle as square, and runs the sound. */
+void VSyncHandler(void) {
     if (gFlipEnabled) {
         PutDispEnv(&gDispEnvs[gDisplayBufferIndex]);
         gDisplayBufferIndex = !gDisplayBufferIndex;
         PutDrawEnv(&gDrawEnvs[gDisplayBufferIndex]);
-        DrawOTag(&gOrderingTables[gDrawBufferIndex]);
+        DrawOTag(gOrderingTables[gDrawBufferIndex].ot);
     }
     gPadRaw = PadRead(0);
-    if (gPadRaw & 0x10) {
-        gPadRaw |= 0x40;
+    if (gPadRaw & PAD_TRIANGLE) {
+        gPadRaw |= PAD_CANCEL;
     }
-    if (gPadRaw & 0x20) {
-        gPadRaw |= 0x80;
+    if (gPadRaw & PAD_CIRCLE) {
+        gPadRaw |= PAD_CONFIRM;
     }
-    gPadRaw &= ~0x30;
+    gPadRaw &= ~(PAD_TRIANGLE | PAD_CIRCLE);
     SoundTick();
 }
 
-/* main loop. The attract loop is an inner for(;;) left with break: its
- * NOTE_INSN_LOOP_END stops cse-follow-jumps into the switch block, so the
- * switch keeps ret (s0) and the first test reads v0. `(short)ret == 0` is
- * folded to a zero-extend compare (andi); `(ret << 16) == 0` gives sll 16.
- * Found: `unsigned short ret` fixes the ret = v0 copy order in cases 1/2
- * (an int ret is copied before a0 = 0); `ot = gOrderingTables` just before the
- * loop with the first OT calls on gOrderingTables gives the s0 base + s3 copy. */
+/* Starts everything, plays the logo movie, then repeats for ever: title screen
+   (with demos and the ranking while nobody plays) and the part of the game
+   that was chosen there. */
 void main(void) {
-    RECT r;
-    short i;
-    unsigned short ret;
+    RECT vram;
+    short demo;
+    u_short result; /* signed values; the code needs an unsigned variable */
     OTBUF *ot;
 
     _96_remove();
@@ -68,89 +65,85 @@ void main(void) {
     FileSystemInit();
     CardInit();
     ReplayInit();
-    SetDefDispEnv(&gDispEnvs[0], 0, 0, 0x140, 0xF0);
-    SetDefDispEnv(&gDispEnvs[1], 0, 0xF0, 0x140, 0xF0);
-    SetDefDrawEnv(&gDrawEnvs[0], 0, 8, 0x140, 0xE0);
-    SetDefDrawEnv(&gDrawEnvs[1], 0, 0xF8, 0x140, 0xE0);
+    ScreenSetup(SCREEN_WIDTH);
     gDisplayBufferIndex = 0;
     gDrawBufferIndex = 0;
-    ClearOTag(&gOrderingTables[0], 0x50);
-    ClearOTag(&gOrderingTables[1], 0x50);
+    ClearOTag(gOrderingTables[0].ot, OT_LENGTH);
+    ClearOTag(gOrderingTables[1].ot, OT_LENGTH);
     gMusicReverbDelay = 0;
     gFlipEnabled = 0;
     VSyncCallback(VSyncHandler);
     LogoMoviePlay();
-    i = 0;
-    r.x = 0;
-    r.y = 0;
-    r.w = 0x400;
-    r.h = 0x200;
-    ClearImage(&r, 0, 0, 0);
+    demo = 0;
+    vram.x = 0;
+    vram.y = 0;
+    vram.w = 1024;
+    vram.h = 512;
+    ClearImage(&vram, 0, 0, 0);
     VSync(0);
     FontLoad();
     RankingInitDefaults();
     CardLoadSystem();
     SoundInit();
-    MusicPlay(-1);
+    MusicPlay(MUSIC_NONE);
     SoundStopAllSe();
     ot = gOrderingTables;
     for (;;) {
         for (;;) {
             SetDispMask(0);
             ScreenClear();
-            ret = TitleRun(0);
-            if ((short)ret >= 0) {
+            result = TitleRun(0);
+            if ((short)result >= 0) {
                 break;
             }
             SetDispMask(0);
-            ret = StageLoop(i);
-            if (++i >= 4) {
-                i = 0;
+            result = StageLoop(STAGE_MODE_DEMO | demo);
+            if (++demo >= DEMO_COUNT) {
+                demo = 0;
             }
-            if ((ret << 16) == 0) {
+            if ((result << 16) == 0) { /* the demo played to the end of its stage */
                 RankingShow();
             }
         }
         SetDispMask(0);
-        switch ((short)ret) {
-        case 0:
-            StageLoop(-1);
+        switch ((short)result) {
+        case TITLE_START:
+            StageLoop(STAGE_MODE_NEW_GAME);
             break;
-        case 1:
+        case TITLE_REPLAY:
             do {
                 ScreenClear();
-                ClearOTag(&ot[0], 0x50);
-                ClearOTag(&ot[1], 0x50);
-                ReplayMenuInitScreen((RandomNext() & 0xFF) * 5 / 256);
-                ret = MenuRunMode(0, ReplayMenuDrawBackground);
+                ClearOTag(ot[0].ot, OT_LENGTH);
+                ClearOTag(ot[1].ot, OT_LENGTH);
+                ReplayMenuInitScreen((RandomNext() & 0xFF) * REPLAY_MENU_PICTURES / 256);
+                result = MenuRunMode(MENU_MODE_REPLAY, ReplayMenuDrawBackground);
                 SetDispMask(0);
                 gFlipEnabled = 1;
                 VSync(0);
                 gFlipEnabled = 0;
-                if ((short)ret != 1) {
+                if ((short)result != 1) {
                     break;
                 }
-                StageLoop(0x2000);
+                StageLoop(STAGE_MODE_REPLAY);
             } while (1);
             break;
-        case 2:
-            ret = 0;
+        case TITLE_PRACTICE:
+            result = 0;
             for (;;) {
                 ScreenClear();
-                ret = PracticeSelectRun((short)ret);
+                result = PracticeSelectRun((short)result);
                 SetDispMask(0);
-                if ((short)ret < 0) {
+                if ((short)result < 0) {
                     break;
                 }
-                StageLoop((short)(ret + 0x1000));
-                ret = 1;
+                StageLoop((short)(result + STAGE_MODE_PRACTICE));
+                result = 1; /* the next selection keeps the path to this field */
             }
             break;
         }
     }
 }
 
-INCLUDE_RODATA("asm/nonmatchings/main/main", sStaffRollFileName);
-
-INCLUDE_RODATA("asm/nonmatchings/main/main", sGameOverFileName);
-
+/* file names used by stage_loop.c */
+const char sStaffRollFileName[] = "\\U3STAFF.BIN;1";
+const char sGameOverFileName[16] = "\\U3GMOV.BIN;1";

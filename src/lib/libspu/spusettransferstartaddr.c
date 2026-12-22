@@ -1,13 +1,10 @@
-#include "lib.h"
+/* libspu spusettransferstartaddr.c: address for the next transfer; returns it, or 0 if it is wrong */
 
-extern volatile u_short _spu_tsa; /* _spu_tsa */
-extern long _spu_mem_mode_plus;    /* _spu_mem_mode_plus */
-long _spu_FsetRXXa(long mode, long addr); /* _spu_FsetRXXa */
+#include "libspu/libspu_int.h"
 
-/* SpuSetTransferStartAddr */
 u_long SpuSetTransferStartAddr(u_long addr)
 {
-    if (addr - 0x1010 > 0x7EFE8) {
+    if (addr - SPU_MEM_START > SPU_MEM_SIZE - SPU_MEM_START - 8) {
         return 0;
     }
     _spu_tsa = _spu_FsetRXXa(-1, addr);

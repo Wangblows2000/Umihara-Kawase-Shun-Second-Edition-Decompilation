@@ -44,8 +44,8 @@ $(EXE): $(ELF)
 check: $(EXE)
 	@$(PYTHON) tools/compare.py $(EXE) $(TARGET)
 
-progress: $(ELF)
-	@$(PYTHON) tools/progress.py $(ELF)
+progress: $(EXE)
+	@$(PYTHON) tools/progress.py
 
 clean:
 	rm -rf $(BUILD)

@@ -1,54 +1,54 @@
+/* libsnd sndtempo.c: tick of a tempo change */
+
 #include "libsnd/libsnd_int.h"
 
-/* _SsSndTempo (tempo fade); the t0/t1/a2 allocation of row ptr, seq offset
-   and sep copy needs the global-prune cc1 patch (docs/LIBS.md) */
-extern long VBLANK_MINUS; /* _snd_seq_tick_env tick rate */
-
+/* Moves the tempo towards tempo_goal and computes the ticks. Nothing in this
+   program starts a tempo change. */
 void _SsSndTempo(short sep_no, short seq_no)
 {
     SEQ_STRUCT *score = &_ss_score[sep_no][seq_no];
 
-    score->unkA8--;
-    if (score->unkA8 < 0) {
-        _ss_score[sep_no][seq_no].flags &= ~0x40;
-        _ss_score[sep_no][seq_no].flags &= ~0x80;
+    score->tempo_time--;
+    if (score->tempo_time < 0) {
+        _ss_score[sep_no][seq_no].flags &= ~SEQ_ACCELERANDO;
+        _ss_score[sep_no][seq_no].flags &= ~SEQ_RITARDANDO;
         return;
     }
-    if (score->unk4E > 0) {
-        if (score->unkA8 % score->unk4E != 0) {
+    if (score->tempo_step > 0) {
+        if (score->tempo_time % score->tempo_step != 0) {
             return;
         }
         {
             u_long t;
-            if ((u_long)score->unk94 > (u_long)score->unkAC) {
-                t = score->unk94 - 1;
-            } else if ((u_long)score->unk94 < (u_long)score->unkAC) {
-                t = score->unk94 + 1;
+            if ((u_long)score->tempo > (u_long)score->tempo_goal) {
+                t = score->tempo - 1;
+            } else if ((u_long)score->tempo < (u_long)score->tempo_goal) {
+                t = score->tempo + 1;
             } else {
                 goto calc;
             }
-            score->unk94 = t;
+            score->tempo = t;
         }
     } else {
-        if ((u_long)score->unk94 > (u_long)score->unkAC) {
-            score->unk94 += score->unk4E;
-            if ((u_long)score->unk94 < (u_long)score->unkAC) {
-                score->unk94 = score->unkAC;
+        if ((u_long)score->tempo > (u_long)score->tempo_goal) {
+            score->tempo += score->tempo_step;
+            if ((u_long)score->tempo < (u_long)score->tempo_goal) {
+                score->tempo = score->tempo_goal;
             }
-        } else if ((u_long)score->unk94 < (u_long)score->unkAC) {
-            score->unk94 -= score->unk4E;
-            if ((u_long)score->unk94 > (u_long)score->unkAC) {
-                score->unk94 = score->unkAC;
+        } else if ((u_long)score->tempo < (u_long)score->tempo_goal) {
+            score->tempo -= score->tempo_step;
+            if ((u_long)score->tempo > (u_long)score->tempo_goal) {
+                score->tempo = score->tempo_goal;
             }
         }
     }
 calc:
-    score->unk54 = (u_long)(score->unk50 * score->unk94 * 10) / (VBLANK_MINUS * 60);
-    if (score->unk54 <= 0) {
-        score->unk54 = 1;
+    score->tick_num = (u_long)(score->resolution * score->tempo * 10) / (VBLANK_MINUS * 60);
+    if (score->tick_num <= 0) {
+        score->tick_num = 1;
     }
-    if (score->unkA8 == 0 || score->unk94 == score->unkAC) {
-        _ss_score[sep_no][seq_no].flags &= ~0x40;
-        _ss_score[sep_no][seq_no].flags &= ~0x80;
+    if (score->tempo_time == 0 || score->tempo == score->tempo_goal) {
+        _ss_score[sep_no][seq_no].flags &= ~SEQ_ACCELERANDO;
+        _ss_score[sep_no][seq_no].flags &= ~SEQ_RITARDANDO;
     }
 }

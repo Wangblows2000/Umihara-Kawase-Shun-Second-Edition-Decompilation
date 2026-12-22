@@ -1,3 +1,5 @@
+/* libgpu AddPrims: links the packets p0 .. p1 into the ordering table entry ot */
+
 #include "lib.h"
 #include "psyq/libgpu.h"
 

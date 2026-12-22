@@ -1,40 +1,33 @@
-#include "libsnd/libsnd_int.h"
+/* libspu spusettransfermode.c: SpuSetTransferMode, SpuWritePartly */
 
-extern long _spu_trans_mode; /* _spu_trans_mode */
-extern long _spu_transMode; /* _spu_transMode */
-extern u_short _spu_tsa; /* _spu_tsa */
-extern long _spu_transferCallback; /* _spu_transferCallback */
-extern long _spu_inTransfer; /* _spu_inTransfer */
-void _spu_Fw(u_char *addr, u_long size); /* _spu_Fw */
-long _spu_FsetRXXa(long mode, long addr); /* _spu_FsetRXXa */
+#include "libspu/libspu_int.h"
 
-/* SpuSetTransferMode */
 void SpuSetTransferMode(long mode)
 {
     long m;
 
     switch (mode) {
-    case 0:
-        m = 0;
+    case SpuTransByDMA:
+        m = SpuTransByDMA;
         break;
-    case 1:
-        m = 1;
+    case SpuTransByIO:
+        m = SpuTransByIO;
         break;
     default:
-        m = 0;
+        m = SpuTransByDMA;
         break;
     }
     _spu_trans_mode = mode;
     _spu_transMode = m;
 }
 
-/* SpuWritePartly */
+/* as SpuWrite, but the next call goes on behind this part */
 u_long SpuWritePartly(u_char *addr, u_long size)
 {
     long tsa;
 
-    if (size > 0x7EFF0) {
-        size = 0x7EFF0;
+    if (size > SPU_TRANS_MAX) {
+        size = SPU_TRANS_MAX;
     }
     tsa = _spu_tsa << _spu_mem_mode_plus;
     _spu_Fw(addr, size);

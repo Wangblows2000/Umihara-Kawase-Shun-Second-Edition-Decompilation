@@ -30,6 +30,7 @@
 #define CARD_BLOCK_SIZE 0x2000
 #define CARD_HEADER_SIZE 0x100 /* title and icon in front of the data */
 #define CARD_NAME_LENGTH 8     /* characters of a replay name in the file name */
+#define CARD_ESCAPE_LENGTH 6   /* the first ones can be replaced, see CardMakeFileName; the last two are the marks */
 
 /* replay file on the card, 0x10 bytes. Instances: gCardFiles[CARD_BLOCK_COUNT] */
 typedef struct {
@@ -48,9 +49,9 @@ typedef struct {
     u_char clearedExits; /* 0x3 */
     int reserved18;      /* 0x4 StageDef.reserved18 */
     int reserved1C;      /* 0x8 */
-    short unkC;          /* 0xC always 0 */
-    short unkE;
-    int unk10;
+    short reservedC;     /* 0xC always 0 */
+    short reservedE;
+    int reserved10;
 } StageRecord;
 
 /* data of the system file, 0x550 bytes. Instances: buffers of CardLoadSystem and CardSaveSystem.
@@ -58,9 +59,11 @@ typedef struct {
 typedef struct {
     StageRecord stages[STAGE_COUNT];    /* 0x000 */
     RankingEntry ranking[RANKING_SIZE]; /* 0x500 */
-    int unk53C[4];                      /* 0x53C always 0 */
+    int reserved53C[4];                 /* 0x53C always 0 */
     int checksum;                       /* 0x54C sum of the words before it */
 } SystemSave;
+#define SYSTEM_SAVE_BYTES 0x580
+#define SYSTEM_SAVE_WORDS 0x153 /* words of the checksum */
 
 /* first sector of the data of a replay file, 0x80 bytes (unit of a card read) */
 typedef struct {
@@ -73,8 +76,10 @@ typedef struct {
     char text[18];
 } CardFilePrefix;
 
-/* declared by the callers:
-     kCardFilePrefix ("bu00:BISLPS-00643"): const char [18] in memcard_file.c, which defines it, char [] in memcard.c */
+#define CARD_FILE_ID "BISLPS-00643" /* all files of the game; the system file has only this name */
+extern const char kCardFilePrefix[]; /* "bu00:" CARD_FILE_ID; a replay name follows */
+#define CARD_PREFIX_LENGTH 17
+#define CARD_FILE_ID_LENGTH 12
 
 void CardInit(void); /* memcard_file.c */
 
@@ -97,6 +102,8 @@ short CardLoadReplay(short index);
 short CardSaveReplay(u_char *name, short replayIndex);
 short CardDeleteReplay(short index);
 short CardRenameReplay(u_char *name, short index);
+#define CARD_SECTOR_SIZE 0x80 /* unit of a transfer */
+#define CARD_ROUND_UP(size) (((size) + CARD_SECTOR_SIZE - 1) & ~(CARD_SECTOR_SIZE - 1))
 short CardLoadSystem(void);
 short CardSaveSystem(void);
 
@@ -136,9 +143,12 @@ extern int gCardHwEventDone, gCardHwEventError, gCardHwEventTimeout, gCardHwEven
 
 /* headers of the files, CARD_HEADER_SIZE bytes each */
 extern u_char gReplayCardHeader[]; /* the name is written into the title */
+#define CARD_HEADER_NAME 0x24 /* offset of the replay name, 2 bytes per character (Shift-JIS) */
 extern u_char gSystemCardHeader[];
 
 /* characters 0x20 to 0x7E */
+#define CARD_CHAR_FIRST 0x20
+#define CARD_CHAR_COUNT 0x5F
 extern u_char kAsciiToSjis[][2];
 extern u_char kAsciiToGameChar[];
 

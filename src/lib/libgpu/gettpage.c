@@ -1,3 +1,5 @@
+/* libgpu GetTPage: name of the texture page at (x, y); tp: color depth, abr: transparency */
+
 #include "lib.h"
 #include "psyq/libgpu.h"
 

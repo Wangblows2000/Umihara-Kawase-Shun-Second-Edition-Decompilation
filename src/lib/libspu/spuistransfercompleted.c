@@ -1,20 +1,17 @@
-#include "lib.h"
+/* libspu spuistransfercompleted.c: is the transfer done? flag SPU_TRANSFER_WAIT: waits for it */
 
-extern long _spu_trans_mode; /* _spu_trans_mode */
-extern long _spu_inTransfer; /* _spu_inTransfer */
-extern long _spu_EVdma; /* _spu_EVdma */
-long TestEvent(long event); /* TestEvent */
+#include "libspu/libspu_int.h"
+#include "psyq/libapi.h"
 
-/* SpuIsTransferCompleted */
 long SpuIsTransferCompleted(long flag)
 {
     long event;
 
-    if (_spu_trans_mode == 1 || _spu_inTransfer == 1) {
+    if (_spu_trans_mode == SpuTransByIO || _spu_inTransfer == 1) {
         return 1;
     }
     event = TestEvent(_spu_EVdma);
-    if (flag == 1) {
+    if (flag == SPU_TRANSFER_WAIT) {
         if (event == 0) {
             while (TestEvent(_spu_EVdma) == 0) {
             }

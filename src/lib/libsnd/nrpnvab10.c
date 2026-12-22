@@ -1,6 +1,7 @@
+/* libsnd nrpnvab10.c: NRPN attributes 10 and 11: release rate of a tone, linear or exponential */
+
 #include "libsnd/libsnd_int.h"
 
-/* _SsSetNrpnVabAttr10 */
 void _SsSetNrpnVabAttr10(short vab_id, short prog, short tone, VagAtr vagatr, short fn, u_char data)
 {
     ADSR adsr;
@@ -13,7 +14,7 @@ void _SsSetNrpnVabAttr10(short vab_id, short prog, short tone, VagAtr vagatr, sh
     SsUtSetVagAtr(vab_id, prog, tone, &vagatr);
 }
 
-/* _SsSetNrpnVabAttr11 */
+/* Library bug: the other members of adsr are never set */
 void _SsSetNrpnVabAttr11(short vab_id, short prog, short tone, VagAtr vagatr, short fn, u_char data)
 {
     ADSR adsr;

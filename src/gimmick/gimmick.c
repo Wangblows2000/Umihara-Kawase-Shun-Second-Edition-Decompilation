@@ -1,3 +1,6 @@
+/* Gimmicks as a whole: reset at the start of a stage, registration of the shafts that the
+   map scan finds, sprites, and the update and drawing of all of them. */
+
 #include "common.h"
 #include "game/file.h"
 #include "game/gimmick.h"
@@ -6,68 +9,15 @@
 #include "game/sprite.h"
 #include "game/stage.h"
 
-unsigned char *gMapShapes; /* map layer A (tile bytes), row stride gMapWidth */
-unsigned char *gMapAttrs; /* map layer B (collision?) */
-short gMapWidth; /* map row stride (tiles) */
-
-int *gGimmickPrims; /* primitive buffer */
-short gGimmickPrimUsed; /* primitive buffer index (words) */
-short gDrawBufferIndex; /* current OT */
-
-short gMapHeight; /* map height */
-
-void GimmickInit(void)
-{
-    short i;
-    short j;
-    char pad[8];
-
-    for (i = 0; i < 4; i++) {
-        gPegRows[i].flags = 0;
-        for (j = 0; j < 8; j++) {
-            gPegRows[i].width[j] = 0;
-        }
-    }
-    for (i = 0; i < 16; i++) {
-        gLoopLifts[i].flags = 0;
-        for (j = 0; j < 8; j++) {
-            gLoopLifts[i].height[j] = 0;
-        }
-    }
-    for (i = 0; i < 16; i++) {
-        gPistons[i].flags = 0;
-        for (j = 0; j < 8; j++) {
-            gPistons[i].height[j] = 0;
-        }
-    }
-    for (i = 0; i < 8; i++) {
-        gLoadLifts[i].flags = 0;
-        for (j = 0; j < 8; j++) {
-            gLoadLifts[i].height[j] = 0;
-        }
-    }
-    for (i = 0; i < 8; i++) {
-        gTallLoadLifts[i].flags = 0;
-        for (j = 0; j < 8; j++) {
-            gTallLoadLifts[i].height[j] = 0;
-        }
-    }
-    for (i = 0; i < 0x100; i++) {
-        gTileAttrFlags[i] = 0;
-        gTileAttrMoveX[i] = 0;
-        gTileAttrSpeedAccum[i] = 0;
-        gTileAttrBeltSpeed[i] = 0;
-    }
-    gTileAttrFlags[0x10] = 3;
-    gTileAttrFlags[0x11] = 3;
-    gTileAttrFlags[0x12] = 4;
-    gTileAttrFlags[0x13] = 4;
-    gTileAttrBeltSpeed[0x14] = 0xA0;
-    gTileAttrBeltSpeed[0x15] = -0xA0;
-    gTileAttrFlags[0x27] = 4;
-    gTileAttrFlags[0x2F] = 4;
-}
-
+/* Defined here: reached through $gp */
+u_char *gMapShapes;
+u_char *gMapAttrs;
+short gMapWidth;
+short gMapHeight;
+short gMapPixelHeight;
+int *gGimmickPrims;
+short gGimmickPrimUsed;
+short gDrawBufferIndex;
 int *gTrapFile;
 int gActiveGimmickKinds;
 short gWaterPhase;
@@ -75,390 +25,412 @@ short gWaterMode;
 short gWaterBaseLevel;
 short gWaterLevel;
 short gPrevWaterLevel;
-short gMapPixelHeight;
 SpriteDef *gWaterSprite;
 
-static inline short GimmickGetSprite(short *tbl, short k)
-{
-    if (k != 0 && tbl[k] == -1) {
-        tbl[k] = SpriteSetLoad((char *)gTrapFile + gTrapFile[k]);
+/* Marks all gimmicks and their shafts unused and resets the tables of the surfaces. */
+void GimmickInit(void) {
+    short i;
+    short j;
+    char unused[8]; /* only takes room on the stack, as in the original */
+
+    for (i = 0; i < PEG_ROW_COUNT; i++) {
+        gPegRows[i].flags = 0;
+        for (j = 0; j < GIMMICK_SHAFT_MAX; j++) {
+            gPegRows[i].width[j] = 0;
+        }
     }
-    return tbl[k];
+    for (i = 0; i < LOOP_LIFT_COUNT; i++) {
+        gLoopLifts[i].flags = 0;
+        for (j = 0; j < GIMMICK_SHAFT_MAX; j++) {
+            gLoopLifts[i].height[j] = 0;
+        }
+    }
+    for (i = 0; i < PISTON_COUNT; i++) {
+        gPistons[i].flags = 0;
+        for (j = 0; j < GIMMICK_SHAFT_MAX; j++) {
+            gPistons[i].height[j] = 0;
+        }
+    }
+    for (i = 0; i < LOAD_LIFT_COUNT; i++) {
+        gLoadLifts[i].flags = 0;
+        for (j = 0; j < GIMMICK_SHAFT_MAX; j++) {
+            gLoadLifts[i].height[j] = 0;
+        }
+    }
+    for (i = 0; i < TALL_LOAD_LIFT_COUNT; i++) {
+        gTallLoadLifts[i].flags = 0;
+        for (j = 0; j < GIMMICK_SHAFT_MAX; j++) {
+            gTallLoadLifts[i].height[j] = 0;
+        }
+    }
+    for (i = 0; i < TILE_ATTR_COUNT; i++) {
+        gTileAttrFlags[i] = 0;
+        gTileAttrMoveX[i] = 0;
+        gTileAttrSpeedAccum[i] = 0;
+        gTileAttrBeltSpeed[i] = 0;
+    }
+    /* surfaces with a fixed meaning */
+    gTileAttrFlags[0x10] = TILE_ATTR_SLIPPERY | TILE_ATTR_NO_HOOK;
+    gTileAttrFlags[0x11] = TILE_ATTR_SLIPPERY | TILE_ATTR_NO_HOOK;
+    gTileAttrFlags[0x12] = TILE_ATTR_SPIKES;
+    gTileAttrFlags[0x13] = TILE_ATTR_SPIKES;
+    gTileAttrBeltSpeed[TILE_ATTR_BELT_RIGHT] = BELT_SPEED;
+    gTileAttrBeltSpeed[TILE_ATTR_BELT_LEFT] = -BELT_SPEED;
+    /* the last loop lift of each direction has spikes */
+    gTileAttrFlags[TILE_ATTR_LOOP_LIFT + LOOP_LIFT_UP_COUNT - 1] = TILE_ATTR_SPIKES;
+    gTileAttrFlags[TILE_ATTR_LOOP_LIFT + LOOP_LIFT_COUNT - 1] = TILE_ATTR_SPIKES;
 }
 
-void GimmickLoadSprites(void)
-{
-    short tbl[256];
+/* Inline copy of GimmickLoadSprite (gimmick_util.c). */
+static inline short GimmickLoadSpriteInline(short *cache, short entry) {
+    if (entry != 0 && cache[entry] == -1) {
+        cache[entry] = SpriteSetLoad((char *)gTrapFile + gTrapFile[entry]);
+    }
+    return cache[entry];
+}
+
+/* Loads the sprites of the gimmick kinds that the stage has, sets gActiveGimmickKinds,
+   and sets up the water from the stage definition. */
+void GimmickLoadSprites(void) {
+    short cache[256]; /* first sprite of each entry of the trap file, -1 = not loaded */
     short i;
-    unsigned short h;
+    u_short waterHeight;
 
     for (i = 0; i < 256; i++) {
-        tbl[i] = -1;
+        cache[i] = -1;
     }
-    gTrapFile = FileLoad("\\U3TRAP.BIN;1", 0);
+    gTrapFile = FileLoad("\\U3TRAP.BIN;1", NULL);
     gActiveGimmickKinds = 0;
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < PEG_ROW_COUNT; i++) {
         if (gPegRows[i].flags != 0) {
-            gPegRows[i].spriteIndex = GimmickGetSprite(tbl, (i & 1) + 0x10);
-            gActiveGimmickKinds |= 1;
+            gPegRows[i].spriteIndex = GimmickLoadSpriteInline(cache, (i & 1) + TRAP_SPRITE_PEG);
+            gActiveGimmickKinds |= GIMMICK_PEG_ROWS;
         }
     }
-    for (i = 0; i < 16; i++) {
+    for (i = 0; i < LOOP_LIFT_COUNT; i++) {
         if (gLoopLifts[i].flags != 0) {
-            gLoopLifts[i].spriteIndex = GimmickGetSprite(tbl, 8);
-            gActiveGimmickKinds |= 2;
+            gLoopLifts[i].spriteIndex = GimmickLoadSpriteInline(cache, TRAP_SPRITE_LIFT);
+            gActiveGimmickKinds |= GIMMICK_LOOP_LIFTS;
         }
     }
-    for (i = 0; i < 16; i++) {
+    for (i = 0; i < PISTON_COUNT; i++) {
         if (gPistons[i].flags != 0) {
-            gPistons[i].spriteIndex = GimmickGetSprite(tbl, (i & 1) + 0xC);
-            gActiveGimmickKinds |= 0x10;
+            gPistons[i].spriteIndex = GimmickLoadSpriteInline(cache, (i & 1) + TRAP_SPRITE_PISTON);
+            gActiveGimmickKinds |= GIMMICK_PISTONS;
         }
     }
-    for (i = 0; i < 8; i++) {
+    for (i = 0; i < LOAD_LIFT_COUNT; i++) {
         if (gLoadLifts[i].flags != 0) {
-            gLoadLifts[i].spriteIndex = GimmickGetSprite(tbl, 8);
-            gActiveGimmickKinds |= 4;
+            gLoadLifts[i].spriteIndex = GimmickLoadSpriteInline(cache, TRAP_SPRITE_LIFT);
+            gActiveGimmickKinds |= GIMMICK_LOAD_LIFTS;
         }
     }
-    for (i = 0; i < 8; i++) {
+    for (i = 0; i < TALL_LOAD_LIFT_COUNT; i++) {
         if (gTallLoadLifts[i].flags != 0) {
-            gTallLoadLifts[i].spriteIndex = GimmickGetSprite(tbl, 9);
-            gActiveGimmickKinds |= 8;
+            gTallLoadLifts[i].spriteIndex = GimmickLoadSpriteInline(cache, TRAP_SPRITE_TALL_LIFT);
+            gActiveGimmickKinds |= GIMMICK_TALL_LOAD_LIFTS;
         }
     }
     gWaterPhase = 0;
-    gWaterMode = (gStageDefs[gStageIndex].water & 0x8000) != 0;
-    h = gStageDefs[gStageIndex].water & 0x7FFF;
-    gWaterLevel = gPrevWaterLevel = gWaterBaseLevel = gMapPixelHeight - h;
-    gWaterSprite = &gSpriteDefs[SpriteSetLoad((char *)gTrapFile + gTrapFile[gWaterMode + 2])];
+    gWaterMode = (gStageDefs[gStageIndex].water & WATER_WAVES_FLAG) != 0;
+    waterHeight = gStageDefs[gStageIndex].water & WATER_HEIGHT_MASK;
+    gWaterLevel = gPrevWaterLevel = gWaterBaseLevel = gMapPixelHeight - waterHeight;
+    gWaterSprite = &gSpriteDefs[SpriteSetLoad((char *)gTrapFile + gTrapFile[gWaterMode + TRAP_SPRITE_WATER])];
     FileRelease(gTrapFile);
 }
 
-/* clears a vertical run of map cells equal to idx; returns the run length */
-static inline short MapClearAttrColumn(short off, short y, short idx)
-{
+/* Like MapClearAttrRunDown (gimmick_util.c): clears the open tiles with the attribute `surface` from the tile
+   with the index `tile` in row tileY downwards; returns their number. */
+static inline short MapClearAttrColumn(short tile, short tileY, short surface) {
     short n;
 
-    for (n = 0; y + n < gMapHeight; n++) {
-        if (gMapShapes[off] != 0) {
+    for (n = 0; tileY + n < gMapHeight; n++) {
+        if (gMapShapes[tile] != 0) {
             break;
         }
-        if (gMapAttrs[off] != idx) {
+        if (gMapAttrs[tile] != surface) {
             break;
         }
-        gMapAttrs[off] = 0;
-        off += ((unsigned short)gMapWidth);
+        gMapAttrs[tile] = 0;
+        tile += gMapWidth;
     }
     return n;
 }
 
-void LoopLiftAdd(short x, int y, short idx)
-{
-    unsigned char *q;
-    short a;
-    short b;
-    int c;
+/* &gMapAttrs[index]; the sum in int keeps the index as the first operand, as in the original */
+#define MAP_ATTR_PTR(index) ((u_char *)((index) + (int)gMapAttrs))
+
+/* Adds a shaft to a loop lift. The column of markers starts at (tileX, tileY); the tiles to the right of the
+   first one have the spacing of the blocks, the start position and the speed (0-0x80, in 1/128 pixel; 0 = 0x40
+   for a new lift). The shaft is one tile longer than the column at both ends. */
+void LoopLiftAdd(short tileX, short tileY, short surface) {
+    u_char *params;
+    short spacing;
+    short pos;
+    int speedParam;
+    short speed;
     short n;
-    Lift *o;
-    short xx;
-    short yy;
-    short ii;
+    short k;
+    Lift *lift;
 
-    xx = x;
-    yy = y;
-    ii = idx;
-    q = (unsigned char *)((short)(x + y * ((unsigned short)gMapWidth)) + (int)gMapAttrs);
-    a = q[1];
-    if (a == 0) {
-        a = 0x100;
+    params = MAP_ATTR_PTR((short)(tileX + tileY * gMapWidth));
+    spacing = params[1];
+    if (spacing == 0) {
+        spacing = 0x100;
     }
-    if (a < 0x30) {
-        a = 0x30;
+    if (spacing < 0x30) {
+        spacing = 0x30;
     }
-    b = q[2] % a;
-    c = q[3];
-    q[3] = 0;
-    q[2] = 0;
-    q[1] = 0;
-    n = MapClearAttrColumn(x + y * ((unsigned short)gMapWidth), y, idx);
-    o = &gLoopLiftsById[ii];
-    if (!(o->flags & 0x8000)) {
-        o->flags = 0x8000;
-        if (c == 0) {
-            c = 0x40;
+    pos = params[2] % spacing;
+    speedParam = params[3];
+    params[3] = 0;
+    params[2] = 0;
+    params[1] = 0;
+    n = MapClearAttrColumn(tileX + tileY * gMapWidth, tileY, surface);
+    lift = &gLoopLiftsById[surface];
+    if (!(lift->flags & GIMMICK_ACTIVE)) {
+        lift->flags = GIMMICK_ACTIVE;
+        if (speedParam == 0) {
+            speedParam = 0x40;
         }
-        o->speedAccum = 0;
-        o->travel = 0;
+        lift->speedAccum = 0;
+        lift->travel = 0;
     }
-    {
-        short cc = c;
-        short nn = n;
-        short k;
-
-        if (cc != 0 && cc < 0x81) {
-            o->speed = (ii - 0x20 < 8) ? (cc * 2) : (cc * -2);
+    speed = speedParam;
+    if (speed != 0 && speed < 0x81) {
+        lift->speed = (surface - TILE_ATTR_LOOP_LIFT < LOOP_LIFT_UP_COUNT) ? (speed * 2) : (speed * -2);
+    }
+    for (k = 0; k < GIMMICK_SHAFT_MAX; k++) {
+        if (lift->height[k] == 0) {
+            break;
         }
-        for (k = 0; k < 8; k++) {
-            if (o->height[k] == 0) {
-                break;
-            }
-        }
-        if (k < 8) {
-            o->height[k] = nn + 2;
-            o->tileX[k] = xx;
-            o->tileY[k] = yy - 1;
-            o->spacing[k] = a;
-            o->pos[k] = b;
-            if (o->travel < o->height[k]) {
-                o->travel = o->height[k];
-            }
+    }
+    if (k < GIMMICK_SHAFT_MAX) {
+        lift->height[k] = n + 2;
+        lift->tileX[k] = tileX;
+        lift->tileY[k] = tileY - 1;
+        lift->spacing[k] = spacing;
+        lift->pos[k] = pos;
+        if (lift->travel < lift->height[k]) {
+            lift->travel = lift->height[k];
         }
     }
 }
 
-/* Clears the tiles at (x, y) and in the row below, and adds the spot to object
- * idx (starting the object if it was not in use).
- * `a = q[1]` reads the byte after it was cleared, so a is always 0 and
- * o->a[0] is never set here (LoopLiftAdd reads the same byte before clearing
- * it). The target proves that variable: it sets $t6 to 0 and never uses it.
- * The order of the clear and the read is inferred from that. */
-void LoadLiftAdd(short x, int y, short idx)
-{
-    unsigned char *q;
-    unsigned char *q2;
-    short off0;
-    short a;
-    short b;
-    short s;
-    short ny;
-    short c;
+/* Adds a shaft to a load lift (both kinds). The second tile to the right of the first marker has the start
+   position; in the row below stand the speed without load (signed, in 1/128 pixel) and the speed limit.
+   The spacing is read after its tile was cleared: it is always 0, so that load lifts never become endless chains
+   (Lift.travel 0). */
+void LoadLiftAdd(short tileX, short tileY, short surface) {
+    u_char *params;
+    u_char *paramsBelow;
+    short tile;
+    short spacing;
+    short pos;
+    short restSpeed;
+    short maxSpeed;
     short n;
-    Lift *o;
-    short yy;
-    short ii;
+    short k;
+    Lift *lift;
 
-    yy = y;
-    ii = idx;
-    off0 = x + y * ((unsigned short)gMapWidth);
-    q = (unsigned char *)(off0 + (int)gMapAttrs);
-    q2 = (unsigned char *)(off0 + (short)((unsigned short)gMapWidth) + (int)gMapAttrs);
-    b = q[2];
-    s = (signed char)q2[1] * 2;
-    c = q2[2];
-    q2[2] = 0;
-    q2[1] = 0;
-    q[2] = 0;
-    q[1] = 0;
-    a = q[1];
-    n = MapClearAttrColumn(x + y * ((unsigned short)gMapWidth), y, idx);
-    if (ii < 0x48) {
-        o = &gLoadLiftsById[ii];
+    tile = tileX + tileY * gMapWidth;
+    params = MAP_ATTR_PTR(tile);
+    paramsBelow = MAP_ATTR_PTR(tile + gMapWidth);
+    pos = params[2];
+    restSpeed = (signed char)paramsBelow[1] * 2;
+    maxSpeed = paramsBelow[2];
+    paramsBelow[2] = 0;
+    paramsBelow[1] = 0;
+    params[2] = 0;
+    params[1] = 0;
+    spacing = params[1];
+    n = MapClearAttrColumn(tileX + tileY * gMapWidth, tileY, surface);
+    if (surface < TILE_ATTR_TALL_LOAD_LIFT) {
+        lift = &gLoadLiftsById[surface];
     } else {
-        o = &gTallLoadLiftsById[ii];
+        lift = &gTallLoadLiftsById[surface];
     }
-    if (!(o->flags & 0x8000)) {
-        o->flags = 0x8000;
-        o->speed = 0;
-        o->speedAccum = 0;
-        o->restSpeed = 0;
-        o->maxSpeed = 0x100;
-        o->travel = 0;
-        o->spacing[0] = 0;
-        o->pos[0] = 0;
+    if (!(lift->flags & GIMMICK_ACTIVE)) {
+        lift->flags = GIMMICK_ACTIVE;
+        lift->speed = 0;
+        lift->speedAccum = 0;
+        lift->restSpeed = 0;
+        lift->maxSpeed = 0x100;
+        lift->travel = 0;
+        lift->spacing[0] = 0;
+        lift->pos[0] = 0;
     }
-    {
-        short k;
-
-        if (c != 0) {
-            o->maxSpeed = c;
+    if (maxSpeed != 0) {
+        lift->maxSpeed = maxSpeed;
+    }
+    if (restSpeed != 0) {
+        lift->speed = restSpeed;
+        lift->restSpeed = restSpeed;
+    }
+    if (spacing != 0) {
+        lift->spacing[0] = spacing;
+    }
+    if (pos != 0) {
+        lift->pos[0] = pos;
+    }
+    for (k = 0; k < GIMMICK_SHAFT_MAX; k++) {
+        if (lift->height[k] == 0) {
+            break;
         }
-        if (s != 0) {
-            o->speed = s;
-            o->restSpeed = s;
+    }
+    if (k < GIMMICK_SHAFT_MAX) {
+        lift->height[k] = n + 2;
+        lift->tileX[k] = tileX;
+        lift->tileY[k] = tileY - 1;
+        if (lift->spacing[0] != 0) {
+            lift->travel = 0;
+            return;
         }
-        if (a != 0) {
-            o->spacing[0] = a;
-        }
-        if (b != 0) {
-            o->pos[0] = b;
-        }
-        for (k = 0; k < 8; k++) {
-            if (o->height[k] == 0) {
-                break;
-            }
-        }
-        if (k < 8) {
-            o->height[k] = n + 2;
-            o->tileX[k] = x;
-            o->tileY[k] = yy - 1;
-            if (o->spacing[0] != 0) {
-                o->travel = 0;
-                return;
-            }
-            if (o->travel < o->height[k]) {
-                o->travel = o->height[k];
-            }
+        if (lift->travel < lift->height[k]) {
+            lift->travel = lift->height[k];
         }
     }
 }
 
-void PistonAdd(short x, int y, short idx)
-{
-    unsigned char *q;
-    short a;
-    short b;
-    short c;
-    short d;
+/* Adds a shaft to a piston. The tiles to the right of the first marker have the speed (0-0x80, in 1/128 pixel),
+   the start delay and the pauses at the two ends; 0 = keep the value. */
+void PistonAdd(short tileX, short tileY, short surface) {
+    u_char *params;
+    short speed;
+    short startDelay;
+    short pauseRetracted;
+    short pauseExtended;
     short n;
-    Piston *o;
-    short yy;
-    short ii;
+    short k;
+    Piston *piston;
 
-    yy = y;
-    ii = idx;
-    q = (unsigned char *)((short)(x + y * ((unsigned short)gMapWidth)) + (int)gMapAttrs);
-    a = q[1];
-    b = q[2];
-    c = q[3];
-    d = q[4];
-    q[1] = q[2] = q[3] = q[4] = 0;
-    n = MapClearAttrColumn(x + y * ((unsigned short)gMapWidth), y, idx);
-    o = &gPistonsById[ii];
-    {
-        short m = n;
-        short aa;
-        short k;
-
-        if (!(o->flags & 0x8000)) {
-            o->flags = 0x8000;
-            o->speed = 0x80;
-            o->speedAccum = 0;
-            o->pos = 0;
-            o->stroke = 0;
-            o->pauseRetracted = o->pauseExtended = 0x10;
-            o->pauseTimer = 0;
+    params = MAP_ATTR_PTR((short)(tileX + tileY * gMapWidth));
+    speed = params[1];
+    startDelay = params[2];
+    pauseRetracted = params[3];
+    pauseExtended = params[4];
+    params[1] = params[2] = params[3] = params[4] = 0;
+    n = MapClearAttrColumn(tileX + tileY * gMapWidth, tileY, surface);
+    piston = &gPistonsById[surface];
+    if (!(piston->flags & GIMMICK_ACTIVE)) {
+        piston->flags = GIMMICK_ACTIVE;
+        piston->speed = 0x80;
+        piston->speedAccum = 0;
+        piston->pos = 0;
+        piston->stroke = 0;
+        piston->pauseRetracted = piston->pauseExtended = 0x10;
+        piston->pauseTimer = 0;
+    }
+    if (piston->stroke < (n + 2) * 8) {
+        piston->stroke = (n + 2) * 8;
+    }
+    if (speed != 0 && speed < 0x81) {
+        piston->speed = speed * 2;
+    }
+    if (startDelay != 0) {
+        piston->pauseTimer = startDelay;
+    }
+    if (pauseRetracted != 0) {
+        piston->pauseRetracted = pauseRetracted;
+    }
+    if (pauseExtended != 0) {
+        piston->pauseExtended = pauseExtended;
+    }
+    for (k = 0; k < GIMMICK_SHAFT_MAX; k++) {
+        if (piston->height[k] == 0) {
+            break;
         }
-        if (o->stroke < (m + 2) * 8) {
-            o->stroke = (m + 2) * 8;
-        }
-        aa = a;
-        if (aa != 0 && aa < 0x81) {
-            o->speed = aa * 2;
-        }
-        if (b != 0) {
-            o->pauseTimer = b;
-        }
-        if (c != 0) {
-            o->pauseRetracted = c;
-        }
-        if (d != 0) {
-            o->pauseExtended = d;
-        }
-        for (k = 0; k < 8; k++) {
-            if (o->height[k] == 0) {
-                break;
-            }
-        }
-        if (k < 8) {
-            o->height[k] = m + 2;
-            o->tileX[k] = x;
-            o->tileY[k] = yy - 1;
-        }
+    }
+    if (k < GIMMICK_SHAFT_MAX) {
+        piston->height[k] = n + 2;
+        piston->tileX[k] = tileX;
+        piston->tileY[k] = tileY - 1;
     }
 }
 
-/* The pair index (ii & 0xFE) is computed before the flags test (found with
- * decomp-permuter); computed inside the if, n and flag swap $a3/$t0. */
-static inline short MapClearAttrRow(short off, short x, short idx)
-{
+/* Like MapClearAttrColumn, from column tileX to the right. */
+static inline short MapClearAttrRow(short tile, short tileX, short surface) {
     short n;
 
-    for (n = 0; x + n < (short)((unsigned short)gMapWidth); n++) {
-        if (gMapShapes[off] != 0) {
+    for (n = 0; tileX + n < gMapWidth; n++) {
+        if (gMapShapes[tile] != 0) {
             break;
         }
-        if (gMapAttrs[off] != idx) {
+        if (gMapAttrs[tile] != surface) {
             break;
         }
-        gMapAttrs[off] = 0;
-        off++;
+        gMapAttrs[tile] = 0;
+        tile++;
     }
     return n;
 }
 
-void PegRowAdd(short x, int y, short idx)
-{
-    unsigned char *q;
-    short c0;
-    short c1;
-    short c2;
-    short c3;
-    short c4;
+/* Adds a row of pegs. The markers fill the upper one of its two rows of tiles; in the row below stand the speed,
+   the phase difference from peg to peg (signed), the time up, the time down and the first phase. The pegs rise
+   from the floor when the tile above is open, otherwise they hang. */
+void PegRowAdd(short tileX, short tileY, short surface) {
+    u_char *params;
+    short speed;
+    short phaseStep;
+    short upTime;
+    short downTime;
+    short phase;
     short n;
-    short flag;
+    short k;
+    short standing;
     short pair;
-    PegRow *o;
-    short xx;
-    short yy;
-    short ii;
+    PegRow *row;
 
-    xx = x;
-    yy = y;
-    ii = idx;
-    q = &gMapAttrs[(short)(((unsigned short)gMapWidth) + (x + y * ((unsigned short)gMapWidth)))];
-    c0 = q[0];
-    if (c0 == 0) {
-        c0 = 0x100;
+    params = &gMapAttrs[(short)(tileX + tileY * gMapWidth + gMapWidth)];
+    speed = params[0];
+    if (speed == 0) {
+        speed = 0x100;
     }
-    c1 = (signed char)q[1];
-    c2 = q[2];
-    if (c2 < 0x10) {
-        c2 = 0x10;
+    phaseStep = (signed char)params[1];
+    upTime = params[2];
+    if (upTime < 0x10) {
+        upTime = 0x10;
     }
-    c3 = q[3];
-    if (c3 < 0x10) {
-        c3 = 0x10;
+    downTime = params[3];
+    if (downTime < 0x10) {
+        downTime = 0x10;
     }
-    c4 = q[4];
-    q[0] = q[1] = q[2] = q[3] = q[4] = 0;
-    n = MapClearAttrRow(x + y * ((unsigned short)gMapWidth), x, idx);
-    flag = gMapShapes[yy * (short)((unsigned short)gMapWidth) + xx - (short)((unsigned short)gMapWidth)] == 0;
-    o = &gPegRowsById[ii];
-    pair = ii & 0xFE;
-    if (!(o->flags & 0x8000)) {
-        o->flags = 0x8000;
+    phase = params[4];
+    params[0] = params[1] = params[2] = params[3] = params[4] = 0;
+    n = MapClearAttrRow(tileX + tileY * gMapWidth, tileX, surface);
+    standing = gMapShapes[tileY * gMapWidth + tileX - gMapWidth] == 0;
+    row = &gPegRowsById[surface];
+    /* two peg rows share a pair of surfaces, one for pegs that move up and one for down */
+    pair = surface & 0xFE;
+    if (!(row->flags & GIMMICK_ACTIVE)) {
+        row->flags = GIMMICK_ACTIVE;
         gTileAttrMoveY[pair] = -1;
         gTileAttrMoveY[pair + 1] = 1;
     }
-    {
-        short k;
-
-        for (k = 0; k < 8; k++) {
-            if (o->width[k] == 0) {
-                break;
-            }
+    for (k = 0; k < GIMMICK_SHAFT_MAX; k++) {
+        if (row->width[k] == 0) {
+            break;
         }
-        if (k < 8) {
-            o->width[k] = n;
-            o->tileX[k] = xx;
-            o->tileY[k] = yy;
-            o->standing[k] = flag;
-            o->speed[k] = c0;
-            o->speedAccum[k] = 0;
-            o->phaseStep[k] = c1;
-            o->sinkPhase[k] = c2;
-            o->period[k] = c2 + c3;
-            o->phase[k] = c4;
-        }
+    }
+    if (k < GIMMICK_SHAFT_MAX) {
+        row->width[k] = n;
+        row->tileX[k] = tileX;
+        row->tileY[k] = tileY;
+        row->standing[k] = standing;
+        row->speed[k] = speed;
+        row->speedAccum[k] = 0;
+        row->phaseStep[k] = phaseStep;
+        row->sinkPhase[k] = upTime;
+        row->period[k] = upTime + downTime;
+        row->phase[k] = phase;
     }
 }
 
-void GimmickUpdateAll(void)
-{
+/* Steps the belts and all gimmicks of the stage; called once per frame. */
+void GimmickUpdateAll(void) {
     short i;
 
-    for (i = 0; i < 0x100; i++) {
+    for (i = 0; i < TILE_ATTR_COUNT; i++) {
         if (gTileAttrBeltSpeed[i] != 0) {
             gTileAttrSpeedAccum[i] += gTileAttrBeltSpeed[i];
             if (gTileAttrSpeedAccum[i] >= 0x100) {
@@ -473,89 +445,89 @@ void GimmickUpdateAll(void)
             }
         }
     }
-    if (gActiveGimmickKinds & 1) {
-        for (i = 0; i < 4; i++) {
-            if (gPegRows[i].flags & 0x8000) {
-                PegRowUpdate(&gPegRows[i], (short)(i + 0x1C));
+    if (gActiveGimmickKinds & GIMMICK_PEG_ROWS) {
+        for (i = 0; i < PEG_ROW_COUNT; i++) {
+            if (gPegRows[i].flags & GIMMICK_ACTIVE) {
+                PegRowUpdate(&gPegRows[i], (short)(i + TILE_ATTR_PEG_ROW));
             }
         }
     }
-    if (gActiveGimmickKinds & 2) {
-        for (i = 0; i < 16; i++) {
-            if (gLoopLifts[i].flags & 0x8000) {
-                LoopLiftUpdate((Lift *)&gLoopLifts[i], i + 0x20);
+    if (gActiveGimmickKinds & GIMMICK_LOOP_LIFTS) {
+        for (i = 0; i < LOOP_LIFT_COUNT; i++) {
+            if (gLoopLifts[i].flags & GIMMICK_ACTIVE) {
+                LoopLiftUpdate(&gLoopLifts[i], i + TILE_ATTR_LOOP_LIFT);
             }
         }
     }
-    if (gActiveGimmickKinds & 0x10) {
-        for (i = 0; i < 16; i++) {
-            if (gPistons[i].flags & 0x8000) {
-                if (i < 8) {
-                    FloorPistonUpdate(&gPistons[i], i + 0x30);
+    if (gActiveGimmickKinds & GIMMICK_PISTONS) {
+        for (i = 0; i < PISTON_COUNT; i++) {
+            if (gPistons[i].flags & GIMMICK_ACTIVE) {
+                if (i < FLOOR_PISTON_COUNT) {
+                    FloorPistonUpdate(&gPistons[i], i + TILE_ATTR_PISTON);
                 } else {
-                    CeilingPistonUpdate(&gPistons[i], i + 0x30);
+                    CeilingPistonUpdate(&gPistons[i], i + TILE_ATTR_PISTON);
                 }
             }
         }
     }
-    if (gActiveGimmickKinds & 4) {
-        for (i = 0; i < 8; i++) {
-            if (gLoadLifts[i].flags & 0x8000) {
-                LoadLiftUpdate(&gLoadLifts[i], i + 0x40, 0x18);
+    if (gActiveGimmickKinds & GIMMICK_LOAD_LIFTS) {
+        for (i = 0; i < LOAD_LIFT_COUNT; i++) {
+            if (gLoadLifts[i].flags & GIMMICK_ACTIVE) {
+                LoadLiftUpdate(&gLoadLifts[i], i + TILE_ATTR_LOAD_LIFT, LIFT_BLOCK_HEIGHT);
             }
         }
     }
-    if (gActiveGimmickKinds & 8) {
-        for (i = 0; i < 8; i++) {
-            if (gTallLoadLifts[i].flags & 0x8000) {
-                LoadLiftUpdate(&gTallLoadLifts[i], i + 0x48, 0x30);
+    if (gActiveGimmickKinds & GIMMICK_TALL_LOAD_LIFTS) {
+        for (i = 0; i < TALL_LOAD_LIFT_COUNT; i++) {
+            if (gTallLoadLifts[i].flags & GIMMICK_ACTIVE) {
+                LoadLiftUpdate(&gTallLoadLifts[i], i + TILE_ATTR_TALL_LOAD_LIFT, TALL_LIFT_BLOCK_HEIGHT);
             }
         }
     }
 }
 
-void GimmickDrawAll(void)
-{
+/* Empties the packet buffer of this frame and draws all gimmicks of the stage. */
+void GimmickDrawAll(void) {
     short i;
 
     gGimmickPrimUsed = 0;
     gGimmickPrims = gGimmickPrimBuffers[gDrawBufferIndex];
-    if (gActiveGimmickKinds & 1) {
-        for (i = 0; i < 4; i++) {
-            if (gPegRows[i].flags & 0x8000) {
-                PegRowDraw(&gPegRows[i], i + 0x1C);
+    if (gActiveGimmickKinds & GIMMICK_PEG_ROWS) {
+        for (i = 0; i < PEG_ROW_COUNT; i++) {
+            if (gPegRows[i].flags & GIMMICK_ACTIVE) {
+                PegRowDraw(&gPegRows[i], i + TILE_ATTR_PEG_ROW);
             }
         }
     }
-    if (gActiveGimmickKinds & 2) {
-        for (i = 0; i < 16; i++) {
-            if (gLoopLifts[i].flags & 0x8000) {
-                LoopLiftDraw((Lift *)&gLoopLifts[i], i + 0x20);
+    if (gActiveGimmickKinds & GIMMICK_LOOP_LIFTS) {
+        for (i = 0; i < LOOP_LIFT_COUNT; i++) {
+            if (gLoopLifts[i].flags & GIMMICK_ACTIVE) {
+                LoopLiftDraw(&gLoopLifts[i], i + TILE_ATTR_LOOP_LIFT);
             }
         }
     }
-    if (gActiveGimmickKinds & 0x10) {
-        for (i = 0; i < 16; i++) {
-            if (gPistons[i].flags & 0x8000) {
-                if (i < 8) {
-                    FloorPistonDraw(&gPistons[i], i + 0x30);
+    if (gActiveGimmickKinds & GIMMICK_PISTONS) {
+        for (i = 0; i < PISTON_COUNT; i++) {
+            if (gPistons[i].flags & GIMMICK_ACTIVE) {
+                if (i < FLOOR_PISTON_COUNT) {
+                    FloorPistonDraw(&gPistons[i], i + TILE_ATTR_PISTON);
                 } else {
-                    CeilingPistonDraw(&gPistons[i], i + 0x30);
+                    CeilingPistonDraw(&gPistons[i], i + TILE_ATTR_PISTON);
                 }
             }
         }
     }
-    if (gActiveGimmickKinds & 4) {
-        for (i = 0; i < 8; i++) {
-            if (gLoadLifts[i].flags & 0x8000) {
-                LoadLiftDraw(&gLoadLifts[i], i + 0x40, 0x18);
+    if (gActiveGimmickKinds & GIMMICK_LOAD_LIFTS) {
+        for (i = 0; i < LOAD_LIFT_COUNT; i++) {
+            if (gLoadLifts[i].flags & GIMMICK_ACTIVE) {
+                LoadLiftDraw(&gLoadLifts[i], i + TILE_ATTR_LOAD_LIFT, LIFT_BLOCK_HEIGHT);
             }
         }
     }
-    if (gActiveGimmickKinds & 8) {
-        for (i = 0; i < 8; i++) {
-            if (gTallLoadLifts[i].flags & 0x8000) {
-                TallLoadLiftDraw(&gTallLoadLifts[i], i + 0x48, 0x30);
+    if (gActiveGimmickKinds & GIMMICK_TALL_LOAD_LIFTS) {
+        for (i = 0; i < TALL_LOAD_LIFT_COUNT; i++) {
+            if (gTallLoadLifts[i].flags & GIMMICK_ACTIVE) {
+                TallLoadLiftDraw(&gTallLoadLifts[i], i + TILE_ATTR_TALL_LOAD_LIFT, TALL_LIFT_BLOCK_HEIGHT);
             }
         }
     }

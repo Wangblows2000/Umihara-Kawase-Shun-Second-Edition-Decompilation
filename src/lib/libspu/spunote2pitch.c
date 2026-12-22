@@ -1,10 +1,13 @@
+/* libspu spunote2pitch.c: conversion between note and pitch; then SsSeqCalledTbyT of libsnd */
+
 #include "libsnd/libsnd_int.h"
 
-extern u_short _spu_note_table[]; /* _spu_ntable */
-extern u_short _spu_fine_table[]; /* _spu_ftable */
+extern u_short _spu_note_table[]; /* pitch of the 12 notes of an octave */
+extern u_short _spu_fine_table[]; /* factor for 1/128 of a note, 0x10000 = 1 */
 
-/* _spu_note2pitch: the table lookup in place (`idx = _spu_note_table[idx]`) gives
-   idx the refs that put it ahead of q = ns / 12 in global-alloc (gccdbg g) */
+void _SsSndCrescendo(short sep_no, short seq_no);
+
+/* Pitch of the note note_hi + note_lo / 128 for a waveform with the note cen_hi */
 u_short _spu_note2pitch(short cen_hi, short cen_lo, short note_hi, short note_lo)
 {
     short ns, idx, octave;
@@ -31,9 +34,7 @@ u_short _spu_note2pitch(short cen_hi, short cen_lo, short note_hi, short note_lo
     return pitch;
 }
 
-/* _spu_pitch2note: `/ 128` and `% 128` share one zero
-   extension of f; `(u_short)f & 0x7E` is narrowed by the front end and masks f
-   itself. `fine + 1 + f` gives fine + (f + 1), `f++` keeps f in one register */
+/* The reverse: returns the note in the high byte, 1/128 in the low byte. Not used in this program. */
 long _spu_pitch2note(short note, long fine, u_short pitch)
 {
     long i;
@@ -70,19 +71,7 @@ long _spu_pitch2note(short note, long fine, u_short pitch)
     return (n << 8) | (f & ~1);
 }
 
-/* SsSeqCalledTbyT */
-extern long _snd_ev_flag;  /* _snd_ev_flag */
-extern long _snd_openflag;  /* _snd_openflag */
-extern short _snd_seq_s_max; /* _snd_seq_s_max */
-extern short _snd_seq_t_max; /* _snd_seq_t_max */
-void _SsVmFlush(void);                    /* _SsVmFlush */
-void _SsSndPlay(short sep_no, short seq_no); /* _SsSndPlay */
-void _SsSndCrescendo(short sep_no, short seq_no); /* _SsSndCrescendo */
-void _SsSndTempo(short sep_no, short seq_no); /* _SsSndTempo */
-void _SsSndPause(short sep_no, short seq_no); /* _SsSndPause */
-void _SsSndReplay(short sep_no, short seq_no); /* _SsSndReplay */
-void _SsSndStop(short sep_no, short seq_no); /* _SsSndStop */
-
+/* The tick: updates the voices, then plays, pauses, resumes or stops each sequence that is open */
 void SsSeqCalledTbyT(void)
 {
     int i, j;
@@ -95,28 +84,28 @@ void SsSeqCalledTbyT(void)
     for (i = 0; i < _snd_seq_s_max; i++) {
         if (_snd_openflag & (1 << i)) {
             for (j = 0; j < _snd_seq_t_max; j++) {
-                if (_ss_score[i][j].flags & 1) {
+                if (_ss_score[i][j].flags & SEQ_PLAY) {
                     _SsSndPlay(i, j);
-                    if (_ss_score[i][j].flags & 0x10) {
+                    if (_ss_score[i][j].flags & SEQ_CRESCENDO) {
                         _SsSndCrescendo(i, j);
                     }
-                    if (_ss_score[i][j].flags & 0x20) {
+                    if (_ss_score[i][j].flags & SEQ_DECRESCENDO) {
                         _SsSndCrescendo(i, j);
                     }
-                    if (_ss_score[i][j].flags & 0x40) {
+                    if (_ss_score[i][j].flags & SEQ_ACCELERANDO) {
                         _SsSndTempo(i, j);
                     }
-                    if (_ss_score[i][j].flags & 0x80) {
+                    if (_ss_score[i][j].flags & SEQ_RITARDANDO) {
                         _SsSndTempo(i, j);
                     }
                 }
-                if (_ss_score[i][j].flags & 2) {
+                if (_ss_score[i][j].flags & SEQ_PAUSE) {
                     _SsSndPause(i, j);
                 }
-                if (_ss_score[i][j].flags & 8) {
+                if (_ss_score[i][j].flags & SEQ_REPLAY) {
                     _SsSndReplay(i, j);
                 }
-                if (_ss_score[i][j].flags & 4) {
+                if (_ss_score[i][j].flags & SEQ_STOP) {
                     _SsSndStop(i, j);
                     _ss_score[i][j].flags = 0;
                 }
@@ -126,24 +115,22 @@ void SsSeqCalledTbyT(void)
     _snd_ev_flag = 0;
 }
 
-/* volume fade step (flags 0x10/0x20) */
-void _SsVmSetSeqVol(short seq_sep_no, u_short voll, u_short volr, short flag); /* _SsVmSetSeqVol */
-void _SsVmGetSeqVol(short seq_sep_no, short *voll, short *volr); /* _SsVmGetSeqVol */
-
+/* Tick of a volume change: moves the volume towards voll + fade_vol.
+   SEQ_DECRESCENDO is never cleared here. */
 void _SsSndCrescendo(short sep_no, short seq_no)
 {
     SEQ_STRUCT *score = &_ss_score[sep_no][seq_no];
     short voll, volr;
     long d, l, r;
 
-    score->unkA0++;
-    if (score->unk9C < score->unkA0) {
-        _ss_score[sep_no][seq_no].flags &= ~0x10;
+    score->fade_tick++;
+    if (score->fade_time < score->fade_tick) {
+        _ss_score[sep_no][seq_no].flags &= ~SEQ_CRESCENDO;
     } else {
-        d = score->unk48 * score->unkA0 / score->unk9C;
-        d -= score->unk4A;
+        d = score->fade_vol * score->fade_tick / score->fade_time;
+        d -= score->fade_done;
         if (d != 0) {
-            score->unk4A += d;
+            score->fade_done += d;
             _SsVmGetSeqVol(sep_no | (seq_no << 8), &voll, &volr);
             l = (u_short)voll + d;
             if (l >= 0x80) {
@@ -161,9 +148,9 @@ void _SsSndCrescendo(short sep_no, short seq_no)
             }
             _SsVmSetSeqVol(sep_no | (seq_no << 8), l, r, 1);
             if ((l == 0x7F && r == l) || (l == 0 && r == 0)) {
-                _ss_score[sep_no][seq_no].flags &= ~0x10;
+                _ss_score[sep_no][seq_no].flags &= ~SEQ_CRESCENDO;
             }
         }
     }
-    _SsVmGetSeqVol(sep_no | (seq_no << 8), &score->unk5C, &score->unk5E);
+    _SsVmGetSeqVol(sep_no | (seq_no << 8), &score->cur_voll, &score->cur_volr);
 }

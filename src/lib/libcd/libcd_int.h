@@ -11,7 +11,12 @@
 extern CdlCB CD_cbsync;   /* CdSyncCallback */
 extern CdlCB CD_cbready;  /* CdReadyCallback */
 extern CdlCB CD_cbread;   /* CdReadCallback */
-extern int CD_read_mode;  /* CdReadMode; bit 0: CdRead takes the data by DMA interrupt */
+/* values for *D3_CHCR, the start of the transfer from the drive */
+#define CD_DMA_START 0x11000000
+#define CD_DMA_START_SHARED 0x11400100 /* the CPU gets the bus in between */
+
+extern int CD_read_mode;  /* CdReadMode: 0 or CD_READ_INTR */
+#define CD_READ_INTR 1    /* the data transfer of CdRead does not wait, its end is an interrupt */
 extern int CD_debug;      /* CdSetDebug: 1 errors, 2 also commands, 3 also drive errors */
 extern int CD_status;     /* first two bytes of the last status */
 extern int CD_status1;
@@ -45,6 +50,9 @@ int CD_getsector2(void *madr, int size);
 #define StBUSY 3     /* sector is there, frame not complete */
 #define StLOCK 4     /* given out by StGetNext, until StFreeRing */
 
+/* StHEADER.id on the disc */
+#define StSECTOR_ID 0x160
+
 /* number of data words of a sector */
 #define StSECTOR_WORDS 504
 
@@ -68,7 +76,7 @@ extern int StFinalSector;       /* 1: its last sector is being transferred */
 extern int StCdIntrFlag;        /* 1: a sector was lost because the MDEC was busy */
 extern u_char *StEmu_Addr;      /* stream in memory instead of the CD, or 0 */
 extern void (*StFunc1)(void);   /* StSetStream: frame complete */
-extern void (*StFunc2)(void);   /* StSetStream: end frame reached */
+extern void (*StFunc2)(void);   /* StSetStream: end frame reached, or without one the end of the ring */
 
 void init_ring_status(int start, u_long n);
 void data_ready_callback(void);

@@ -49,7 +49,7 @@ def main():
               "linked executable is byte-identical to the original. Functions that were "
               "hand-written assembly in the original PsyQ libraries (kernel call stubs, kernel "
               "patches, startup code, setjmp, the VLC decoder) have commented sources in "
-              "`src/lib/asm/` and are listed on their own row, never as C.", "",
+              "`src/lib/` and are listed on their own row, never as C.", "",
               f"- Executable SHA-1 (`build/SLPS_025.49`): **{'OK' if ok else 'MISMATCH'}** — {now}",
               "", "<!-- dashboard:end -->"]
     p = os.path.join(ROOT, "README.md")

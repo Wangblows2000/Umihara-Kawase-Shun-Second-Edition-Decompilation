@@ -1,3 +1,5 @@
+/* Update of the player for one frame: door and death sequences, ledges, ladders, walking, jumping, pull of the
+   line, collision with the map. */
 #include "common.h"
 #include "game/collision.h"
 #include "game/input.h"
@@ -8,208 +10,10 @@
 #include "game/stage.h"
 #include "game/util.h"
 
+/* Defined here: reached through $gp */
 u16 gPlayerInputHeld;
 short gDoorAngle;
-/* NOTE: gStageFlags/gPadHeld are %gp_rel in StageLoop/GameOverRun but
- * absolute in PlayerUpdateDoor.. => this TU is probably two source files
- * (split somewhere between StageDrawFrozenFrame and PlayerUpdateDoor). */
-
-/* PsyQ libgpu primitives */
-
-/* Player object (instance: gPlayer) */
-
 short gMapPixelHeight;
-
-/* sprite sheet entry (after an 8-byte header); rect.x/y are signed draw offsets */
-
-/* VSync callback: flip display/draw buffers, kick OT, sample pad */
-
-void PlayerUpdateDoor(Player *o) {
-    short t = o->doorTimer;
-
-    if (t == 0x20) {
-        SoundPlaySe(0xE);
-    }
-    if (t == 0xB0) {
-        SoundPlaySe(0xF);
-    }
-    if (o->doorTimer == 0xC0) {
-        o->bodyFrame = 0xEE;
-        gStageFlags = (((unsigned short)gStageFlags) & 0x7FFF) | 0x4000;
-        return;
-    }
-    t = o->doorTimer >> 3;
-    if (t >= 0x13) {
-        t = 0x12;
-    }
-    gDoorAngle = kDoorAnglePhases[t];
-    switch (gDoorAngle) {
-    case -1:
-        gDoorAngle = (o->doorTimer - 0x28) * 0xF0 / 32;
-        break;
-    case -2:
-        gDoorAngle = 0xF0 - (o->doorTimer - 0x80) * 0xF0 / 64;
-        if (gDoorAngle < 0) {
-            gDoorAngle = 0;
-        }
-        break;
-    }
-    if (t >= 3) {
-        o->flags |= 1;
-    }
-    o->bodyFrame = t + 0xDB;
-    o->depthOffset = kDoorPlayerDepth[t];
-    o->doorTimer++;
-}
-
-void PlayerUpdateDeath(Player *o) {
-    int y = o->y;
-    short x;
-    short yy;
-    short i;
-    short j;
-    int r;
-    int k;
-
-    switch (o->deathMode) {
-    default:
-        if (--o->deathTimer == 0) {
-            goto dead;
-        }
-        if (o->flags & 2) {
-            o->vx = 0;
-        }
-        o->vy += 0x48;
-        if (o->vy > 0x600) {
-            o->vy = 0x600;
-        }
-        r = CollideMove16x32(o);
-        if (!(r & 1)) {
-            if (r & 0x8000) {
-                o->vy = 0x100;
-                o->flags |= 2;
-            } else {
-                o->flags &= ~2;
-            }
-            if (r & 0x4000) {
-                o->vy = 0;
-            }
-            if (r & 0x3000) {
-                o->vx = 0;
-            }
-            if ((o->y >> 8) >= gMapPixelHeight + 0xE0) {
-                o->y = (gMapPixelHeight + 0xE0) << 8;
-            }
-            ObjectSplashAtWater(o, y, 2);
-        }
-        o->pixelX = (o->x >> 8) - (o->flags & 1);
-        o->pixelY = o->y >> 8;
-        k = 0;
-        if (!(o->flags & 2)) {
-            k = 1;
-        }
-        o->deathAnimTimer -= kDeathFrameSpeed[k][o->deathAnimStep];
-        if (o->deathAnimTimer < 0) {
-            o->deathAnimTimer = 0x80;
-            o->deathAnimStep++;
-        }
-        o->bodyFrame = kDeathBodyFrames[k][o->deathAnimStep];
-        break;
-    case 1:
-        if (--o->deathTimer == 0) {
-        dead:
-            o->deathMode = 0xFF;
-            o->deathTimer = 0x78;
-            o->flutterFlags = 3;
-            o->vy = -0x280;
-            gStageFlags &= 0x7FFF;
-            ObjectSpawnInPuff(o->x, o->y, 0);
-            break;
-        }
-        x = o->x >> 8;
-        yy = o->y >> 8;
-        for (i = 0; i < 0x10; i++) {
-            if (MapIsRowBlocked16(x, yy - i)) {
-                break;
-            }
-        }
-        for (j = 0; j < 0x10; j++) {
-            if (MapIsRowBlocked16(x, yy + j)) {
-                break;
-            }
-        }
-        if (j > 0) {
-            o->y = (o->y & ~0xFF) + ((j - 0x10) << 8);
-        } else if (i > 0) {
-            o->y = (o->y & ~0xFF) + ((-0x10 - i) << 8);
-        }
-        if (o->crushHeight > i + j) {
-            o->crushHeight = i + j;
-        }
-        if (o->crushHeight < 8) {
-            o->deathTimer = 1;
-        }
-        o->bodyFrame = 0xF5;
-        break;
-    case 2:
-        gStageFlags &= 0x7FFF;
-        break;
-    case 0xFF:
-        if (--o->deathTimer == 0) {
-            o->deathTimer = 1;
-            o->flags &= 0x7FFF;
-            break;
-        }
-        if (o->flutterFlags & 1) {
-            o->vy += 0x20;
-            if (o->vy >= 0xC0) {
-                o->flutterFlags &= ~3;
-            }
-        } else {
-            o->vy -= 8;
-            if (o->vy < 0) {
-                o->flutterFlags |= 1;
-                o->flags ^= 1;
-            }
-        }
-        if (o->flags & 1) {
-            o->vx = o->vy + 0x80;
-        } else {
-            o->vx = -0x80 - o->vy;
-        }
-        o->x += o->vx;
-        o->y += o->vy;
-        if (o->flutterFlags & 1) {
-            i = 0;
-        } else if (o->vy < 0x60) {
-            i = 2;
-        } else {
-            i = 1;
-        }
-        if (!(o->flags & 1)) {
-            i = 2 - i;
-        }
-        o->bodyFrame = i + 0xFD;
-        break;
-    }
-}
-
-/* Player update: stick/buttons, ledge climb (0x1000), wall climb (0x2000), walk/jump, line pull, collision.
- * What mattered for the match:
- *  - gMapWidth is short (as defined in code_80018224.c). As u16 the climb loop loads it twice.
- *  - a few locals are reused for unrelated values, loop counters included. The target keeps all uses of
- *    each in one register: s4 (tile, dir, counters, stick, angle, collision flags) in $s4, s5 (retry
- *    counter, old unk30, speed step, angle, wall side) in $s5, t0 (map index, counter, tile) in $t0,
- *    y (wall-climb step, ledge-grab row) in $s1. The sharing is inferred from that.
- *  - the state blocks are left with break (do {} while (0)): the loop depth sets the ref weights that
- *    give o/s3/s4 = $s2/$s3/$s4, and jump.c moves the unk62 exit to the block's end. The exact wording
- *    of these blocks is inferred, most of all the inner one around the wall-climb step, for which the
- *    register weights are the only evidence.
- *  - statement order in the arm that starts the unk5C sequence (unk38, unk3A, unk6C, then the pointer
- *    into the map cells gMapBackCells).
- *  - MathLength2D is declared without parameter types: with its real short parameters the call
- *    does not match. */
-
 short gPlayerInputPressed;
 short gDoorTiles[4];
 u8 *gMapShapes;
@@ -218,64 +22,289 @@ short gMapWidth;
 short gDoorPixelX;
 short gDoorPixelY;
 
+/* do not match with the short parameters and result of the definitions */
 short MathLength2D();
+int MathAtan2();
 
+/* Door sequence, PLAYER_DOOR_FRAMES long: the door opens, the player goes in, the door closes, the stage is
+   cleared. */
+void PlayerUpdateDoor(Player *o) {
+    short t = o->doorTimer;
+
+    if (t == 0x20) {
+        SoundPlaySe(SE_DOOR_OPEN);
+    }
+    if (t == 0xB0) {
+        SoundPlaySe(SE_DOOR_CLOSE);
+    }
+    if (o->doorTimer == PLAYER_DOOR_FRAMES) {
+        o->bodyFrame = PLAYER_FRAME_NONE;
+        gStageFlags = (gStageFlags & ~STAGE_FLAG_RUNNING) | STAGE_FLAG_CLEARED;
+        return;
+    }
+    t = o->doorTimer >> 3;
+    if (t >= 19) {
+        t = 18;
+    }
+    gDoorAngle = kDoorAnglePhases[t];
+    switch (gDoorAngle) {
+    case -1: /* opens */
+        gDoorAngle = (o->doorTimer - 0x28) * 0xF0 / 32;
+        break;
+    case -2: /* closes */
+        gDoorAngle = 0xF0 - (o->doorTimer - 0x80) * 0xF0 / 64;
+        if (gDoorAngle < 0) {
+            gDoorAngle = 0;
+        }
+        break;
+    }
+    if (t >= 3) {
+        o->flags |= PLAYER_FACING_LEFT;
+    }
+    o->bodyFrame = t + PLAYER_FRAME_DOOR;
+    o->depthOffset = kDoorPlayerDepth[t];
+    o->doorTimer++;
+}
+
+/* Death sequence. The first part (falling over or being crushed) lasts deathTimer frames; then the player flies
+   away (DEATH_MODE_FLUTTER) and the stage ends: STAGE_FLAG_RUNNING is cleared. */
+void PlayerUpdateDeath(Player *o) {
+    int oldY = o->y;
+    short x;
+    short y;
+    short i;
+    short j;
+    int hit;
+    int inAir;
+
+    switch (o->deathMode) {
+    default: /* DEATH_MODE_FALL_OVER */
+        if (--o->deathTimer == 0) {
+            goto flutter;
+        }
+        if (o->flags & PLAYER_ON_GROUND) {
+            o->vx = 0;
+        }
+        o->vy += PLAYER_GRAVITY;
+        if (o->vy > PLAYER_MAX_FALL_SPEED) {
+            o->vy = PLAYER_MAX_FALL_SPEED;
+        }
+        hit = CollideMove16x32(o);
+        if (!(hit & HIT_STUCK)) {
+            if (hit & HIT_FLOOR) {
+                o->vy = 0x100;
+                o->flags |= PLAYER_ON_GROUND;
+            } else {
+                o->flags &= ~PLAYER_ON_GROUND;
+            }
+            if (hit & HIT_CEILING) {
+                o->vy = 0;
+            }
+            if (hit & HIT_WALLS) {
+                o->vx = 0;
+            }
+            if ((o->y >> 8) >= gMapPixelHeight + PLAYER_BELOW_MAP) {
+                o->y = (gMapPixelHeight + PLAYER_BELOW_MAP) << 8;
+            }
+            ObjectSplashAtWater(o, oldY, OBJ_TYPE_SPLASH_MEDIUM - OBJ_TYPE_SPLASH_FIRST);
+        }
+        o->pixelX = (o->x >> 8) - (o->flags & PLAYER_FACING_LEFT);
+        o->pixelY = o->y >> 8;
+        inAir = 0;
+        if (!(o->flags & PLAYER_ON_GROUND)) {
+            inAir = 1;
+        }
+        o->deathAnimTimer -= kDeathFrameSpeed[inAir][o->deathAnimStep];
+        if (o->deathAnimTimer < 0) {
+            o->deathAnimTimer = 0x80;
+            o->deathAnimStep++;
+        }
+        o->bodyFrame = kDeathBodyFrames[inAir][o->deathAnimStep];
+        break;
+    case DEATH_MODE_CRUSHED:
+        if (--o->deathTimer == 0) {
+        flutter:
+            o->deathMode = DEATH_MODE_FLUTTER;
+            o->deathTimer = PLAYER_FLUTTER_FRAMES;
+            o->flutterFlags = FLUTTER_FIRST | FLUTTER_DOWN;
+            o->vy = -0x280;
+            gStageFlags &= ~STAGE_FLAG_RUNNING;
+            ObjectSpawnInPuff(o->x, o->y, 0);
+            break;
+        }
+        /* free rows above (i) and below (j) the centre */
+        x = o->x >> 8;
+        y = o->y >> 8;
+        for (i = 0; i < 16; i++) {
+            if (MapIsRowBlocked16(x, y - i)) {
+                break;
+            }
+        }
+        for (j = 0; j < 16; j++) {
+            if (MapIsRowBlocked16(x, y + j)) {
+                break;
+            }
+        }
+        if (j > 0) {
+            o->y = (o->y & ~0xFF) + ((j - 16) << 8);
+        } else if (i > 0) {
+            o->y = (o->y & ~0xFF) + ((-16 - i) << 8);
+        }
+        if (o->crushHeight > i + j) {
+            o->crushHeight = i + j;
+        }
+        if (o->crushHeight < 8) {
+            o->deathTimer = 1;
+        }
+        o->bodyFrame = PLAYER_FRAME_CRUSHED;
+        break;
+    case DEATH_MODE_AT_ONCE:
+        gStageFlags &= ~STAGE_FLAG_RUNNING;
+        break;
+    case DEATH_MODE_FLUTTER:
+        if (--o->deathTimer == 0) {
+            o->deathTimer = 1;
+            o->flags &= ~PLAYER_ACTIVE;
+            break;
+        }
+        /* zigzag: vy swings between 0 and 0xC0, vx follows it; he turns around whenever vy is back at 0 */
+        if (o->flutterFlags & FLUTTER_DOWN) {
+            o->vy += 0x20;
+            if (o->vy >= 0xC0) {
+                o->flutterFlags &= ~(FLUTTER_FIRST | FLUTTER_DOWN);
+            }
+        } else {
+            o->vy -= 8;
+            if (o->vy < 0) {
+                o->flutterFlags |= FLUTTER_DOWN;
+                o->flags ^= PLAYER_FACING_LEFT;
+            }
+        }
+        if (o->flags & PLAYER_FACING_LEFT) {
+            o->vx = o->vy + 0x80;
+        } else {
+            o->vx = -0x80 - o->vy;
+        }
+        o->x += o->vx;
+        o->y += o->vy;
+        if (o->flutterFlags & FLUTTER_DOWN) {
+            i = 0;
+        } else if (o->vy < 0x60) {
+            i = 2;
+        } else {
+            i = 1;
+        }
+        if (!(o->flags & PLAYER_FACING_LEFT)) {
+            i = 2 - i;
+        }
+        o->bodyFrame = i + PLAYER_FRAME_FLUTTER;
+        break;
+    }
+}
+
+/* Starts the death sequence unless the player is dying or in a door already: the body of PlayerStartDeath for the
+   three ways to die that are found here. */
+static inline void StartDeath(Player *o, int type) {
+    do {
+        if (!(o->flags & PLAYER_ACTIVE) || o->doorTimer || o->deathTimer) {
+            break;
+        }
+        o->deathTimer = PLAYER_DEATH_FRAMES;
+        o->stunTimer = 0;
+        o->ropeState |= ROPE_LET_GO;
+        gStageFlags |= STAGE_FLAG_CLOCK_STOPPED;
+        switch (type) {
+        case DEATH_BY_CRUSH:
+            SoundPlaySe(SE_PLAYER_CRUSHED);
+            o->deathMode = DEATH_MODE_CRUSHED;
+            o->deathAnimTimer = 0x80;
+            o->crushHeight = 0x20;
+            o->deathAnimStep = 0;
+            o->bodyFrame = PLAYER_FRAME_CRUSHED;
+            break;
+        case DEATH_BY_ENEMY:
+            SoundPlaySe(SE_PLAYER_DEATH);
+            o->deathAnimTimer = 0x80;
+            o->deathMode = DEATH_MODE_FALL_OVER;
+            o->deathAnimStep = 0;
+            o->bodyFrame = PLAYER_FRAME_DEATH_FIRST;
+            break;
+        case DEATH_BY_FALL:
+            o->deathAnimTimer = 2;
+            o->deathMode = DEATH_MODE_FALL_OVER;
+            o->bodyFrame = PLAYER_FRAME_DEATH_FIRST;
+            break;
+        }
+    } while (0); /* the loop is needed for the match */
+}
+
+#define TILE_IS_LADDER_OR_DOOR(tile) \
+    (gMapShapes[tile] == 0 && (gMapAttrs[tile] == MAP_MARK_LADDER || gMapAttrs[tile] == MAP_MARK_DOOR))
+
+/* Update for one frame. A door or death sequence replaces everything else, then come the stun timers and one of
+   three modes: on a ledge, on a ladder, or walking and flying. The last one ends with the pull of the line, the
+   box move with its results (slopes, landing, ceiling, walls, grabbing a ledge) and the deadly places.
+   Notes on the form, which the match needs:
+    - Some locals (val, val2, n, m, tile, aux, speed, y) are used one after the other for unrelated values; with
+      separate variables the registers differ. Comments tell what they hold.
+    - The blocks left with break must be loops (do ... while (0)). */
 void PlayerUpdate(Player *o) {
     BoxBody saved;
     int pad;
-    int b;
-    u16 old;
-    int fy;
-    short k;
+    int buttons;
+    u16 oldInput;
+    int oldY;
+    short atLadder; /* 0x8000: UP or DOWN is held at a ladder or door that is not reached yet */
     short y;
-    int s0;
-    int s3;
-    short s4;
-    short s5;
-    short t0;
-    short t1;
-    short a3;
-    int a2;
-    int a1;
-    int v;
-    u16 fl;
-    u8 t2;
+    int val;
+    int val2;
+    short n;
+    short m;
+    short tile;
+    short probeY;
+    short aux;
+    int speed;
+    int beltSpeed;
+    int slope;
+    u16 oldFlags;
+    u8 mark;
 
-    pad = ((int)gPadHeld);
-    b = (pad >> 12) & 0xF;
-    if (pad & 0x80) {
-        b |= 0x20;
+    /* input: val collects PLAYER_INPUT_* */
+    pad = gPadHeld;
+    buttons = (pad >> 12) & PLAYER_INPUT_DIRECTIONS;
+    if (pad & PAD_CONFIRM) {
+        buttons |= PLAYER_INPUT_CAST;
     }
-    s0 = b;
-    if (pad & 0x40) {
-        s0 |= 0x10;
+    val = buttons;
+    if (pad & PAD_CANCEL) {
+        val |= PLAYER_INPUT_JUMP;
     }
-    if (pad & 0xF) {
-        if (pad & 8) {
-            s0 |= 0x300;
+    if (pad & (PAD_R1 | PAD_L1 | PAD_R2 | PAD_L2)) {
+        if (pad & PAD_R1) {
+            val |= PLAYER_INPUT_CAST_UP | PLAYER_INPUT_CAST_RIGHT;
         }
-        if (pad & 2) {
-            s0 |= 0x600;
+        if (pad & PAD_R2) {
+            val |= PLAYER_INPUT_CAST_RIGHT | PLAYER_INPUT_CAST_DOWN;
         }
-        if (pad & 4) {
-            s0 |= 0x900;
+        if (pad & PAD_L1) {
+            val |= PLAYER_INPUT_CAST_UP | PLAYER_INPUT_CAST_LEFT;
         }
-        if (pad & 1) {
-            s0 |= 0xC00;
+        if (pad & PAD_L2) {
+            val |= PLAYER_INPUT_CAST_DOWN | PLAYER_INPUT_CAST_LEFT;
         }
     }
-    old = o->inputHeld;
-    fy = o->y;
-    gPlayerInputHeld = o->inputHeld = s0;
+    oldInput = o->inputHeld;
+    oldY = o->y;
+    gPlayerInputHeld = o->inputHeld = val;
     o->tumbleDirection = 0;
     o->depthOffset = 0;
-    gPlayerInputPressed = o->inputPressed = s0 & ~old;
+    gPlayerInputPressed = o->inputPressed = val & ~oldInput;
     o->prevVx = o->vx;
     o->prevVy = o->vy;
-    if (!(o->flags & 0x8000)) {
+    if (!(o->flags & PLAYER_ACTIVE)) {
         return;
     }
-    k = 0;
+    atLadder = 0;
     if (o->doorTimer) {
         PlayerUpdateDoor(o);
         return;
@@ -286,16 +315,17 @@ void PlayerUpdate(Player *o) {
     }
     if (o->stunTimer) {
         if (o->stunKind) {
-            o->hitCooldown = 0x3C;
+            o->hitCooldown = PLAYER_HIT_COOLDOWN;
         }
         gPlayerInputPressed = 0;
         gPlayerInputHeld = 0;
         if (--o->stunTimer == 0) {
             if (o->stunKind) {
-                o->stunKind = 0;
+                /* after the panic he is dazed for a while */
+                o->stunKind = PLAYER_HIT_DAZE;
                 o->stunTimer = 0x3C;
             } else {
-                SoundPlaySe(0xD);
+                SoundPlaySe(SE_STUN_STOP);
                 o->crouchTimer = 8;
             }
         }
@@ -303,231 +333,241 @@ void PlayerUpdate(Player *o) {
     if (o->hitCooldown) {
         o->hitCooldown--;
     }
-    if (o->flags & 0x1000) {
+
+    /* ---- hanging on a ledge or climbing it ---- */
+    if (o->flags & PLAYER_ON_LEDGE) {
         do {
-            u16 *tbl;
-            short x;
-            short ty;
-            short ny;
-            short y6;
+            u16 *tileMoveY;
+            short handX;
+            short handY;
+            short nextY;
+            short startY;
 
             if (o->stunTimer) {
-                o->flags &= ~0x1000;
+                o->flags &= ~PLAYER_ON_LEDGE;
                 break;
             }
-            o->flags &= ~2;
-            s4 = o->ledgeTimer >> 3;
-            if (o->flags & 1) {
-                s4 += 6;
+            /* the hand must stay on the surface, which may move: n = climb phase, then tile, m = tries */
+            o->flags &= ~PLAYER_ON_GROUND;
+            n = o->ledgeTimer >> 3;
+            if (o->flags & PLAYER_FACING_LEFT) {
+                n += 6;
             }
-            s5 = 3;
-            tbl = gTileAttrMoveY;
-            x = kLedgeHandOffset[s4][0] + (o->x >> 8);
-            ty = y6 = kLedgeHandOffset[s4][1] + (o->y >> 8);
+            m = 3;
+            tileMoveY = gTileAttrMoveY;
+            handX = kLedgeHandOffset[n][0] + (o->x >> 8);
+            handY = startY = kLedgeHandOffset[n][1] + (o->y >> 8);
             do {
-                s4 = MapTestPoint(x, ty);
-                if (s4 == 0) {
+                n = MapTestPoint(handX, handY);
+                if (n == 0) {
                     break;
                 }
-                ty += tbl[s4 & 0xFF];
-            } while (--s5);
-            if (s5 == 0) {
-                o->flags &= ~0x1000;
+                handY += tileMoveY[TILE_HIT_ATTR(n)];
+            } while (--m);
+            if (m == 0) {
+                o->flags &= ~PLAYER_ON_LEDGE;
                 break;
             }
-            s5 = 3;
+            m = 3;
             do {
-                ny = ty + 1;
-                s4 = MapTestPoint(x, ny);
-                if (s4) {
+                nextY = handY + 1;
+                n = MapTestPoint(handX, nextY);
+                if (n) {
                     break;
                 }
-                ty = ny;
-            } while (--s5);
-            if (s5 == 0) {
-                o->flags &= ~0x1000;
+                handY = nextY;
+            } while (--m);
+            if (m == 0) {
+                o->flags &= ~PLAYER_ON_LEDGE;
                 break;
             }
-            o->floorAttr = s4 & 0xFF;
-            s0 = o->x;
-            s3 = o->y;
+            /* move with it; when something is in the way, let go. val, val2 = old position */
+            o->floorAttr = TILE_HIT_ATTR(n);
+            val = o->x;
+            val2 = o->y;
             o->vx = 0;
-            o->vy = (ty - y6) << 8;
-            if (CollideMove16x32(o) & 1) {
-                goto dead;
+            o->vy = (handY - startY) << 8;
+            if (CollideMove16x32(o) & HIT_STUCK) {
+                goto crushed;
             }
-            if (s0 + o->vx != o->x || s3 + o->vy != o->y) {
-                o->x = s0;
-                o->y = s3;
+            if (val + o->vx != o->x || val2 + o->vy != o->y) {
+                o->x = val;
+                o->y = val2;
                 o->vy = 0;
                 o->vx = 0;
-                if (CollideMove16x32(o) & 1) {
-                    goto dead;
+                if (CollideMove16x32(o) & HIT_STUCK) {
+                    goto crushed;
                 }
-                o->flags &= ~0x1000;
+                o->flags &= ~PLAYER_ON_LEDGE;
                 break;
             }
             o->vy = 0;
             o->vx = 0;
-            s4 = gPlayerInputHeld & 1;
-            if (gPlayerInputHeld & 4) {
-                s4 = -1;
+            /* climb: UP or toward the wall, down: DOWN or away from it. n = step of ledgeTimer, m = its old value */
+            n = gPlayerInputHeld & PLAYER_INPUT_UP;
+            if (gPlayerInputHeld & PLAYER_INPUT_DOWN) {
+                n = -1;
             }
-            if (gPlayerInputHeld & 8) {
-                s4 = (o->flags & 1) ? 1 : -1;
+            if (gPlayerInputHeld & PLAYER_INPUT_LEFT) {
+                n = (o->flags & PLAYER_FACING_LEFT) ? 1 : -1;
             }
-            if (gPlayerInputHeld & 2) {
-                s4 = (o->flags & 1) ? -1 : 1;
+            if (gPlayerInputHeld & PLAYER_INPUT_RIGHT) {
+                n = (o->flags & PLAYER_FACING_LEFT) ? -1 : 1;
             }
-            s5 = o->ledgeTimer;
-            o->ledgeTimer += s4;
+            m = o->ledgeTimer;
+            o->ledgeTimer += n;
             if ((o->ledgeTimer & 7) >= 5) {
-                if (s4 >= 0) {
+                if (n >= 0) {
                     o->ledgeTimer = (o->ledgeTimer & ~7) + 8;
                 } else {
                     o->ledgeTimer = (o->ledgeTimer & ~7) + 4;
                 }
             }
-            if ((o->ledgeTimer ^ s5) & 0xFFF8) {
+            if ((o->ledgeTimer ^ m) & 0xFFF8) {
+                /* next phase: n = 0 up, 1 down */
                 if ((u16)o->ledgeTimer >= 0x30) {
-                    o->flags &= ~0x1000;
+                    o->flags &= ~PLAYER_ON_LEDGE;
                     break;
                 }
-                s4 = (u16)s4 >> 15;
-                s5 = o->ledgeTimer >> 3;
-                if (o->flags & 1) {
-                    o->vx = -kLedgeClimbStep[s4][s5][0];
+                n = (u16)n >> 15;
+                m = o->ledgeTimer >> 3;
+                if (o->flags & PLAYER_FACING_LEFT) {
+                    o->vx = -kLedgeClimbStep[n][m][0];
                 } else {
-                    o->vx = kLedgeClimbStep[s4][s5][0];
+                    o->vx = kLedgeClimbStep[n][m][0];
                 }
-                o->vy = kLedgeClimbStep[s4][s5][1];
+                o->vy = kLedgeClimbStep[n][m][1];
             }
-            s0 = o->x;
-            s3 = o->y;
-            if (CollideMove16x32(o) & 1) {
-                goto dead;
+            val = o->x;
+            val2 = o->y;
+            if (CollideMove16x32(o) & HIT_STUCK) {
+                goto crushed;
             }
-            if (s0 + o->vx != o->x || s3 + o->vy != o->y) {
-                o->x = s0;
-                o->y = s3;
+            if (val + o->vx != o->x || val2 + o->vy != o->y) {
+                o->x = val;
+                o->y = val2;
                 o->vy = 0;
                 o->vx = 0;
-                if (CollideMove16x32(o) & 1) {
-                    goto dead;
+                if (CollideMove16x32(o) & HIT_STUCK) {
+                    goto crushed;
                 }
-                o->flags &= ~0x1000;
+                o->flags &= ~PLAYER_ON_LEDGE;
                 break;
             }
             o->vy = 0;
             o->vx = 0;
-            o->bodyFrame = (o->ledgeTimer >> 3) + 0x15;
+            o->bodyFrame = (o->ledgeTimer >> 3) + PLAYER_FRAME_LEDGE;
         } while (0);
-        if (!(o->flags & 0x1000)) {
-            o->flags &= 0xE8F9;
+        if (!(o->flags & PLAYER_ON_LEDGE)) {
+            /* HIT_SLOPE_LEFT_STEEP is not cleared here */
+            o->flags &= ~(PLAYER_ON_LEDGE | HIT_SLOPE_LEFT | HIT_SLOPE_RIGHT_STEEP | HIT_SLOPE_RIGHT |
+                          PLAYER_WALKING | PLAYER_ON_GROUND);
             o->walkDelay = 0;
             if (o->ledgeTimer >= 0) {
-                o->flags |= 2;
+                o->flags |= PLAYER_ON_GROUND;
             }
             o->animTimer = o->crouchTimer = o->ledgeTimer = 8;
         }
-        goto tail;
+        goto moved;
     }
     if (o->ledgeTimer) {
         o->ledgeTimer--;
     }
-    if (!(o->flags & 0x2000)) {
+
+    /* ---- UP or DOWN at a ladder or a door ---- */
+    if (!(o->flags & PLAYER_ON_LADDER)) {
         do {
-            if ((gPlayerInputHeld & 5) && (o->ropeState & 0xE000) <= 0x9FFF && o->catchProgress == 0) {
-                if (gPlayerInputHeld & 1) {
-                    t1 = o->pixelY;
+            if ((gPlayerInputHeld & (PLAYER_INPUT_UP | PLAYER_INPUT_DOWN)) &&
+                (o->ropeState & (ROPE_OUT | ROPE_HOOKED | ROPE_FLYING)) < (ROPE_OUT | ROPE_FLYING) &&
+                o->catchProgress == 0) {
+                if (gPlayerInputHeld & PLAYER_INPUT_UP) {
+                    probeY = o->pixelY;
                 } else {
-                    t1 = o->pixelY + 8;
+                    probeY = o->pixelY + 8;
                 }
-                if (t1 >= 0 && t1 < gMapPixelHeight) {
-                    a3 = o->pixelX;
-                    t0 = gMapWidth * (t1 >> 3) + (a3 >> 3);
-                    if (gMapShapes[t0] != 0 || !(gMapAttrs[t0] - 1U < 2)) {
-                        t0--;
-                        a3 -= 8;
-                        if (gMapShapes[t0] != 0 || !(gMapAttrs[t0] - 1U < 2)) {
+                if (probeY >= 0 && probeY < gMapPixelHeight) {
+                    /* the marks stand in pairs: this tile or the one to the left; aux = x of the pair */
+                    aux = o->pixelX;
+                    tile = gMapWidth * (probeY >> 3) + (aux >> 3);
+                    if (!TILE_IS_LADDER_OR_DOOR(tile)) {
+                        tile--;
+                        aux -= 8;
+                        if (!TILE_IS_LADDER_OR_DOOR(tile)) {
                             break;
                         }
                     }
-                    t2 = gMapAttrs[t0];
-                    if (t2 == 2 && (!(gPlayerInputHeld & 1) || !(o->flags & 2))) {
+                    mark = gMapAttrs[tile];
+                    if (mark == MAP_MARK_DOOR &&
+                        (!(gPlayerInputHeld & PLAYER_INPUT_UP) || !(o->flags & PLAYER_ON_GROUND))) {
                         break;
                     }
-                    a3 = (a3 & ~7) + 8;
-                    s0 = (a3 << 8) - (o->x - o->vx);
-                    fl = o->flags;
-                    k |= 0x8000;
-                    if (fl & 2) {
-                        if (o->pixelX < a3) {
-                            o->flags = fl & ~1;
+                    /* walk to its middle first. val, val2 = distance before the last and after the next step */
+                    aux = (aux & ~7) + 8;
+                    val = (aux << 8) - (o->x - o->vx);
+                    oldFlags = o->flags;
+                    atLadder |= 0x8000;
+                    if (oldFlags & PLAYER_ON_GROUND) {
+                        if (o->pixelX < aux) {
+                            o->flags = oldFlags & ~PLAYER_FACING_LEFT;
                             o->vx = 0x100;
                         } else {
-                            o->flags = fl | 1;
+                            o->flags = oldFlags | PLAYER_FACING_LEFT;
                             o->vx = -0x100;
                         }
                     }
-                    s3 = (a3 << 8) - (o->x + o->vx);
-                    if ((s3 < -0x100 || s3 > 0x100) && (s0 ^ s3) >= 0) {
+                    val2 = (aux << 8) - (o->x + o->vx);
+                    if ((val2 < -0x100 || val2 > 0x100) && (val ^ val2) >= 0) {
                         break;
                     }
-                    o->flags = fl;
-                    o->x = a3 << 8;
+                    o->flags = oldFlags;
+                    o->x = aux << 8;
                     o->vy = 0;
                     o->vx = 0;
-                    if (t2 == 1) {
+                    if (mark == MAP_MARK_LADDER) {
                         o->y |= 0xFF;
-                        o->flags = (o->flags & 0xC001) | 0x2000;
-                        s4 = 0;
-                        while (gMapShapes[t0] != 0 || gMapAttrs[t0] == 2) {
-                            t0 -= gMapWidth;
-                            if (t0 < 0) {
+                        /* 0x4000 is never set */
+                        o->flags = (o->flags & (PLAYER_ACTIVE | 0x4000 | PLAYER_FACING_LEFT)) | PLAYER_ON_LADDER;
+                        n = 0;
+                        while (gMapShapes[tile] != 0 || gMapAttrs[tile] == MAP_MARK_DOOR) {
+                            tile -= gMapWidth;
+                            if (tile < 0) {
                                 break;
                             }
-                            s4++;
+                            n++;
                         }
-                        if (s4 & 1) {
-                            o->flags |= 0x20;
+                        if (n & 1) {
+                            o->flags |= PLAYER_LADDER_ODD;
                         }
                     } else {
-                        MapCell *p;
-                        short px;
-                        short py;
+                        MapCell *cells;
+                        short doorX;
+                        short doorY;
 
-                        o->y = t1 << 8;
+                        o->y = probeY << 8;
                         o->floorAttr = 0;
                         o->doorTimer = 1;
-                        o->x += 0x400;
-                        for (s4 = 3; s4 > 0; s4--) {
-                            if (gDoorTiles[s4] == t0) {
+                        o->x += 4 << 8;
+                        for (n = 3; n > 0; n--) {
+                            if (gDoorTiles[n] == tile) {
                                 break;
                             }
                         }
-                        px = a3 - 0x18;
-                        py = t1 - 0x20;
-                        gDoorPixelX = px;
-                        gDoorPixelY = py;
-                        o->exitIndex = s4;
+                        doorX = aux - 24;
+                        doorY = probeY - 32;
+                        gDoorPixelX = doorX;
+                        gDoorPixelY = doorY;
+                        o->exitIndex = n;
                         gDoorAngle = 0;
-                        gStageFlags |= 0x400;
-                        o->pixelX = (o->x >> 8) - (o->flags & 1);
+                        gStageFlags |= STAGE_FLAG_CLOCK_STOPPED;
+                        o->pixelX = (o->x >> 8) - (o->flags & PLAYER_FACING_LEFT);
                         o->pixelY = o->y >> 8;
-                        o->ropeState |= 0x180;
-                        p = &gMapBackCells[(px >> 4) + 2 + ((py >> 4) + 1) * gMapBackWidth];
-                        MAP_CELL_V(&p[0]) += 0x2A;
-                        MAP_CELL_V(&p[1]) += 0x2A;
-                        MAP_CELL_V(&p[2]) += 0x2A;
-                        p += gMapBackWidth;
-                        MAP_CELL_V(&p[0]) += 0x2A;
-                        MAP_CELL_V(&p[1]) += 0x2A;
-                        MAP_CELL_V(&p[2]) += 0x2A;
-                        p += gMapBackWidth;
-                        MAP_CELL_V(&p[0]) += 0x2A;
-                        MAP_CELL_V(&p[1]) += 0x2A;
-                        MAP_CELL_V(&p[2]) += 0x2A;
+                        o->ropeState |= ROPE_NO_REHOOK | ROPE_LET_GO;
+                        cells = &gMapBackCells[(doorX >> 4) + 2 + ((doorY >> 4) + 1) * gMapBackWidth];
+                        DOOR_ROW_OPEN(cells);
+                        cells += gMapBackWidth;
+                        DOOR_ROW_OPEN(cells);
+                        cells += gMapBackWidth;
+                        DOOR_ROW_OPEN(cells);
                         PlayerUpdateDoor(o);
                         return;
                     }
@@ -535,324 +575,325 @@ void PlayerUpdate(Player *o) {
             }
         } while (0);
     }
-    if (o->flags & 0x2000) {
+
+    /* ---- on a ladder ---- */
+    if (o->flags & PLAYER_ON_LADDER) {
         if (o->stunTimer == 0) {
             do {
-                short yy;
+                short nextY;
 
-                s4 = gPlayerInputHeld & 0xF;
+                n = gPlayerInputHeld & PLAYER_INPUT_DIRECTIONS;
                 o->vx = 0;
-                if (s4 == 8 || s4 == 2) {
-                    if (!(o->flags & 0x10)) {
+                if (n == PLAYER_INPUT_LEFT || n == PLAYER_INPUT_RIGHT) {
+                    if (!(o->flags & PLAYER_AT_LADDER_TOP)) {
                         break;
                     }
-                    s4 = 1;
+                    n = PLAYER_INPUT_UP;
                 }
+                /* y = climb step, val = distance to the point that must still be on the ladder */
                 do {
-                    y = (s4 << 6) & 0x100;
-                    s0 = 0x800;
-                    if (s4 & 1) {
+                    y = (n << 6) & 0x100; /* PLAYER_INPUT_DOWN */
+                    val = 8 << 8;
+                    if (n & PLAYER_INPUT_UP) {
                         y = -0x100;
-                        s0 = -0x100;
+                        val = -0x100;
                     }
                     if (y == 0) {
                         break;
                     }
-                    if ((o->ropeState & 0x8000) &&
-                        MapTestPoint((o->x >> 8) - (o->flags & 1), (o->y + y) >> 8)) {
+                    if ((o->ropeState & ROPE_OUT) &&
+                        MapTestPoint((o->x >> 8) - (o->flags & PLAYER_FACING_LEFT), (o->y + y) >> 8)) {
                         y = 0;
                     }
                     o->y += y;
                 } while (0);
-                yy = (o->y + s0) >> 8;
-                if ((u16)yy < (u16)gMapPixelHeight) {
-                    t0 = (o->x >> 11) + gMapWidth * (yy >> 3) - 1;
-                    if (gMapShapes[t0] != 0 || gMapAttrs[t0] == 1) {
-                        goto L153FC;
+                nextY = (o->y + val) >> 8;
+                if ((u16)nextY < (u16)gMapPixelHeight) {
+                    tile = (o->x >> 11) + gMapWidth * (nextY >> 3) - 1;
+                    if (gMapShapes[tile] != 0 || gMapAttrs[tile] == MAP_MARK_LADDER) {
+                        goto climbed;
                     }
                 }
             } while (0);
         }
-        PlayerLeaveLadder(o, fy);
-    L153FC:
-        if (o->flags & 0x2000) {
-            s5 = ((o->y >> 8) + 0x10) >> 3;
-            o->flags &= ~0x10;
-            s4 = (o->x >> 11) + s5 * gMapWidth - 1;
-            o->bodyFrame = ((o->y >> 8) % 20) * 8 / 20 + 0x1B;
-            for (t0 = 2; t0 > 0; t0--) {
-                if ((gMapShapes[s4] | gMapShapes[s4 + 1]) &&
-                    !(gMapShapes[s4 - gMapWidth] | gMapShapes[s4 - gMapWidth + 1])) {
+        PlayerLeaveLadder(o, oldY);
+    climbed:
+        if (o->flags & PLAYER_ON_LADDER) {
+            /* look for the upper end near the feet: m = row, n = tile, tile = rows left to test */
+            m = ((o->y >> 8) + 16) >> 3;
+            o->flags &= ~PLAYER_AT_LADDER_TOP;
+            n = (o->x >> 11) + m * gMapWidth - 1;
+            o->bodyFrame = ((o->y >> 8) % 20) * 8 / 20 + PLAYER_FRAME_LADDER;
+            for (tile = 2; tile > 0; tile--) {
+                if ((gMapShapes[n] | gMapShapes[n + 1]) &&
+                    !(gMapShapes[n - gMapWidth] | gMapShapes[n - gMapWidth + 1])) {
                     break;
                 }
-                s4 -= gMapWidth;
+                n -= gMapWidth;
             }
-            if (t0) {
-                short d;
+            if (tile) {
+                short distance;
 
-                d = (s5 + t0 - 2) * 8 - (o->y >> 8);
-                if ((u16)d < 0x10) {
-                    o->bodyFrame = kLadderTopFrames[d];
-                    o->flags |= 0x10;
+                distance = (m + tile - 2) * 8 - (o->y >> 8);
+                if ((u16)distance < 16) {
+                    o->bodyFrame = kLadderTopFrames[distance];
+                    o->flags |= PLAYER_AT_LADDER_TOP;
                 }
             }
         }
-        if ((o->y >> 8) >= gMapPixelHeight + 0xE0) {
-            do {
-                if (!(o->flags & 0x8000) || o->doorTimer || o->deathTimer) {
-                    break;
-                }
-                o->deathTimer = 0x3C;
-                o->deathAnimTimer = 2;
-                o->bodyFrame = 0xEF;
-                o->stunTimer = 0;
-                o->deathMode = 0;
-                o->ropeState |= 0x80;
-                gStageFlags |= 0x400;
-            } while (0);
+        if ((o->y >> 8) >= gMapPixelHeight + PLAYER_BELOW_MAP) {
+            StartDeath(o, DEATH_BY_FALL);
         }
-        goto tail;
+        goto moved;
     }
-    if (o->flags & 2) {
-        s4 = o->flags & 0xA00;
-        if (s4) {
-            s5 = (o->slopeSlideBoost >> 2) + 8;
-            if (s4 == 0x200 && o->vx < 0x140) {
-                o->vx += s5;
+
+    /* ---- walking ---- */
+    if (o->flags & PLAYER_ON_GROUND) {
+        n = o->flags & PLAYER_SLOPE_STEEP;
+        if (n) {
+            /* slides down, m = acceleration */
+            m = (o->slopeSlideBoost >> 2) + 8;
+            if (n == HIT_SLOPE_RIGHT_STEEP && o->vx < 0x140) {
+                o->vx += m;
             }
-            if (s4 == 0x800 && o->vx >= -0x13F) {
-                o->vx -= s5;
+            if (n == HIT_SLOPE_LEFT_STEEP && o->vx > -0x140) {
+                o->vx -= m;
             }
             o->vy += 9;
-            if (o->vy > 0x600) {
-                o->vy = 0x600;
+            if (o->vy > PLAYER_MAX_FALL_SPEED) {
+                o->vy = PLAYER_MAX_FALL_SPEED;
             }
         } else {
-            o->vy += 0x48;
-            if (o->vy > 0x600) {
-                o->vy = 0x600;
+            o->vy += PLAYER_GRAVITY;
+            if (o->vy > PLAYER_MAX_FALL_SPEED) {
+                o->vy = PLAYER_MAX_FALL_SPEED;
             }
         }
-        if ((gPlayerInputHeld & 0xF) == 4) {
+        if ((gPlayerInputHeld & PLAYER_INPUT_DIRECTIONS) == PLAYER_INPUT_DOWN) {
             if (o->crouchTimer < 4) {
                 o->crouchTimer++;
             }
         } else if (o->crouchTimer) {
             o->crouchTimer--;
         }
-        a2 = 0x46;
-        a1 = gTileAttrBeltSpeed[o->floorAttr];
-        s0 = 0x24;
-        if (gTileAttrFlags[o->floorAttr] & 1) {
-            if (o->flags & 0xF00) {
-                s3 = o->vx + kSlideAccel[(o->flags & 0xF00) >> 8];
-                if (s3 >= -0x400 && s3 <= 0x400) {
-                    o->vx = s3;
+        /* speed = acceleration by walking, val = friction */
+        speed = 0x46;
+        beltSpeed = gTileAttrBeltSpeed[o->floorAttr];
+        val = 0x24;
+        if (gTileAttrFlags[o->floorAttr] & TILE_ATTR_SLIPPERY) {
+            if (o->flags & PLAYER_SLOPE_MASK) {
+                val2 = o->vx + kSlideAccel[(o->flags & PLAYER_SLOPE_MASK) >> 8];
+                if (val2 >= -0x400 && val2 <= 0x400) {
+                    o->vx = val2;
                 }
             }
-            s0 = 4;
-            a2 = 0x10;
-        } else if (o->flags & 0xA00) {
-            s0 = 0xC;
-            a2 = 0x10;
+            val = 4;
+            speed = 0x10;
+        } else if (o->flags & PLAYER_SLOPE_STEEP) {
+            val = 0xC;
+            speed = 0x10;
         }
         if (o->crouchTimer) {
-            s0 <<= 1;
+            val <<= 1;
         } else if (o->catchProgress) {
-            s0 += s0 >> 1;
+            val += val >> 1;
         }
-        o->vx -= a1;
+        o->vx -= beltSpeed;
         if (o->vx > 0) {
-            o->vx -= s0;
+            o->vx -= val;
             if (o->vx < 0) {
                 o->vx = 0;
             }
         } else {
-            o->vx += s0;
+            o->vx += val;
             if (o->vx > 0) {
                 o->vx = 0;
             }
         }
-        a3 = o->vx * 3 / 16;
-        if (a3 < 0) {
-            a3 = -a3;
+        aux = o->vx * 3 / 16; /* speed of the walk animation */
+        if (aux < 0) {
+            aux = -aux;
         }
-        if (gPlayerInputHeld & 5) {
+        if (gPlayerInputHeld & (PLAYER_INPUT_UP | PLAYER_INPUT_DOWN)) {
             if (o->walkDelay) {
-                a2 = 0;
+                speed = 0;
             }
-        } else if (!(gPlayerInputHeld & 0xA)) {
+        } else if (!(gPlayerInputHeld & (PLAYER_INPUT_LEFT | PLAYER_INPUT_RIGHT))) {
             o->walkDelay = 8;
         } else if (o->walkDelay) {
             o->walkDelay--;
         }
-        if (!(k & 0x8000)) {
-            if ((gPlayerInputHeld & 8) && a2) {
-                a3 = 0x40;
-                if (o->vx >= -0x1DF) {
-                    int dir;
+        if (!(atLadder & 0x8000)) {
+            if ((gPlayerInputHeld & PLAYER_INPUT_LEFT) && speed) {
+                aux = 0x40;
+                if (o->vx > -PLAYER_RUN_SPEED) {
+                    int steep;
 
-                    dir = o->flags & 0xA00;
-                    if (dir) {
-                        if (dir == 0x200) {
-                            o->vy -= a2;
+                    steep = o->flags & PLAYER_SLOPE_STEEP;
+                    if (steep) {
+                        if (steep == HIT_SLOPE_RIGHT_STEEP) {
+                            o->vy -= speed;
                         }
-                        if (dir == 0x800) {
-                            o->vy += a2;
+                        if (steep == HIT_SLOPE_LEFT_STEEP) {
+                            o->vy += speed;
                         }
-                        o->vx -= a2;
-                        if (o->vx < -0x1E0) {
-                            o->vx = -0x1E0;
+                        o->vx -= speed;
+                        if (o->vx < -PLAYER_RUN_SPEED) {
+                            o->vx = -PLAYER_RUN_SPEED;
                         }
                         if (++o->slopeSlideBoost < 0x80) {
                             o->slopeSlideBoost = 0x80;
                         }
                     } else {
-                        o->vx -= a2;
-                        if (o->vx < -0x1E0) {
-                            o->vx = -0x1E0;
+                        o->vx -= speed;
+                        if (o->vx < -PLAYER_RUN_SPEED) {
+                            o->vx = -PLAYER_RUN_SPEED;
                         }
                     }
                 }
-                if (!(o->flags & 1) && !o->catchProgress) {
-                    if (o->aimIndex < 0x20) {
+                if (!(o->flags & PLAYER_FACING_LEFT) && !o->catchProgress) {
+                    if (o->aimIndex < PLAYER_AIM_LADDER) {
                         o->aimIndex = (0x10 - o->aimIndex) & 0x1F;
                     }
-                    o->flags |= 1;
+                    o->flags |= PLAYER_FACING_LEFT;
                 }
             }
-            if ((gPlayerInputHeld & 2) && a2) {
-                a3 = 0x40;
-                if (o->vx < 0x1E0) {
-                    int dir;
+            if ((gPlayerInputHeld & PLAYER_INPUT_RIGHT) && speed) {
+                aux = 0x40;
+                if (o->vx < PLAYER_RUN_SPEED) {
+                    int steep;
 
-                    dir = o->flags & 0xA00;
-                    if (dir) {
-                        if (dir == 0x200) {
-                            o->vy += a2;
+                    steep = o->flags & PLAYER_SLOPE_STEEP;
+                    if (steep) {
+                        if (steep == HIT_SLOPE_RIGHT_STEEP) {
+                            o->vy += speed;
                         }
-                        if (dir == 0x800) {
-                            o->vy -= a2;
+                        if (steep == HIT_SLOPE_LEFT_STEEP) {
+                            o->vy -= speed;
                         }
-                        o->vx += a2;
-                        if (o->vx > 0x1E0) {
-                            o->vx = 0x1E0;
+                        o->vx += speed;
+                        if (o->vx > PLAYER_RUN_SPEED) {
+                            o->vx = PLAYER_RUN_SPEED;
                         }
                         if (++o->slopeSlideBoost < 0x80) {
                             o->slopeSlideBoost = 0x80;
                         }
                     } else {
-                        o->vx += a2;
-                        if (o->vx > 0x1E0) {
-                            o->vx = 0x1E0;
+                        o->vx += speed;
+                        if (o->vx > PLAYER_RUN_SPEED) {
+                            o->vx = PLAYER_RUN_SPEED;
                         }
                     }
                 }
-                if ((o->flags & 1) && !o->catchProgress) {
-                    if (o->aimIndex < 0x20) {
+                if ((o->flags & PLAYER_FACING_LEFT) && !o->catchProgress) {
+                    if (o->aimIndex < PLAYER_AIM_LADDER) {
                         o->aimIndex = (0x10 - o->aimIndex) & 0x1F;
                     }
-                    o->flags &= ~1;
+                    o->flags &= ~PLAYER_FACING_LEFT;
                 }
             }
         }
-        if (gPlayerInputHeld & 0xA) {
+        if (gPlayerInputHeld & (PLAYER_INPUT_LEFT | PLAYER_INPUT_RIGHT)) {
             o->slopeSlideBoost -= 8;
             if (o->slopeSlideBoost < 0) {
                 o->slopeSlideBoost = 0;
             }
         }
         if (o->stunTimer && o->stunKind) {
+            /* panic: runs forward in jerks */
             if (o->stunTimer & 7) {
-                o->vx = (o->flags & 1) ? -0x40 : 0x40;
+                o->vx = (o->flags & PLAYER_FACING_LEFT) ? -0x40 : 0x40;
             } else {
-                o->vx = (o->flags & 1) ? -0x200 : 0x200;
+                o->vx = (o->flags & PLAYER_FACING_LEFT) ? -0x200 : 0x200;
             }
         }
-        s3 = o->vx;
-        o->airSpeedLimit = o->vx = s3 + a1;
+        val2 = o->vx; /* without the belt */
+        o->airSpeedLimit = o->vx = val2 + beltSpeed;
         if (o->airSpeedLimit < 0) {
             o->airSpeedLimit = -o->airSpeedLimit;
         }
         if (o->airSpeedLimit < 0x80) {
             o->airSpeedLimit = 0x80;
         }
-        if (o->airSpeedLimit > 0x1E0) {
-            o->airSpeedLimit = 0x1E0;
+        if (o->airSpeedLimit > PLAYER_RUN_SPEED) {
+            o->airSpeedLimit = PLAYER_RUN_SPEED;
         }
-        if (s3 == 0 && (a2 == 0 || !(gPlayerInputHeld & 0xA))) {
-            o->flags &= ~4;
+        if (val2 == 0 && (speed == 0 || !(gPlayerInputHeld & (PLAYER_INPUT_LEFT | PLAYER_INPUT_RIGHT)))) {
+            o->flags &= ~PLAYER_WALKING;
             if (o->castTimer & 0x1F) {
-                if (o->flags & 1) {
-                    s4 = 5 - o->ropeState;
+                /* n = direction of the cast, so that bit 2 means backward or up */
+                if (o->flags & PLAYER_FACING_LEFT) {
+                    n = 5 - o->ropeState;
                 } else {
-                    s4 = o->ropeState + 1;
+                    n = o->ropeState + 1;
                 }
-                if (s4 & 4) {
-                    o->bodyFrame = (o->castTimer >> 2) + 0x33;
+                if (n & 4) {
+                    o->bodyFrame = (o->castTimer >> 2) + PLAYER_FRAME_CAST_BACK;
                 } else {
-                    o->bodyFrame = (o->castTimer >> 2) + 0x2B;
+                    o->bodyFrame = (o->castTimer >> 2) + PLAYER_FRAME_CAST;
                 }
             } else {
-                o->bodyFrame = 8;
+                o->bodyFrame = PLAYER_FRAME_STAND;
             }
         } else {
-            o->flags |= 4;
-            o->animTimer = (o->animTimer + a3) & 0x7FF;
+            o->flags |= PLAYER_WALKING;
+            o->animTimer = (o->animTimer + aux) & 0x7FF;
             o->bodyFrame = o->animTimer >> 8;
         }
         if (o->crouchTimer) {
             if (o->crouchTimer < 4) {
-                o->bodyFrame = 0x13;
+                o->bodyFrame = PLAYER_FRAME_CROUCH_HALF;
             } else {
-                o->bodyFrame = 0x14;
+                o->bodyFrame = PLAYER_FRAME_CROUCH;
             }
         }
-        if (gPlayerInputPressed & 0x10) {
-            a2 = o->vy;
+        if (gPlayerInputPressed & PLAYER_INPUT_JUMP) {
+            /* from a slope part of the speed along it is kept: speed = vy before, val = vy from the slope */
+            speed = o->vy;
             o->slopeStickTimer = 0;
-            o->vy = -0x400;
-            v = o->flags & 0xA00;
-            if (v) {
-                if (v == 0x200) {
-                    s0 = (o->vx + a2 * 2) * 2 / 5;
-                    o->vx = s0 / 2 + 0x1CA;
-                    o->vy = s0 - 0x394;
+            o->vy = -PLAYER_JUMP_SPEED;
+            slope = o->flags & PLAYER_SLOPE_STEEP;
+            if (slope) {
+                if (slope == HIT_SLOPE_RIGHT_STEEP) {
+                    val = (o->vx + speed * 2) * 2 / 5;
+                    o->vx = val / 2 + 0x1CA;
+                    o->vy = val - 0x394;
                 }
-                if (v == 0x800) {
-                    s0 = (o->vx - a2 * 2) * 2 / 5;
-                    o->vx = s0 / 2 - 0x1CA;
-                    o->vy = -s0 - 0x394;
+                if (slope == HIT_SLOPE_LEFT_STEEP) {
+                    val = (o->vx - speed * 2) * 2 / 5;
+                    o->vx = val / 2 - 0x1CA;
+                    o->vy = -val - 0x394;
                 }
             }
-            if (gTileAttrFlags[o->floorAttr] & 1) {
-                s4 = o->flags & 0x500;
-                if (s4) {
-                    if (s4 == 0x100) {
+            if (gTileAttrFlags[o->floorAttr] & TILE_ATTR_SLIPPERY) {
+                n = o->flags & PLAYER_SLOPE_GENTLE;
+                if (n) {
+                    if (n == HIT_SLOPE_RIGHT) {
                         if (o->vx >= -0x200 && o->vx <= 0x200) {
-                            o->vx = (o->vx * 4 + a2 * 2) / 5 + 0xC0;
+                            o->vx = (o->vx * 4 + speed * 2) / 5 + 0xC0;
                         }
                     }
-                    if (s4 == 0x400) {
+                    if (n == HIT_SLOPE_LEFT) {
                         if (o->vx >= -0x200 && o->vx <= 0x200) {
-                            o->vx = (o->vx * 4 - a2 * 2) / 5 - 0xC0;
+                            o->vx = (o->vx * 4 - speed * 2) / 5 - 0xC0;
                         }
                     }
                 }
             }
             o->animTimer = 0;
-            if ((k & 0x8000) && !(gPlayerInputHeld & 0xA)) {
+            if ((atLadder & 0x8000) && !(gPlayerInputHeld & (PLAYER_INPUT_LEFT | PLAYER_INPUT_RIGHT))) {
                 o->vx = 0;
             }
         }
     } else {
-        o->vy += 0x48;
-        if (o->vy > 0x600) {
-            o->vy = 0x600;
+        /* ---- in the air ---- */
+        o->vy += PLAYER_GRAVITY;
+        if (o->vy > PLAYER_MAX_FALL_SPEED) {
+            o->vy = PLAYER_MAX_FALL_SPEED;
         }
-        if (o->animTimer < 0xF) {
-            if (++o->animTimer == 0xF) {
-                o->airSpeedLimit = 0x1E0;
+        if (o->animTimer < 15) {
+            if (++o->animTimer == 15) {
+                o->airSpeedLimit = PLAYER_RUN_SPEED;
             }
         }
         if (o->vx > 0) {
@@ -861,7 +902,7 @@ void PlayerUpdate(Player *o) {
         if (o->vx < 0) {
             o->vx++;
         }
-        if (gPlayerInputHeld & 8) {
+        if (gPlayerInputHeld & PLAYER_INPUT_LEFT) {
             if (-o->airSpeedLimit < o->vx) {
                 o->vx -= 0x10;
                 if (o->vx < -o->airSpeedLimit) {
@@ -869,7 +910,7 @@ void PlayerUpdate(Player *o) {
                 }
             }
         }
-        if (gPlayerInputHeld & 2) {
+        if (gPlayerInputHeld & PLAYER_INPUT_RIGHT) {
             if (o->vx < o->airSpeedLimit) {
                 o->vx += 0x10;
                 if (o->airSpeedLimit < o->vx) {
@@ -877,70 +918,77 @@ void PlayerUpdate(Player *o) {
                 }
             }
         }
-        o->bodyFrame = (o->animTimer >> 2) + 0xB;
-        if (o->animTimer >= 0xF && MathLength2D(o->vx, o->vy) >= 0x240) {
-            int i;
+        o->bodyFrame = (o->animTimer >> 2) + PLAYER_FRAME_JUMP;
+        if (o->animTimer >= 15 && MathLength2D(o->vx, o->vy) >= 0x240) {
+            int quarter;
 
-            if (o->flags & 1) {
-                s4 = MathAtan2(o->vx, o->vy);
+            if (o->flags & PLAYER_FACING_LEFT) {
+                n = MathAtan2(o->vx, o->vy);
             } else {
-                s4 = MathAtan2(-o->vx, o->vy);
+                n = MathAtan2(-o->vx, o->vy);
             }
-            i = ((s4 + 0x280) & 0x300) >> 8;
-            o->tumbleDirection = i + 1;
-            o->bodyFrame = i + 0xF;
+            quarter = ((n + 0x280) & 0x300) >> 8;
+            o->tumbleDirection = quarter + 1;
+            o->bodyFrame = quarter + PLAYER_FRAME_TUMBLE;
         }
     }
-    if ((o->ropeState & 0xC000) == 0xC000) {
-        s4 = o->ropeLength - o->ropeRestLength;
-        if (s4 > 0) {
-            short dx;
-            struct { s16 x, y; u8 pad[12]; } *pa;
 
-            if ((o->hookTarget & 0xF000) == 0x1000) {
-                s4 = ((s4 * ((o->hookPullScale + 8) >> 4) >> 7) + s4) >> 1;
+    /* ---- pull of the stretched line: n = strength, m = direction ---- */
+    if ((o->ropeState & (ROPE_OUT | ROPE_HOOKED)) == (ROPE_OUT | ROPE_HOOKED)) {
+        n = o->ropeLength - o->ropeRestLength;
+        if (n > 0) {
+            short dx;
+            RopeNode *node;
+
+            if ((o->hookTarget & 0xF000) == ROPE_TARGET_OBJECT) {
+                n = ((n * ((o->hookPullScale + 8) >> 4) >> 7) + n) >> 1;
             }
-            pa = (void *)&o->ropeNodes[o->ropeNodeCount];
-            dx = pa[0].x - pa[1].x;
-            s5 = MathAtan2(dx, pa[0].y - pa[1].y);
-            if ((o->flags & 6) == 6) {
-                if ((dx > 0 && (gPlayerInputHeld & 8)) || (dx < 0 && (gPlayerInputHeld & 2))) {
-                    s4 = s4 / 4 + s4 / 8;
+            node = &o->ropeNodes[o->ropeNodeCount];
+            dx = node[0].x - node[1].x;
+            m = MathAtan2(dx, node[0].y - node[1].y);
+            if ((o->flags & (PLAYER_WALKING | PLAYER_ON_GROUND)) == (PLAYER_WALKING | PLAYER_ON_GROUND)) {
+                /* walking against the pull */
+                if ((dx > 0 && (gPlayerInputHeld & PLAYER_INPUT_LEFT)) ||
+                    (dx < 0 && (gPlayerInputHeld & PLAYER_INPUT_RIGHT))) {
+                    n = n / 4 + n / 8;
                 }
             }
-            if (s4 >= 0x20) {
-                s4 = 0x20;
+            if (n >= 32) {
+                n = 32;
             }
-            o->ropePullX = (kSinTable[s5] * (s4 * 6 / 4) + 0x40) / 128;
+            o->ropePullX = (kSinTable[m] * (n * 6 / 4) + 0x40) / 128;
             o->vx += o->ropePullX;
-            o->ropePullY = (kSinTable[(s5 - 0x100) & 0x3FF] * (s4 * 5 / 4) + 0x40) / 128;
+            o->ropePullY = (kSinTable[(m - ANGLE_QUARTER) & ANGLE_MASK] * (n * 5 / 4) + 0x40) / 128;
             o->vy += o->ropePullY;
         }
     }
-    if (o->flags & 2) {
-        if (o->flags & 0xA00) {
+
+    /* ---- limits of the speed ---- */
+    if (o->flags & PLAYER_ON_GROUND) {
+        /* downward speed that keeps him on the floor; the unsigned compares leave out vy < 0 */
+        if (o->flags & PLAYER_SLOPE_STEEP) {
             if ((u16)o->vy < 0x280) {
                 o->vy = o->vy * 2 + 0x180;
                 if (o->vy > 0x280) {
                     o->vy = 0x280;
                 }
             }
-        } else if (o->flags & 0x500) {
-            int lim;
+        } else if (o->flags & PLAYER_SLOPE_GENTLE) {
+            int minVy;
 
-            s0 = o->vx;
-            if (s0 < 0) {
-                s0 = -s0;
+            val = o->vx;
+            if (val < 0) {
+                val = -val;
             }
-            lim = (s0 >> 1) + 0x140;
-            if ((u32)o->vy < (u32)lim) {
-                o->vy = lim;
+            minVy = (val >> 1) + 0x140;
+            if ((u32)o->vy < (u32)minVy) {
+                o->vy = minVy;
             }
         } else if ((u16)o->vy < 0x140) {
             o->vy = 0x140;
         }
     }
-    if (o->flags & 0xA00) {
+    if (o->flags & PLAYER_SLOPE_STEEP) {
         o->vx = o->vx * 31 / 32;
         if (o->vx < -0x400) {
             o->vx = -0x400;
@@ -959,11 +1007,11 @@ void PlayerUpdate(Player *o) {
     if (o->vy < -0x600) {
         o->vy = -0x600;
     }
-    if (o->vy > 0x600) {
-        o->vy = 0x600;
+    if (o->vy > PLAYER_MAX_FALL_SPEED) {
+        o->vy = PLAYER_MAX_FALL_SPEED;
     }
-    if (o->flags & 0xC0) {
-        if (o->flags & 0x80) {
+    if (o->flags & (PLAYER_PUSH_LEFT | PLAYER_PUSH_RIGHT)) {
+        if (o->flags & PLAYER_PUSH_LEFT) {
             if (o->vx >= -0x100) {
                 o->vx -= 0x40;
                 if (o->vx < -0x100) {
@@ -971,7 +1019,7 @@ void PlayerUpdate(Player *o) {
                 }
             }
         }
-        if (o->flags & 0x40) {
+        if (o->flags & PLAYER_PUSH_RIGHT) {
             if (o->vx <= 0x100) {
                 o->vx += 0x40;
                 if (o->vx > 0x100) {
@@ -980,117 +1028,108 @@ void PlayerUpdate(Player *o) {
             }
         }
     }
-    saved = *(BoxBody *)o;
-    s0 = CollideMove16x32(o);
-    o->floorAttr = (s0 >> 16) & 0xFF;
-    s4 = s0;
-    if (s0 & 1) {
-    dead:
-        do {
-            if (!(o->flags & 0x8000) || o->doorTimer || o->deathTimer) {
-                break;
-            }
-            o->deathTimer = 0x3C;
-            o->stunTimer = 0;
-            o->ropeState |= 0x80;
-            gStageFlags |= 0x400;
-            SoundPlaySe(0xB);
-            o->deathMode = 1;
-            o->deathAnimTimer = 0x80;
-            o->crushHeight = 0x20;
-            o->deathAnimStep = 0;
-            o->bodyFrame = 0xF5;
-        } while (0);
+
+    /* ---- move; val = result, n = the same with corrections ---- */
+    saved = *(BoxBody *)o; /* .flags is used after the move */
+    val = CollideMove16x32(o);
+    o->floorAttr = HIT_FLOOR_ATTR(val);
+    n = val;
+    if (val & HIT_STUCK) {
+    crushed:
+        StartDeath(o, DEATH_BY_CRUSH);
         return;
     }
-    o->flags &= 0xF03F;
-    switch (s0 & 0xF00) {
-    case 0x200:
+    o->flags &= ~(PLAYER_SLOPE_MASK | PLAYER_PUSH_LEFT | PLAYER_PUSH_RIGHT);
+    switch (val & HIT_SLOPE_MASK) {
+    case HIT_SLOPE_RIGHT_STEEP:
         if (o->vx * 4 - o->vy * 2 <= 0) {
             o->slopeStickTimer = 3;
-            o->slopeStickBits = s0 & 0xF00;
+            o->slopeStickBits = val & HIT_SLOPE_MASK;
         } else {
-            s4 = s0 & 0x7FFF;
+            n = val & ~HIT_FLOOR; /* moves away from the slope */
         }
         break;
-    case 0x800:
+    case HIT_SLOPE_LEFT_STEEP:
         if (o->vx * 4 + o->vy * 2 >= 0) {
             o->slopeStickTimer = 3;
-            o->slopeStickBits = s0 & 0xF00;
+            o->slopeStickBits = val & HIT_SLOPE_MASK;
         } else {
-            s4 = s0 & 0x7FFF;
+            n = val & ~HIT_FLOOR;
         }
         break;
     default:
         if (o->vy >= 0) {
             o->slopeStickTimer = 0;
         } else {
-            s4 &= 0x7FFF;
+            n &= ~HIT_FLOOR;
         }
         break;
     }
     if (o->slopeStickTimer) {
         o->slopeStickTimer--;
-        if (!(s4 & 0x8000)) {
-            s4 = (s4 & 0xF0FF) | 0x8000 | o->slopeStickBits;
+        if (!(n & HIT_FLOOR)) {
+            n = (n & ~HIT_SLOPE_MASK) | HIT_FLOOR | o->slopeStickBits;
         }
     }
-    if (s4 & 0x8000) {
-        if ((saved.flags & 0xA02) == 2 && (s4 & 0xA00)) {
+    if (n & HIT_FLOOR) {
+        if ((saved.flags & (PLAYER_SLOPE_STEEP | PLAYER_ON_GROUND)) == PLAYER_ON_GROUND && (n & PLAYER_SLOPE_STEEP)) {
             o->vx /= 2;
         }
-        o->flags |= s4 & 0xF00;
-        a2 = o->vy;
-        o->vy = 0x48;
-        if (!(o->flags & 2)) {
-            v = s4 & 0xA00;
-            if (v) {
-                if (v == 0x200) {
-                    s0 = (o->vx + a2 * 2) * 2 / 5;
-                    o->vx = s0 / 2;
-                    o->vy = s0 + 0x100;
+        o->flags |= n & HIT_SLOPE_MASK;
+        speed = o->vy;
+        o->vy = PLAYER_GRAVITY;
+        if (!(o->flags & PLAYER_ON_GROUND)) {
+            /* landing: on a slope turn the speed along it. speed = vy before, val = speed along the slope */
+            slope = n & PLAYER_SLOPE_STEEP;
+            if (slope) {
+                if (slope == HIT_SLOPE_RIGHT_STEEP) {
+                    val = (o->vx + speed * 2) * 2 / 5;
+                    o->vx = val / 2;
+                    o->vy = val + 0x100;
                 }
-                if (v == 0x800) {
-                    s0 = (o->vx - a2 * 2) * 2 / 5;
-                    o->vx = s0 / 2;
-                    o->vy = -s0 + 0x100;
-                }
-            }
-            if (gTileAttrFlags[o->floorAttr] & 1) {
-                v = o->flags & 0x500;
-                if (v) {
-                    if (v == 0x100) {
-                        s0 = (o->vx * 4 + a2 * 2) / 5;
-                        o->vx = s0;
-                        o->vy = s0 / 2 + 0x100;
-                    }
-                    if (v == 0x400) {
-                        s0 = (o->vx * 4 - a2 * 2) / 5;
-                        o->vx = s0;
-                        o->vy = -s0 / 2 + 0x100;
-                    }
+                if (slope == HIT_SLOPE_LEFT_STEEP) {
+                    val = (o->vx - speed * 2) * 2 / 5;
+                    o->vx = val / 2;
+                    o->vy = -val + 0x100;
                 }
             }
-            if ((gPlayerInputHeld & 0xF) == 4) {
+            if (gTileAttrFlags[o->floorAttr] & TILE_ATTR_SLIPPERY) {
+                slope = o->flags & PLAYER_SLOPE_GENTLE;
+                if (slope) {
+                    if (slope == HIT_SLOPE_RIGHT) {
+                        val = (o->vx * 4 + speed * 2) / 5;
+                        o->vx = val;
+                        o->vy = val / 2 + 0x100;
+                    }
+                    if (slope == HIT_SLOPE_LEFT) {
+                        val = (o->vx * 4 - speed * 2) / 5;
+                        o->vx = val;
+                        o->vy = -val / 2 + 0x100;
+                    }
+                }
+            }
+            if ((gPlayerInputHeld & PLAYER_INPUT_DIRECTIONS) == PLAYER_INPUT_DOWN) {
                 o->crouchTimer = 4;
-                o->bodyFrame = 0x13;
+                o->bodyFrame = PLAYER_FRAME_CROUCH_HALF;
             } else {
                 o->crouchTimer = 0;
-                o->bodyFrame = 8;
+                o->bodyFrame = PLAYER_FRAME_STAND;
             }
             o->crouchPull = 0;
             if (o->stunTimer && !o->stunKind) {
-                s0 = (o->stunTimer << 3) + 0x100;
-                if (s0 >= 0x200) {
-                    if (s0 > 0x400) {
-                        s0 = 0x400;
+                /* dazed: bounces, less and less */
+                val = (o->stunTimer << 3) + 0x100;
+                if (val >= 0x200) {
+                    if (val > 0x400) {
+                        val = 0x400;
                     }
-                    o->vy = -s0;
+                    o->vy = -val;
                 }
             }
         }
-        o->flags |= 2;
+        o->flags |= PLAYER_ON_GROUND;
         if (o->crouchTimer) {
+            /* the line pulls up a crouching player: hops */
             if (o->ropePullY >= 0) {
                 o->crouchPull = 0;
             } else {
@@ -1106,123 +1145,109 @@ void PlayerUpdate(Player *o) {
             o->crouchPull = 0;
         }
     } else {
-        o->flags &= ~2;
-        if (saved.flags & 2) {
+        o->flags &= ~PLAYER_ON_GROUND;
+        if (saved.flags & PLAYER_ON_GROUND) {
             o->animTimer = 0;
-            o->bodyFrame = 0xB;
+            o->bodyFrame = PLAYER_FRAME_JUMP;
             if (o->stunTimer && o->stunKind) {
-                o->vx = (o->flags & 1) ? -0x80 : 0x80;
+                o->vx = (o->flags & PLAYER_FACING_LEFT) ? -0x80 : 0x80;
             }
         }
     }
-    if ((s4 & 0x4000) && o->vy < 0) {
+    if ((n & HIT_CEILING) && o->vy < 0) {
         o->vy = 0;
-        o->flags |= s4 & 0xC0;
+        o->flags |= n & (HIT_CEILING_SLOPE_LEFT | HIT_CEILING_SLOPE_RIGHT);
     }
-    if (s4 & 0x3000) {
+    if (n & HIT_WALLS) {
         if (o->stunTimer && o->stunKind) {
-            if (s4 & 0x1000) {
-                o->flags |= 1;
+            /* panic: turns around */
+            if (n & HIT_WALL_RIGHT) {
+                o->flags |= PLAYER_FACING_LEFT;
             }
-            if (s4 & 0x2000) {
-                o->flags &= ~1;
+            if (n & HIT_WALL_LEFT) {
+                o->flags &= ~PLAYER_FACING_LEFT;
             }
             o->vx = 0;
         } else {
             o->vx = 0;
-            if (o->vy >= 0 && !(s4 & 0x8000) && !(gPlayerInputHeld & 4) && !o->catchProgress && !o->ledgeTimer) {
+            if (o->vy >= 0 && !(n & HIT_FLOOR) && !(gPlayerInputHeld & PLAYER_INPUT_DOWN) && !o->catchProgress &&
+                !o->ledgeTimer) {
+                /* falling along the wall: hold on to its upper edge. m = far column of the tile, 7 (wall on the
+                   right) or 0; tile = shape and attribute, y = row, val2 and val = new position */
                 do {
-                    short m;
-                    short xs;
+                    short wallRight;
+                    short wallX;
+                    int centerY;
 
-                    m = s4 & 0x1000;
-                    if (m && !(gPlayerInputHeld & 2)) {
+                    wallRight = n & HIT_WALL_RIGHT;
+                    if (wallRight && !(gPlayerInputHeld & PLAYER_INPUT_RIGHT)) {
                         break;
                     }
-                    if ((s4 & 0x2000) && !(gPlayerInputHeld & 8)) {
+                    if ((n & HIT_WALL_LEFT) && !(gPlayerInputHeld & PLAYER_INPUT_LEFT)) {
                         break;
                     }
-                    s5 = m ? 7 : 0;
-                    if (s5) {
-                        xs = (o->x + 0xA00) >> 8;
+                    m = wallRight ? 7 : 0;
+                    if (m) {
+                        wallX = (o->x + 0xA00) >> 8;
                     } else {
-                        xs = (o->x - 0xA01) >> 8;
+                        wallX = (o->x - 0xA01) >> 8;
                     }
-                    s0 = o->y >> 8;
-                    y = s0;
-                    if (MapTestPoint(xs, s0 - 8)) {
+                    centerY = o->y >> 8;
+                    y = centerY;
+                    if (MapTestPoint(wallX, centerY - 8)) {
                         break;
                     }
-                    t0 = MapTestPoint(xs, s0);
-                    if (t0 == 0) {
+                    tile = MapTestPoint(wallX, centerY);
+                    if (tile == 0) {
                         break;
                     }
-                    if (kTileColumnMasks[(t0 >> 8) & 0x7F][s5] & 1) {
-                        y = (s0 & ~7) - 1;
-                        t0 = MapTestPoint(xs, y);
+                    if (kTileColumnMasks[TILE_HIT_SHAPE(tile)][m] & 1) {
+                        y = (centerY & ~7) - 1;
+                        tile = MapTestPoint(wallX, y);
                     }
-                    if (s5) {
-                        s3 = ((xs & 0xFFF8) << 8) - 0x800;
+                    if (m) {
+                        val2 = ((wallX & 0xFFF8) << 8) - 0x800;
                     } else {
-                        s3 = ((xs & 0xFFF8) << 8) + 0x1001;
+                        val2 = ((wallX & 0xFFF8) << 8) + 0x1001;
                     }
-                    s0 = ((y & 0xFFF8) + kLedgeHangOffsetY[s5 & 1][(t0 >> 8) & 0x7F]) << 8;
-                    if (MapIsBoxBlocked16x32(s3 >> 8, s0 >> 8)) {
+                    val = ((y & 0xFFF8) + kLedgeHangOffsetY[m & 1][TILE_HIT_SHAPE(tile)]) << 8;
+                    if (MapIsBoxBlocked16x32(val2 >> 8, val >> 8)) {
                         break;
                     }
-                    if (MapIsBoxBlocked16x32(s5 ? (s3 >> 8) + 1 : (s3 >> 8) - 1, (s0 >> 8) - 0x16)) {
+                    if (MapIsBoxBlocked16x32(m ? (val2 >> 8) + 1 : (val2 >> 8) - 1, (val >> 8) - 22)) {
                         break;
                     }
-                    o->x = s3;
-                    o->y = s0;
+                    o->x = val2;
+                    o->y = val;
                     o->ledgeTimer = 0;
-                    o->flags = (o->flags | 0x1001) ^ (s5 & 1);
+                    o->flags = (o->flags | PLAYER_ON_LEDGE | PLAYER_FACING_LEFT) ^ (m & 1);
                 } while (0);
             }
         }
     }
     if (o->stunTimer) {
         if (o->stunKind) {
-            o->bodyFrame = ((o->stunTimer >> 3) & 3) + 0xF9;
-        } else if ((o->flags & 6) == 2) {
-            o->bodyFrame = 0xF8;
+            o->bodyFrame = ((o->stunTimer >> 3) & 3) + PLAYER_FRAME_PANIC;
+        } else if ((o->flags & (PLAYER_WALKING | PLAYER_ON_GROUND)) == PLAYER_ON_GROUND) {
+            o->bodyFrame = PLAYER_FRAME_DAZED_FLOOR;
         } else {
-            o->bodyFrame = (o->vy < 0) ? 0xF6 : 0xF7;
+            o->bodyFrame = (o->vy < 0) ? PLAYER_FRAME_DAZED_UP : PLAYER_FRAME_DAZED_DOWN;
         }
     }
-    if ((o->y >> 8) >= gMapPixelHeight + 0xE0) {
-        do {
-            if (!(o->flags & 0x8000) || o->doorTimer || o->deathTimer) {
-                break;
-            }
-            o->deathTimer = 0x3C;
-            o->deathAnimTimer = 2;
-            o->bodyFrame = 0xEF;
-            o->stunTimer = 0;
-            o->deathMode = 0;
-            o->ropeState |= 0x80;
-            gStageFlags |= 0x400;
-        } while (0);
+
+    /* ---- deadly places ---- */
+    if ((o->y >> 8) >= gMapPixelHeight + PLAYER_BELOW_MAP) {
+        StartDeath(o, DEATH_BY_FALL);
         return;
     }
-    if (gTileAttrFlags[o->floorAttr] & 4) {
-        do {
-            if (o->prevVy < 0 || !(o->flags & 0x8000) || o->doorTimer || o->deathTimer) {
-                break;
-            }
-            o->deathTimer = 0x3C;
-            o->stunTimer = 0;
-            o->ropeState |= 0x80;
-            gStageFlags |= 0x400;
-            SoundPlaySe(8);
-            o->deathAnimTimer = 0x80;
-            o->deathMode = 0;
-            o->deathAnimStep = 0;
-            o->bodyFrame = 0xEF;
-        } while (0);
+    if (gTileAttrFlags[o->floorAttr] & TILE_ATTR_SPIKES) {
+        /* only when he does not come from below */
+        if (o->prevVy >= 0) {
+            StartDeath(o, DEATH_BY_ENEMY);
+        }
     }
-tail:
-    ObjectSplashAtWater(o, fy, 2);
-    o->pixelX = (o->x >> 8) - (o->flags & 1);
+moved:
+    ObjectSplashAtWater(o, oldY, OBJ_TYPE_SPLASH_MEDIUM - OBJ_TYPE_SPLASH_FIRST);
+    o->pixelX = (o->x >> 8) - (o->flags & PLAYER_FACING_LEFT);
     o->pixelY = o->y >> 8;
 }

@@ -1,3 +1,5 @@
+/* Loading of files from the CD, with the cache of file_cache.c, and of sound
+   banks into the sound memory. */
 #include "common.h"
 #include "psyq/libcd.h"
 #include "psyq/libsnd.h"
@@ -7,320 +9,331 @@
 #include "game/main.h"
 #include "game/util.h"
 
+/* Defined here: reached through $gp */
 int gEnemyArchiveSector;
 int gLastFileSize;
 int gMapArchiveSector;
 
-/* Loads a file from CD (cached copy first), retrying until it succeeds. */
-void *FileLoadPart(char *name, void *dest, int size)
-{
-    CdlFILE hdr;
-    int pad[2];
-    unsigned char res[8];
-    void *buf;
-    short retry;
-    int rem;
-    int r;
-    int n;
+/* tries to find a file and to start the drive before everything is repeated */
+#define CD_RETRIES 29
+
+/* Loads the first `size` bytes of a file (0 = all) to dest, or into a new cache
+   block if dest is NULL, and returns the buffer. A released copy in the cache is
+   used instead if there is one. Repeats everything until it succeeds. */
+void *FileLoadPart(const char *name, void *dest, int size) {
+    CdlFILE info;
+    int unused[2]; /* never used, but part of the stack frame */
+    u_char result[8];
+    void *buffer;
+    short retries;
+    int rest;
+    int state;
+    int blockSize;
     short i;
 
-    buf = FileCacheReclaim(name);
-    if (buf != NULL) {
-        return buf;
+    buffer = FileCacheReclaim(name);
+    if (buffer != NULL) {
+        return buffer;
     }
     for (;;) {
-        buf = NULL;
-        retry = 29;
-        do {
+        buffer = NULL;
+        retries = CD_RETRIES;
+        do { /* runs once, left with break after an error */
             do {
-                if (FileFind((CdlFILE *)&hdr, (unsigned char *)name) != NULL) {
+                if (FileFind(&info, name) != NULL) {
                     break;
                 }
-            } while (--retry > 0);
-            gLastFileInfo = hdr;
-            if (retry <= 0) break;
-            while (CdControl(2, &hdr, 0) == 0) {
+            } while (--retries > 0);
+            gLastFileInfo = info;
+            if (retries <= 0) {
+                break;
             }
-            if (retry <= 0) break;
+            while (CdControl(CdlSetloc, &info.pos, NULL) == 0) {
+            }
+            if (retries <= 0) {
+                break;
+            }
             if (size == 0) {
-                size = ((int)hdr.size);
+                size = info.size;
             }
             gLastFileSize = size;
-            n = (size + 3) & ~3;
+            blockSize = (size + 3) & ~3;
             if (dest != NULL) {
-                buf = dest;
+                buffer = dest;
             } else {
-                buf = FileCacheAlloc(n + 4, name);
-                if (buf == NULL) {
+                buffer = FileCacheAlloc(blockSize + 4, name);
+                if (buffer == NULL) {
                     FatalError();
                 }
             }
-            rem = size % 2048;
-            if (size >= 0x800) {
-                while (CdRead(size / 2048, buf, 0x80) == 0) {
+            rest = size % CD_SECTOR_SIZE;
+            if (size >= CD_SECTOR_SIZE) {
+                while (CdRead(size / CD_SECTOR_SIZE, buffer, CdlModeSpeed) == 0) {
                 }
-                if (retry <= 0) break;
-                while ((r = CdReadSync(0, res)) > 0) {
+                if (retries <= 0) {
+                    break;
                 }
-                if (r == -1) {
-                    retry = 0;
+                while ((state = CdReadSync(0, result)) > 0) {
+                }
+                if (state == -1) {
+                    retries = 0;
                     break;
                 }
             }
-            if (rem > 0) {
-                if (size >= 0x800) {
-                    CdIntToPos(CdPosToInt(&hdr) + size / 2048, &hdr);
-                    while (CdControl(2, &hdr, 0) == 0) {
+            if (rest > 0) {
+                /* the last sector goes through gSectorBuffer */
+                if (size >= CD_SECTOR_SIZE) {
+                    CdIntToPos(CdPosToInt(&info.pos) + size / CD_SECTOR_SIZE, &info.pos);
+                    while (CdControl(CdlSetloc, &info.pos, NULL) == 0) {
                     }
-                    if (retry <= 0) break;
+                    if (retries <= 0) {
+                        break;
+                    }
                 }
-                while (CdRead(1, gSectorBuffer, 0x80) == 0) {
+                while (CdRead(1, gSectorBuffer, CdlModeSpeed) == 0) {
                 }
-                if (retry <= 0) break;
-                while ((r = CdReadSync(1, res)) > 0) {
-                }
-                if (r == -1) {
-                    retry = 0;
+                if (retries <= 0) {
                     break;
                 }
-                bcopy(gSectorBuffer, (char *)buf + (size - rem), rem + 1);
+                while ((state = CdReadSync(1, result)) > 0) {
+                }
+                if (state == -1) {
+                    retries = 0;
+                    break;
+                }
+                bcopy(gSectorBuffer, (char *)buffer + (size - rest), rest + 1);
             }
         } while (0);
-        if (retry > 0) {
+        if (retries > 0) {
             break;
         }
-        if (buf != NULL && dest == NULL) {
-            for (i = 0; i < 32; i++) {
-                if (gFileCacheStates[i] == 1 && gFileCacheBuffers[i] == buf) {
+        if (buffer != NULL && dest == NULL) {
+            for (i = 0; i < FILE_CACHE_SLOTS; i++) {
+                if (gFileCacheStates[i] == FILE_CACHE_USED && gFileCacheBuffers[i] == buffer) {
                     break;
                 }
             }
-            if (i < 32) {
-                gFileCacheStates[i] = 0;
+            if (i < FILE_CACHE_SLOTS) {
+                gFileCacheStates[i] = FILE_CACHE_FREE;
             }
-            HeapFree(buf);
+            HeapFree(buffer);
         }
     }
-    return buf;
+    return buffer;
 }
 
-static inline int FileCacheEvictInline2(void)
-{
-    short i;
+#define VAB_CHUNK_SIZE 0x20000
 
-    for (i = 31; i >= 0; i--) {
-        if (gFileCacheStates[i] == 2) {
-            break;
-        }
-    }
-    if (i >= 0) {
-        gFileCacheStates[i] = 0;
-        HeapFree(gFileCacheBuffers[i]);
-        return 0;
-    }
-    return 1;
-}
-
-/* Loads a VAB body from CD into SPU RAM through a 128KB bounce buffer. */
-short SoundLoadVabBody(char *name, void *vh)
-{
-    CdlFILE hdr;
-    int pad[2];
-    unsigned char res[8];
-    void *buf;
-    int spu;
+/* Opens the sound bank with the header vabHeader and streams its body from the
+   file into the sound memory through a buffer of 128 KB. Returns the number of
+   the bank. Repeats everything until it succeeds. */
+short SoundLoadVabBody(const char *name, void *vabHeader) {
+    CdlFILE info;
+    int unused[2]; /* never used, but part of the stack frame */
+    u_char result[8];
+    void *buffer;
+    int spuAddress;
     short vab;
-    short retry;
+    short retries;
     int size;
     int pos;
-    int chunk;
-    int r;
+    int chunkSize;
+    int state;
 
-    while ((buf = HeapAlloc(0x20000)) == NULL) {
-        if (FileCacheEvictInline2() != 0) {
+    while ((buffer = HeapAlloc(VAB_CHUNK_SIZE)) == NULL) {
+        if (FileCacheEvictInline() != 0) {
             FatalError();
         }
     }
     for (;;) {
         vab = -1;
-        spu = -1;
-        retry = 29;
+        spuAddress = -1;
+        retries = CD_RETRIES;
         do {
-            if (FileFind((CdlFILE *)&hdr, (unsigned char *)name) != NULL) {
+            if (FileFind(&info, name) != NULL) {
                 break;
             }
-        } while (--retry > 0);
-        gLastFileInfo = hdr;
-        if (retry > 0) {
-            while (--retry > 0) {
-                if (CdControl(2, &hdr, 0) != 0) {
+        } while (--retries > 0);
+        gLastFileInfo = info;
+        if (retries > 0) {
+            while (--retries > 0) {
+                if (CdControl(CdlSetloc, &info.pos, NULL) != 0) {
                     break;
                 }
             }
-            if (retry > 0) {
-                size = ((int)hdr.size);
-                spu = SpuMalloc(size);
-                if (spu == -1) {
+            if (retries > 0) {
+                size = info.size;
+                spuAddress = SpuMalloc(size);
+                if (spuAddress == -1) {
                     FatalError();
                 }
-                vab = SsVabOpenHeadSticky(vh, -1, spu);
+                vab = SsVabOpenHeadSticky(vabHeader, -1, spuAddress);
                 if (vab == -1) {
                     FatalError();
                 }
-                for (pos = 0; pos < size; pos += chunk) {
-                    if (pos + 0x20000 > size) {
-                        chunk = size - pos;
+                for (pos = 0; pos < size; pos += chunkSize) {
+                    if (pos + VAB_CHUNK_SIZE > size) {
+                        chunkSize = size - pos;
                     } else {
-                        chunk = 0x20000;
+                        chunkSize = VAB_CHUNK_SIZE;
                     }
-                    while (CdRead(0x40, buf, 0x80) == 0) {
-                        if (--retry > 0) {
+                    /* the test is the wrong way round: after a failure it goes on without a new try */
+                    while (CdRead(VAB_CHUNK_SIZE / CD_SECTOR_SIZE, buffer, CdlModeSpeed) == 0) {
+                        if (--retries > 0) {
                             break;
                         }
                     }
-                    if (retry <= 0) {
+                    if (retries <= 0) {
                         break;
                     }
-                    while ((r = CdReadSync(1, res)) > 0) {
+                    while ((state = CdReadSync(1, result)) > 0) {
                     }
-                    if (r == -1) {
-                        retry = 0;
+                    if (state == -1) {
+                        retries = 0;
                         break;
                     }
-                    CdIntToPos(CdPosToInt(&hdr) + 0x40, &hdr);
-                    while (--retry > 0) {
-                        if (CdControl(2, &hdr, 0) != 0) {
+                    CdIntToPos(CdPosToInt(&info.pos) + VAB_CHUNK_SIZE / CD_SECTOR_SIZE, &info.pos);
+                    while (--retries > 0) {
+                        if (CdControl(CdlSetloc, &info.pos, NULL) != 0) {
                             break;
                         }
                     }
-                    if (retry <= 0) {
+                    if (retries <= 0) {
                         break;
                     }
-                    r = SsVabTransBodyPartly(buf, chunk, vab);
+                    state = SsVabTransBodyPartly(buffer, chunkSize, vab);
                     SsVabTransCompleted(1);
-                    if (r == -1) {
+                    if (state == -1) {
                         FatalError();
                     }
-                    if (r != -2) {
+                    if (state != -2) { /* -2: more data wanted */
                         break;
                     }
                 }
-                if (retry > 0) {
+                if (retries > 0) {
                     break;
                 }
             }
         }
-        if (spu != -1) {
-            SpuFree(spu);
+        if (spuAddress != -1) {
+            SpuFree(spuAddress);
         }
         if (vab >= 0) {
             SsVabClose(vab);
         }
     }
-    HeapFree(buf);
+    HeapFree(buffer);
     return vab;
 }
 
-short FileCacheEvict(void)
-{
+/* Frees the released file that was used longest ago. Returns 0, or 1 if there is
+   none. */
+short FileCacheEvict(void) {
     short i;
 
-    for (i = 31; i >= 0; i--) {
-        if (gFileCacheStates[i] == 2) {
+    for (i = FILE_CACHE_SLOTS - 1; i >= 0; i--) {
+        if (gFileCacheStates[i] == FILE_CACHE_RELEASED) {
             break;
         }
     }
     if (i >= 0) {
-        gFileCacheStates[i] = 0;
+        gFileCacheStates[i] = FILE_CACHE_FREE;
         HeapFree(gFileCacheBuffers[i]);
         return 0;
     }
     return 1;
 }
 
-void *FileLoad(char *name, void *dest)
-{
+/* Loads a whole file, see FileLoadPart. */
+void *FileLoad(const char *name, void *dest) {
     return FileLoadPart(name, dest, 0);
 }
 
-void FileRelease(void *p)
-{
+/* Gives back a buffer of FileLoad: a file in the cache stays there until its
+   memory is needed, another heap block is freed. Ignores NULL and addresses that
+   are not in the main memory. */
+void FileRelease(void *ptr) {
     short i;
 
-    if (p == NULL) {
+    if (ptr == NULL) {
         return;
     }
-    if ((unsigned int)p <= 0x801FFFFF) {
-        for (i = 0; i < 32; i++) {
-            if (gFileCacheStates[i] == 1 && gFileCacheBuffers[i] == p) {
+    if ((u_int)ptr <= 0x801FFFFF) {
+        for (i = 0; i < FILE_CACHE_SLOTS; i++) {
+            if (gFileCacheStates[i] == FILE_CACHE_USED && gFileCacheBuffers[i] == ptr) {
                 break;
             }
         }
-        if (i < 32) {
-            gFileCacheStates[i] = 2;
+        if (i < FILE_CACHE_SLOTS) {
+            gFileCacheStates[i] = FILE_CACHE_RELEASED;
         } else {
-            HeapFree(p);
+            HeapFree(ptr);
         }
     }
 }
 
-CdlFILE *FileFind(CdlFILE *hdr, unsigned char *name)
-{
+/* Fills info with the position and size of a file. The names "MAP" and "TEKI"
+   with one more character n stand for part n of U3MAP.BIN and U3TEKI.BIN, others
+   are searched on the CD. Returns info, or NULL if there is no such file. */
+CdlFILE *FileFind(CdlFILE *info, const u_char *name) {
     if (strncmp(name, kMapNamePrefix, 3) == 0) {
-        hdr->name[0] = 0;
-        hdr->size = gMapFileSizes[name[3]];
-        CdIntToPos(gMapArchiveSector + gMapFileSectors[name[3]], hdr);
+        info->name[0] = 0;
+        info->size = gMapFileSizes[name[3]];
+        CdIntToPos(gMapArchiveSector + gMapFileSectors[name[3]], &info->pos);
     } else if (strncmp(name, kEnemyNamePrefix, 4) != 0) {
-        return (CdlFILE *)CdSearchFile(hdr, name);
+        return CdSearchFile(info, name);
     } else {
-        hdr->name[0] = 0;
-        hdr->size = gEnemyFileSizes[name[4]];
-        CdIntToPos(gEnemyArchiveSector + gEnemyFileSectors[name[4]], hdr);
+        info->name[0] = 0;
+        info->size = gEnemyFileSizes[name[4]];
+        CdIntToPos(gEnemyArchiveSector + gEnemyFileSectors[name[4]], &info->pos);
     }
-    return hdr;
+    return info;
 }
 
-void FileCacheClear(void)
-{
+/* The last four functions have no caller; copies of the first three are written
+   out where they are needed. */
+
+/* Marks all slots of the cache free. */
+void FileCacheClear(void) {
     short i;
 
-    for (i = 0; i < 32; i++) {
-        gFileCacheStates[i] = 0;
+    for (i = 0; i < FILE_CACHE_SLOTS; i++) {
+        gFileCacheStates[i] = FILE_CACHE_FREE;
     }
 }
 
-void FileCacheDiscard(void *p)
-{
+/* Takes a used file out of the cache and frees its buffer. */
+void FileCacheDiscard(void *ptr) {
     short i;
 
-    for (i = 0; i < 32; i++) {
-        if (gFileCacheStates[i] == 1 && gFileCacheBuffers[i] == p) {
+    for (i = 0; i < FILE_CACHE_SLOTS; i++) {
+        if (gFileCacheStates[i] == FILE_CACHE_USED && gFileCacheBuffers[i] == ptr) {
             break;
         }
     }
-    if (i < 32) {
-        gFileCacheStates[i] = 0;
+    if (i < FILE_CACHE_SLOTS) {
+        gFileCacheStates[i] = FILE_CACHE_FREE;
     }
-    HeapFree(p);
+    HeapFree(ptr);
 }
 
-void FileCacheRelease(void *p)
-{
+/* FileRelease without its tests of the address. */
+void FileCacheRelease(void *ptr) {
     short i;
 
-    for (i = 0; i < 32; i++) {
-        if (gFileCacheStates[i] == 1 && gFileCacheBuffers[i] == p) {
+    for (i = 0; i < FILE_CACHE_SLOTS; i++) {
+        if (gFileCacheStates[i] == FILE_CACHE_USED && gFileCacheBuffers[i] == ptr) {
             break;
         }
     }
-    if (i < 32) {
-        gFileCacheStates[i] = 2;
+    if (i < FILE_CACHE_SLOTS) {
+        gFileCacheStates[i] = FILE_CACHE_RELEASED;
     } else {
-        HeapFree(p);
+        HeapFree(ptr);
     }
 }
 
-int FileGetLastSize(void)
-{
+/* Returns the size of the file loaded last. */
+int FileGetLastSize(void) {
     return gLastFileSize;
 }

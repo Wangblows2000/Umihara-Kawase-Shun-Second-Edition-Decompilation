@@ -1,6 +1,7 @@
+/* libsnd nrpnvab4.c: NRPN attributes 4 and 5: attack rate of a tone, linear or exponential */
+
 #include "libsnd/libsnd_int.h"
 
-/* _SsSetNrpnVabAttr4 */
 void _SsSetNrpnVabAttr4(short vab_id, short prog, short tone, VagAtr vagatr, short fn, u_char data)
 {
     ADSR adsr;
@@ -13,7 +14,7 @@ void _SsSetNrpnVabAttr4(short vab_id, short prog, short tone, VagAtr vagatr, sho
     SsUtSetVagAtr(vab_id, prog, tone, &vagatr);
 }
 
-/* _SsUtResolveADSR */
+/* splits the ADSR values of a tone */
 void _SsUtResolveADSR(u_short adsr1, u_short adsr2, ADSR *adsr)
 {
     adsr->ar_mode = adsr1 & 0x8000;
@@ -27,7 +28,7 @@ void _SsUtResolveADSR(u_short adsr1, u_short adsr2, ADSR *adsr)
     adsr->rr = adsr2 & 0x1F;
 }
 
-/* _SsUtBuildADSR */
+/* the reverse */
 void _SsUtBuildADSR(ADSR *adsr, u_short *adsr1, u_short *adsr2)
 {
     u_short a1, a2;
@@ -47,7 +48,6 @@ void _SsUtBuildADSR(ADSR *adsr, u_short *adsr1, u_short *adsr2)
     *adsr2 = a2;
 }
 
-/* _SsSetNrpnVabAttr5 */
 void _SsSetNrpnVabAttr5(short vab_id, short prog, short tone, VagAtr vagatr, short fn, u_char data)
 {
     ADSR adsr;

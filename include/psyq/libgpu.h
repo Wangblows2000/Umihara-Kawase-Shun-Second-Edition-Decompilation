@@ -164,6 +164,13 @@ typedef DR_MODE DR_OFFSET;
 #define setXY0(p, _x0, _y0) ((p)->x0 = (_x0), (p)->y0 = (_y0))
 #define setUV0(p, _u0, _v0) ((p)->u0 = (_u0), (p)->v0 = (_v0))
 #define setWH(p, _w, _h) ((p)->w = (_w), (p)->h = (_h))
+/* the four corners of a POLY_FT4 as an upright rectangle; its cel in the texture page */
+#define setXYWH(p, x, y, w, h) \
+    ((p)->x0 = (x), (p)->y0 = (y), (p)->x1 = (x) + (w), (p)->y1 = (y), \
+     (p)->x2 = (x), (p)->y2 = (y) + (h), (p)->x3 = (x) + (w), (p)->y3 = (y) + (h))
+#define setUVWH(p, u, v, w, h) \
+    ((p)->u0 = (u), (p)->v0 = (v), (p)->u1 = (u) + (w), (p)->v1 = (v), \
+     (p)->u2 = (u), (p)->v2 = (v) + (h), (p)->u3 = (u) + (w), (p)->v3 = (v) + (h))
 #define setRECT(r, _x, _y, _w, _h) \
     ((r)->x = (_x), (r)->y = (_y), (r)->w = (_w), (r)->h = (_h))
 
@@ -181,7 +188,7 @@ int SetGraphDebug(int level);
 int GetGraphDebug(void);
 int SetGraphQueue(int mode);
 void SetDispMask(int mask);
-int DrawSync(int mode);
+int DrawSync(int mode); /* 0: wait for the end, else: number of waiting requests */
 void (*DrawSyncCallback(void (*func)()))();
 int GetODE(void);
 

@@ -1,3 +1,6 @@
+/* Drawing of lift blocks (front, sides, spikes) and pistons (cylinder and cap). The packets are copied into
+   gGimmickPrims as long as there is room. */
+
 #include "common.h"
 #include "psyq/libgpu.h"
 #include "game/gimmick.h"
@@ -6,632 +9,637 @@
 #include "game/sprite.h"
 #include "game/util.h"
 
-int *gGimmickPrims; /* primitive buffer */
-short gGimmickPrimUsed; /* primitive buffer index (words) */
-short gDrawBufferIndex; /* current OT */
+/* Defined here: reached through $gp */
+int *gGimmickPrims;
+short gGimmickPrimUsed;
+short gDrawBufferIndex;
 
-extern short gCameraCenterY[]; /* scroll y */
+extern short gCameraCenterY[]; /* as an array: reached without $gp */
 
-/* `semi` is always 0, so the first arm of its test never runs.
- * Evidence in the target: the 2nd AddPrim address is `addu a0,s1,a0` (base
- * first). For a constant array base loaded in the same block, cse swaps that
- * to index-first (as in the 1st AddPrim) unless a join label stands between
- * the base (`ot`) and the address, yet no branch is left there. Most likely the
- * original tested a variable that only cse2 could prove constant, i.e. one set
- * to the same value on both paths of the first if. That it is a semi-
- * transparency flag, and the body of the dead arm (ABR 1 in the tpage), are
- * inferred; any other value there gives the same bytes. */
-void LiftDrawFrontSprite(short x, short y, short idx, short dy, short h, int flags)
-{
-    SPRT s;
-    short c;
+/* scale of distances from the centre of the screen at the back edge of a lift block and of a piston cap;
+   the front has the scale 1 */
+#define LIFT_BACK_SCALE(d) ((d) * 56 / 64)
+#define CAP_BACK_SCALE(d) ((d) * 58 / 64)
+
+#define SPIKE_HEIGHT 16
+
+/* Draws the rows firstRow to firstRow + height - 1 of a sprite on the front face of a lift block, with its
+   upper left corner at the screen position (x, y). Added before the wall texture and so drawn over it.
+   `semi` is always 0; the test on it and the two assignments are needed for matching, what the original
+   tested there is not known. */
+void LiftDrawFrontSprite(short x, short y, short spriteIndex, short firstRow, short height, int surface) {
+    SPRT sprt;
+    short palette;
     short semi;
-    SPRT *d;
+    SPRT *prim;
     OTBUF *ot;
 
-    c = 1;
+    palette = 1;
     semi = 0;
-    if (flags & 1) {
-        c = 5;
+    if (surface & 1) {
+        palette = 5;
         semi = 0;
     }
-    if ((unsigned)(gGimmickPrimUsed + 8) < 0x601) {
-        SetSprt(&s);
-        SetShadeTex(&s, 1);
-        SetSemiTrans(&s, semi);
-        s.clut = GetClut(c << 4, 0x1E2);
-        s.x0 = x + ((unsigned short)gSpriteDefs[idx].x);
-        s.y0 = dy + (y + ((unsigned short)gSpriteDefs[idx].y));
-        s.u0 = gSpriteDefs[idx].u;
-        s.v0 = dy + gSpriteDefs[idx].v;
-        s.w = ((unsigned short)gSpriteDefs[idx].w);
-        s.h = h;
-        d = (SPRT *)(gGimmickPrims + gGimmickPrimUsed);
-        *d = s;
-        AddPrim(&gOtLiftFront[gDrawBufferIndex], d);
-        gGimmickPrimUsed += 5;
+    if (gGimmickPrimUsed + GIMMICK_PRIM_SIZE(SPRT) + GIMMICK_PRIM_SIZE(DR_MODE) <= GIMMICK_PRIM_WORDS) {
+        SetSprt(&sprt);
+        SetShadeTex(&sprt, 1);
+        SetSemiTrans(&sprt, semi);
+        sprt.clut = GetClut(palette * 16, MAP_CLUT_Y);
+        sprt.x0 = x + gSpriteDefs[spriteIndex].x;
+        sprt.y0 = firstRow + (y + gSpriteDefs[spriteIndex].y);
+        sprt.u0 = gSpriteDefs[spriteIndex].u;
+        sprt.v0 = firstRow + gSpriteDefs[spriteIndex].v;
+        sprt.w = gSpriteDefs[spriteIndex].w;
+        sprt.h = height;
+        prim = (SPRT *)(gGimmickPrims + gGimmickPrimUsed);
+        *prim = sprt;
+        AddPrim(&gOtLiftFront[gDrawBufferIndex], prim);
+        gGimmickPrimUsed += GIMMICK_PRIM_SIZE(SPRT);
         ot = gOtLiftFront;
-        d = (SPRT *)(gGimmickPrims + gGimmickPrimUsed);
+        prim = (SPRT *)(gGimmickPrims + gGimmickPrimUsed);
         if (semi) {
-            SetDrawMode(d, 0, 0, gSpriteDefs[idx].tpage | 0x20, 0);
+            SetDrawMode((DR_MODE *)prim, 0, 0, gSpriteDefs[spriteIndex].tpage | 0x20, NULL);
         } else {
-            SetDrawMode(d, 0, 0, gSpriteDefs[idx].tpage, 0);
+            SetDrawMode((DR_MODE *)prim, 0, 0, gSpriteDefs[spriteIndex].tpage, NULL);
         }
-        AddPrim(&ot[gDrawBufferIndex], d);
-        gGimmickPrimUsed += 3;
+        AddPrim(&ot[gDrawBufferIndex], prim);
+        gGimmickPrimUsed += GIMMICK_PRIM_SIZE(DR_MODE);
     }
 }
 
-/* `ot = gOtLiftFront` (a user variable set in the inner loop) is what keeps
- * loop.c from hoisting the base out of branch 1's outer loop; v = vy is the
- * extra live value behind the 0xA8 frame. */
-void LiftDrawFrontWall(short x, short y, short w, short h, int flags)
-{
-    SPRT s;
-    short ty;
-    short tx;
-    short ux;
-    short vy;
-    short ub;
-    short vb;
-    short c;
-    short n;
+/* Fills a rectangle of the map with the wall texture of the stage. The picture repeats on a grid that is fixed to
+   the map; gWallPatternMode shifts every second row or column by half a picture.
+   (`ot` is set in the inner loop of the first branch only: needed for matching.) */
+void LiftDrawFrontWall(short x, short y, short w, short h, int surface) {
+    SPRT sprt;
+    short row;
+    short column;
+    short firstU;
+    short firstV;
+    short baseU;
+    short baseV;
+    short clutRow;
+    short count;
     short i;
     short j;
-    short cw;
-    short rh;
+    short partW;
+    short partH;
     short u;
     short v;
-    SPRT *d;
+    SPRT *prim;
     OTBUF *ot;
 
-    if (flags & 1) {
-        ub = 0x60;
-        vb = 0;
-        c = 0xD;
+    if (surface & 1) {
+        baseU = WALL_TILE_WIDTH;
+        baseV = 0;
+        clutRow = WALL_CLUT_ROW_ODD;
     } else {
-        ub = 0;
-        vb = 0;
-        c = 0xE;
+        baseU = 0;
+        baseV = 0;
+        clutRow = WALL_CLUT_ROW_EVEN;
     }
-    tx = x;
-    while (tx < 0) {
-        tx += 0x60;
+    column = x;
+    while (column < 0) {
+        column += WALL_TILE_WIDTH;
     }
-    ty = y;
-    while (ty < 0) {
-        ty += 0x50;
+    row = y;
+    while (row < 0) {
+        row += WALL_TILE_HEIGHT;
     }
-    n = (short)((tx + w) / 96 - tx / 96 + 1) * (short)((ty + h) / 80 - ty / 80 + 1);
-    ux = tx % 96;
-    vy = ty % 80;
-    tx = tx / 96;
-    v = vy;
-    ty = ty / 80;
-    if ((unsigned)(gGimmickPrimUsed + n * 5 + 3) < 0x601) {
-        SetSprt(&s);
-        SetShadeTex(&s, 1);
-        SetSemiTrans(&s, 0);
-        s.clut = GetClut(0, c + 0x1E2);
-        if (gWallPatternMode != 2) {
-            rh = 0x50 - vy;
-            s.v0 = vb + v;
-            for (j = 0; j < h; j += rh, rh = 0x50, ty++) {
-                s.y0 = y + j - gCameraY;
-                if (j + rh < h) {
-                    s.h = rh;
+    count = (short)((column + w) / WALL_TILE_WIDTH - column / WALL_TILE_WIDTH + 1) *
+            (short)((row + h) / WALL_TILE_HEIGHT - row / WALL_TILE_HEIGHT + 1);
+    firstU = column % WALL_TILE_WIDTH;
+    firstV = row % WALL_TILE_HEIGHT;
+    column = column / WALL_TILE_WIDTH;
+    v = firstV;
+    row = row / WALL_TILE_HEIGHT;
+    if (gGimmickPrimUsed + count * GIMMICK_PRIM_SIZE(SPRT) + GIMMICK_PRIM_SIZE(DR_MODE) <= GIMMICK_PRIM_WORDS) {
+        SetSprt(&sprt);
+        SetShadeTex(&sprt, 1);
+        SetSemiTrans(&sprt, 0);
+        sprt.clut = GetClut(0, clutRow + MAP_CLUT_Y);
+        if (gWallPatternMode != WALL_PATTERN_COLUMN_SHIFT) {
+            partH = WALL_TILE_HEIGHT - firstV;
+            sprt.v0 = baseV + v;
+            for (j = 0; j < h; j += partH, partH = WALL_TILE_HEIGHT, row++) {
+                sprt.y0 = y + j - gCameraY;
+                if (j + partH < h) {
+                    sprt.h = partH;
                 } else {
-                    s.h = h - j;
+                    sprt.h = h - j;
                 }
-                if (gWallPatternMode && (ty & 1)) {
-                    u = ux + 0x30;
-                    while (u >= 0x60) {
-                        u -= 0x60;
+                if (gWallPatternMode != WALL_PATTERN_GRID && (row & 1)) {
+                    u = firstU + WALL_TILE_WIDTH / 2;
+                    while (u >= WALL_TILE_WIDTH) {
+                        u -= WALL_TILE_WIDTH;
                     }
                 } else {
-                    u = ux;
+                    u = firstU;
                 }
-                cw = 0x60 - u;
-                s.u0 = ub + u;
-                for (i = 0; i < w; i += cw, cw = 0x60) {
-                    s.x0 = x + i - gCameraX;
-                    if (i + cw < w) {
-                        s.w = cw;
+                partW = WALL_TILE_WIDTH - u;
+                sprt.u0 = baseU + u;
+                for (i = 0; i < w; i += partW, partW = WALL_TILE_WIDTH) {
+                    sprt.x0 = x + i - gCameraX;
+                    if (i + partW < w) {
+                        sprt.w = partW;
                     } else {
-                        s.w = w - i;
+                        sprt.w = w - i;
                     }
                     ot = gOtLiftFront;
-                    d = (SPRT *)(gGimmickPrims + gGimmickPrimUsed);
-                    *d = s;
-                    AddPrim(&ot[gDrawBufferIndex], d);
-                    gGimmickPrimUsed += 5;
-                    s.u0 = ub;
+                    prim = (SPRT *)(gGimmickPrims + gGimmickPrimUsed);
+                    *prim = sprt;
+                    AddPrim(&ot[gDrawBufferIndex], prim);
+                    gGimmickPrimUsed += GIMMICK_PRIM_SIZE(SPRT);
+                    sprt.u0 = baseU;
                 }
-                s.v0 = vb;
+                sprt.v0 = baseV;
             }
         } else {
-            cw = 0x60 - ux;
-            s.u0 = ub + ux;
-            for (i = 0; i < w; i += cw, cw = 0x60, tx++) {
-                s.x0 = x + i - gCameraX;
-                if (i + cw < w) {
-                    s.w = cw;
+            partW = WALL_TILE_WIDTH - firstU;
+            sprt.u0 = baseU + firstU;
+            for (i = 0; i < w; i += partW, partW = WALL_TILE_WIDTH, column++) {
+                sprt.x0 = x + i - gCameraX;
+                if (i + partW < w) {
+                    sprt.w = partW;
                 } else {
-                    s.w = w - i;
+                    sprt.w = w - i;
                 }
-                if (tx & 1) {
-                    v = vy + 0x28;
-                    while (v >= 0x50) {
-                        v -= 0x50;
+                if (column & 1) {
+                    v = firstV + WALL_TILE_HEIGHT / 2;
+                    while (v >= WALL_TILE_HEIGHT) {
+                        v -= WALL_TILE_HEIGHT;
                     }
                 } else {
-                    v = vy;
+                    v = firstV;
                 }
-                rh = 0x50 - v;
-                s.v0 = vb + v;
-                for (j = 0; j < h; j += rh, rh = 0x50) {
-                    s.y0 = y + j - gCameraY;
-                    if (j + rh < h) {
-                        s.h = rh;
+                partH = WALL_TILE_HEIGHT - v;
+                sprt.v0 = baseV + v;
+                for (j = 0; j < h; j += partH, partH = WALL_TILE_HEIGHT) {
+                    sprt.y0 = y + j - gCameraY;
+                    if (j + partH < h) {
+                        sprt.h = partH;
                     } else {
-                        s.h = h - j;
+                        sprt.h = h - j;
                     }
-                    d = (SPRT *)(gGimmickPrims + gGimmickPrimUsed);
-                    *d = s;
-                    AddPrim(&gOtLiftFront[gDrawBufferIndex], d);
-                    gGimmickPrimUsed += 5;
-                    s.v0 = vb;
+                    prim = (SPRT *)(gGimmickPrims + gGimmickPrimUsed);
+                    *prim = sprt;
+                    AddPrim(&gOtLiftFront[gDrawBufferIndex], prim);
+                    gGimmickPrimUsed += GIMMICK_PRIM_SIZE(SPRT);
+                    sprt.v0 = baseV;
                 }
-                s.u0 = ub;
+                sprt.u0 = baseU;
             }
         }
-        d = (SPRT *)(gGimmickPrims + gGimmickPrimUsed);
-        SetDrawMode(d, 0, 0, GetTPage(1, 0, 0x200, 0x100), 0);
-        AddPrim(&gOtLiftFront[gDrawBufferIndex], d);
-        gGimmickPrimUsed += 3;
+        prim = (SPRT *)(gGimmickPrims + gGimmickPrimUsed);
+        SetDrawMode((DR_MODE *)prim, 0, 0, GetTPage(1, 0, 0x200, 0x100), NULL);
+        AddPrim(&gOtLiftFront[gDrawBufferIndex], prim);
+        gGimmickPrimUsed += GIMMICK_PRIM_SIZE(DR_MODE);
     }
 }
 
-/* Shaded side walls of a water block: up to four quads between the front face
- * and its 56/64 projection. ox/oy hold the camera origin, sx/sy the screen
- * origin. oy is reused as the texture offset of the vertical walls: the target
- * keeps both values in a3, and a separate variable gets another register. That
- * the original reused this variable is inferred from that. */
-void LiftDrawSides(short x, short y, short w, short h, int flags)
-{
-    POLY_FT4 p;
-    POLY_FT4 *q;
-    short c;
-    short nl;
-    short nr;
-    short nt;
-    short nb;
-    short fl;
-    short fr;
-    short ft;
-    short fb;
-    short ox;
-    short oy;
-    short sx, sy;
+/* Draws the sides of a lift block between the front face and its smaller image at the back: only those that face
+   the centre of the screen, each with the grey level of its direction. x, y, w, h: front face in the map.
+   (centerY is used again as the texture position of the left and right side: needed for matching.) */
+void LiftDrawSides(short x, short y, short w, short h, int surface) {
+    POLY_FT4 poly;
+    POLY_FT4 *prim;
+    short palette;
+    short left;
+    short right;
+    short top;
+    short bottom;
+    short backLeft;
+    short backRight;
+    short backTop;
+    short backBottom;
+    short centerX;
+    short centerY;
+    short screenX, screenY;
 
-    c = 0xE;
-    if (flags & 1) {
-        c = 0xD;
+    palette = 0xE;
+    if (surface & 1) {
+        palette = 0xD;
     }
-    SetPolyFT4(&p);
-    SetShadeTex(&p, 0);
-    SetSemiTrans(&p, 0);
-    p.clut = GetClut(c << 4, 0x1E2);
-    p.tpage = GetTPage(0, 0, 0x200, 0);
-    ox = gCameraCenterX[0];
-    oy = gCameraCenterY[0];
-    sx = gCameraCenterX[0] - 0xA0;
-    sy = gCameraCenterY[0] - 0x70;
-    nl = x - sx;
-    nr = x + w - sx;
-    nt = y - sy;
-    nb = y + h - sy;
-    fl = (x - ox) * 56 / 64 + 0xA0;
-    fr = (x + w - ox) * 56 / 64 + 0xA0;
-    ft = (y - oy) * 56 / 64 + 0x70;
-    fb = (y + h - oy) * 56 / 64 + 0x70;
-    p.u0 = 0;
-    p.v0 = 0x40;
-    p.u1 = w - 1;
-    p.v1 = 0x40;
-    p.u2 = 0;
-    p.v2 = 0x4F;
-    p.u3 = w - 1;
-    p.v3 = 0x4F;
-    if (nt >= 0x70 && (unsigned)(gGimmickPrimUsed + 10) < 0x601) {
-        p.r0 = 0x9D;
-        p.g0 = 0x9D;
-        p.b0 = 0x9D;
-        p.x0 = nl;
-        p.y0 = nt;
-        p.x1 = nr;
-        p.y1 = nt;
-        p.x2 = fl;
-        p.y2 = ft;
-        p.x3 = fr;
-        p.y3 = ft;
-        q = (POLY_FT4 *)(gGimmickPrims + gGimmickPrimUsed);
-        *q = p;
-        AddPrim(&gOtLiftSides[gDrawBufferIndex], q);
-        gGimmickPrimUsed += 10;
+    SetPolyFT4(&poly);
+    SetShadeTex(&poly, 0);
+    SetSemiTrans(&poly, 0);
+    poly.clut = GetClut(palette * 16, MAP_CLUT_Y);
+    poly.tpage = GetTPage(0, 0, 0x200, 0);
+    centerX = gCameraCenterX[0];
+    centerY = gCameraCenterY[0];
+    screenX = gCameraCenterX[0] - SCREEN_WIDTH / 2;
+    screenY = gCameraCenterY[0] - SCREEN_HEIGHT / 2;
+    left = x - screenX;
+    right = x + w - screenX;
+    top = y - screenY;
+    bottom = y + h - screenY;
+    backLeft = LIFT_BACK_SCALE(x - centerX) + SCREEN_WIDTH / 2;
+    backRight = LIFT_BACK_SCALE(x + w - centerX) + SCREEN_WIDTH / 2;
+    backTop = LIFT_BACK_SCALE(y - centerY) + SCREEN_HEIGHT / 2;
+    backBottom = LIFT_BACK_SCALE(y + h - centerY) + SCREEN_HEIGHT / 2;
+    poly.u0 = 0;
+    poly.v0 = 0x40;
+    poly.u1 = w - 1;
+    poly.v1 = 0x40;
+    poly.u2 = 0;
+    poly.v2 = 0x4F;
+    poly.u3 = w - 1;
+    poly.v3 = 0x4F;
+    if (top >= SCREEN_HEIGHT / 2 && gGimmickPrimUsed + GIMMICK_PRIM_SIZE(POLY_FT4) <= GIMMICK_PRIM_WORDS) {
+        poly.r0 = SHADE_FACE_UP;
+        poly.g0 = SHADE_FACE_UP;
+        poly.b0 = SHADE_FACE_UP;
+        poly.x0 = left;
+        poly.y0 = top;
+        poly.x1 = right;
+        poly.y1 = top;
+        poly.x2 = backLeft;
+        poly.y2 = backTop;
+        poly.x3 = backRight;
+        poly.y3 = backTop;
+        prim = (POLY_FT4 *)(gGimmickPrims + gGimmickPrimUsed);
+        *prim = poly;
+        AddPrim(&gOtLiftSides[gDrawBufferIndex], prim);
+        gGimmickPrimUsed += GIMMICK_PRIM_SIZE(POLY_FT4);
     }
-    if (nb < 0x71 && (unsigned)(gGimmickPrimUsed + 10) < 0x601) {
-        p.r0 = 0x40;
-        p.g0 = 0x40;
-        p.b0 = 0x40;
-        p.x0 = nr;
-        p.y0 = nb;
-        p.x1 = nl;
-        p.y1 = nb;
-        p.x2 = fr;
-        p.y2 = fb;
-        p.x3 = fl;
-        p.y3 = fb;
-        q = (POLY_FT4 *)(gGimmickPrims + gGimmickPrimUsed);
-        *q = p;
-        AddPrim(&gOtLiftSides[gDrawBufferIndex], q);
-        gGimmickPrimUsed += 10;
+    if (bottom <= SCREEN_HEIGHT / 2 && gGimmickPrimUsed + GIMMICK_PRIM_SIZE(POLY_FT4) <= GIMMICK_PRIM_WORDS) {
+        poly.r0 = SHADE_FACE_AWAY;
+        poly.g0 = SHADE_FACE_AWAY;
+        poly.b0 = SHADE_FACE_AWAY;
+        poly.x0 = right;
+        poly.y0 = bottom;
+        poly.x1 = left;
+        poly.y1 = bottom;
+        poly.x2 = backRight;
+        poly.y2 = backBottom;
+        poly.x3 = backLeft;
+        poly.y3 = backBottom;
+        prim = (POLY_FT4 *)(gGimmickPrims + gGimmickPrimUsed);
+        *prim = poly;
+        AddPrim(&gOtLiftSides[gDrawBufferIndex], prim);
+        gGimmickPrimUsed += GIMMICK_PRIM_SIZE(POLY_FT4);
     }
-    oy = y & 0xF;           /* now the texture offset */
-    p.u0 = oy;
-    p.v0 = 0x40;
-    p.u1 = oy + h - 1;
-    p.v1 = 0x40;
-    p.u2 = oy;
-    p.v2 = 0x4F;
-    p.u3 = oy + h - 1;
-    p.v3 = 0x4F;
-    if (nl >= 0xA0 && (unsigned)(gGimmickPrimUsed + 10) < 0x601) {
-        p.r0 = 0x6E;
-        p.g0 = 0x6E;
-        p.b0 = 0x6E;
-        p.x0 = nl;
-        p.y0 = nt;
-        p.x1 = nl;
-        p.y1 = nb;
-        p.x2 = fl;
-        p.y2 = ft;
-        p.x3 = fl;
-        p.y3 = fb;
-        q = (POLY_FT4 *)(gGimmickPrims + gGimmickPrimUsed);
-        *q = p;
-        AddPrim(&gOtLiftSides[gDrawBufferIndex], q);
-        gGimmickPrimUsed += 10;
+    centerY = y & 0xF; /* now the texture position */
+    poly.u0 = centerY;
+    poly.v0 = 0x40;
+    poly.u1 = centerY + h - 1;
+    poly.v1 = 0x40;
+    poly.u2 = centerY;
+    poly.v2 = 0x4F;
+    poly.u3 = centerY + h - 1;
+    poly.v3 = 0x4F;
+    if (left >= SCREEN_WIDTH / 2 && gGimmickPrimUsed + GIMMICK_PRIM_SIZE(POLY_FT4) <= GIMMICK_PRIM_WORDS) {
+        poly.r0 = SHADE_FACE_LEFT;
+        poly.g0 = SHADE_FACE_LEFT;
+        poly.b0 = SHADE_FACE_LEFT;
+        poly.x0 = left;
+        poly.y0 = top;
+        poly.x1 = left;
+        poly.y1 = bottom;
+        poly.x2 = backLeft;
+        poly.y2 = backTop;
+        poly.x3 = backLeft;
+        poly.y3 = backBottom;
+        prim = (POLY_FT4 *)(gGimmickPrims + gGimmickPrimUsed);
+        *prim = poly;
+        AddPrim(&gOtLiftSides[gDrawBufferIndex], prim);
+        gGimmickPrimUsed += GIMMICK_PRIM_SIZE(POLY_FT4);
     }
-    if (nr < 0xA1 && (unsigned)(gGimmickPrimUsed + 10) < 0x601) {
-        p.r0 = 0x40;
-        p.g0 = 0x40;
-        p.b0 = 0x40;
-        p.x0 = nr;
-        p.y0 = nb;
-        p.x1 = nr;
-        p.y1 = nt;
-        p.x2 = fr;
-        p.y2 = fb;
-        p.x3 = fr;
-        p.y3 = ft;
-        q = (POLY_FT4 *)(gGimmickPrims + gGimmickPrimUsed);
-        *q = p;
-        AddPrim(&gOtLiftSides[gDrawBufferIndex], q);
-        gGimmickPrimUsed += 10;
+    if (right <= SCREEN_WIDTH / 2 && gGimmickPrimUsed + GIMMICK_PRIM_SIZE(POLY_FT4) <= GIMMICK_PRIM_WORDS) {
+        poly.r0 = SHADE_FACE_AWAY;
+        poly.g0 = SHADE_FACE_AWAY;
+        poly.b0 = SHADE_FACE_AWAY;
+        poly.x0 = right;
+        poly.y0 = bottom;
+        poly.x1 = right;
+        poly.y1 = top;
+        poly.x2 = backRight;
+        poly.y2 = backBottom;
+        poly.x3 = backRight;
+        poly.y3 = backTop;
+        prim = (POLY_FT4 *)(gGimmickPrims + gGimmickPrimUsed);
+        *prim = poly;
+        AddPrim(&gOtLiftSides[gDrawBufferIndex], prim);
+        gGimmickPrimUsed += GIMMICK_PRIM_SIZE(POLY_FT4);
     }
 }
 
-/* Water-surface strip: three 16px quads, alternating near/far edges. */
-void LiftDrawSpikes(short x, short y, short w, short k)
-{
-    POLY_FT4 p;
-    POLY_FT4 *q;
+/* Draws the spikes on the top of a lift block: three pictures of 16 pixels that run zigzag between the front and
+   the back edge. y: top of the block, height: visible rows from the tips on. */
+void LiftDrawSpikes(short x, short y, short w, short height) {
+    POLY_FT4 poly;
+    POLY_FT4 *prim;
     short i;
-    short y0;
-    short y1;
-    short sx;
-    short sy;
-    short fx;
-    short fy;
-    short xr;
-    short xx;
-    short ax0, ay0, ax1, ay1, ax2, ay2, ax3, ay3;
+    short top;
+    short bottom;
+    short frontCenterX;
+    short frontCenterY;
+    short centerX;
+    short centerY;
+    short right;
+    short left;
+    short x0, y0, x1, y1, x2, y2, x3, y3;
 
-    if (k < 0) {
+    if (height < 0) {
         return;
     }
-    if (k > 16) {
-        k = 16;
+    if (height > SPIKE_HEIGHT) {
+        height = SPIKE_HEIGHT;
     }
-    SetPolyFT4(&p);
-    SetShadeTex(&p, 1);
-    SetSemiTrans(&p, 0);
-    p.clut = GetClut(0x70, 0x1E2);
-    p.tpage = GetTPage(0, 0, 0x200, 0);
-    y0 = y - 0x10;
-    y1 = y0 + k;
-    p.u0 = 0;
-    p.v0 = 0x50;
-    p.u1 = 0xF;
-    p.v1 = 0x50;
-    p.u2 = 0;
-    p.v2 = k + 0x4F;
-    p.u3 = 0xF;
-    p.v3 = k + 0x4F;
-    sx = gCameraCenterX[0];
-    fx = gCameraCenterX[0];
-    sy = gCameraCenterY[0];
-    fy = gCameraCenterY[0];
-    for (xx = x, i = 0; i < 3; i++, xx += 16) {
-        xr = xx + 16;
-        if ((unsigned)(gGimmickPrimUsed + 10) < 0x601) {
+    SetPolyFT4(&poly);
+    SetShadeTex(&poly, 1);
+    SetSemiTrans(&poly, 0);
+    poly.clut = GetClut(7 * 16, MAP_CLUT_Y);
+    poly.tpage = GetTPage(0, 0, 0x200, 0);
+    top = y - SPIKE_HEIGHT;
+    bottom = top + height;
+    poly.u0 = 0;
+    poly.v0 = 0x50;
+    poly.u1 = 0xF;
+    poly.v1 = 0x50;
+    poly.u2 = 0;
+    poly.v2 = height + 0x4F;
+    poly.u3 = 0xF;
+    poly.v3 = height + 0x4F;
+    frontCenterX = gCameraCenterX[0];
+    centerX = gCameraCenterX[0];
+    frontCenterY = gCameraCenterY[0];
+    centerY = gCameraCenterY[0];
+    for (left = x, i = 0; i < 3; i++, left += 16) {
+        right = left + 16;
+        if (gGimmickPrimUsed + GIMMICK_PRIM_SIZE(POLY_FT4) <= GIMMICK_PRIM_WORDS) {
             if (i & 1) {
-                ax0 = ax2 = (xx - fx) * 56 / 64 + 0xA0;
-                ay0 = (y0 - fy) * 56 / 64 + 0x70;
-                ay2 = (y1 - fy) * 56 / 64 + 0x70;
-                ax1 = ax3 = xr - (short)(sx - 0xA0);
-                ay1 = y0 - (short)(sy - 0x70);
-                ay3 = y1 - (short)(sy - 0x70);
+                x0 = x2 = LIFT_BACK_SCALE(left - centerX) + SCREEN_WIDTH / 2;
+                y0 = LIFT_BACK_SCALE(top - centerY) + SCREEN_HEIGHT / 2;
+                y2 = LIFT_BACK_SCALE(bottom - centerY) + SCREEN_HEIGHT / 2;
+                x1 = x3 = right - (short)(frontCenterX - SCREEN_WIDTH / 2);
+                y1 = top - (short)(frontCenterY - SCREEN_HEIGHT / 2);
+                y3 = bottom - (short)(frontCenterY - SCREEN_HEIGHT / 2);
             } else {
-                ax0 = ax2 = xx - (short)(sx - 0xA0);
-                ay0 = y0 - (short)(sy - 0x70);
-                ay2 = y1 - (short)(sy - 0x70);
-                ax1 = ax3 = (xr - fx) * 56 / 64 + 0xA0;
-                ay1 = (y0 - fy) * 56 / 64 + 0x70;
-                ay3 = (y1 - fy) * 56 / 64 + 0x70;
+                x0 = x2 = left - (short)(frontCenterX - SCREEN_WIDTH / 2);
+                y0 = top - (short)(frontCenterY - SCREEN_HEIGHT / 2);
+                y2 = bottom - (short)(frontCenterY - SCREEN_HEIGHT / 2);
+                x1 = x3 = LIFT_BACK_SCALE(right - centerX) + SCREEN_WIDTH / 2;
+                y1 = LIFT_BACK_SCALE(top - centerY) + SCREEN_HEIGHT / 2;
+                y3 = LIFT_BACK_SCALE(bottom - centerY) + SCREEN_HEIGHT / 2;
             }
-            p.x0 = ax0;
-            p.y0 = ay0;
-            p.x1 = ax1;
-            p.y1 = ay1;
-            p.x2 = ax2;
-            p.y2 = ay2;
-            p.x3 = ax3;
-            p.y3 = ay3;
-            q = (POLY_FT4 *)(gGimmickPrims + gGimmickPrimUsed);
-            *q = p;
-            AddPrim(&gOtLiftSpikes[gDrawBufferIndex], q);
-            gGimmickPrimUsed += 10;
+            poly.x0 = x0;
+            poly.y0 = y0;
+            poly.x1 = x1;
+            poly.y1 = y1;
+            poly.x2 = x2;
+            poly.y2 = y2;
+            poly.x3 = x3;
+            poly.y3 = y3;
+            prim = (POLY_FT4 *)(gGimmickPrims + gGimmickPrimUsed);
+            *prim = poly;
+            AddPrim(&gOtLiftSpikes[gDrawBufferIndex], prim);
+            gGimmickPrimUsed += GIMMICK_PRIM_SIZE(POLY_FT4);
         }
     }
 }
 
-void LiftDrawClipped(short x, short y, short top, short hgt, short idx, short arg)
-{
-    short n;
+/* Draws a lift block at the map position (x, y), cut off at the ends of its shaft (in pixels). surface: number of
+   the lift; spikes when its flag TILE_ATTR_SPIKES is set. */
+void LiftDrawClipped(short x, short y, short shaftTop, short shaftHeight, short spriteIndex, short surface) {
+    short height;
     short w;
-    short yy;
-    short k;
-    short dy;
+    short visibleY;
+    short spikeHeight;
+    short firstRow;
 
-    n = gSpriteDefs[idx].h;
-    w = ((unsigned short)gSpriteDefs[idx].w);
-    yy = y;
-    if (y < top) {
-        n -= top - y;
-        yy = top;
+    height = gSpriteDefs[spriteIndex].h;
+    w = gSpriteDefs[spriteIndex].w;
+    visibleY = y;
+    if (y < shaftTop) {
+        height -= shaftTop - y;
+        visibleY = shaftTop;
     }
-    if (yy + n > top + hgt) {
-        n = top + hgt - yy;
+    if (visibleY + height > shaftTop + shaftHeight) {
+        height = shaftTop + shaftHeight - visibleY;
     }
-    dy = yy - y;
-    if (n > 0) {
-        LiftDrawFrontSprite(x - (short)(gCameraCenterX[0] - 0xA0), yy - (short)(gCameraCenterY[0] - 0x70) - dy, idx,
-                      dy, n, arg);
-        LiftDrawFrontWall(x, yy, w, n, arg);
-        LiftDrawSides(x, yy, w, n, arg);
+    firstRow = visibleY - y;
+    if (height > 0) {
+        LiftDrawFrontSprite(x - (short)(gCameraCenterX[0] - SCREEN_WIDTH / 2),
+                            visibleY - (short)(gCameraCenterY[0] - SCREEN_HEIGHT / 2) - firstRow, spriteIndex, firstRow,
+                            height, surface);
+        LiftDrawFrontWall(x, visibleY, w, height, surface);
+        LiftDrawSides(x, visibleY, w, height, surface);
     }
-    if (gTileAttrFlags[arg] & 4) {
-        if (yy == y) {
-            k = (short)(top + hgt + 0x10) - yy;
-            if (k > 0) {
-                LiftDrawSpikes(x, yy, w, k);
+    if (gTileAttrFlags[surface] & TILE_ATTR_SPIKES) {
+        if (visibleY == y) {
+            spikeHeight = (short)(shaftTop + shaftHeight + SPIKE_HEIGHT) - visibleY;
+            if (spikeHeight > 0) {
+                LiftDrawSpikes(x, visibleY, w, spikeHeight);
             }
         }
     }
 }
 
-/* Rotating 16-slat cylinder: each visible slat is drawn as h-tall strips of
- * the 96x80 water texture, shaded by its normal. */
-void PistonDrawBody(short x, short y, short h, short v, short ang, short flags)
-{
-    POLY_FT4 p;
-    POLY_FT4 *q;
-    short vo;
-    short ub;
-    short vb;
-    short c;
-    short cx;
-    short cy;
-    short i;
-    short a;
-    short xa;
-    short xb;
-    short z1;
-    short z2;
+#define PISTON_RADIUS (PISTON_WIDTH / 2)
+#define PISTON_SLATS 16
+#define PISTON_SLAT_ANGLE (ANGLE_FULL / PISTON_SLATS)
+#define PISTON_SLAT_WIDTH 12   /* in the texture: 8 slats for one picture */
+#define PISTON_AXIS_SCALE 0x3C0 /* 60/64, 0x400 = 1; the nearest and farthest points have 64/64 and 56/64 */
+
+/* Draws the cylinder of a piston, a prism with PISTON_SLATS sides, with the wall texture. (x, y): upper left corner
+   in the map, v: row of the texture at the top, angle: rotation, surface: bit 0 selects the picture. */
+void PistonDrawBody(short x, short y, short height, short v, short angle, short surface) {
+    POLY_FT4 poly;
+    POLY_FT4 *prim;
+    short startV;
+    short baseU;
+    short baseV;
+    short clutRow;
+    short centerX;
+    short centerY;
+    short slat;
+    short slatAngle;
+    short mapX0;
+    short mapX1;
+    short scale0;
+    short scale1;
     short x1;
     short x3;
     short x0;
     short x2;
-    short depth;
-    short s;
-    short nx;
-    short ny;
-    short col;
-    short ucol;
-    short vt;
+    short otIndex;
+    short light;
+    short normalX;
+    short normalZ;
+    short shade;
+    short slatU;
+    short partV;
     short row;
     short j;
-    short rh;
-    short yy;
+    short partH;
+    short partY;
     short y0;
     short y1;
     short y2;
     short y3;
     short u;
 
-    if (flags & 1) {
-        ub = 0x60;
-        vb = 0;
-        c = 0xD;
+    if (surface & 1) {
+        baseU = WALL_TILE_WIDTH;
+        baseV = 0;
+        clutRow = WALL_CLUT_ROW_ODD;
     } else {
-        ub = 0;
-        vb = 0;
-        c = 0xE;
+        baseU = 0;
+        baseV = 0;
+        clutRow = WALL_CLUT_ROW_EVEN;
     }
-    SetPolyFT4(&p);
-    SetShadeTex(&p, 0);
-    SetSemiTrans(&p, 0);
-    p.clut = GetClut(0, c + 0x1E2);
-    p.tpage = GetTPage(1, 0, 0x200, 0x100);
-    cx = gCameraCenterX[0];
-    cy = gCameraCenterY[0];
-    vo = v;
-    x += 0x18;
-    while ((unsigned short)v >= 0x50) {
+    SetPolyFT4(&poly);
+    SetShadeTex(&poly, 0);
+    SetSemiTrans(&poly, 0);
+    poly.clut = GetClut(0, clutRow + MAP_CLUT_Y);
+    poly.tpage = GetTPage(1, 0, 0x200, 0x100);
+    centerX = gCameraCenterX[0];
+    centerY = gCameraCenterY[0];
+    startV = v;
+    x += PISTON_RADIUS;
+    while ((u_short)v >= WALL_TILE_HEIGHT) {
         if (v >= 0) {
-            v %= 0x50;
+            v %= WALL_TILE_HEIGHT;
         } else {
-            v += 0x50;
+            v += WALL_TILE_HEIGHT;
         }
     }
-    for (i = 0; i < 16; i++) {
-        a = ang + i * 64;
-        xa = x + kSinTable[(a - 0x100) & 0x3FF] * 24 / 1024;
-        z1 = (kSinTable[a & 0x3FF] >> 4) + 0x3C0;
-        xb = x + kSinTable[(a - 0xC0) & 0x3FF] * 24 / 1024;
-        z2 = (kSinTable[(a + 0x40) & 0x3FF] >> 4) + 0x3C0;
-        x0 = x2 = ((xa - cx) * z1 >> 10) + 0xA0;
-        x1 = x3 = ((xb - cx) * z2 >> 10) + 0xA0;
-        depth = ((z1 + z2) >> 6) + 3;
+    for (slat = 0; slat < PISTON_SLATS; slat++) {
+        slatAngle = angle + slat * PISTON_SLAT_ANGLE;
+        mapX0 = x + kSinTable[(slatAngle - ANGLE_QUARTER) & ANGLE_MASK] * PISTON_RADIUS / 1024;
+        scale0 = (kSinTable[slatAngle & ANGLE_MASK] >> 4) + PISTON_AXIS_SCALE;
+        mapX1 = x + kSinTable[(slatAngle - ANGLE_QUARTER + PISTON_SLAT_ANGLE) & ANGLE_MASK] * PISTON_RADIUS / 1024;
+        scale1 = (kSinTable[(slatAngle + PISTON_SLAT_ANGLE) & ANGLE_MASK] >> 4) + PISTON_AXIS_SCALE;
+        x0 = x2 = ((mapX0 - centerX) * scale0 >> 10) + SCREEN_WIDTH / 2;
+        x1 = x3 = ((mapX1 - centerX) * scale1 >> 10) + SCREEN_WIDTH / 2;
+        otIndex = ((scale0 + scale1) >> 6) + 3;
         if (x0 < x1) {
-            nx = kSinTable[(a - 0xE0) & 0x3FF];
-            ny = -kSinTable[(a + 0x20) & 0x3FF];
-            s = -(nx * 373 + ny * 592) / 1024;
-            if (s < 0) {
-                s = 0;
+            normalX = kSinTable[(slatAngle - ANGLE_QUARTER + PISTON_SLAT_ANGLE / 2) & ANGLE_MASK];
+            normalZ = -kSinTable[(slatAngle + PISTON_SLAT_ANGLE / 2) & ANGLE_MASK];
+            light = -(normalX * LIGHT_X + normalZ * LIGHT_Z) / 1024;
+            if (light < 0) {
+                light = 0;
             }
-            col = s / 8 + 0x40;
-            p.r0 = col;
-            p.g0 = col;
-            p.b0 = col;
-            ucol = (i & 7) * 12;
-            vt = v;
-            if (gWallPatternMode == 2 && (i & 8)) {
-                vt += 0x28;
-                while (vt >= 0x50) {
-                    vt -= 0x50;
+            shade = light / 8 + LIGHT_AMBIENT;
+            poly.r0 = shade;
+            poly.g0 = shade;
+            poly.b0 = shade;
+            slatU = (slat & 7) * PISTON_SLAT_WIDTH;
+            partV = v;
+            if (gWallPatternMode == WALL_PATTERN_COLUMN_SHIFT && (slat & 8)) {
+                partV += WALL_TILE_HEIGHT / 2;
+                while (partV >= WALL_TILE_HEIGHT) {
+                    partV -= WALL_TILE_HEIGHT;
                 }
             }
-            if (vo >= 0) {
-                row = vo / 80;
+            if (startV >= 0) {
+                row = startV / WALL_TILE_HEIGHT;
             } else {
-                row = (vo - 0x4F) / 80;
+                row = (startV - (WALL_TILE_HEIGHT - 1)) / WALL_TILE_HEIGHT;
             }
-            for (j = 0; j < h; j += rh, vt = 0) {
-                rh = 0x50 - vt;
-                if (j + rh > h) {
-                    rh = h - j;
+            for (j = 0; j < height; j += partH, partV = 0) {
+                partH = WALL_TILE_HEIGHT - partV;
+                if (j + partH > height) {
+                    partH = height - j;
                 }
-                yy = y + j;
-                y0 = ((yy - cy) * z1 >> 10) + 0x70;
-                y1 = ((yy - cy) * z2 >> 10) + 0x70;
-                y2 = ((yy + rh - cy) * z1 >> 10) + 0x70;
-                y3 = ((yy + rh - cy) * z2 >> 10) + 0x70;
-                if ((unsigned)(gGimmickPrimUsed + 10) >= 0x601) {
+                partY = y + j;
+                y0 = ((partY - centerY) * scale0 >> 10) + SCREEN_HEIGHT / 2;
+                y1 = ((partY - centerY) * scale1 >> 10) + SCREEN_HEIGHT / 2;
+                y2 = ((partY + partH - centerY) * scale0 >> 10) + SCREEN_HEIGHT / 2;
+                y3 = ((partY + partH - centerY) * scale1 >> 10) + SCREEN_HEIGHT / 2;
+                if (gGimmickPrimUsed + GIMMICK_PRIM_SIZE(POLY_FT4) > GIMMICK_PRIM_WORDS) {
                     break;
                 }
-                p.x0 = x0;
-                p.y0 = y0;
-                p.x1 = x1;
-                p.y1 = y1;
-                p.x2 = x2;
-                p.y2 = y2;
-                p.x3 = x3;
-                p.y3 = y3;
-                if (gWallPatternMode == 1 && (row & 1)) {
-                    u = ucol + 0x30;
-                    while (u >= 0x60) {
-                        u -= 0x60;
+                poly.x0 = x0;
+                poly.y0 = y0;
+                poly.x1 = x1;
+                poly.y1 = y1;
+                poly.x2 = x2;
+                poly.y2 = y2;
+                poly.x3 = x3;
+                poly.y3 = y3;
+                if (gWallPatternMode == WALL_PATTERN_ROW_SHIFT && (row & 1)) {
+                    u = slatU + WALL_TILE_WIDTH / 2;
+                    while (u >= WALL_TILE_WIDTH) {
+                        u -= WALL_TILE_WIDTH;
                     }
                 } else {
-                    u = ucol;
+                    u = slatU;
                 }
-                p.u0 = ub + u;
-                p.v0 = vb + vt;
-                p.u1 = ub + u + 0xB;
-                p.v1 = vb + vt;
-                p.u2 = ub + u;
-                p.v2 = vb + vt + rh - 1;
-                p.u3 = ub + u + 0xB;
-                p.v3 = vb + vt + rh - 1;
-                q = (POLY_FT4 *)(gGimmickPrims + gGimmickPrimUsed);
-                *q = p;
+                poly.u0 = baseU + u;
+                poly.v0 = baseV + partV;
+                poly.u1 = baseU + u + PISTON_SLAT_WIDTH - 1;
+                poly.v1 = baseV + partV;
+                poly.u2 = baseU + u;
+                poly.v2 = baseV + partV + partH - 1;
+                poly.u3 = baseU + u + PISTON_SLAT_WIDTH - 1;
+                poly.v3 = baseV + partV + partH - 1;
+                prim = (POLY_FT4 *)(gGimmickPrims + gGimmickPrimUsed);
+                *prim = poly;
                 row++;
-                AddPrim(&gOrderingTables[gDrawBufferIndex].ot[depth], q);
-                gGimmickPrimUsed += 10;
+                AddPrim(&gOrderingTables[gDrawBufferIndex].ot[otIndex], prim);
+                gGimmickPrimUsed += GIMMICK_PRIM_SIZE(POLY_FT4);
             }
         }
     }
 }
 
-/* ang is an int; only the cos index narrows it to short. With a short ang the
- * s-registers of x/ang/sx rotate (found with decomp-permuter). */
-void PistonDrawCap(short x, short y, int ang, short idx, short shade)
-{
-    POLY_FT4 p;
-    POLY_FT4 *q;
+/* Draws the round end of a piston. The corners on the screen do not turn: the rotation is in the texture
+   coordinates. shade: grey level. (angle is an int that only the cosine narrows: needed for
+   matching.) */
+void PistonDrawCap(short x, short y, int angle, short spriteIndex, short shade) {
+    POLY_FT4 poly;
+    POLY_FT4 *prim;
     short x0, x1, x2, x3;
     short y0, y2;
-    short sx;
-    short sy;
-    SpriteDef *d;
-    short s;
-    short ny;
-    short c;
-    short cu;
-    short cv;
+    short centerX;
+    short centerY;
+    SpriteDef *sprite;
+    short sine;
+    short cosine;
+    short centerU;
+    short centerV;
 
-    if ((unsigned)(gGimmickPrimUsed + 10) < 0x601) {
-        sx = gCameraCenterX[0];
-        sy = gCameraCenterY[0];
-        SetPolyFT4(&p);
-        SetShadeTex(&p, 0);
-        SetSemiTrans(&p, 0);
-        d = (SpriteDef *)&gSpriteDefs[idx];
-        p.r0 = shade;
-        p.g0 = shade;
-        p.b0 = shade;
-        p.clut = ((short)d->clut);
-        p.tpage = d->tpage;
-        cu = d->u + d->w / 2;
-        cv = d->v + d->h / 2;
-        s = kSinTable[ang & 0x3FF] / 32;
-        c = kSinTable[((short)ang + 0x100) & 0x3FF] / 32;
-        p.u0 = cu - s;
-        p.v0 = cv - c;
-        p.u1 = cu + c;
-        p.v1 = cv - s;
-        p.u2 = cu - c;
-        p.v2 = cv + s;
-        p.u3 = cu + s;
-        p.v3 = cv + c;
-        x0 = x - sx + 0xA0;
-        x1 = x - sx + 0xCE;
-        x2 = (x - sx) * 58 / 64 + 0xA0;
-        x3 = (x + 0x2E - sx) * 58 / 64 + 0xA0;
-        y0 = y - sy + 0x70;
-        y2 = (y - sy) * 58 / 64 + 0x70;
-        p.y1 = p.y0 = y0;
-        p.y3 = p.y2 = y2;
-        p.x0 = x0;
-        p.x1 = x1;
-        p.x2 = x2;
-        p.x3 = x3;
-        q = (POLY_FT4 *)(gGimmickPrims + gGimmickPrimUsed);
-        *q = p;
-        AddPrim(&gOtGimmickCaps[gDrawBufferIndex], q);
-        gGimmickPrimUsed += 10;
+    if (gGimmickPrimUsed + GIMMICK_PRIM_SIZE(POLY_FT4) <= GIMMICK_PRIM_WORDS) {
+        centerX = gCameraCenterX[0];
+        centerY = gCameraCenterY[0];
+        SetPolyFT4(&poly);
+        SetShadeTex(&poly, 0);
+        SetSemiTrans(&poly, 0);
+        sprite = &gSpriteDefs[spriteIndex];
+        poly.r0 = shade;
+        poly.g0 = shade;
+        poly.b0 = shade;
+        poly.clut = sprite->clut;
+        poly.tpage = sprite->tpage;
+        centerU = sprite->u + sprite->w / 2;
+        centerV = sprite->v + sprite->h / 2;
+        sine = kSinTable[angle & ANGLE_MASK] / 32;
+        cosine = kSinTable[((short)angle + ANGLE_QUARTER) & ANGLE_MASK] / 32;
+        poly.u0 = centerU - sine;
+        poly.v0 = centerV - cosine;
+        poly.u1 = centerU + cosine;
+        poly.v1 = centerV - sine;
+        poly.u2 = centerU - cosine;
+        poly.v2 = centerV + sine;
+        poly.u3 = centerU + sine;
+        poly.v3 = centerV + cosine;
+        x0 = x - centerX + SCREEN_WIDTH / 2;
+        x1 = x - centerX + PISTON_WIDTH - 2 + SCREEN_WIDTH / 2;
+        x2 = CAP_BACK_SCALE(x - centerX) + SCREEN_WIDTH / 2;
+        x3 = CAP_BACK_SCALE(x + PISTON_WIDTH - 2 - centerX) + SCREEN_WIDTH / 2;
+        y0 = y - centerY + SCREEN_HEIGHT / 2;
+        y2 = CAP_BACK_SCALE(y - centerY) + SCREEN_HEIGHT / 2;
+        poly.y1 = poly.y0 = y0;
+        poly.y3 = poly.y2 = y2;
+        poly.x0 = x0;
+        poly.x1 = x1;
+        poly.x2 = x2;
+        poly.x3 = x3;
+        prim = (POLY_FT4 *)(gGimmickPrims + gGimmickPrimUsed);
+        *prim = poly;
+        AddPrim(&gOtGimmickCaps[gDrawBufferIndex], prim);
+        gGimmickPrimUsed += GIMMICK_PRIM_SIZE(POLY_FT4);
     }
 }

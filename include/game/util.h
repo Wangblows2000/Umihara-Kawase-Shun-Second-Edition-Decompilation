@@ -17,6 +17,8 @@ typedef struct {
 /* Angles: 0x400 = full turn, clockwise on the screen. MathAtan2: 0 = up, 0x100 = right */
 #define ANGLE_FULL 0x400
 #define ANGLE_QUARTER 0x100
+#define ANGLE_HALF 0x200
+#define ANGLE_MASK (ANGLE_FULL - 1) /* index of kSinTable for any angle */
 
 extern short kSinTable[];   /* [0x400] sine, amplitude 1024 = 1.0; cosine: index + ANGLE_QUARTER */
 extern short kHypotTable[]; /* [129] sqrt(1 + (i / 128)^2) * 256 */
@@ -54,6 +56,6 @@ void HeapFree(void *ptr);
 
 void *DataUnpack(void *src, void *dest);
 void DataUnpackFree(void *ptr);
-void *FileLoadUnpacked(char *name, void *dest);
+void *FileLoadUnpacked(const char *name, void *dest);
 
 #endif /* GAME_UTIL_H */

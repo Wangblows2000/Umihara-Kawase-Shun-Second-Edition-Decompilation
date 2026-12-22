@@ -1,3 +1,5 @@
+/* libc memcpy: copies n bytes; returns d */
+
 #include "lib.h"
 #include "psyq/memory.h"
 

@@ -1,8 +1,7 @@
+/* libsnd contmainvol.c: control change 7 (main volume) */
+
 #include "libsnd/libsnd_int.h"
 
-long _SsVmSetVol(short seq_sep_no, short vab_id, short prog, u_short vol, u_short pan);
-
-/* _SsContMainVol */
 void _SsContMainVol(short sep_no, short seq_no, char vol)
 {
     SEQ_STRUCT *score = &_ss_score[sep_no][seq_no];

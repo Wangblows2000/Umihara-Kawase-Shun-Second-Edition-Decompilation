@@ -1,74 +1,21 @@
+/* libsnd seqopen.c: SsSeqOpen */
+
 #include "libsnd/libsnd_int.h"
+#include "psyq/stdio.h"
 
-extern long _snd_openflag; /* _snd_openflag */
-
-INCLUDE_RODATA("asm/nonmatchings/lib/libsnd/seqopen", str_cant_open_seq);
-
-/* SsSeqOpen: the u_char * copy of addr (initialised after seq_no = 0) sets
-   the order of the first two insns (found with decomp-permuter) */
-typedef struct {
-    void (*noteon)();
-    void (*programchange)();
-    void (*pitchbend)();
-    void (*metaevent)();
-    void (*control[13])();
-    void (*ccentry[20])();
-} SsFCALL;
-
-extern SsFCALL _SsFCALL;
-extern char str_cant_open_seq[];   /* "Can't Open Sequence data any more\n\n" */
-int printf(char *fmt, ...); /* printf */
-short _SsInitSoundSeq(short seq_no, short vab_id, u_char *addr); /* _SsInitSoundSeq */
-void _SsNoteOn(); /* _SsNoteOn */
-void _SsSetProgramChange(); /* _SsSetProgramChange */
-void _SsGetMetaEvent(); /* _SsGetMetaEvent */
-void _SsSetPitchBend(); /* _SsSetPitchBend */
-void _SsSetControlChange(); /* _SsSetControlChange */
-void _SsContBankChange(); /* _SsContBankChange */
-void _SsContMainVol(); /* _SsContMainVol */
-void _SsContPanpot(); /* _SsContPanpot */
-void _SsContExpression(); /* _SsContExpression */
-void _SsContDamper(); /* _SsContDamper */
-void _SsContNrpn1(); /* _SsContNrpn1 */
-void _SsContNrpn2(); /* _SsContNrpn2 */
-void _SsContRpn1(); /* _SsContRpn1 */
-void _SsContRpn2(); /* _SsContRpn2 */
-void _SsContExternal(); /* _SsContExternal */
-void _SsContResetAll(); /* _SsContResetAll */
-void _SsContDataEntry(); /* _SsContDataEntry */
-void _SsSetNrpnVabAttr0(); /* _SsSetNrpnVabAttr0 */
-void _SsSetNrpnVabAttr1();
-void _SsSetNrpnVabAttr2();
-void _SsSetNrpnVabAttr3();
-void _SsSetNrpnVabAttr4();
-void _SsSetNrpnVabAttr5();
-void _SsSetNrpnVabAttr6();
-void _SsSetNrpnVabAttr7();
-void _SsSetNrpnVabAttr8();
-void _SsSetNrpnVabAttr9();
-void _SsSetNrpnVabAttr10();
-void _SsSetNrpnVabAttr11();
-void _SsSetNrpnVabAttr12();
-void _SsSetNrpnVabAttr13();
-void _SsSetNrpnVabAttr14();
-void _SsSetNrpnVabAttr15();
-void _SsSetNrpnVabAttr16();
-void _SsSetNrpnVabAttr17();
-void _SsSetNrpnVabAttr18();
-void _SsSetNrpnVabAttr19(); /* _SsSetNrpnVabAttr19 */
-
+/* Opens a sequence with the VAB vab_id and sets the functions for the events. Returns its number, or -1. */
 short SsSeqOpen(u_long *addr, short vab_id)
 {
     short seq_no = 0;
-    u_char *data = (u_char *)addr;
+    u_char *data = (u_char *)addr; /* a copy: without it the order of the code differs */
     long i;
     short ret;
 
     if (_snd_openflag == -1) {
-        printf(str_cant_open_seq);
+        printf("Can't Open Sequence data any more\n\n");
         return -1;
     }
-    for (i = 0; i < 32; i++) {
+    for (i = 0; i < SND_SEQ_MAX; i++) {
         if (!(_snd_openflag & (1 << i))) {
             seq_no = i;
             break;

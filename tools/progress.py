@@ -1,23 +1,20 @@
 #!/usr/bin/env python3
-"""Decompilation progress from the linked ELF: a function still built from
-asm carries a `<name>.NON_MATCHING` marker symbol (see include/macro.inc).
-Functions that were hand-written assembly in the original (src/lib/asm and
-BIOS_CALL stubs) are counted on their own, not as C.
+"""Progress measured on the built executable: a function counts as matching when it is compiled
+from C and its bytes in build/SLPS_025.49 equal the original. Functions that were hand-written
+assembly in the original (src/lib/**/*.s and BIOS_CALL stubs) are counted on their own, not as C.
 Writes progress.csv and prints a summary."""
 import glob
 import os
 import re
-import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GAME_END = 0x800502E0
-elf = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build", "slps_025.49.elf")
-if not os.path.exists(elf):
-    sys.exit(f"{elf} missing: run make first")
-nm = subprocess.run(["mips-linux-gnu-nm", elf], capture_output=True, text=True, check=True).stdout
-nonm = {l.split()[2][:-len(".NON_MATCHING")] for l in nm.splitlines()
-        if l.split()[-1].endswith(".NON_MATCHING")}
+LOAD = 0x80010100 - 0x800
+paths = [os.path.join(ROOT, d, "SLPS_025.49") for d in ("build", "iso")]
+if not os.path.exists(paths[0]):
+    sys.exit("build/SLPS_025.49 missing: run make first")
+built, orig = (open(p, "rb").read() for p in paths)
 hand = set()
 for f in glob.glob(os.path.join(ROOT, "src", "lib", "**", "*.s"), recursive=True):
     hand |= set(re.findall(r"^(?:glabel|dlabel) (\w+)", open(f).read(), re.M))
@@ -27,7 +24,9 @@ rows = []
 for line in open(os.path.join(ROOT, "funcs.txt")):
     n, v, s = line.split()
     v, s = int(v, 16), int(s, 16)
-    rows.append((n, v, s, "asm" if n in nonm else "handwritten" if n in hand else "matching"))
+    a = slice(v - LOAD, v - LOAD + s)
+    same = built[a] == orig[a]
+    rows.append((n, v, s, "different" if not same else "handwritten" if n in hand else "matching"))
 
 
 def stat(sel):
@@ -48,4 +47,4 @@ for label, sel in (("game", [r for r in rows if r[1] < GAME_END]),
           f"{db}/{tb} bytes ({100 * db / tb:.2f}%)")
 h = [r for r in rows if r[3] == "handwritten"]
 print(f"hand-written asm: {len(h)} functions, {sum(r[2] for r in h)} bytes; "
-      f"left: {sum(r[3] == 'asm' for r in rows)} functions")
+      f"different: {sum(r[3] == 'different' for r in rows)} functions")

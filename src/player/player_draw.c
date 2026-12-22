@@ -1,6 +1,8 @@
+/* Drawing of the player (body and arms), of the door he walks through, and loading of his graphics. */
 #include "common.h"
 #include "psyq/libgpu.h"
 #include "game/file.h"
+#include "game/gimmick.h"
 #include "game/main.h"
 #include "game/map.h"
 #include "game/player.h"
@@ -8,10 +10,11 @@
 #include "game/stage.h"
 #include "game/util.h"
 
-short gDrawBufferIndex;           /* current OT index */
-
+/* Defined here: reached through $gp */
+short gDrawBufferIndex;
 short gDoorAngle;
-
+short gDoorPixelX;
+short gDoorPixelY;
 int *gPlayerGfxFile;
 char *gPlayerBodyCels;
 char *gPlayerArmCels;
@@ -21,80 +24,84 @@ short gPlayerClutY;
 short gHookClutX;
 short gHookClutY;
 
-extern short gCameraCenterY[];
+extern short gCameraCenterY[]; /* an array only in some files, see map.h */
+int MathAtan2(); /* does not match with the short parameters and result of the definition */
 
-short gDoorPixelX;
-short gDoorPixelY;
+/* Place of the current body and arm cel in VRAM (8 bits per pixel) and in the texture page at 0x180, 0x100 */
+#define BODY_CEL_X 0x1A0
+#define BODY_CEL_U 0x40
+#define ARM_CEL_X 0x1D0
+#define ARM_CEL_U 0xA0
+#define CEL_Y 0x100
 
-/* Draws the player: picks the body/hook frames (unk20, unk22), fills both POLY_FT4 and uploads changed cels.
- * - img, the entry that describes the upload, is a whole SprEnt (12 bytes) of which only .rect is used.
- *   The only evidence for that type is the frame: the target has 16 bytes of locals and never touches
- *   the upper 8. With a plain RECT everything else matches but the frame is 0x28 instead of 0x30.
- * - The frame selection is a one-trip block left with break: without loop notes the unk5C load delay,
- *   a nop in the target, gets filled. The exact wording (do {} while (0)) is inferred.
- * - MathAtan2 has no declaration here: its real prototype (short parameters and result) does not
- *   match, so the original probably called it undeclared (inferred).
- * - angle: the whole `((f() + 0x110) >> 5) & 0x1F` is in both arms (cross-jumped), so s has two sets.
- * - u constants are literals and w is signed, otherwise 0xA0 + w is folded with +0xA0 instead of -0x60. */
+/* entries of a cel sheet, behind its header */
+#define SHEET_CELS(sheet) ((PlayerCel *)((sheet) + 8))
+
+/* Draws the player and the line: picks the arm frame (while the line is out the arms point along it), places the
+   body and arm quads and uploads the cels that changed.
+   The selection of the frame must be a block that is left with break to match. */
 void PlayerDraw(Player *o) {
-    short f;
-    short s;
+    short armFrame;
+    short s; /* used for several values, needed for the match: node, aim direction, widening, layer */
     short k;
     short dx;
     short dy;
-    short d;
+    short diff;
     short y;
     short x;
-    short sx;
+    short armX;
     short px;
     short py;
     short w;
     short h;
-    PlayerCel *e;
-    PlayerCel img;
-    int off;
+    PlayerCel *cel;
+    PlayerCel upload; /* only .rect is used; a RECT would make the stack frame smaller */
+    int offset;
 
-    if (!(o->flags & 0x8000)) {
+    if (!(o->flags & PLAYER_ACTIVE)) {
         return;
     }
-    f = o->bodyFrame;
+    armFrame = o->bodyFrame;
     do {
         if (o->doorTimer != 0 || o->deathTimer != 0) {
-            if (o->flags & 0x2000) {
-                o->aimIndex = 0x20;
+            if (o->flags & PLAYER_ON_LADDER) {
+                o->aimIndex = PLAYER_AIM_LADDER;
             }
             break;
         }
-        if ((o->stunTimer != 0 && o->stunKind != 0) || (o->flags & 0x3000)) {
-            if (o->flags & 0x2000) {
-                o->aimIndex = 0x20;
+        if ((o->stunTimer != 0 && o->stunKind != PLAYER_HIT_DAZE) ||
+            (o->flags & (PLAYER_ON_LADDER | PLAYER_ON_LEDGE))) {
+            if (o->flags & PLAYER_ON_LADDER) {
+                o->aimIndex = PLAYER_AIM_LADDER;
             }
-            if (o->flags & 0x1000) {
-                o->aimIndex = 0x21;
+            if (o->flags & PLAYER_ON_LEDGE) {
+                o->aimIndex = PLAYER_AIM_LEDGE;
             }
             break;
         }
         if (o->catchProgress != 0) {
+            /* the arms swing from the front over the head while the catch comes in */
             s = (o->catchProgress >> 5) & 0x7F;
             if (s < 4) {
                 s = 4;
             }
-            if (s > 0x10) {
-                s = 0x10;
+            if (s > 16) {
+                s = 16;
             }
             o->aimIndex = s;
-            f = s + 0x3B;
+            armFrame = s + PLAYER_FRAME_AIM;
             break;
         }
-        if (o->ropeState & 0x8000) {
-            if (!(((unsigned short)gStageFlags) & 1)) {
+        if (o->ropeState & ROPE_OUT) {
+            if (!(gStageFlags & STAGE_FLAG_FROZEN)) {
+                /* aim at the first bend of the line, or at the lure when that one is very near */
                 s = o->ropeNodeCount;
                 if (o->ropeNodeCount == 1 && o->ropeNodes[1].length < 8) {
                     s = 0;
                 }
                 dx = o->ropeNodes[s].x - o->pixelX;
                 dy = o->ropeNodes[s].y - o->pixelY;
-                if (o->flags & 1) {
+                if (o->flags & PLAYER_FACING_LEFT) {
                     dx = 1 - dx;
                 }
                 if (o->castTimer < 4) {
@@ -102,27 +109,29 @@ void PlayerDraw(Player *o) {
                 } else {
                     s = ((MathAtan2(dx, dy) + 0x110) >> 5) & 0x1F;
                 }
-                if (o->aimIndex < 0x20) {
-                    d = o->aimIndex - s;
-                    if (d & 0x10) {
-                        d = -d;
+                /* turn by at most 2 steps in a frame */
+                if (o->aimIndex < PLAYER_AIM_LADDER) {
+                    diff = o->aimIndex - s;
+                    if (diff & 0x10) {
+                        diff = -diff;
                     }
-                    if ((d & 0xF) >= 2) {
+                    if ((diff & 0xF) >= 2) {
                         s = (o->aimIndex + (((o->aimIndex - s) & 0x10) ? 2 : -2)) & 0x1F;
                     }
                 }
                 o->aimIndex = s;
-                f = s + 0x3B;
-                if ((((u16)o->reelFrames) & 4) && s < 0x20) {
+                armFrame = s + PLAYER_FRAME_AIM;
+                if ((o->reelFrames & 4) && s < PLAYER_AIM_LADDER) {
                     o->aimIndex = (s - 2) & 0x1F;
-                    f = o->aimIndex + 0x3B;
+                    armFrame = o->aimIndex + PLAYER_FRAME_AIM;
                 }
             } else {
                 s = o->aimIndex;
-                f = s + 0x3B;
+                armFrame = s + PLAYER_FRAME_AIM;
             }
-            if (!(o->flags & 0x3002) && o->animTimer >= 0xF && (o->ropeState & 0xC000) == 0xC000) {
-                k = (o->tumbleDirection << 5) + 0x3B;
+            if (!(o->flags & (PLAYER_ON_LADDER | PLAYER_ON_LEDGE | PLAYER_ON_GROUND)) && o->animTimer >= 15 &&
+                (o->ropeState & (ROPE_OUT | ROPE_HOOKED)) == (ROPE_OUT | ROPE_HOOKED)) {
+                k = (o->tumbleDirection << 5) + PLAYER_FRAME_AIM;
                 o->bodyFrame = s + k;
             }
         }
@@ -130,118 +139,70 @@ void PlayerDraw(Player *o) {
     if (kPlayerBodyCels[o->bodyFrame] < 0) {
         return;
     }
+    /* the cels are placed relative to the point 16 pixels below the centre */
     if (o->depthOffset != 0) {
-        x = ((o->x >> 8) - gCameraCenterX[0]) * (o->depthOffset + 0x3C) / 64 + 0xA0;
-        y = ((o->y >> 8) + 16 - gCameraCenterY[0]) * (o->depthOffset + 0x3C) / 64 + 0x62;
+        x = ((o->x >> 8) - gCameraCenterX[0]) * (o->depthOffset + DEPTH_PLAYER + 0x20) / 64 + SCREEN_WIDTH / 2;
+        y = ((o->y >> 8) + 16 - gCameraCenterY[0]) * (o->depthOffset + DEPTH_PLAYER + 0x20) / 64 +
+            (SCREEN_HEIGHT / 2 - 14);
     } else {
-        x = ((o->x >> 8) - gCameraCenterX[0]) * 60 / 64 + 0xA0;
-        y = ((o->y >> 8) + 16 - gCameraCenterY[0]) * 60 / 64 + 0x62;
+        x = ((o->x >> 8) - gCameraCenterX[0]) * (DEPTH_PLAYER + 0x20) / 64 + SCREEN_WIDTH / 2;
+        y = ((o->y >> 8) + 16 - gCameraCenterY[0]) * (DEPTH_PLAYER + 0x20) / 64 + (SCREEN_HEIGHT / 2 - 14);
     }
-    o->armFrame = f;
-    e = &((PlayerCel *)(gPlayerArmCels + 8))[kPlayerArmCels[f]];
-    w = e->rect.w;
-    h = e->rect.h;
+
+    /* arms */
+    o->armFrame = armFrame;
+    cel = &SHEET_CELS(gPlayerArmCels)[kPlayerArmCels[armFrame]];
+    w = cel->rect.w;
+    h = cel->rect.h;
     k = kPlayerBodyCels[o->bodyFrame];
     o->armY = o->pixelY + 2 + kPlayerArmOffsets[k][1];
-    py = e->rect.y + (y + kPlayerArmOffsets[k][1]);
-    sx = o->pixelX;
-    if (o->flags & 0x2001) {
-        o->armX = sx + kPlayerArmOffsets[k][0];
-        px = e->rect.x + (x + kPlayerArmOffsets[k][0]);
-        (o->armPolys + gDrawBufferIndex)->x0 = px;
-        (o->armPolys + gDrawBufferIndex)->y0 = py;
-        (o->armPolys + gDrawBufferIndex)->x1 = px + w;
-        (o->armPolys + gDrawBufferIndex)->y1 = py;
-        (o->armPolys + gDrawBufferIndex)->x2 = px;
-        (o->armPolys + gDrawBufferIndex)->y2 = py + h;
-        (o->armPolys + gDrawBufferIndex)->x3 = px + w;
-        (o->armPolys + gDrawBufferIndex)->y3 = py + h;
-        (o->armPolys + gDrawBufferIndex)->u0 = 0xA0;
-        (o->armPolys + gDrawBufferIndex)->v0 = 0;
-        (o->armPolys + gDrawBufferIndex)->u1 = 0xA0 + w;
-        (o->armPolys + gDrawBufferIndex)->v1 = 0;
-        (o->armPolys + gDrawBufferIndex)->u2 = 0xA0;
-        (o->armPolys + gDrawBufferIndex)->v2 = h;
-        (o->armPolys + gDrawBufferIndex)->u3 = 0xA0 + w;
-        (o->armPolys + gDrawBufferIndex)->v3 = h;
+    py = cel->rect.y + (y + kPlayerArmOffsets[k][1]);
+    armX = o->pixelX;
+    if (o->flags & (PLAYER_ON_LADDER | PLAYER_FACING_LEFT)) {
+        o->armX = armX + kPlayerArmOffsets[k][0];
+        px = cel->rect.x + (x + kPlayerArmOffsets[k][0]);
+        setXYWH(o->armPolys + gDrawBufferIndex, px, py, w, h);
+        setUVWH(o->armPolys + gDrawBufferIndex, ARM_CEL_U, 0, w, h);
     } else {
-        o->armX = sx - kPlayerArmOffsets[k][0];
-        px = x - kPlayerArmOffsets[k][0] - e->rect.x;
-        (o->armPolys + gDrawBufferIndex)->x0 = px;
-        (o->armPolys + gDrawBufferIndex)->y0 = py;
-        (o->armPolys + gDrawBufferIndex)->x1 = px - w;
-        (o->armPolys + gDrawBufferIndex)->y1 = py;
-        (o->armPolys + gDrawBufferIndex)->x2 = px;
-        (o->armPolys + gDrawBufferIndex)->y2 = py + h;
-        (o->armPolys + gDrawBufferIndex)->x3 = px - w;
-        (o->armPolys + gDrawBufferIndex)->y3 = py + h;
-        (o->armPolys + gDrawBufferIndex)->u0 = 0x9F;
-        (o->armPolys + gDrawBufferIndex)->v0 = 0;
-        (o->armPolys + gDrawBufferIndex)->u1 = 0x9F + w;
-        (o->armPolys + gDrawBufferIndex)->v1 = 0;
-        (o->armPolys + gDrawBufferIndex)->u2 = 0x9F;
-        (o->armPolys + gDrawBufferIndex)->v2 = h;
-        (o->armPolys + gDrawBufferIndex)->u3 = 0x9F + w;
-        (o->armPolys + gDrawBufferIndex)->v3 = h;
+        o->armX = armX - kPlayerArmOffsets[k][0];
+        px = x - kPlayerArmOffsets[k][0] - cel->rect.x;
+        setXYWH(o->armPolys + gDrawBufferIndex, px, py, -w, h);
+        setUVWH(o->armPolys + gDrawBufferIndex, ARM_CEL_U - 1, 0, w, h);
     }
     if (kPlayerArmCels[o->armFrame] >= 0 && o->armFrame != o->loadedArmFrame) {
         o->loadedArmFrame = o->armFrame;
-        img.rect.x = 0x1D0;
-        img.rect.y = 0x100;
-        img.rect.w = (e->rect.w + 1) >> 1;
-        img.rect.h = e->rect.h;
-        off = e->dataOffset;
-        if (off < 0) {
-            off = ((PlayerCel *)(gPlayerArmCels + 8))[off & 0xFFFF].dataOffset;
+        upload.rect.x = ARM_CEL_X;
+        upload.rect.y = CEL_Y;
+        upload.rect.w = (cel->rect.w + 1) >> 1;
+        upload.rect.h = cel->rect.h;
+        offset = cel->dataOffset;
+        if (offset < 0) {
+            offset = SHEET_CELS(gPlayerArmCels)[offset & 0xFFFF].dataOffset;
         }
-        LoadImage(&img.rect, gPlayerArmCels + off);
+        LoadImage(&upload.rect, gPlayerArmCels + offset);
     }
-    e = &((PlayerCel *)(gPlayerBodyCels + 8))[kPlayerBodyCels[o->bodyFrame]];
-    w = e->rect.w;
-    h = e->rect.h;
-    if ((o->flags & 0x2001) || (o->deathTimer != 0 && o->deathMode == 0xFF)) {
-        px = x + e->rect.x;
-        py = y + e->rect.y;
-        (o->bodyPolys + gDrawBufferIndex)->x0 = px;
-        (o->bodyPolys + gDrawBufferIndex)->y0 = py;
-        (o->bodyPolys + gDrawBufferIndex)->x1 = px + w;
-        (o->bodyPolys + gDrawBufferIndex)->y1 = py;
-        (o->bodyPolys + gDrawBufferIndex)->x2 = px;
-        (o->bodyPolys + gDrawBufferIndex)->y2 = py + h;
-        (o->bodyPolys + gDrawBufferIndex)->x3 = px + w;
-        (o->bodyPolys + gDrawBufferIndex)->y3 = py + h;
-        (o->bodyPolys + gDrawBufferIndex)->u0 = 0x40;
-        (o->bodyPolys + gDrawBufferIndex)->v0 = 0;
-        (o->bodyPolys + gDrawBufferIndex)->u1 = 0x40 + w;
-        (o->bodyPolys + gDrawBufferIndex)->v1 = 0;
-        (o->bodyPolys + gDrawBufferIndex)->u2 = 0x40;
-        (o->bodyPolys + gDrawBufferIndex)->v2 = h;
-        (o->bodyPolys + gDrawBufferIndex)->u3 = 0x40 + w;
-        (o->bodyPolys + gDrawBufferIndex)->v3 = h;
+
+    /* body */
+    cel = &SHEET_CELS(gPlayerBodyCels)[kPlayerBodyCels[o->bodyFrame]];
+    w = cel->rect.w;
+    h = cel->rect.h;
+    if ((o->flags & (PLAYER_ON_LADDER | PLAYER_FACING_LEFT)) ||
+        (o->deathTimer != 0 && o->deathMode == DEATH_MODE_FLUTTER)) {
+        px = x + cel->rect.x;
+        py = y + cel->rect.y;
+        setXYWH(o->bodyPolys + gDrawBufferIndex, px, py, w, h);
+        setUVWH(o->bodyPolys + gDrawBufferIndex, BODY_CEL_U, 0, w, h);
     } else {
-        px = x - e->rect.x;
-        py = y + e->rect.y;
-        (o->bodyPolys + gDrawBufferIndex)->x0 = px;
-        (o->bodyPolys + gDrawBufferIndex)->y0 = py;
-        (o->bodyPolys + gDrawBufferIndex)->x1 = px - w;
-        (o->bodyPolys + gDrawBufferIndex)->y1 = py;
-        (o->bodyPolys + gDrawBufferIndex)->x2 = px;
-        (o->bodyPolys + gDrawBufferIndex)->y2 = py + h;
-        (o->bodyPolys + gDrawBufferIndex)->x3 = px - w;
-        (o->bodyPolys + gDrawBufferIndex)->y3 = py + h;
-        (o->bodyPolys + gDrawBufferIndex)->u0 = 0x3F;
-        (o->bodyPolys + gDrawBufferIndex)->v0 = 0;
-        (o->bodyPolys + gDrawBufferIndex)->u1 = 0x3F + w;
-        (o->bodyPolys + gDrawBufferIndex)->v1 = 0;
-        (o->bodyPolys + gDrawBufferIndex)->u2 = 0x3F;
-        (o->bodyPolys + gDrawBufferIndex)->v2 = h;
-        (o->bodyPolys + gDrawBufferIndex)->u3 = 0x3F + w;
-        (o->bodyPolys + gDrawBufferIndex)->v3 = h;
+        px = x - cel->rect.x;
+        py = y + cel->rect.y;
+        setXYWH(o->bodyPolys + gDrawBufferIndex, px, py, -w, h);
+        setUVWH(o->bodyPolys + gDrawBufferIndex, BODY_CEL_U - 1, 0, w, h);
     }
-    if (o->deathTimer != 0 && o->deathMode == 1) {
+    if (o->deathTimer != 0 && o->deathMode == DEATH_MODE_CRUSHED) {
+        /* the lower the crushed body, the wider it is */
         o->bodyPolys[gDrawBufferIndex].y0 = o->bodyPolys[gDrawBufferIndex].y1 = py + h - o->crushHeight;
         s = (0x20 - o->crushHeight) / 4;
-        if (!(o->flags & 0x2001)) {
+        if (!(o->flags & (PLAYER_ON_LADDER | PLAYER_FACING_LEFT))) {
             s = -s;
         }
         o->bodyPolys[gDrawBufferIndex].x0 = o->bodyPolys[gDrawBufferIndex].x2 = o->bodyPolys[gDrawBufferIndex].x0 - s;
@@ -249,21 +210,22 @@ void PlayerDraw(Player *o) {
     }
     if (o->bodyFrame != o->loadedBodyFrame) {
         o->loadedBodyFrame = o->bodyFrame;
-        img.rect.x = 0x1A0;
-        img.rect.y = 0x100;
-        img.rect.w = (e->rect.w + 1) >> 1;
-        img.rect.h = e->rect.h;
-        off = e->dataOffset;
-        if (off < 0) {
-            off = ((PlayerCel *)(gPlayerBodyCels + 8))[off & 0xFFFF].dataOffset;
+        upload.rect.x = BODY_CEL_X;
+        upload.rect.y = CEL_Y;
+        upload.rect.w = (cel->rect.w + 1) >> 1;
+        upload.rect.h = cel->rect.h;
+        offset = cel->dataOffset;
+        if (offset < 0) {
+            offset = SHEET_CELS(gPlayerBodyCels)[offset & 0xFFFF].dataOffset;
         }
-        LoadImage(&img.rect, gPlayerBodyCels + off);
+        LoadImage(&upload.rect, gPlayerBodyCels + offset);
     }
+
     RopeDraw(o);
     if (o->depthOffset == 0) {
-        s = 0x21;
+        s = DEPTH_PLAYER + 5;
     } else {
-        s = o->depthOffset + 0x20;
+        s = o->depthOffset + DEPTH_PLAYER + 4;
     }
     if (kPlayerArmCels[o->bodyFrame] >= 0 && kPlayerArmCels[o->armFrame] >= 0) {
         AddPrim(&gOrderingTables[gDrawBufferIndex].ot[s], &o->armPolys[gDrawBufferIndex]);
@@ -271,9 +233,11 @@ void PlayerDraw(Player *o) {
     AddPrim(&gOrderingTables[gDrawBufferIndex].ot[s], &o->bodyPolys[gDrawBufferIndex]);
 }
 
+/* Loads the player graphics (the file stays in memory), puts the palettes and the lure image into VRAM and resets
+   the player. */
 void PlayerLoad(void) {
-    RECT r;
-    char *p;
+    RECT rect;
+    char *image;
 
     gDoorAngle = -1;
     if (gPlayerGfxFile == NULL) {
@@ -282,117 +246,103 @@ void PlayerLoad(void) {
     gPlayerBodyCels = (char *)gPlayerGfxFile + gPlayerGfxFile[0];
     gPlayerArmCels = (char *)gPlayerGfxFile + gPlayerGfxFile[1];
     gPlayerHookImage = (char *)gPlayerGfxFile + gPlayerGfxFile[2];
-    r = *ClutAlloc(((short *)gPlayerBodyCels)[1]);
-    LoadImage(&r, gPlayerBodyCels + ((int *)gPlayerBodyCels)[1]);
-    gPlayerClutX = r.x;
-    gPlayerClutY = r.y;
-    r = *ClutAlloc(0x10);
-    LoadImage(&r, gPlayerHookImage + 0x14);
-    gHookClutX = r.x;
-    gHookClutY = r.y;
-    p = gPlayerHookImage + (*(int *)(gPlayerHookImage + 8) / 2 * 2 + 8);
-    r.x = 0x1A0;
-    r.y = 0x130;
-    r.w = *(short *)(p + 8);
-    r.h = *(short *)(p + 0xA);
-    LoadImage(&r, p + 0xC);
+    /* header of the body sheet: number of colors at 2, offset of the palette at 4 */
+    rect = *ClutAlloc(((short *)gPlayerBodyCels)[1]);
+    LoadImage(&rect, gPlayerBodyCels + ((int *)gPlayerBodyCels)[1]);
+    gPlayerClutX = rect.x;
+    gPlayerClutY = rect.y;
+    /* TIM with 16 colors: palette at 0x14, then the pixel block */
+    rect = *ClutAlloc(16);
+    LoadImage(&rect, gPlayerHookImage + 0x14);
+    gHookClutX = rect.x;
+    gHookClutY = rect.y;
+    image = gPlayerHookImage + (*(int *)(gPlayerHookImage + 8) / 2 * 2 + 8);
+    rect.x = 0x1A0;
+    rect.y = 0x130;
+    rect.w = *(short *)(image + 8);
+    rect.h = *(short *)(image + 0xA);
+    LoadImage(&rect, image + 0xC);
     PlayerInit(&gPlayer);
 }
 
-short gDoorPixelX;
-short gDoorPixelY;
+/* grey level of a face without light; the gimmicks have LIGHT_AMBIENT for it */
+#define DOOR_AMBIENT 54
 
-#define PRJX(x, z) ((x) * ((z) + 0x20) / 64 - (short)(gCameraXByDepth[z] - 0xA0))
-#define PRJY(y, z) ((y) * ((z) + 0x20) / 64 - (short)(gCameraYByDepth[z] - 0x70))
+/* screen position of a map point with depth z */
+#define PROJECT_X(x, z) ((x) * ((z) + 0x20) / 64 - (short)(gCameraXByDepth[z] - SCREEN_WIDTH / 2))
+#define PROJECT_Y(y, z) ((y) * ((z) + 0x20) / 64 - (short)(gCameraYByDepth[z] - SCREEN_HEIGHT / 2))
 
+/* Draws the player and, while he goes through a door (gDoorAngle >= 0), the turning leaf of the door and its narrow
+   edge in perspective. The hinge is on the right side; the light is that of the gimmicks (gimmick.h). */
 void PlayerDrawAll(void) {
-    short x2;
-    short a;
+    short freeX;
+    short angle;
     short z;
     short x0;
     short x1;
     short y0;
     short y2;
-    short c;
-    short xb;
-    short ya;
-    short yb;
+    short shade;
+    short hingeX;
+    short top;
+    short bottom;
 
     PlayerDraw(&gPlayer);
     if (gDoorAngle < 0) {
         return;
     }
-    ((P_TAG *)&gDoorLeafPolys[gDrawBufferIndex])->len = 9;
-    gDoorLeafPolys[gDrawBufferIndex].code = 0x2C;
+    setPolyFT4(&gDoorLeafPolys[gDrawBufferIndex]);
     SetShadeTex(&gDoorLeafPolys[gDrawBufferIndex], 0);
     SetSemiTrans(&gDoorLeafPolys[gDrawBufferIndex], 0);
     gDoorEdgePolys[gDrawBufferIndex].clut = gDoorLeafPolys[gDrawBufferIndex].clut = GetClut(0, 0x1F1);
     gDoorEdgePolys[gDrawBufferIndex].tpage = gDoorLeafPolys[gDrawBufferIndex].tpage = GetTPage(1, 0, 0x240, 0);
-    gDoorLeafPolys[gDrawBufferIndex].u0 = 0xE;
-    gDoorLeafPolys[gDrawBufferIndex].v0 = 0x81;
-    gDoorLeafPolys[gDrawBufferIndex].u1 = 0x29;
-    gDoorLeafPolys[gDrawBufferIndex].v1 = 0x81;
-    gDoorLeafPolys[gDrawBufferIndex].u2 = 0xE;
-    gDoorLeafPolys[gDrawBufferIndex].v2 = 0xA8;
-    gDoorLeafPolys[gDrawBufferIndex].u3 = 0x29;
-    gDoorLeafPolys[gDrawBufferIndex].v3 = 0xA8;
-    a = gDoorAngle;
-    x2 = gDoorPixelX + (0x2A - kSinTable[(a + 0x100) & 0x3FF] * 27 / 1024) * 64 / 56;
-    z = (kSinTable[a & 0x3FF] >> 7) + 0x18;
-    xb = gDoorPixelX + 0x30;
-    ya = gDoorPixelY + 1;
-    yb = gDoorPixelY + 0x30;
-    gDoorLeafPolys[gDrawBufferIndex].x0 = x0 = PRJX(x2, z);
-    gDoorLeafPolys[gDrawBufferIndex].y0 = y0 = PRJY(ya, z);
-    gDoorLeafPolys[gDrawBufferIndex].x1 = x1 = PRJX(xb, 0x18);
-    gDoorLeafPolys[gDrawBufferIndex].y1 = PRJY(ya, 0x18);
-    gDoorLeafPolys[gDrawBufferIndex].x2 = PRJX(x2, z);
-    gDoorLeafPolys[gDrawBufferIndex].y2 = y2 = PRJY(yb, z);
-    gDoorLeafPolys[gDrawBufferIndex].x3 = PRJX(xb, 0x18);
-    gDoorLeafPolys[gDrawBufferIndex].y3 = PRJY(yb, 0x18);
-    c = (kSinTable[a] * 373 - kSinTable[(a + 0x100) & 0x3FF] * 592) / 1024;
+    setUVWH(&gDoorLeafPolys[gDrawBufferIndex], 14, 129, 27, 39);
+    angle = gDoorAngle;
+    freeX = gDoorPixelX + (42 - kSinTable[(angle + ANGLE_QUARTER) & ANGLE_MASK] * 27 / 1024) * 64 / 56;
+    z = (kSinTable[angle & ANGLE_MASK] >> 7) + DEPTH_BACK;
+    hingeX = gDoorPixelX + 48;
+    top = gDoorPixelY + 1;
+    bottom = gDoorPixelY + 48;
+    gDoorLeafPolys[gDrawBufferIndex].x0 = x0 = PROJECT_X(freeX, z);
+    gDoorLeafPolys[gDrawBufferIndex].y0 = y0 = PROJECT_Y(top, z);
+    gDoorLeafPolys[gDrawBufferIndex].x1 = x1 = PROJECT_X(hingeX, DEPTH_BACK);
+    gDoorLeafPolys[gDrawBufferIndex].y1 = PROJECT_Y(top, DEPTH_BACK);
+    gDoorLeafPolys[gDrawBufferIndex].x2 = PROJECT_X(freeX, z);
+    gDoorLeafPolys[gDrawBufferIndex].y2 = y2 = PROJECT_Y(bottom, z);
+    gDoorLeafPolys[gDrawBufferIndex].x3 = PROJECT_X(hingeX, DEPTH_BACK);
+    gDoorLeafPolys[gDrawBufferIndex].y3 = PROJECT_Y(bottom, DEPTH_BACK);
+    shade = (kSinTable[angle] * LIGHT_X - kSinTable[(angle + ANGLE_QUARTER) & ANGLE_MASK] * LIGHT_Z) / 1024;
     if (x0 <= x1) {
-        c = -c;
+        shade = -shade;
     }
-    if (c < 0) {
-        c = 0;
+    if (shade < 0) {
+        shade = 0;
     }
-    c = c / 8 + 0x36;
-    gDoorLeafPolys[gDrawBufferIndex].r0 = c;
-    gDoorLeafPolys[gDrawBufferIndex].g0 = c;
-    gDoorLeafPolys[gDrawBufferIndex].b0 = c;
-    ((P_TAG *)&gDoorEdgePolys[gDrawBufferIndex])->len = 9;
-    gDoorEdgePolys[gDrawBufferIndex].code = 0x2C;
+    shade = shade / 8 + DOOR_AMBIENT;
+    setRGB0(&gDoorLeafPolys[gDrawBufferIndex], shade, shade, shade);
+
+    setPolyFT4(&gDoorEdgePolys[gDrawBufferIndex]);
     SetShadeTex(&gDoorEdgePolys[gDrawBufferIndex], 0);
     SetSemiTrans(&gDoorEdgePolys[gDrawBufferIndex], 0);
-    gDoorEdgePolys[gDrawBufferIndex].u0 = 0x2A;
-    gDoorEdgePolys[gDrawBufferIndex].v0 = 0x81;
-    gDoorEdgePolys[gDrawBufferIndex].u1 = 0x2D;
-    gDoorEdgePolys[gDrawBufferIndex].v1 = 0x81;
-    gDoorEdgePolys[gDrawBufferIndex].u2 = 0x2A;
-    gDoorEdgePolys[gDrawBufferIndex].v2 = 0xA8;
-    gDoorEdgePolys[gDrawBufferIndex].u3 = 0x2D;
-    gDoorEdgePolys[gDrawBufferIndex].v3 = 0xA8;
-    x2 = PRJX((short)(x2 - (kSinTable[a] >> 8)), z);
+    setUVWH(&gDoorEdgePolys[gDrawBufferIndex], 42, 129, 3, 39);
+    freeX = PROJECT_X((short)(freeX - (kSinTable[angle] >> 8)), z);
     gDoorEdgePolys[gDrawBufferIndex].x0 = x0;
     gDoorEdgePolys[gDrawBufferIndex].y0 = y0;
-    gDoorEdgePolys[gDrawBufferIndex].x1 = x2;
+    gDoorEdgePolys[gDrawBufferIndex].x1 = freeX;
     gDoorEdgePolys[gDrawBufferIndex].y1 = y0;
     gDoorEdgePolys[gDrawBufferIndex].x2 = x0;
     gDoorEdgePolys[gDrawBufferIndex].y2 = y2;
-    gDoorEdgePolys[gDrawBufferIndex].x3 = x2;
+    gDoorEdgePolys[gDrawBufferIndex].x3 = freeX;
     gDoorEdgePolys[gDrawBufferIndex].y3 = y2;
-    c = (kSinTable[(a - 0x100) & 0x3FF] * 373 - kSinTable[a] * 592) / 1024;
-    if (x0 >= x2) {
-        c = -c;
+    shade = (kSinTable[(angle - ANGLE_QUARTER) & ANGLE_MASK] * LIGHT_X - kSinTable[angle] * LIGHT_Z) / 1024;
+    if (x0 >= freeX) {
+        shade = -shade;
     }
-    if (c < 0) {
-        c = 0;
+    if (shade < 0) {
+        shade = 0;
     }
-    c = c / 8 + 0x36;
-    gDoorEdgePolys[gDrawBufferIndex].r0 = c;
-    gDoorEdgePolys[gDrawBufferIndex].g0 = c;
-    gDoorEdgePolys[gDrawBufferIndex].b0 = c;
+    shade = shade / 8 + DOOR_AMBIENT;
+    setRGB0(&gDoorEdgePolys[gDrawBufferIndex], shade, shade, shade);
     AddPrim(&gOrderingTables[gDrawBufferIndex].ot[z + 4], &gDoorEdgePolys[gDrawBufferIndex]);
     AddPrim(&gOrderingTables[gDrawBufferIndex].ot[z + 4], &gDoorLeafPolys[gDrawBufferIndex]);
 }

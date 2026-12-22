@@ -1,9 +1,8 @@
-#include "lib.h"
+/* libspu spugetreverbvoice.c: voices with reverb */
 
-long _SpuGetAnyVoice(long addr1, long addr2);
+#include "libspu/libspu_int.h"
 
-/* SpuGetReverbVoice */
 long SpuGetReverbVoice(void)
 {
-    return _SpuGetAnyVoice(0xCC, 0xCD);
+    return _SpuGetAnyVoice(SPU_REG_REV_ON, SPU_REG_REV_ON + 1);
 }

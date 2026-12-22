@@ -1,13 +1,13 @@
+/* libsnd ssvol.c: volume of sequences */
+
 #include "libsnd/libsnd_int.h"
 
-void _SsVmSetSeqVol(short seq_sep_no, u_short voll, u_short volr, short mode); /* _SsVmSetSeqVol */
-
-/* _SsSndSetVol */
+/* not called: SsSepSetVol has the same code */
 void _SsSndSetVol(short sep_no, short seq_no, short voll, short volr)
 {
     SEQ_STRUCT *score = &_ss_score[sep_no][seq_no];
 
-    if (score->flags != 1) {
+    if (score->flags != SEQ_PLAY) {
         score->voll = voll;
         score->volr = volr;
     } else {
@@ -15,12 +15,11 @@ void _SsSndSetVol(short sep_no, short seq_no, short voll, short volr)
     }
 }
 
-/* SsSeqSetVol */
 void SsSeqSetVol(short seq_no, short voll, short volr)
 {
     SEQ_STRUCT *score = _ss_score[seq_no];
 
-    if (score->flags != 1) {
+    if (score->flags != SEQ_PLAY) {
         score->voll = voll;
         score->volr = volr;
     } else {
@@ -28,12 +27,11 @@ void SsSeqSetVol(short seq_no, short voll, short volr)
     }
 }
 
-/* same body as _SsSndSetVol */
 void SsSepSetVol(short sep_no, short seq_no, short voll, short volr)
 {
     SEQ_STRUCT *score = &_ss_score[sep_no][seq_no];
 
-    if (score->flags != 1) {
+    if (score->flags != SEQ_PLAY) {
         score->voll = voll;
         score->volr = volr;
     } else {
@@ -41,9 +39,6 @@ void SsSepSetVol(short sep_no, short seq_no, short voll, short volr)
     }
 }
 
-void _SsVmGetSeqVol(short seq_sep_no, short *voll, short *volr); /* _SsVmGetSeqVol */
-
-/* SsSeqGetVol */
 void SsSeqGetVol(short sep_no, short seq_no, short *voll, short *volr)
 {
     _SsVmGetSeqVol(sep_no | (seq_no << 8), voll, volr);

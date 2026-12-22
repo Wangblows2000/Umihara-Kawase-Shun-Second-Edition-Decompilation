@@ -1,9 +1,19 @@
+/* libc memchr.c: memchr, putchar, strlen */
+
 #include "lib.h"
 #include "libc/libc_int.h"
 #include "psyq/libapi.h"
 #include "psyq/memory.h"
 #include "psyq/stdio.h"
 #include "psyq/strings.h"
+
+#define PUTCHAR_BUF_SIZE 32
+extern int putchar_col;    /* output column */
+extern int putchar_cnt;    /* number of characters in the buffer */
+extern char putchar_buf[]; /* PUTCHAR_BUF_SIZE */
+
+/* reads the classes as signed char, unlike ctype.c */
+#define ISPRINT(c) (((char *)_ctype_tab1)[(u_char)(c)] & (_U | _L | _N | _P | _B))
 
 void *memchr(u_char *s, int c, int n)
 {
@@ -16,13 +26,7 @@ void *memchr(u_char *s, int c, int n)
     return 0;
 }
 
-extern int putchar_col;      /* output column */
-extern int putchar_cnt;      /* buffered byte count */
-extern char putchar_buf[];   /* output buffer */
-
-/* the classes are read as signed char here (lb), in ctype.c as u_char (lbu) */
-#define ISPRINT(c) (((char *)_ctype_tab1)[(u_char)(c)] & (_U | _L | _N | _P | _B))
-
+/* Collects the characters in the buffer. Expands tabs, writes \r before \n. */
 void putchar(char c)
 {
     switch (c) {
@@ -40,7 +44,7 @@ void putchar(char c)
             putchar_col++;
         break;
     }
-    if (putchar_cnt >= 0x20) {
+    if (putchar_cnt >= PUTCHAR_BUF_SIZE) {
         write(1, putchar_buf, putchar_cnt);
         putchar_cnt = 0;
     }
@@ -61,6 +65,7 @@ void _putchar_flush(void)
     }
 }
 
+/* As putchar, but writes the buffer at once; not used in this program */
 void _putchar_nobuf(char c)
 {
     switch (c) {
@@ -78,7 +83,7 @@ void _putchar_nobuf(char c)
             putchar_col++;
         break;
     }
-    if (putchar_cnt >= 0x20) {
+    if (putchar_cnt >= PUTCHAR_BUF_SIZE) {
         write(1, putchar_buf, putchar_cnt);
         putchar_cnt = 0;
     }
@@ -94,8 +99,7 @@ flush:
     }
 }
 
-/* strlen: the original enters the loop with `j test; nop` after
-   `beqz s, ret0` (v0 = 0 in the slot); 2.7.2 lays the null test out differently */
+/* 0 for a null pointer */
 int strlen(const char *s)
 {
     int n;

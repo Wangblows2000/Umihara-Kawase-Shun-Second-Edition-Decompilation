@@ -1,543 +1,489 @@
-# PsyQ libraries in SLPS-02549: identification and matching plan
+# PsyQ libraries
 
-Scope: `0x800502E0..0x80067164` (476 functions in `asm/lib/text.s`, rodata
-`asm/lib/rodata.s` from `0x80010AAC`). Function names come from
-`docs/psyq_symbols.txt`. Scratch work for this study (test C files, a copy of
-fdiff with extra options) is in
-`/tmp/claude-0/s/384386846328/scratchpad/l1/` (it may be cleaned up; the
-results that matter are below).
+The executable contains 193 objects of the PlayStation SDK (PsyQ), from `0x800502E0` to
+`0x80067164`: 415 functions in C and 63 functions that were assembly in the SDK as well. They are
+in `src/lib/`, one directory for each library, and `libs.txt` lists the objects in link order (the
+libraries are mixed there). The public headers are in `include/psyq/`, the private ones next to the
+sources (`libcd_int.h`, `libspu_int.h`, `libsnd_int.h`, `libetc_int.h`, `libc_int.h`).
 
-## 1. SDK version
-
-Evidence in the executable:
-
-| string | where | meaning |
-|---|---|---|
-| `$Id: sys.c,v 1.140 1998/01/12 07:52:27 noda Exp yos $` | rodata 0x80010D1C | libgpu sys.c |
-| `$Id: bios.c,v 1.86 1997/03/28 07:42:42 makoto Exp yos $` | rodata 0x80011164 | libcd bios.c |
-| `$Id: intr.c,v 1.75 1997/02/07 09:00:36 makoto Exp $` | rodata 0x8001144C | libetc intr.c |
-| `Library Programs (c) 1993-1997 Sony Computer Entertainment Inc., All Rights Reserved.` | .data 0x8007D628 | library banner |
-
-libsnd, libspu, libpress, libapi, libc and libcard have no id strings.
-The newest date is libgpu (1998-01-12), so the SDK is no older than early
-1998. With the "1993-1997" banner this points to **PsyQ 4.3** (or 4.2).
-This is not confirmed: no PsyQ `.LIB` files are on this machine. If a
-PsyQ 4.3 `LIBGPU.LIB` is found, its `SYS.OBJ` id string settles it.
-Not linked: libgte (no COP2 instructions anywhere), libmath, libcomb, libmcrd,
-libgs.
-
-## 2. Compiler and assembler (verified by byte matches)
-
-**Result: the library C objects are GCC 2.7.2 output, assembled by an ASPSX
-that fills delay slots itself. They are not GCC 2.8.1 like the game code.**
-This config matches all 15 small functions tested, from 7 libraries:
-
-```
-cc1:   tools/gcc-2.7.2/cc1   (GNU 2.7.2.3, already built in the repo)
-flags: -quiet -O2 -G0 -mgas -mips1 -mcpu=3000 -g0 -w
-       (builtins ON since round 7: CD_cachefile inlines strcpy(name, ".")
-        as sh / lh+lb block moves; dropping -fno-builtin changed no other match)
-       (no -msoft-float, no -mgpopt, no -msplit-addresses)
-maspsx: tools/maspsx.py unchanged (run it with -G0 when an object has .comm data)
-as:    mips-linux-gnu-as ... -O2 -G0      <- -O2, not the game's -O1
-```
-
-| function | lib | 2.7.2 -G0 as -O2 | 2.7.2 as -O1 | 2.8.1 (game flags) |
+| library | objects | C functions | assembly | contents |
 |---|---|---|---|---|
-| GetTPage, SetDefDispEnv, SetPolyFT4 | libgpu prim objs | MATCH | MATCH | MATCH |
-| SetSemiTrans | libgpu | MATCH | MATCH | DIFF (branch layout) |
-| DrawSync | libgpu sys.c | MATCH | DIFF (`jr ra` slot) | MATCH |
-| CdIntToPos | libcd | MATCH | MATCH | MATCH |
-| SpuSetTransferMode | libspu | MATCH | DIFF (`jr ra` slot) | DIFF |
-| SpuSetKeyOnWithAttr | libspu | MATCH | DIFF | MATCH (tested with as -O2) |
-| SsVabOpenHeadSticky | libsnd | MATCH | MATCH | DIFF (prologue scheduling) |
-| SsSeqClose | libsnd | MATCH | MATCH | DIFF (epilogue) |
-| ResetCallback | libetc intr.c | MATCH | MATCH | DIFF (epilogue) |
-| PadRead | libetc | MATCH | MATCH | MATCH |
-| bcopy, memset, toupper | libc | MATCH | - | DIFF (bcopy) |
+| libsn | 1 | 0 | 2 | start-up code |
+| libapi | 32 | 19 | 38 | kernel calls, controller driver, root counters |
+| libc | 10 | 18 | 1 | strings, memory, `printf` |
+| libcard | 11 | 2 | 15 | memory card driver |
+| libpress | 2 | 16 | 2 | picture decoder (MDEC) and its bitstream decoder |
+| libgpu | 16 | 70 | 1 | drawing queue, primitives |
+| libcd | 14 | 72 | 0 | CD-ROM driver, files, streaming |
+| libetc | 7 | 31 | 3 | interrupt callbacks, `VSync`, controllers |
+| libspu | 25 | 50 | 1 | sound processor |
+| libsnd | 74 | 133 | 0 | sequencer and voice manager |
+| libds | 1 | 4 | 0 | callback functions |
 
-What rules out the other setups:
-- **GCC 2.8.1** schedules `sw $ra` and the epilogue differently and lays out
-  if/else differently (SetSemiTrans, SsVabOpenHeadSticky, ResetCallback, SsSeqClose,
-  bcopy).
-- **Assembler delay-slot filling**: 2.7.2 emits the final `j $31` (and some
-  other branches) in `.set reorder` mode. The original ASPSX then moves the
-  previous instruction into the slot, even the second half of a
-  `lui $at / sw %lo($at)` store expansion (SpuSetTransferMode:
-  `lui $at; jr $ra; sw $v0,%lo(..)($at)`). GNU as with `-O2` does the same.
-  The game build uses `-O1`, which leaves a `nop` there.
-- **-G0**: no library function uses `$gp`. Only startup, setjmp and longjmp
-  touch it, and they are hand-written asm. All library globals are
-  `%hi/%lo` absolute (`lui $at` stores), so use `-G0` and give maspsx `-G0` as well.
-- **No -msoft-float**: CdControl keeps the loop constant `-1` in `$fp`
-  (hoisted out of the loop). This happens only without `-msoft-float`. The
-  game needs `-msoft-float`, the libraries do not. This is the only
-  function that tells the two apart so far.
-- Epilogue `addiu $sp; jr $ra; nop` (ResetCallback, SsSeqClose, GetVideoMode)
-  and filled epilogues (DrawSync, PadRead) both come from this same setup.
-  Whether as -O2 can fill the slot depends on the code before it, so it is
-  not a sign of a different compiler.
-- libgcc-style `div` expansion: the libraries use the same ASPSX
-  `div $0,a,b; bnez; nop; break 7` form that maspsx already emits.
+`make progress` gives the totals. Not linked are libgte (the program has no COP2 instruction),
+libmath, libcomb, libmcrd and libgs.
 
-Not matched yet (source shape, not toolchain):
-- `CdControl` (0x80056130): frame, register set (`$fp`, s0-s7) and body
-  layout match. The open part is the return value, which the original
-  computes as `$s7 + 1` (`$s7` = 0 on success, -1 after the retry loop).
-- `strlen` (0x80051374): the original keeps `j test; nop` loop entry after a
-  `beqz s, ret0`. 2.7.2 merges the jumps. Another source form is needed.
+Contents
 
-GCC 2.6.3 cc1 (mips-dec-ultrix target, little-endian) was built in
-`/tmp/claude-0/s/384386846328/scratchpad/l1/g263/b/cc1` to test libc. It
-was not run because auto mode blocked running it. It is not needed:
-bcopy, memset and toupper match 2.7.2.
+1. [Versions](#1-versions)
+2. [Compiler and assembler](#2-compiler-and-assembler)
+3. [Compiler patches](#3-compiler-patches)
+4. [Assembly functions](#4-assembly-functions)
+5. [Object boundaries and names](#5-object-boundaries-and-names)
+6. [Objects](#6-objects)
 
-Matched sources (fdiff names: GetTPage=GetTPage etc.):
+## 1. Versions
 
-```c
-u_short GetTPage(int tp, int abr, int x, int y)
-{ return ((tp & 3) << 7) | ((abr & 3) << 5) | ((y & 0x100) >> 4) | ((x & 0x3ff) >> 6) | ((y & 0x200) << 2); }
+What the executable itself says:
 
-DISPENV *SetDefDispEnv(DISPENV *env, int x, int y, int w, int h)
-{ env->disp.x = x; env->disp.y = y; env->disp.w = w; env->disp.h = h;
-  env->screen.x = 0; env->screen.y = 0; env->screen.w = 0; env->screen.h = 0;
-  env->isrgb24 = 0; env->isinter = 0; env->pad1 = 0; env->pad0 = 0; return env; }
+| string or tag | object |
+|---|---|
+| `$Id: sys.c,v 1.140 1998/01/12 07:52:27 noda Exp yos $` | `libgpu/sys` |
+| `$Id: bios.c,v 1.86 1997/03/28 07:42:42 makoto Exp yos $` | `libcd/bios` |
+| `$Id: intr.c,v 1.75 1997/02/07 09:00:36 makoto Exp $` | `libetc/intr` |
+| `Library Programs (c) 1993-1997 Sony Computer Entertainment Inc., All Rights Reserved.` | data section |
+| `Ps`, then the words 0 and 0x0045 | `libapi/96_init`, behind `_96_init` |
 
-void SetSemiTrans(void *p, int abe) { if (abe) ((P_TAG *)p)->code |= 2; else ((P_TAG *)p)->code &= ~2; }
-void SetPolyFT4(POLY_FT4 *p) { setlen(p, 9); setcode(p, 0x2c); }
+The newest date is 1998-01-12, so the SDK is from 1998 or later. The tag in `_96_init` is the mark
+that PsyQ libraries carry. If its last number is the release, as it seems, the libraries are from
+release 4.5. This is not confirmed: it needs a comparison with the original `.LIB` files. The other
+libraries have no version strings.
 
-int DrawSync(int mode)
-{ if (GPU_debug_level >= 2) GPU_printf("DrawSync(%d)...\n", mode);   /* GEnv_debug, GPU_printf */
-  return (*gpu_iface->sync)(mode); }                                 /* gpu_jtb, slot +0x3C */
+## 2. Compiler and assembler
 
-CdlLOC *CdIntToPos(int i, CdlLOC *p)
-{ int min, sec, sector;
-  i += 150; sec = i / 75; sector = i % 75; min = sec / 60; sec = sec % 60;
-  p->sector = ENCODE_BCD(sector); p->second = ENCODE_BCD(sec); p->minute = ENCODE_BCD(min); return p; }
+The C objects are the output of GCC 2.7.2, not of the GCC 2.8.1 of the game, assembled by an ASPSX
+that fills delay slots itself:
 
-void SpuSetTransferMode(long mode)
-{ long m; switch (mode) { case 0: m = 0; break; case 1: m = 1; break; default: m = 0; break; }
-  _spu_trans_mode = mode; _spu_transMode = m; }                      /* _spu_trans_mode, _spu_transMode */
+    cc1     GCC 2.7.2.3 with the patches of section 3
+            -quiet -O2 -G0 -mgas -mips1 -mcpu=3000 -g0 -w
+    maspsx  -G0
+    as      -O2 -G0
 
-void SpuSetKeyOnWithAttr(SpuVoiceAttr *a) { SpuSetVoiceAttr(a); SpuSetKey(1, a->voice); }
-short SsVabOpenHeadSticky(u_char *addr, short vabid, long sb)             /* 3rd arg is passed through */
-{ return _SsVabOpenHeadWithMode(addr, vabid, _SsVabDummy, sb); }
-void SsSeqClose(short seq) { _SsSndClose(seq); }
-int ResetCallback(void) { return intr_iface->f[3](); }               /* intr_jtb */
-u_long PadRead(int id) { PAD_dr(); return ~pad_buf; }                /* PadIdentifier_buf */
-char *bcopy(char *s, char *d, int n) { char *r; if (s == 0) return 0; r = s;
-  while (n > 0) { *d++ = *s++; n--; } return r; }
-char *memset(char *s, int c, int n) { char *r; if (s == 0 || n <= 0) return 0; r = s;
-  for (; n > 0; n--) *s++ = c; return r; }
-char toupper(char c) { if (_ctype_[(u_char)c] & 2) c -= 0x20; return c; }  /* table _ctype_tab1 */
+How each part shows (number of the 415 C functions that match with another setting):
+
+- *GCC 2.8.1* with the same flags matches less than a third. It schedules prologue and epilogue
+  differently and lays out `if`/`else` in another way (`SetSemiTrans`, `ResetCallback`,
+  `SsVabOpenHeadSticky`).
+- *GNU as `-O1`*, as for the game, matches 162. The compiler leaves the final `jr $ra` and some
+  other branches to the assembler, and ASPSX moved the instruction before them into the slot, even
+  the second half of `lui $at; sw %lo(X)($at)` (`SpuSetTransferMode`). GNU as does this with `-O2`.
+- *`-msoft-float`*, which the game needs, breaks about 50. In `CdControl` for instance the constant
+  -1 is kept in `$fp` through the loop, which happens only without the flag.
+- *`-fno-builtin`* breaks `CD_cachefile`, `CD_newmedia` and `_card_format`: `strcpy` of a literal
+  was expanded in place.
+- *`-O3`* breaks 11 functions, because small functions are inlined.
+- *`-G0`*: no C function of the libraries uses `$gp`. Only the start-up code, `setjmp` and
+  `longjmp` touch it.
+
+The older ASPSX has three rules of its own (`tools/maspsx.py` with `-G0`):
+
+- The `nop` for a load delay stays before a label. ASPSX of the game puts it after the label.
+- There is no `nop` after the `mflo` or `mfhi` of an expanded division, even if the next
+  instruction reads the result.
+- The first instruction after a branch whose slot the compiler filled is never moved into the slot
+  of the next branch (`CdRead`, `CdReadBreak`, `_exeque`).
+
+The `.text` and `.rodata` of every object are padded to 16 bytes. The zero words after the last
+jump table of `prnt`, `SpuSetVoiceAttr` and `SsSetTickMode` come from this.
+
+For experiments there are the variables `LIB_CC1` (another `cc1`) and `LIBXFLAGS` (extra flags for
+single files, `LIBXFLAGS="bios.c:-fno-strength-reduce"`), read by `tools/buildcfg.py`.
+
+## 3. Compiler patches
+
+The compiler of the SDK was not the GNU release of 2.7.2.3. With the unpatched release the code of
+110 of the 415 functions is different. The 20 patches in `tools/patches/` remove all of these
+differences. `tools/build_gcc.sh` applies them.
+
+Every patch but one is code that GCC 2.8.1 has, moved back to 2.7.2.3 (`loop-givbenefit` is a
+narrower version). That is the argument for them: they are no inventions to get a match, but
+changes that are known to have been made to this compiler at about that time, and each one was
+needed for functions whose source is plain. No single patch can be left out. The table shows how
+many functions get different code without it; the total is larger than 110 because functions need
+several.
+
+| patch (`gcc-2.7.2.3-*.patch`) | file | what it changes | functions |
+|---|---|---|---|
+| `cse-addrcost` | cse.c | `find_best_addr` replaces an address only if the new one is cheaper. Without it `base + off` turns back into `sym + off`, and `lui; addiu base; lw off(base)` cannot appear | 50 |
+| `combine-refcount` | combine.c | `try_combine` clears the reference count of a register that it made superfluous. Removes empty frames of 8 to 16 bytes | 26 |
+| `cse-notregcost` | cse.c | a truncating `subreg` of a register costs as much as the register. Without it `short` and `char` parameters get a second register | 22 |
+| `reorg-deadregs` | reorg.c | `find_dead_or_set_registers`: more is known about dead registers at a branch target, so slots can be filled from there | 21 |
+| `combine-nonzero` | combine.c | known zero bits are recorded for registers with several assignments too, so separate `lh` and `lhu` survive | 19 |
+| `reorg-ujump` | reorg.c | the slot of an unconditional jump may be filled from its target | 11 |
+| `expr-postinc` | expr.c | the increment of a value in memory keeps a copy of the old value | 9 |
+| `jump-gotoset` | jump.c | `if (c) { x = a; goto l; } x = b;` becomes `x = a; if (c) goto l; x = b;` | 8 |
+| `extendmem` | optabs.c, expr.c | a sign or zero extension may read memory directly; keeps a second load that cse would drop (`SetGraphDebug`) | 7 |
+| `combine-extraction` | combine.c | `make_extraction` may refuse; keeps `(short_x & 0xFF00) >> 8` as `andi; sra` | 4 |
+| `loop-givbenefit` | loop.c | benefit of combined induction variables, so that `result[i] = *reg` in a loop stays indexed. Restricted to variables that can be replaced; the plain code of 2.8.1 breaks `_SpuIsInAllocateArea_` | 4 |
+| `jump-storeflag` | jump.c | `x = a; if (c) x = b;` with a zero becomes a flag calculation only if the other constant is a power of two | 3 |
+| `reload-slotalign` | reload1.c | a spilled word takes a slot of 4 bytes, not of 8 | 3 |
+| `lreg-equivmove` | local-alloc.c | a value that is set once and used once is loaded at its use, for instance a stack argument (`getintr`, `dma_execute`) | 2 |
+| `mips-calladdr` | mips.md, mips.c, mips.h | the address of a call is an operand of its own, so a function pointer goes to `$v0` (`checkRECT`, `PutDispEnv`) | 2 |
+| `combine-splitdest` | combine.c | `find_split_point` splits the address of a store too (`_SsVmDoAllocate`) | 1 |
+| `fixup-singleset` | function.c | a test that could never be true in 2.7.2.3 for variables moved to the stack (`printf`) | 1 |
+| `global-prune` | global.c | `prune_preferences` checks conflicts in both directions (`_SsSndTempo`) | 1 |
+| `mips-blockmove` | mips.c | block moves keep the mark that the memory is part of a struct (`StCdInterrupt`) | 1 |
+| `reorg-spillregs` | reload1.c, toplev.c, reorg.c | unused spill registers are dead at labels (`_SsVmKeyOnNow`) | 1 |
+
+`reorg-spillregs` needs `reorg-deadregs`. `tools/patch_obstack.py` is no change of the compiler: it
+lets a modern host compiler read `obstack.h`.
+
+To test a patch, build into another directory and run all functions with that compiler (without
+`GCC_WORK` the sources are unpacked in `build/gcc/`; the result always goes to `tools/gcc-2.7.2/`,
+so keep a copy of the old `cc1`):
+
+```sh
+GCC_WORK=/tmp/gccwork sh tools/build_gcc.sh 2.7.2
+LIB_CC1=tools/gcc-2.7.2/cc1 python3 tools/checkc.py src/lib/*/*.c
 ```
 
-Note: `funcs.txt` sizes include the nop padding after an object's last
-function, so the stock `fdiff.py` reports "target N+k / candidate N" for the
-last function of every object. The scratch copy strips trailing nops on both
-sides before comparing. A tool for library objects needs the same rule.
+## 4. Assembly functions
 
-## 3. Hand-written asm vs compiled C
+63 functions were not compiled. They use registers and instructions that GCC does not, so they
+cannot be written in C. `make progress` counts them on their own. Their sources are ours, with
+comments and symbolic constants; no disassembly is stored.
 
-Hand-written. The sources are in `src/lib/asm/`; plain kernel call stubs are
-`BIOS_CALL(name, table, number)` lines in the object's C file (`include/bios.inc`,
-`include/include_asm.h`). `make progress` counts them apart from the C functions:
-- **BIOS call stubs** (`li $t2,0xA0/0xB0/0xC0; jr $t2; li $t1,N`), 49
-  functions. Each stub is its own object (16-byte padded), e.g. InitHeap A(39),
-  OpenEvent B(08), FlushCache A(44), GPU_cw A(49), DeliverEvent B(07),
-  PAD_dr, ChangeClearRCnt C(0A), ReturnFromException B(17), the _card_* stubs
-  and malloc/free. `_96_init` (0x800503C4) is a stub followed by two data
-  words (0x00007350, 0x00450000). splat emitted it as `dlabel`.
-  The stub at 0x8005E3C4 (B(0x0A), WaitEvent?) was mis-split: splat merged
-  it with the following C function `_SpuIsInAllocateArea`. Since round 7 the
-  .s holds only the 16-byte stub, and _SpuIsInAllocateArea is C in
-  src/lib/libspu_8005E3C4.c. funcs.txt and asm_templates.txt are updated too.
-- **syscall**: EnterCriticalSection / ExitCriticalSection (`li a0,1/2; syscall`).
-- **SN startup**: `__SN_ENTRY_POINT` (clears bss, sets `$sp`/`$gp`, InitHeap,
-  main), and `__main` (`jr ra`; also compiles from `void __main(void){}`).
-- **libapi pad/card BIOS patchers**: `ChangeClearPad` (B(5B) stub plus a
-  hidden entry at 0x80051594), `_get_pad_active`, `EnablePAD`/`DisablePAD`
-  (jump through a saved pointer), `_patch_pad`, `_remove_ChgclrPAD`,
-  `_patch_card_b0` + `_card_resident1/80051AB4/80051AF8` (code copied into BIOS
-  RAM, `lui $t0,0`, t7-t9, `jr $v0`), `_patch_card`, `_patch_card2`,
-  `_copy_memcard_patch`, `_ExitCard`. These save `$ra` to a global, call BIOS
-  with `jalr $t2`, use `addi`. They are not compiled code.
-- **setjmp / longjmp** (save `$gp`, `$fp`, s-regs).
+*Kernel calls (39 functions).* Most of the functions of libapi and many of libcard only load a
+table address and a number and jump to the kernel:
 
-Everything else (about 400 functions) is compiled C with the toolchain from
-section 2. That includes libc (bcopy, memset, str*, printf/prnt, ctype, putchar,
-memcpy, bzero, puts), the libapi C wrappers (firstfile, InitPAD/StartPAD,
-InitCARD/StartCARD, _card_format), libgpu, libcd, libetc, libspu, libsnd and the
-four `Ds*` callback setters at the end. Big `jr $reg` functions (getintr,
-SpuSetVoiceAttr, SpuSetCommonAttr, SsSetTickMode, prnt) are switch jump
-tables. Their tables now live per object in `asm/nonmatchings/lib/<obj>/jtbl_*.s` (`libsplit.py rodata`); each lib object links its own .rodata in link order.
+    li $t2,0xB0; jr $t2; li $t1,0x08        # OpenEvent
 
-## 4. Object list
+Each is one line in the C file of its object, `BIOS_CALL(OpenEvent, BIOS_B0, 0x08);`
+(`include/include_asm.h`, `include/bios.inc`). The names with a 2 (`InitPAD2`, `InitCARD2`,
+`firstfile2`) are the kernel functions behind library functions of the same name without the 2.
 
-Object starts come from the nop padding after each object's last function.
-Each object's .text is padded to 16 bytes, so every object starts at an
-address ending in 4 (`addr % 16 == 4`). An object that ends exactly on that
-boundary leaves no padding, so a row below can hold several real objects
-(for example 0x80051464.. libapi+libcard, 0x80052774.. libpress vlc + libgpu
-sys.c + prim helpers, 0x80055F84.. libcd sys, 0x80056594.. libcd bios.c,
-0x8005A4D4.. libetc intr.c + libapi stubs). Use the library column and the
-function order to split those rows further. "kind": stub = BIOS stub,
-asm = hand-written, C = compiled.
+| table | functions |
+|---|---|
+| A0 | `malloc` 0x33, `InitHeap` 0x39, `FlushCache` 0x44, `GPU_cw` 0x49, `_bu_init` 0x70, `_96_remove` 0x72, `_card_info` 0xAB, `_card_load` 0xAC |
+| B0 | `DeliverEvent` 0x07, `OpenEvent` 0x08, `TestEvent` 0x0B, `EnableEvent` 0x0C, `InitPAD2` 0x12, `StartPAD2` 0x13, `StopPAD2` 0x14, `PAD_init2` 0x15, `PAD_dr` 0x16, `ReturnFromException` 0x17, `ResetEntryInt` 0x18, `HookEntryInt` 0x19, `open` 0x32, `lseek` 0x33, `read` 0x34, `write` 0x35, `close` 0x36, `firstfile2` 0x42, `nextfile` 0x43, `rename` 0x44, `erase` 0x45, `InitCARD2` 0x4A, `StartCARD2` 0x4B, `StopCARD2` 0x4C, `_card_write` 0x4E, `_card_read` 0x4F, `_new_card` 0x50, `_card_status` 0x5C |
+| C0 | `SysEnqIntRP` 0x02, `SysDeqIntRP` 0x03, `ChangeClearRCnt` 0x0A |
 
-| range | lib | kind | n | functions (bold = matched in this study) |
-|---|---|---|---|---|
-| 800502E0-800502E8 | libsn | asm | 1 | __main |
-| 800502E8-800503A4 | libsn | asm | 1 | __SN_ENTRY_POINT |
-| 800503A4-800503B4 | libapi | stub | 1 | InitHeap |
-| 800503B4-800503C4 | libapi | stub | 1 | _bu_init |
-| 800503C4-800503F4 | libapi | stub | 2 | _96_init, _96_remove |
-| 800503F4-80050404 | libapi | stub | 1 | OpenEvent |
-| 80050404-80050414 | libapi | stub | 1 | TestEvent |
-| 80050414-80050424 | libapi | stub | 1 | EnableEvent |
-| 80050424-80050434 | libapi | stub | 1 | open |
-| 80050434-80050444 | libapi | stub | 1 | lseek |
-| 80050444-80050454 | libapi | stub | 1 | read |
-| 80050454-80050464 | libapi | stub | 1 | write |
-| 80050464-80050474 | libapi | stub | 1 | close |
-| 80050474-80050484 | libapi | stub | 1 | nextfile |
-| 80050484-80050494 | libapi | stub | 1 | rename |
-| 80050494-800504A4 | libapi | stub | 1 | erase |
-| 800504A4-80050744 | libapi | C | 2 | firstfile, _firstfile_hook |
-| 80050744-80050754 | libapi | stub | 1 | firstfile2 |
-| 80050754-80050794 | libc | C | 1 | **bcopy** |
-| 80050794-80050834 | libc | C | 2 | **memset**, strcmp |
-| 80050834-80050884 | libc | C | 1 | strcpy |
-| 80050884-800509B4 | libc | C | 3 | strncmp, strncpy, printf |
-| 800509B4-80051054 | libc | C | 1 | prnt |
-| 80051054-800510C4 | libc | C | 2 | **toupper**, tolower |
-| 800510C4-800513B4 | libc | C | 5 | memchr, putchar, _putchar_flush, _putchar_nobuf, strlen |
-| 800513B4-800513F4 | libc | C+stub | 3 | malloc, free, _card_info |
-| 800513F4-80051404 | libcard | stub | 1 | _card_load |
-| 80051404-80051444 | libcard | C | 1 | _card_clear |
-| 80051444-80051454 | libcard | stub | 1 | _card_write |
-| 80051454-80051464 | libcard | stub | 1 | _new_card |
-| 80051464-80051894 | libapi | C+asm | 15 | InitCARD, StartCARD, StopCARD, EnterCriticalSection, ExitCriticalSection, ChangeClearPad, _get_pad_active, PAD_init, InitPAD, StartPAD, StopPAD, _patch_pad_intr, _remove_pad_intr, _pad_intr_handler, _pad_intr_check |
-| 80051894-800518A4 | libapi | stub | 1 | InitPAD2 |
-| 800518A4-800518B4 | libapi | stub | 1 | StartPAD2 |
-| 800518B4-800518C4 | libapi | stub | 1 | StopPAD2 |
-| 800518C4-800518D4 | libapi | stub | 1 | PAD_init2 |
-| 800518D4-800518E4 | libapi | stub | 1 | SysEnqIntRP |
-| 800518E4-800518F4 | libapi | stub | 1 | SysDeqIntRP |
-| 800518F4-80051994 | ? | asm | 3 | EnablePAD, DisablePAD, _patch_pad |
-| 80051994-800519A4 | libapi | stub | 1 | FlushCache |
-| 800519A4-80051A14 | libapi | asm | 1 | _remove_ChgclrPAD |
-| 80051A14-80051A24 | libcard | stub | 1 | InitCARD2 |
-| 80051A24-80051A34 | libcard | stub | 1 | StartCARD2 |
-| 80051A34-80051A44 | libcard | stub | 1 | StopCARD2 |
-| 80051A44-80051B20 | ? | asm | 4 | _patch_card_b0, _card_resident1, _card_resident2, _card_hooks |
-| 80051B20-80051C64 | libcard | asm | 3 | _patch_card, _patch_card2, _copy_memcard_patch |
-| 80051C64-80051CE4 | libcard | asm | 1 | _ExitCard |
-| 80051CE4-800520A4 | libcard | C | 1 | _card_format |
-| 800520A4-800520E4 | libc | C+stub | 2 | bzero, _card_read |
-| 800520E4-800520F4 | libcard | stub | 1 | _card_status |
-| 800520F4-80052774 | libpress | C | 16 | DecDCTReset, DecDCTGetEnv, DecDCTPutEnv, DecDCTin, DecDCTout, DecDCTinSync, DecDCToutSync, DecDCTinCallback, DecDCToutCallback, MDEC_reset, MDEC_in, MDEC_out, MDEC_in_sync, MDEC_out_sync, MDEC_status, timeout |
-| 80052774-80055A24 | libgpu | C | 58 | DecDCTvlcSize, DecDCTvlc, ResetGraph, SetGraphDebug, SetGraphQueue, GetGraphDebug, DrawSyncCallback, SetDispMask, **DrawSync**, checkRECT, ClearImage, ClearImage2, LoadImage, StoreImage, MoveImage, ClearOTag, ClearOTagR, DrawPrim, DrawOTag, PutDrawEnv, DrawOTagEnv, GetDrawEnv, PutDispEnv, GetDispEnv, GetODE, SetDrawArea, SetDrawOffset, SetDrawEnv2, SetDrawEnv, get_mode, get_cs, get_ce, get_ofs, get_tw, _status, _otc, _clr, _dws, _drs, _ctl, _getctl, _cwb, _cwc, _param, _addque, _addque2, _exeque, _reset, _sync, set_alarm, get_alarm, _version, LoadImage2, StoreImage2, MoveImage2, DrawOTag2, _image2_callback, memset2 |
-| 80055A24-80055A34 | libgpu | stub | 1 | GPU_cw |
-| 80055A34-80055A74 | libc | C | 1 | memcpy |
-| 80055A74-80055B34 | libgpu | C | 1 | SetDefDrawEnv |
-| 80055B34-80055B74 | libgpu | C | 1 | **SetDefDispEnv** |
-| 80055B74-80055BB4 | libgpu | C | 1 | **GetTPage** |
-| 80055BB4-80055BD4 | libgpu | C | 1 | GetClut |
-| 80055BD4-80055C14 | libgpu | C | 1 | AddPrim |
-| 80055C14-80055C54 | libgpu | C | 1 | AddPrims |
-| 80055C54-80055C84 | libgpu | C | 1 | **SetSemiTrans** |
-| 80055C84-80055CB4 | libgpu | C | 1 | SetShadeTex |
-| 80055CB4-80055CD4 | libgpu | C | 1 | SetPolyFT3 |
-| 80055CD4-80055CF4 | libgpu | C | 1 | **SetPolyFT4** |
-| 80055CF4-80055D14 | libgpu | C | 1 | SetSprt16 |
-| 80055D14-80055D34 | libgpu | C | 1 | SetSprt |
-| 80055D34-80055D54 | libgpu | C | 1 | SetTile |
-| 80055D54-80055DF4 | libgpu | C | 1 | SetDrawMode |
-| 80055DF4-80055E24 | libcd | C | 1 | StSetRing |
-| 80055E24-80055F74 | libcd | C | 5 | CdInit, cdinit_reset, def_cbsync, def_cbready, def_cbread |
-| 80055F74-80055F84 | libapi | stub | 1 | DeliverEvent |
-| 80055F84-80056594 | libcd | C | 21 | CdStatus, CdMode, CdLastCom, CdLastPos, CdReset2, CdFlush, CdSetDebug, CdComstr, CdIntstr, CdSync, CdReady, CdSyncCallback, CdReadyCallback, CdControl, CdControlF, CdControlB, CdMix, CdGetSector, CdGetSector2, CdDataCallback, CdDataSync |
-| 80056594-80057D04 | libcd | C | 14 | getintr, CD_sync, CD_ready, CD_cw, CD_vol, CD_flush, CD_initvol, CD_initintr, CD_init, CD_datasync, CD_getsector, CD_getsector2, CD_set_test_parmnum, callback |
-| 80057D04-80057D64 | libc | C | 1 | puts |
-| 80057D64-800586D4 | libcd | C | 6 | CdSearchFile, _cmp, CD_newmedia, CD_searchdir, CD_cachefile, cd_read |
-| 800586D4-800590A4 | libcd | C | 9 | cb_pause, cb_read, cb_data, cd_read_retry, CdReadBreak, CdRead, CdReadSync, CdReadCallback, CdReadMode |
-| 800590A4-80059154 | libcd | C | 2 | CdRead2, StCdInterrupt |
-| 80059154-80059324 | libcd | C | 4 | StClearRing, StUnSetRing, data_ready_callback, StGetBackloc |
-| 80059324-800593B4 | libcd | C | 1 | StSetStream |
-| 800593B4-80059464 | libcd | C | 1 | StFreeRing |
-| 80059464-800594A4 | libcd | C | 1 | init_ring_status |
-| 800594A4-80059564 | libcd | C | 1 | StGetNext |
-| 80059564-80059584 | libcd | C | 1 | StSetMask |
-| 80059584-8005A204 | libcd | C | 5 | StCdInterrupt2, _memcpy_w, st_dma_check, **CdIntToPos**, CdPosToInt |
-| 8005A204-8005A2A4 | libetc | C | 3 | PadInit, **PadRead**, PadStop |
-| 8005A2A4-8005A2B4 | libetc | stub | 1 | PAD_dr |
-| 8005A2B4-8005A4D4 | libetc | C+stub | 3 | VSync, v_wait, ChangeClearRCnt |
-| 8005A4D4-8005ABA4 | libetc | C+stub | 17 | **ResetCallback**, InterruptCallback, DMACallback, VSyncCallback, VSyncCallbacks, StopCallback, RestartCallback, CheckCallback, GetIntrMask, SetIntrMask, startIntr, trapIntr, setIntr, stopIntr, restartIntr, memclr, ReturnFromException |
-| 8005ABA4-8005ABB4 | libapi | stub | 1 | ResetEntryInt |
-| 8005ABB4-8005ABC4 | libapi | stub | 1 | HookEntryInt |
-| 8005ABC4-8005AC44 | libapi | asm | 2 | setjmp, longjmp |
-| 8005AC44-8005AD64 | libetc | C | 4 | startIntrVSync, trapIntrVSync, setIntrVSync, memclr_vs |
-| 8005AD64-8005B004 | libetc | C | 4 | startIntrDMA, trapIntrDMA, setIntrDMA, memclr_dma |
-| 8005B004-8005B034 | libetc | C | 2 | SetVideoMode, GetVideoMode |
-| 8005B034-8005B304 | libspu | C | 1 | SpuMalloc |
-| 8005B304-8005BE44 | libspu | C | 14 | _spu_init, _spu_writeByIO, _spu_FiDMA, _spu_Fr_, _spu_t, _spu_Fw, _spu_Fr, _spu_FsetRXX, _spu_FsetRXXa, _spu_FgetRXXa, _spu_FsetPCR, _spu_FsetDelayW, _spu_FsetDelayR, _spu_Fw1ts |
-| 8005BE44-8005BFA4 | libspu | C | 2 | _SpuInit, SpuStart |
-| 8005BFA4-8005BFD4 | libspu | C | 1 | _SpuDataCallback |
-| 8005BFD4-8005C354 | libspu | C | 2 | _spu_gcSPU, SpuFree |
-| 8005C354-8005C514 | libspu | C | 1 | SpuSetKey |
-| 8005C514-8005C634 | libspu | C | 3 | SpuGetKeyStatus, **SpuSetKeyOnWithAttr**, SpuWrite |
-| 8005C634-8005C694 | libspu | C | 1 | SpuSetTransferStartAddr |
-| 8005C694-8005C744 | libspu | C | 1 | SpuIsTransferCompleted |
-| 8005C744-8005CD44 | libspu | C | 1 | SpuSetVoiceAttr |
-| 8005CD44-8005D3C4 | libspu | C | 4 | _spu_note2pitch, _spu_pitch2note, SsSeqCalledTbyT, _SsSndCrescendo |
-| 8005D3C4-8005D464 | ? | C | 1 | _SsSndPause |
-| 8005D464-8005D494 | ? | C | 1 | _SsSndPlay |
-| 8005D494-8005DB84 | ? | C | 3 | _SsSeqPlay, _SsSeqGetEof, _SsGetSeqData |
-| 8005DB84-8005DC34 | libsnd | C | 1 | _SsGetSeqData |
-| 8005DC34-8005DD34 | ? | C | 1 | _SsSndNextSep |
-| 8005DD34-8005DF64 | libsnd | C | 4 | _SsSndReplay, _SsSndClose, **SsSeqClose**, SsSepClose |
-| 8005DF64-8005E124 | libsnd | C | 3 | _SsSndSetCrescendo, SsSeqSetCrescendo, SsSepSetCrescendo |
-| 8005E124-8005E204 | libsnd | C | 2 | _SsInit, SsInit |
-| 8005E204-8005E3C4 | libspu | C | 2 | SpuInit, SpuClearReverbWorkArea |
-| 8005E3C4-8005E4E4 | libspu | C | 2 | _SpuIsInAllocateArea, _SpuIsInAllocateArea_ |
-| 8005E4E4-8005E774 | libsnd | C | 1 | SsSeqOpen |
-| 8005E774-8005E7F4 | libsnd | C | 1 | _SsContBankChange |
-| 8005E7F4-8005EB74 | libsnd | C | 1 | _SsContDataEntry |
-| 8005EB74-8005EC44 | libsnd | C | 1 | _SsContMainVol |
-| 8005EC44-8005ED14 | libsnd | C | 1 | _SsContPanpot |
-| 8005ED14-8005EE04 | libsnd | C | 1 | _SsContExpression |
-| 8005EE04-8005EEB4 | libsnd | C | 1 | _SsContDamper |
-| 8005EEB4-8005EF44 | libsnd | C | 1 | _SsContExternal |
-| 8005EF44-8005F184 | libsnd | C | 2 | _SsContNrpn1, _SsContNrpn2 |
-| 8005F184-8005F1F4 | libsnd | C | 1 | _SsContRpn1 |
-| 8005F1F4-8005F264 | libsnd | C | 1 | _SsContRpn2 |
-| 8005F264-8005F324 | libsnd | C | 1 | _SsContResetAll |
-| 8005F324-8005F3B4 | libsnd | C | 1 | _SsSetNrpnVabAttr0 |
-| 8005F3B4-8005F474 | libsnd | C | 1 | _SsSetNrpnVabAttr1 |
-| 8005F474-8005F504 | libsnd | C | 1 | _SsSetNrpnVabAttr2 |
-| 8005F504-8005F594 | libsnd | C | 1 | _SsSetNrpnVabAttr3 |
-| 8005F594-8005F804 | libsnd | C | 4 | _SsSetNrpnVabAttr4, _SsUtResolveADSR, _SsUtBuildADSR, _SsSetNrpnVabAttr5 |
-| 8005F804-8005F8B4 | libsnd | C | 1 | _SsSetNrpnVabAttr6 |
-| 8005F8B4-8005F964 | libsnd | C | 1 | _SsSetNrpnVabAttr7 |
-| 8005F964-8005FAD4 | libsnd | C | 2 | _SsSetNrpnVabAttr8, _SsSetNrpnVabAttr9 |
-| 8005FAD4-8005FC34 | libsnd | C | 2 | _SsSetNrpnVabAttr10, _SsSetNrpnVabAttr11 |
-| 8005FC34-8005FD14 | libsnd | C | 1 | _SsSetNrpnVabAttr12 |
-| 8005FD14-8005FDB4 | libsnd | C | 1 | _SsSetNrpnVabAttr13 |
-| 8005FDB4-8005FE54 | libsnd | C | 1 | _SsSetNrpnVabAttr14 |
-| 8005FE54-8005FE84 | libsnd | C | 1 | _SsSetNrpnVabAttr15 |
-| 8005FE84-8005FEB4 | libsnd | C | 1 | _SsSetNrpnVabAttr16 |
-| 8005FEB4-8005FEE4 | libsnd | C | 1 | _SsSetNrpnVabAttr17 |
-| 8005FEE4-8005FF14 | libsnd | C | 1 | _SsSetNrpnVabAttr18 |
-| 8005FF14-8005FF44 | libsnd | C | 1 | _SsSetNrpnVabAttr19 |
-| 8005FF44-80060224 | libsnd | C | 2 | _SsSetPitchBend, _SsSetControlChange |
-| 80060224-800603F4 | libsnd | C | 1 | _SsGetMetaEvent |
-| 800603F4-800604D4 | libsnd | C | 1 | _SsNoteOn |
-| 800604D4-80060544 | libsnd | C | 1 | _SsSetProgramChange |
-| 80060544-80060894 | libsnd | C | 1 | _SsInitSoundSeq |
-| 80060894-80060914 | libsnd | C | 2 | SsSeqPlay, SsSepPlay |
-| 80060914-80060A34 | libsnd | C | 1 | _SsSeqPlay |
-| 80060A34-80060E74 | libsnd | C | 2 | SsSetSerialAttr, SpuSetCommonAttr |
-| 80060E74-80060F54 | libsnd | C | 2 | SsSetMVol, SsSetRVol |
-| 80060F54-80060FD4 | libspu | C | 1 | SpuSetReverbDepth |
-| 80060FD4-800612E4 | libsnd | C | 5 | _SsStart, SsStart, SsStart2, _SsTrapIntrVSync, _SsSeqCalledTbyT_vsync |
-| 800612E4-80061454 | ? | C | 5 | SetRCnt, GetRCnt, StartRCnt, StopRCnt, ResetRCnt |
-| 80061454-80061634 | libsnd | C | 3 | _SsSndStop, SsSeqStop, SsSepStop |
-| 80061634-80061744 | libsnd | C | 1 | SsSetSerialVol |
-| 80061744-80061964 | libsnd | C | 1 | SsSetTableSize |
-| 80061964-80061AB4 | libsnd | C | 1 | SsSetTickMode |
-| 80061AB4-80061C74 | libsnd | C | 4 | _SsSndSetVol, SsSeqSetVol, SsSepSetVol, SsSeqGetVol |
-| 80061C74-80061E94 | ? | C | 1 | _SsSndTempo |
-| 80061E94-80062014 | libsnd | C | 2 | _SsSndCrescendo, SsUtGetProgAtr |
-| 80062014-80062254 | libsnd | C | 1 | SsUtGetVagAtr |
-| 80062254-80062294 | libsnd | C | 1 | SsUtSetReverbDelay |
-| 80062294-80062774 | libspu | C | 1 | SpuSetReverbModeParam |
-| 80062774-80062CD4 | libspu | C | 2 | _spu_setReverbAttr, SsUtSetReverbDepth |
-| 80062CD4-80062D84 | libsnd | C | 2 | SsUtSetReverbType, SsUtGetReverbType |
-| 80062D84-80062E54 | libspu | C | 1 | SpuSetReverb |
-| 80062E54-80062E94 | libsnd | C | 1 | SsUtSetReverbFeedback |
-| 80062E94-800630A4 | libsnd | C | 3 | SsUtReverbOff, SsUtReverbOn, SsUtSetVagAtr |
-| 800630A4-800630B4 | ? | C | 1 | _SsVmDamperOff |
-| 800630B4-80063594 | ? | C | 2 | _SsVmDamperOn, _SsVmFlush |
-| 80063594-800635C4 | libspu | C | 1 | SpuSetNoiseVoice |
-| 800635C4-80063884 | libspu | C | 1 | _SpuSetAnyVoice |
-| 80063884-800638B4 | libspu | C | 1 | SpuGetNoiseVoice |
-| 800638B4-80063914 | libspu | C | 2 | _SpuGetAnyVoice, SpuSetReverbVoice |
-| 80063914-80063944 | libspu | C | 1 | SpuGetReverbVoice |
-| 80063944-80063964 | libspu | C | 1 | SpuGetVoiceEnvelope |
-| 80063964-80063D14 | libsnd | C | 2 | _SsVmInit, _SsVmInitMalloc |
-| 80063D14-80064504 | libsnd | C | 7 | _spu_setInTransfer, _spu_getInTransfer, _SsVmKeyOn, _SsVmKeyOff, SsVoKeyOn, SsVoKeyOff, _SsVmKeyDummy |
-| 80064504-80064944 | ? | C | 2 | _SsVmAlloc, _SsVmDoAllocate |
-| 80064944-80064B24 | ? | C | 3 | note2pitch, note2pitch2, SsPitchFromNote |
-| 80064B24-80065094 | ? | C | 1 | vmNoiseOn |
-| 80065094-800650E4 | ? | C | 1 | SpuSetNoiseClock |
-| 800650E4-80065124 | ? | C | 1 | vmNoiseOff |
-| 80065124-800656B4 | ? | C | 2 | _SsVmKeyOffNow, _SsVmKeyOnNow |
-| 800656B4-80065984 | ? | C | 2 | _SsVmPBVoice, _SsVmPitchBend |
-| 80065984-800662E4 | ? | C | 10 | _SsVmSetProgVol, _SsVmGetProgVol, _SsVmSetProgPan, _SsVmGetProgPan, _SsVmSetSeqVol, _SsVmGetSeqVol, _SsVmGetSeqLVol, _SsVmGetSeqRVol, _SsVmSeqKeyOff, _SsVmSelectToneAndVag |
-| 800662E4-80066A24 | libsnd | C | 4 | _SsVmSetVol, _SsVmVSetUp, SsSetReservedVoice, SsVabClose |
-| 80066A24-80066E84 | libsnd | C | 4 | **SsVabOpenHeadSticky**, SsVabFakeHead, _SsVabDummy, _SsVabOpenHeadWithMode |
-| 80066E84-80067014 | libsnd | C | 1 | SsVabTransBodyPartly |
-| 80067014-800670D4 | libspu | C | 2 | **SpuSetTransferMode**, SpuWritePartly |
-| 800670D4-80067104 | libsnd | C | 1 | SsVabTransCompleted |
-| 80067104-80067164 | libds? | C | 4 | DsSyncCallback, DsReadyCallback, DsStartReadySystemCallback, DsDataCallback |
+*The rest* (24 functions) has a source of its own in `src/lib/asm/`, included with
+`HANDWRITTEN_ASM`, or is a whole object (`libsn/snstart.s`, `libpress/vlc.s`; kind `s` in
+`libs.txt`):
 
-`?` = no name yet. These are almost all libsnd internals (sequencer and
-voice manager) by position and callers.
+| function | why it is assembly |
+|---|---|
+| `__main`, `__SN_ENTRY_POINT` | SN start-up code: clears `.bss`, sets `$sp` and `$gp`, calls `InitHeap` and `main` |
+| `_96_init` | kernel call A0:0x71, followed by the library tag |
+| `WaitEvent` | kernel call B0:0x0A, padded, because `_SpuIsInAllocateArea` of libspu follows in the same file here |
+| `free` | three kernel calls: `free` (A0:0x34), `calloc` (0x37) and `realloc` (0x38). The last two are never called and have no symbol |
+| `EnterCriticalSection`, `ExitCriticalSection` | `syscall` |
+| `ChangeClearPad` | kernel call B0:0x5B and a second entry that stores its argument in `_pad_active` |
+| `EnablePAD`, `DisablePAD` | jump through a saved pointer into the controller driver of the kernel |
+| `_patch_pad`, `_remove_ChgclrPAD` | find a kernel routine through the B0 table and clear instructions in it. No stack frame: `$ra` is saved in a global; trapping `addi` |
+| `_patch_card_b0`, `_patch_card`, `_patch_card2`, `_copy_memcard_patch`, `_card_resident1`, `_card_resident2`, `_card_hooks` | patches of the memory card driver of the kernel and the code that is copied into kernel memory |
+| `_ExitCard` | overwrites instructions of the exception handler of the kernel |
+| `setjmp`, `longjmp` | save and restore `$sp`, `$gp`, `$fp`, `$ra`, `$s0` to `$s7` |
+| `DecDCTvlcSize`, `DecDCTvlc` | Huffman decoder of libpress, optimized by hand: `$at` as a normal register, trapping `add`, `addi` and `sub`, jumps into the middle of a loop |
 
-## 5. Plan to match the libraries in source form
+## 5. Object boundaries and names
 
-1. **Second toolchain profile** (tools/buildcfg.py, by whoever owns tools/):
-   `LIB_CC1 = tools/gcc-2.7.2/cc1`,
-   `LIB_FLAGS = -quiet -O2 -G0 -mgas -mips1 -mcpu=3000 -g0 -w` (no -fno-builtin, see section 2),
-   maspsx `-G0`, `as -O2 -G0`. Select it by path (e.g. everything under
-   `src/lib/`). fdiff/nmdiff/promote need a `--lib` switch (or path detection)
-   and the trailing-nop rule from section 2. maspsx already handles 2.7.2's
-   output (its `li $2,0x00000001 # 1` comment style is harmless). Check that
-   the `label_load_nops` rule still holds for library code. The tests here
-   found no conflict.
-2. **Split `asm/lib/text.s` into per-object files** using the table above
-   (`asm/lib/<lib>/<addr>.s`), with the same split for `asm/lib/rodata.s`:
-   each object's strings and jump tables in address order. Keep the build
-   byte-identical before decompiling anything. Objects are 16-byte padded
-   relative to 4 mod 16 while `.main` uses `SUBALIGN(4)`. So either keep the
-   padding nops at the end of each object's file, or put
-   `. = ((. + 11) & ~15) + 4;` between objects in the linker script.
-   Explicit nops are simpler and match how `funcs.txt` counts sizes.
-3. **Library data**: with `-G0` every library global is `.data`/`.bss`
-   (absolute). Write C globals as `extern` (as the game TUs do) until the
-   data/bss split is done per object. Library rodata at 0x80010AAC.. comes
-   after the game rodata, so a library object's `.rodata` must link into
-   that region in object order (same mechanism as `ref/tu_layout.txt`).
-4. **Asm objects** (section 3) stay `.s`. The BIOS stubs could come from one
-   macro (`BIOS_STUB name, 0xA0, 0x39`), but byte-identical splat asm is fine.
-5. **Order of work** (smallest and best understood first):
-   - libgpu prim helpers (SetDefDrawEnv .. SetDrawMode, 14 one-function
-     objects; 4 already match), GetVideoMode/SetVideoMode, the libspu small
-     objects, the `_SsSetNrpnVabAttr*` and `_SsCont*` family (about 30 small
-     libsnd objects), libetc pad/vsync/intr wrappers, libpress.
-   - libcd sys (CdStatus..CdDataSync), CdIntToPos/PosToInt (one already
-     matches), libc (bcopy/memset/toupper match; strlen needs another source
-     form), libapi C wrappers.
-   - Large ones last: libgpu sys.c (PutDispEnv, _exeque, _addque2), libcd
-     bios.c (getintr, CD_cw, CD_sync/ready), CdSearchFile/CD_newmedia,
-     streaming (StCdInterrupt2), SpuSetVoiceAttr, SpuSetCommonAttr,
-     SpuSetReverbModeParam, prnt, the `_SsVm*` voice manager, `_SsVabOpenHeadWithMode`.
-6. **Sources to start from**: the PsyQ headers (libgpu.h, libcd.h, libspu.h,
-   libsnd.h, libetc.h) give the struct layouts. Other PSX decomp projects
-   have published C for many PsyQ 3.x/4.x library objects (libsnd, libspu,
-   libcd, libgpu, libetc). Check them first, but expect version differences:
-   those are often 3.x objects built with older compilers. The debug strings
-   in `asm/lib/rodata.s` give the libgpu/libcd function order and printf
-   formats.
-7. **Verification shortcut**: fdiff can already test a library function in
-   a scratch file with `--cc1 tools/gcc-2.7.2/cc1 --flags=...`, but its
-   assembler step is fixed to `-O1`. Add an assembler option (the scratch
-   copy `myfdiff.py` in this study adds `--asopt`).
+*Boundaries.* The text of each object is padded to 16 bytes, and the text of the libraries begins
+at an address that ends in 4. So an object starts after padding, at an address ending in 4. An
+object that fills its last 16 bytes leaves no padding, and then two objects of the SDK look like
+Some files therefore hold functions of more than one object or library:
 
-Open questions:
-- Exact SDK release (4.2 vs 4.3); needs the real .LIB files.
-- `CdControl` / `CdControlF` / `CdControlB` return-value idiom (see section 2).
-- Whether any library object was built with different flags (e.g. `-O3` or
-  `-fno-...`). The 15 matches cover libgpu, libcd, libspu, libsnd, libetc and
-  libc. libpress, libapi C and libcard are untested.
+- `libspu/spunote2pitch` ends with `SsSeqCalledTbyT` and `_SsSndCrescendo` of libsnd.
+- `libspu/spusetreverbattr` ends with `SsUtSetReverbDepth` of libsnd.
+- `libsnd/ssserialattr` ends with `SpuSetCommonAttr` of libspu.
+- `libsnd/vm_init` ends with `SpuInitMalloc`, `libsnd/vm_key` begins with the transfer flag
+  functions of libspu.
+- `libetc/vsync` ends with `ChangeClearRCnt`, `libetc/intr` with `ReturnFromException` (libapi).
+- `libspu/isinallocatearea` begins with `WaitEvent` (libapi).
+- `libc/memset` holds `strcmp` too, `libc/strncmp` also `strncpy` and `printf`, `libc/memchr` also
+  `putchar` and `strlen`, `libc/bzero` also `_card_read` of libcard.
+- `libcd/stinterrupt` ends with `CdIntToPos` and `CdPosToInt`.
 
-## cc1 patch
-The library cc1 is GCC 2.7.2.3 plus `tools/patches/gcc-2.7.2.3-cse-addrcost.patch`.
-The patch backports GCC 2.8's ADDRESS_COST guard in cse `find_best_addr`.
-Without it, cse folds `base+off` back to `sym+off`, so the original's
-`lui/addiu base; lw off(base)` global accesses cannot be reproduced.
-With the patch, every previously matched function still matches and 11 more now match,
-so the SN cc1psx used for these libraries evidently carried this change.
+*Names.* Public functions are identified by the kernel call number, their messages, the tables that
+they stand in, the hardware registers that they use and their callers, and by the published headers
+of the SDK. The names of static functions are less certain. These are descriptive or taken from
+similar versions of the libraries, without proof in the executable: `_firstfile_hook`,
+`_patch_pad_intr`, `_remove_pad_intr`, `_pad_intr_handler`, `_pad_intr_check`, the `_patch_card`
+family, `_version`, `SetDrawEnv2`, `_memset`, `LoadImage2`, `StoreImage2`, `MoveImage2`,
+`DrawOTag2`, `CD_searchdir`, `cd_read_retry`, `st_cd_ready`, `data_ready_callback`,
+`init_ring_status`, `mem2mem`, `dma_execute`, `_SsSndSetVolData`, `_SsVmSeKeyOn`, `_SsVmSeKeyOff`,
+`DsStartCallback`. File names are those of the SDK objects where they are known (`sys`, `bios`,
+`intr`, `s_m_m`), else they come from the main function.
 
-Three more GCC 2.8 backports are applied (tools/patches/gcc-2.7.2.3-*.patch):
-- expr-postinc: a post-increment of a memory value keeps a copy of the old value.
-- combine-refcount: try_combine clears REG_N_REFS of a dead intermediate register. This removes the spurious 8-16 byte frames.
-- reorg-deadregs: 2.8.1 find_dead_or_set_registers, so delay slots can be filled from branch targets.
-- combine-nonzero: set_nonzero_bits_and_sign_copies without the reg_n_sets>1 / reg_basic_block<0 checks (as in 2.8.1), so separate lh/lhu loads survive. Neutral on every existing match, and 5 libgpu functions need it.
-- reorg-ujump: unconditional jumps may fill their delay slot from the jump target (2.8.1 reorg).
-- cse-notregcost: 2.8.1 cse cost for a truncating subreg of a register.
-- combine-extraction: 2.8.1 make_extraction (plus null checks in callers); keeps `(short_x & 0xFF00) >> 8` as andi+sra.
-- extendmem: 2.8.1 lets a zero/sign-extend read straight from memory (optabs.c emit_unop_insn, expr.c NOP_EXPR without copy_to_reg). Needed by SetGraphDebug, no regressions.
-- reload-slotalign: 2.8.1 gives reload spill slots natural (4-byte) alignment when inherent size equals total size. Needed by _SsContDataEntry, no regressions.
-- reorg-spillregs: 2.8.1 reorg treats unused spill registers as dead at labels (reload1.c used_spill_regs, toplev.c max_label_num_after_reload). Needed by _SsVmKeyOnNow, no regressions.
-- jump-gotoset: the 2.8.1 jump.c rewrite of `if (c) { x = a; goto l; } x = b;` into `x = a; if (c) goto l; x = b;`, exactly as in 2.8.1 (every jump pass). Matches CdReset, _SsReadDeltaValue, CD_init, strlen (strlen) and SpuSetNoiseClock. _sync and SpuGetKeyStatus only needed their natural source forms back: `return (busy && n == 0) ? 1 : n;` and the full `if (keystat) { if (vol) return 1; else return 3; } else { if (vol) return 2; else return 0; }`. (A variant that ran the rewrite only after loop optimization kept the old sources but lost CD_init.)
-- jump-storeflag: 2.8.1 store-flag condition for `x = a; if (c) x = b;` with one constant zero: the other constant must be a power of two when branches are cheap (STORE_FLAG_VALUE 1). No regressions; CD_cw 45 -> 36, and CD_init needs it (with jump-gotoset).
-- mips-calladdr: 2.8.1 call patterns `(call (mem (match_operand "call_insn_operand" "ri")))` instead of a `"m"` operand (mips.md, mips.c call_insn_operand, PREDICATE_CODES). With the address as an operand, local-alloc gets a v0 suggestion for a function-pointer pseudo that dies in a `call_value` (qty_phys_sugg), so `lw $v0,fp; ...; jalr $v0` instead of $v1. Matches checkRECT, PutDispEnv drops 59 -> 18, no regressions.
-- loop-givbenefit: 2.8.1 combine_givs benefit rule (a DEST_REG giv set once and used by the giv it is combined with counts once), narrowed to givs that are also `replaceable`. CdSync-style `for (i...) result[i] = *reg;` loops then stay indexed (`addu v1,a0,s0` each pass) instead of becoming a pointer. Plain 2.8.1 broke _SpuIsInAllocateArea_: its DEST_REG giv is used again later in the loop, so it is not replaceable, and the target still reduces it. No regressions; getintr 24 -> 15, CD_cw 36 -> 15, _card_format 111 -> 49.
-- global-prune: 2.8.1 prune_preferences tests conflicts in both directions (`CONFLICTP (a, b) || CONFLICTP (b, a)`; 2.7.2's conflict matrix is one-sided). Matches _SsSndTempo (sep copy in a2, offset in t0), no regressions.
-- lreg-equivmove: 2.8.1 local-alloc.c update_equiv_regs (with contains_replace_regs, the static reg_equiv_replacement and the memref_referenced_p REG case). A set-once pseudo with a REG_EQUIV note that is used once outside a loop has its init insn moved down to the use, so a stack argument is loaded where it is used (dma_execute: `lw $v0,0x40($sp)` at the end, no $s5). No regressions; getintr 15 -> 8 aligned (one `andi 0xFF` short), dma_execute 84 -> 73.
-- fixup-singleset: 2.8.1 function.c fixup_var_refs_1 tests `single_set (insn)`; 2.7.2.3 passes the pattern, so the test always fails. Needed by printf (printf), no regressions.
-- combine-splitdest: 2.8.1 combine.c find_split_point also tries to split SET_DEST. Needed by _SsVmDoAllocate, no regressions.
-- mips-blockmove: 2.8.1 mips.c expand_block_move / block_move_loop build the BLK MEMs with change_address, which keeps MEM_IN_STRUCT_P. StCdInterrupt 15 -> 3 aligned, no regressions.
-Found by compiling every remaining lib draft with stock 2.8.1 (`LIB_CC1=tools/gcc-2.8.1/cc1`) and listing the target insns that only 2.8.1 matches (round 8). After these two, the 2.8.1-only matches left are register ties (_SsVmSetVol t1/t2) or come from drafts whose source shape is still wrong (printf). _SpuSetAnyVoice matched later with stock patches once its RQ symbol was fixed (see DECOMP_GUIDE).
-All 307 matched lib functions need the first four patches. Leaving out any one patch
-breaks 13-21 of them, so SN's cc1psx for this SDK evidently carried these changes.
-Experiment with another cc1 through the LIB_CC1 env variable (read by tools/buildcfg.py).
+The Ds functions are four setters of callbacks. `StUnSetRing` uses two of them if the CD-ROM is
+driven by libds, which is never the case here.
 
-## Library ASPSX rules (tools/maspsx.py, -G0 only)
-- There is no label nop. The load-delay nop stays before the label.
-- There is no nop after an expanded div's mflo/mfhi, even when the next instruction reads the result (8 of 8 sites).
-- The first instruction after a `.set noreorder` block is never moved into the delay slot of the following reorder-mode branch (4 of 4 sites).
+## 6. Objects
 
-Per-object flag experiments: `LIBXFLAGS="libcd:-fno-strength-reduce,libcd_80056594.c:..."` (tools/buildcfg.py). With -fno-strength-reduce on libcd bios.c, every match still holds and getintr drops from 24 to 15 diffs, but nothing new matches, so the flag stays off.
+In link order. `(asm)` marks assembly functions. Start addresses are in `ref/tu_layout.txt`.
 
-### Hand-written assembly: libapi/libc/libcard/other
+### libsn
 
-Also hand-written: the SN startup object (`src/lib/asm/libsn_800502E0.s`: `__main` and
-`__SN_ENTRY_POINT`) and the kernel card patches (`src/lib/asm/libcard_80051A44.s`: 7
-functions, one object from 0x80051A44 to 0x80051C64).
+| object | functions |
+|---|---|
+| `snstart` | `__main` (asm), `__SN_ENTRY_POINT` (asm) |
 
-- InitHeap (libapi_800503A4): InitHeap — A0:0x39 stub
-- _bu_init (libapi_800503B4): _bu_init — A0:0x70 stub
-- _96_init (libapi_800503C4): _96_init — A0:0x71 stub followed by two data words (0x7350, 0x450000)
-- _96_remove (libapi_800503C4): _96_remove — A0:0x72 stub
-- OpenEvent (libapi_800503F4): OpenEvent — B0:0x08 stub
-- TestEvent (libapi_80050404): TestEvent — B0:0x0B stub
-- EnableEvent (libapi_80050414): EnableEvent — B0:0x0C stub
-- open (libapi_80050424): open — B0:0x32 stub
-- lseek (libapi_80050434): lseek — B0:0x33 stub
-- read (libapi_80050444): read — B0:0x34 stub
-- write (libapi_80050454): write — B0:0x35 stub
-- close (libapi_80050464): close — B0:0x36 stub
-- nextfile (libapi_80050474): nextfile — B0:0x43 stub
-- rename (libapi_80050484): rename — B0:0x44 stub
-- erase (libapi_80050494): erase — B0:0x45 stub
-- firstfile2 (libapi_80050744): firstfile2 — B0:0x42 stub
-- EnterCriticalSection (libapi_80051464): EnterCriticalSection — li a0,1; syscall wrapper
-- ExitCriticalSection (libapi_80051464): ExitCriticalSection — li a0,2; syscall wrapper
-- ChangeClearPad (libapi_80051464): ChangeClearPad — B0:0x5B stub, plus a second entry at 0x80051594 that stores a0 to _pad_active
-- InitPAD2 (libapi_80051894): InitPAD2 — B0:0x12 stub
-- StartPAD2 (libapi_800518A4): StartPAD2 — B0:0x13 stub
-- StopPAD2 (libapi_800518B4): StopPAD2 — B0:0x14 stub
-- PAD_init2 (libapi_800518C4): PAD_init2 — B0:0x15 stub
-- SysEnqIntRP (libapi_800518D4): SysEnqIntRP — C0:0x02 stub
-- SysDeqIntRP (libapi_800518E4): SysDeqIntRP — C0:0x03 stub
-- FlushCache (libapi_80051994): FlushCache — A0:0x44 stub
-- _remove_ChgclrPAD (libapi_800519A4): _remove_ChgclrPAD — BIOS patcher: saves ra in a global, B0:0x57 (GetB0Table) through jalr t2, addi, clears 9 kernel words
-- DeliverEvent (libapi_80055F74): DeliverEvent — B0:0x07 stub
-- ResetEntryInt (libapi_8005ABA4): ResetEntryInt — B0:0x18 stub
-- HookEntryInt (libapi_8005ABB4): HookEntryInt — B0:0x19 stub
-- setjmp (libapi_8005ABC4): setjmp — register-save block (ra, gp, sp, fp, s0-s7)
-- longjmp (libapi_8005ABC4): longjmp — register-restore block
-- malloc (libc_800513B4): malloc — A0:0x33 stub
-- free (libc_800513B4): free, calloc, realloc — three stubs in one symbol: A0:0x34, A0:0x37 (0x800513CC), A0:0x38 (0x800513D8)
-- _card_info (libc_800513B4): _card_info — A0:0xAB stub
-- _card_read (libc_800520A4): _card_read — B0:0x4F stub
-- _card_load (libcard_800513F4): _card_load — A0:0xAC stub
-- _card_write (libcard_80051444): _card_write — B0:0x4E stub
-- _new_card (libcard_80051454): _new_card — B0:0x50 stub
-- InitCARD2 (libcard_80051A14): InitCARD2 — B0:0x4A stub
-- StartCARD2 (libcard_80051A24): StartCARD2 — B0:0x4B stub
-- StopCARD2 (libcard_80051A34): StopCARD2 — B0:0x4C stub
-- _ExitCard (libcard_80051C64): _ExitCard — BIOS patcher: saves ra in a global, B0:0x56 (GetC0Table) through jalr t2, copies code words from its own text into the kernel
-- _card_status (libcard_800520E4): _card_status — B0:0x5C stub
-- PAD_dr (libetc_8005A2A4): PAD_dr — B0:0x16 stub
-- ChangeClearRCnt (libetc_8005A2B4): ChangeClearRCnt — C0:0x0A stub
-- ReturnFromException (libetc_8005A4D4): ReturnFromException — B0:0x17 stub
-- DecDCTvlcSize (libgpu_80052774): DecDCTvlcSize — uses at as a temp and trapping addi, no compiler conventions
-- DecDCTvlc (libgpu_80052774): DecDCTvlc — hand-optimised decoder: at as a temp, trapping add/addi/sub, shared state block, jumps into the loop middle (not GCC output as section 3 says)
-- GPU_cw (libgpu_80055A24): GPU_cw — A0:0x49 stub
-- WaitEvent (libspu_8005E3C4): WaitEvent — B0:0x0A stub
-- EnablePAD (unk_800518F4): pad hook trampoline — jumps through a saved kernel pointer (_enable_pad_entry) in t1
-- DisablePAD (unk_800518F4): pad hook trampoline — jumps through a saved kernel pointer (_disable_pad_entry) in t1
-- _patch_pad (unk_800518F4): _patch_pad — BIOS patcher: saves ra in a global, B0:0x57 (GetB0Table) through jalr t2, addi, clears 11 kernel words
+### libapi
+
+`pad` holds the library functions around the drivers of the kernel for controllers and memory
+cards: they call the kernel functions with a 2 and patch the kernel. `firstfile` hooks the device
+table of the kernel for the time of the call.
+
+| object | functions |
+|---|---|
+| `initheap` | `InitHeap` (asm) |
+| `bu_init` | `_bu_init` (asm) |
+| `96_init` | `_96_init` (asm), `_96_remove` (asm) |
+| `openevent` | `OpenEvent` (asm) |
+| `testevent` | `TestEvent` (asm) |
+| `enableevent` | `EnableEvent` (asm) |
+| `open` | `open` (asm) |
+| `lseek` | `lseek` (asm) |
+| `read` | `read` (asm) |
+| `write` | `write` (asm) |
+| `close` | `close` (asm) |
+| `nextfile` | `nextfile` (asm) |
+| `rename` | `rename` (asm) |
+| `erase` | `erase` (asm) |
+| `firstfile` | `firstfile`, `_firstfile_hook` |
+| `firstfile2` | `firstfile2` (asm) |
+| `malloc` | `malloc` (asm), `free` (asm), `_card_info` (asm) |
+| `pad` | `InitCARD`, `StartCARD`, `StopCARD`, `EnterCriticalSection` (asm), `ExitCriticalSection` (asm), `ChangeClearPad` (asm), `_get_pad_active`, `PAD_init`, `InitPAD`, `StartPAD`, `StopPAD`, `_patch_pad_intr`, `_remove_pad_intr`, `_pad_intr_handler`, `_pad_intr_check` |
+| `initpad2` | `InitPAD2` (asm) |
+| `startpad2` | `StartPAD2` (asm) |
+| `stoppad2` | `StopPAD2` (asm) |
+| `pad_init2` | `PAD_init2` (asm) |
+| `sysenqintrp` | `SysEnqIntRP` (asm) |
+| `sysdeqintrp` | `SysDeqIntRP` (asm) |
+| `patchpad` | `EnablePAD` (asm), `DisablePAD` (asm), `_patch_pad` (asm) |
+| `flushcache` | `FlushCache` (asm) |
+| `chgclrpad` | `_remove_ChgclrPAD` (asm) |
+| `deliverevent` | `DeliverEvent` (asm) |
+| `resetentryint` | `ResetEntryInt` (asm) |
+| `hookentryint` | `HookEntryInt` (asm) |
+| `setjmp` | `setjmp` (asm), `longjmp` (asm) |
+| `counter` | `SetRCnt`, `GetRCnt`, `StartRCnt`, `StopRCnt`, `ResetRCnt` |
+
+### libc
+
+`prnt` is `_doprnt` of 4.3BSD without floating point.
+
+| object | functions |
+|---|---|
+| `bcopy` | `bcopy` |
+| `memset` | `memset`, `strcmp` |
+| `strcpy` | `strcpy` |
+| `strncmp` | `strncmp`, `strncpy`, `printf` |
+| `prnt` | `prnt` |
+| `ctype` | `toupper`, `tolower` |
+| `memchr` | `memchr`, `putchar`, `_putchar_flush`, `_putchar_nobuf`, `strlen` |
+| `bzero` | `bzero`, `_card_read` (asm) |
+| `memcpy` | `memcpy` |
+| `puts` | `puts` |
+
+### libcard
+
+| object | functions |
+|---|---|
+| `card_load` | `_card_load` (asm) |
+| `card_clear` | `_card_clear` |
+| `card_write` | `_card_write` (asm) |
+| `new_card` | `_new_card` (asm) |
+| `initcard2` | `InitCARD2` (asm) |
+| `startcard2` | `StartCARD2` (asm) |
+| `stopcard2` | `StopCARD2` (asm) |
+| `patch` | `_patch_card_b0` (asm), `_card_resident1` (asm), `_card_resident2` (asm), `_card_hooks` (asm), `_patch_card` (asm), `_patch_card2` (asm), `_copy_memcard_patch` (asm) |
+| `exitcard` | `_ExitCard` (asm) |
+| `format` | `_card_format` |
+| `card_status` | `_card_status` (asm) |
+
+### libpress
+
+`vlc` turns a bitstream into the codes that `DecDCTin` sends to the MDEC.
+
+| object | functions |
+|---|---|
+| `libpress` | `DecDCTReset`, `DecDCTGetEnv`, `DecDCTPutEnv`, `DecDCTin`, `DecDCTout`, `DecDCTinSync`, `DecDCToutSync`, `DecDCTinCallback`, `DecDCToutCallback`, `MDEC_reset`, `MDEC_in`, `MDEC_out`, `MDEC_in_sync`, `MDEC_out_sync`, `MDEC_status`, `timeout` |
+| `vlc` | `DecDCTvlcSize` (asm), `DecDCTvlc` (asm) |
+
+### libgpu
+
+`sys` is the driver. Its functions with a leading `_` are called through the table `gpu_jtb`. The
+drawing requests wait in a queue (`_addque2`, `_exeque`) for the DMA. The other objects set up
+single structures and primitives.
+
+| object | functions |
+|---|---|
+| `sys` | `ResetGraph`, `SetGraphDebug`, `SetGraphQueue`, `GetGraphDebug`, `DrawSyncCallback`, `SetDispMask`, `DrawSync`, `checkRECT`, `ClearImage`, `ClearImage2`, `LoadImage`, `StoreImage`, `MoveImage`, `ClearOTag`, `ClearOTagR`, `DrawPrim`, `DrawOTag`, `PutDrawEnv`, `DrawOTagEnv`, `GetDrawEnv`, `PutDispEnv`, `GetDispEnv`, `GetODE`, `SetDrawArea`, `SetDrawOffset`, `SetDrawEnv2`, `SetDrawEnv`, `get_mode`, `get_cs`, `get_ce`, `get_ofs`, `get_tw`, `_status`, `_otc`, `_clr`, `_dws`, `_drs`, `_ctl`, `_getctl`, `_cwb`, `_cwc`, `_param`, `_addque`, `_addque2`, `_exeque`, `_reset`, `_sync`, `set_alarm`, `get_alarm`, `_version`, `LoadImage2`, `StoreImage2`, `MoveImage2`, `DrawOTag2`, `_image2_callback`, `_memset` |
+| `gpu_cw` | `GPU_cw` (asm) |
+| `setdefdrawenv` | `SetDefDrawEnv` |
+| `setdefdispenv` | `SetDefDispEnv` |
+| `gettpage` | `GetTPage` |
+| `getclut` | `GetClut` |
+| `addprim` | `AddPrim` |
+| `addprims` | `AddPrims` |
+| `setsemitrans` | `SetSemiTrans` |
+| `setshadetex` | `SetShadeTex` |
+| `setpolyft3` | `SetPolyFT3` |
+| `setpolyft4` | `SetPolyFT4` |
+| `setsprt16` | `SetSprt16` |
+| `setsprt` | `SetSprt` |
+| `settile` | `SetTile` |
+| `setdrawmode` | `SetDrawMode` |
+
+### libcd
+
+`bios` talks to the controller, `sys` holds the public functions around it, `cdread` reads sectors
+in the background, `iso9660` finds files. The `st*` objects, `ringstat` and `cdread2` are the
+streaming library with its ring buffer.
+
+| object | functions |
+|---|---|
+| `stsetring` | `StSetRing` |
+| `event` | `CdInit`, `cdinit_reset`, `def_cbsync`, `def_cbready`, `def_cbread` |
+| `sys` | `CdStatus`, `CdMode`, `CdLastCom`, `CdLastPos`, `CdReset`, `CdFlush`, `CdSetDebug`, `CdComstr`, `CdIntstr`, `CdSync`, `CdReady`, `CdSyncCallback`, `CdReadyCallback`, `CdControl`, `CdControlF`, `CdControlB`, `CdMix`, `CdGetSector`, `CdGetSector2`, `CdDataCallback`, `CdDataSync` |
+| `bios` | `getintr`, `CD_sync`, `CD_ready`, `CD_cw`, `CD_vol`, `CD_flush`, `CD_initvol`, `CD_initintr`, `CD_init`, `CD_datasync`, `CD_getsector`, `CD_getsector2`, `CD_set_test_parmnum`, `callback` |
+| `iso9660` | `CdSearchFile`, `_cmp`, `CD_newmedia`, `CD_searchdir`, `CD_cachefile`, `cd_read` |
+| `cdread` | `cb_pause`, `cb_read`, `cb_data`, `cd_read_retry`, `CdReadBreak`, `CdRead`, `CdReadSync`, `CdReadCallback`, `CdReadMode` |
+| `cdread2` | `CdRead2`, `st_cd_ready` |
+| `stclearring` | `StClearRing`, `StUnSetRing`, `data_ready_callback`, `StGetBackloc` |
+| `stsetstream` | `StSetStream` |
+| `stfreering` | `StFreeRing` |
+| `ringstat` | `init_ring_status` |
+| `stgetnext` | `StGetNext` |
+| `stsetmask` | `StSetMask` |
+| `stinterrupt` | `StCdInterrupt`, `mem2mem`, `dma_execute`, `CdIntToPos`, `CdPosToInt` |
+
+### libetc
+
+`intr` distributes interrupts to the callbacks, `intr_vb` and `intr_dma` handle the vertical blank
+and the DMA channels.
+
+| object | functions |
+|---|---|
+| `pad` | `PadInit`, `PadRead`, `PadStop` |
+| `pad_dr` | `PAD_dr` (asm) |
+| `vsync` | `VSync`, `v_wait`, `ChangeClearRCnt` (asm) |
+| `intr` | `ResetCallback`, `InterruptCallback`, `DMACallback`, `VSyncCallback`, `VSyncCallbacks`, `StopCallback`, `RestartCallback`, `CheckCallback`, `GetIntrMask`, `SetIntrMask`, `startIntr`, `trapIntr`, `setIntr`, `stopIntr`, `restartIntr`, `memclr`, `ReturnFromException` (asm) |
+| `intr_vb` | `startIntrVSync`, `trapIntrVSync`, `setIntrVSync`, `memclr_vsync` |
+| `intr_dma` | `startIntrDMA`, `trapIntrDMA`, `setIntrDMA`, `memclr_dma` |
+| `videomode` | `SetVideoMode`, `GetVideoMode` |
+
+### libspu
+
+`spu` resets the sound processor, moves data to and from its memory and sets registers. `s_m_m` and
+`s_m_f` manage the sound memory.
+
+| object | functions |
+|---|---|
+| `s_m_m` | `SpuMalloc` |
+| `spu` | `_spu_init`, `_spu_writeByIO`, `_spu_FiDMA`, `_spu_Fr_`, `_spu_t`, `_spu_Fw`, `_spu_Fr`, `_spu_FsetRXX`, `_spu_FsetRXXa`, `_spu_FgetRXXa`, `_spu_FsetPCR`, `_spu_FsetDelayW`, `_spu_FsetDelayR`, `_spu_Fw1ts` |
+| `s_i` | `_SpuInit`, `SpuStart` |
+| `s_dcb` | `_SpuDataCallback` |
+| `s_m_f` | `_spu_gcSPU`, `SpuFree` |
+| `spusetkey` | `SpuSetKey` |
+| `spugetkeystatus` | `SpuGetKeyStatus`, `SpuSetKeyOnWithAttr`, `SpuWrite` |
+| `spusettransferstartaddr` | `SpuSetTransferStartAddr` |
+| `spuistransfercompleted` | `SpuIsTransferCompleted` |
+| `spusetvoiceattr` | `SpuSetVoiceAttr` |
+| `spunote2pitch` | `_spu_note2pitch`, `_spu_pitch2note`, `SsSeqCalledTbyT`, `_SsSndCrescendo` |
+| `spuinit` | `SpuInit`, `SpuClearReverbWorkArea` |
+| `isinallocatearea` | `WaitEvent` (asm), `_SpuIsInAllocateArea`, `_SpuIsInAllocateArea_` |
+| `spusetreverbdepth` | `SpuSetReverbDepth` |
+| `spusetreverbmodeparam` | `SpuSetReverbModeParam` |
+| `spusetreverbattr` | `_spu_setReverbAttr`, `SsUtSetReverbDepth` |
+| `spusetreverb` | `SpuSetReverb` |
+| `spusetnoisevoice` | `SpuSetNoiseVoice` |
+| `spusetanyvoice` | `_SpuSetAnyVoice` |
+| `spugetnoisevoice` | `SpuGetNoiseVoice` |
+| `spugetanyvoice` | `_SpuGetAnyVoice`, `SpuSetReverbVoice` |
+| `spugetreverbvoice` | `SpuGetReverbVoice` |
+| `spugetvoiceenvelope` | `SpuGetVoiceEnvelope` |
+| `spusetnoiseclock` | `SpuSetNoiseClock` |
+| `spusettransfermode` | `SpuSetTransferMode`, `SpuWritePartly` |
+
+### libsnd
+
+The `cont*` objects handle control changes of a sequence, the `nrpnvab*` objects the NRPN
+attributes of a tone, `midi*` the other events, `snd*` the state of a sequence in each tick. The
+`vm_*` objects are the voice manager. `nrpnvab12` to `nrpnvab14` contain a bug of the library: the
+envelope of the tone is written back from a variable that was not or only partly set.
+
+| object | functions |
+|---|---|
+| `sndpause` | `_SsSndPause` |
+| `sndplay` | `_SsSndPlay` |
+| `midiread` | `_SsSeqPlay`, `_SsSeqGetEof`, `_SsGetSeqData` |
+| `readdelta` | `_SsReadDeltaValue` |
+| `sndnextsep` | `_SsSndNextSep` |
+| `sndreplay` | `_SsSndReplay`, `_SsClose`, `SsSeqClose`, `SsSepClose` |
+| `sscrescendo` | `_SsSndSetCrescendo`, `SsSeqSetCrescendo`, `SsSepSetCrescendo` |
+| `ssinit` | `_SsInit`, `SsInit` |
+| `seqopen` | `SsSeqOpen` |
+| `contbankchange` | `_SsContBankChange` |
+| `contdataentry` | `_SsContDataEntry` |
+| `contmainvol` | `_SsContMainVol` |
+| `contpanpot` | `_SsContPanpot` |
+| `contexpression` | `_SsContExpression` |
+| `contdamper` | `_SsContDamper` |
+| `contexternal` | `_SsContExternal` |
+| `contnrpn` | `_SsContNrpn1`, `_SsContNrpn2` |
+| `contrpn1` | `_SsContRpn1` |
+| `contrpn2` | `_SsContRpn2` |
+| `contresetall` | `_SsContResetAll` |
+| `nrpnvab0` | `_SsSetNrpnVabAttr0` |
+| `nrpnvab1` | `_SsSetNrpnVabAttr1` |
+| `nrpnvab2` | `_SsSetNrpnVabAttr2` |
+| `nrpnvab3` | `_SsSetNrpnVabAttr3` |
+| `nrpnvab4` | `_SsSetNrpnVabAttr4`, `_SsUtResolveADSR`, `_SsUtBuildADSR`, `_SsSetNrpnVabAttr5` |
+| `nrpnvab6` | `_SsSetNrpnVabAttr6` |
+| `nrpnvab7` | `_SsSetNrpnVabAttr7` |
+| `nrpnvab8` | `_SsSetNrpnVabAttr8`, `_SsSetNrpnVabAttr9` |
+| `nrpnvab10` | `_SsSetNrpnVabAttr10`, `_SsSetNrpnVabAttr11` |
+| `nrpnvab12` | `_SsSetNrpnVabAttr12` |
+| `nrpnvab13` | `_SsSetNrpnVabAttr13` |
+| `nrpnvab14` | `_SsSetNrpnVabAttr14` |
+| `nrpnvab15` | `_SsSetNrpnVabAttr15` |
+| `nrpnvab16` | `_SsSetNrpnVabAttr16` |
+| `nrpnvab17` | `_SsSetNrpnVabAttr17` |
+| `nrpnvab18` | `_SsSetNrpnVabAttr18` |
+| `nrpnvab19` | `_SsSetNrpnVabAttr19` |
+| `midipitchbend` | `_SsSetPitchBend`, `_SsSetControlChange` |
+| `midimetaevent` | `_SsGetMetaEvent` |
+| `midinoteon` | `_SsNoteOn` |
+| `midiprogramchange` | `_SsSetProgramChange` |
+| `seqinit` | `_SsInitSoundSeq` |
+| `seqplay` | `SsSeqPlay`, `SsSepPlay` |
+| `seqsetplay` | `_SsSeqSetPlay` |
+| `ssserialattr` | `SsSetSerialAttr`, `SpuSetCommonAttr` |
+| `ssmvol` | `SsSetMVol`, `SsSetRVol` |
+| `ssstart` | `_SsStart`, `SsStart`, `SsStart2`, `_SsTrapIntrVSync`, `_SsSeqCalledTbyT_1per2` |
+| `seqstop` | `_SsSndStop`, `SsSeqStop`, `SsSepStop` |
+| `ssserialvol` | `SsSetSerialVol` |
+| `sstablesize` | `SsSetTableSize` |
+| `sstickmode` | `SsSetTickMode` |
+| `ssvol` | `_SsSndSetVol`, `SsSeqSetVol`, `SsSepSetVol`, `SsSeqGetVol` |
+| `sndtempo` | `_SsSndTempo` |
+| `sndsetvoldata` | `_SsSndSetVolData`, `SsUtGetProgAtr` |
+| `ssutgetvagatr` | `SsUtGetVagAtr` |
+| `ssutsetreverbdelay` | `SsUtSetReverbDelay` |
+| `ssutsetreverbtype` | `SsUtSetReverbType`, `SsUtGetReverbType` |
+| `ssutsetreverbfeedback` | `SsUtSetReverbFeedback` |
+| `ssutreverb` | `SsUtReverbOff`, `SsUtReverbOn`, `SsUtSetVagAtr` |
+| `vm_damperoff` | `_SsVmDamperOff` |
+| `vm_flush` | `_SsVmDamperOn`, `_SsVmFlush` |
+| `vm_init` | `_SsVmInit`, `SpuInitMalloc` |
+| `vm_key` | `_spu_setInTransfer`, `_spu_getInTransfer`, `_SsVmKeyOn`, `_SsVmKeyOff`, `_SsVmSeKeyOn`, `_SsVmSeKeyOff`, `_SsVmKeyDummy` |
+| `vm_alloc` | `_SsVmAlloc`, `_SsVmDoAllocate` |
+| `vm_pitch` | `note2pitch`, `note2pitch2`, `SsPitchFromNote` |
+| `vm_noiseon` | `vmNoiseOn` |
+| `vm_noiseoff` | `vmNoiseOff` |
+| `vm_keynow` | `_SsVmKeyOffNow`, `_SsVmKeyOnNow` |
+| `vm_pitchbend` | `_SsVmPBVoice`, `_SsVmPitchBend` |
+| `vm_progvol` | `_SsVmSetProgVol`, `_SsVmGetProgVol`, `_SsVmSetProgPan`, `_SsVmGetProgPan`, `_SsVmSetSeqVol`, `_SsVmGetSeqVol`, `_SsVmGetSeqLVol`, `_SsVmGetSeqRVol`, `_SsVmSeqKeyOff`, `_SsVmSelectToneAndVag` |
+| `vm_setvol` | `_SsVmSetVol`, `_SsVmVSetUp`, `SsSetReservedVoice`, `SsVabClose` |
+| `vab_open` | `SsVabOpenHeadSticky`, `SsVabFakeHead`, `_SsVabDummy`, `_SsVabOpenHeadWithMode` |
+| `ssvabtransbodypartly` | `SsVabTransBodyPartly` |
+| `ssvabtranscompleted` | `SsVabTransCompleted` |
+
+### libds
+
+| object | functions |
+|---|---|
+| `dscb` | `DsSyncCallback`, `DsReadyCallback`, `DsStartCallback`, `DsDataCallback` |

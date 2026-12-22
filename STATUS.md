@@ -28,9 +28,21 @@ SHA-1 check in `make`; the README dashboard is generated from them.
 
 `main` is `main`; entry is the PsyQ `__SN_ENTRY_POINT` at `0x800502E8`.
 
-## Open work
+## State
 
-- Convert the remaining `INCLUDE_ASM` game functions to matching C.
-- PsyQ library objects: identify versions, then match or document them.
-- Name functions and globals; struct recovery (`include/types.h`).
-- Move data/bss ownership from `asm/data` into the translation units.
+- Game: 530 of 530 functions are matching C.
+- PsyQ libraries: 415 of 415 C functions match; 63 functions that were
+  assembly in the SDK have commented sources in `src/lib/asm/` and
+  `src/lib/libsn/`.
+- No function is included from the disassembly. The data section
+  (`0x80067164`-`0x8007F900`) is still taken from the executable
+  (`asm/data`), because it is game data; its variables are declared in the
+  headers.
+
+## Known limits
+
+- Some details of the source have no effect at run time and can only be
+  inferred from the generated code (an extra copy of a variable, a value stored
+  twice). Such places have a comment.
+- Fields and values whose meaning is not proven keep neutral names (`unk6E`) or
+  plain numbers.

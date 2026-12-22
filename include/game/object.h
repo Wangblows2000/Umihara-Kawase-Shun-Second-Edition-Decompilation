@@ -19,7 +19,7 @@ typedef struct Object {
 #define OBJ_SLOPE_MASK 0x0F00  /* HIT_SLOPE_* of the floor */
 #define OBJ_NO_HOOK 0x1000     /* the lure does not hook it */
 #define OBJ_NO_TOUCH 0x2000    /* no contact with the player */
-#define OBJ_NO_CATCH 0x4000    /* touches the player also while hooked or stunned instead of being caught; no stun sound */
+#define OBJ_NO_CATCH 0x4000    /* touches the player also while hooked instead of being caught; no stun sound */
 #define OBJ_ACTIVE 0x8000      /* slot in use */
     short footSink;    /* 0x02 see Player.footSink */
     int x, y;          /* 0x04 centre in the map, 24.8 fixed point */
@@ -41,7 +41,7 @@ typedef struct Object {
     /* free for the callbacks of the type (enemy.h) */
     short state;       /* 0x2C */
     short timer;       /* 0x2E mostly a timer */
-    short work30;      /* 0x30 air time, sprite scale, child type ...; puff: type to appear, bit 15: also next to the player */
+    short work30;      /* 0x30 air time, scale ...; puff: type to appear, bit 15: also next to the player */
     short work32;      /* 0x32 turn delay, target angle ...; puff: flags of the new object */
 } Object;
 
@@ -71,8 +71,30 @@ typedef struct ObjectDef {
     short stunStarY;   /* 0x38 y of the stun stars (negative) or OBJ_STARS_* */
 #define OBJ_STARS_NONE 0
 #define OBJ_STARS_NORMAL_PICTURE 1 /* no stars and no stunned picture */
-    short splashKind;  /* 0x3A splash at the water surface: 0 = none, else OBJ_TYPE - 2 */
+    short splashKind;  /* 0x3A splash at the water surface: 0 = none, else type - OBJ_TYPE_SPLASH_FIRST */
 } ObjectDef;
+
+/* Object.x, y, vx, vy are 24.8 fixed point */
+#define PIXELS(n) ((n) << 8)
+/* -range <= d <= range, d: int */
+#define WITHIN(d, range) ((unsigned int)((d) + (range)) <= (range) * 2)
+#define WITHIN_SHORT(d, range) ((u_short)((d) + (range)) <= (range) * 2) /* the same with 16 bits */
+
+/* Object.animFrame is 8.8: the high byte is the frame */
+#define ANIM_FRAME(n) ((n) << 8)
+
+#define OBJECT_GRAVITY 0x48     /* added to vy in each frame, also on the ground */
+#define OBJECT_MAX_SPEED 0x600
+
+/* Position on the screen in the play plane (DEPTH_PLAYER, scale 60/64); cameraX, cameraY: centre of the screen in the
+   map. camY: int variable of the caller; the original needs the assignment in the middle of the expression. */
+#define OBJECT_SCREEN_X(obj, cameraX) ((((obj)->x >> 8) - (cameraX)) * 60 / 64 + SCREEN_WIDTH / 2)
+#define OBJECT_SCREEN_Y(obj, cameraY, camY) \
+    ((((obj)->y >> 8) - (camY = (cameraY) - 16)) * 60 / 64 + SCREEN_HEIGHT / 2 - 14)
+
+/* vector of length 1024 in the direction of an angle as MathAtan2 gives it (0 = up, clockwise) */
+#define ANGLE_VECTOR_X(angle) kSinTable[(angle) & ANGLE_MASK]
+#define ANGLE_VECTOR_Y(angle) kSinTable[((angle) - ANGLE_QUARTER) & ANGLE_MASK]
 
 #define OBJECT_MAX 16
 #define OBJECT_DEF_COUNT 0x30
@@ -83,7 +105,7 @@ extern ObjectDef gObjectDefPuff; /* gObjectDefs[OBJ_TYPE_PUFF] */
 
 /* Object.type; names of the animals from their pictures */
 #define OBJ_TYPE_STUN_STARS 1 /* only its sprites are used */
-#define OBJ_TYPE_SPLASH_FIRST 2
+#define OBJ_TYPE_SPLASH_FIRST 2 /* + ObjectDef.splashKind */
 #define OBJ_TYPE_SPLASH_SMALL 3
 #define OBJ_TYPE_SPLASH_MEDIUM 4
 #define OBJ_TYPE_SPLASH_LARGE 5
@@ -143,7 +165,7 @@ short ObjectPullByRope(Object *obj, Player *player);
 void ObjectMoveHooked(Object *obj, Player *player, short pull);
 void ObjectPlayStunSound(Object *obj);
 void ObjectDefMarkNeeded(short type);
-short ObjectLoadSpriteFile(short *offsets, short index);
+short ObjectLoadSpriteFile(short *bases, short index);
 
 /* random appearance of the types in StageDef.enemyTypes */
 void EnemySpawnUpdate(void);
@@ -175,9 +197,9 @@ extern SpriteDef *gStunStarSprites; /* [6] */
 
 void ObjectIgnoreStun(Object *obj);
 void ObjectUpdateStunned(Object *obj);
-void ObjectUpdateHooked(int obj, int player);
-void ObjectMoveHookedNoPull(int obj, int player);
-void ObjectTouchKillPlayer(int obj, int player);
+void ObjectUpdateHooked(Object *obj, Player *player);
+void ObjectMoveHookedNoPull(Object *obj, Player *player);
+void ObjectTouchKillPlayer(Object *obj, Player *player);
 void ObjectUpdateNothing(void);
 void ObjectDrawNothing(void);
 int ObjectInitNothing(void);
@@ -199,7 +221,7 @@ void ObjectSplashByDef(Object *obj, int oldY);
 
 /* declared by the callers:
      short ObjectRandom(void);   (object_common.c: RandomNext() for the callbacks)
-         boss_update.c needs an int result, enemy_init.c passes the object */
+         boss_update.c needs an int result */
 
 extern short kSlipperySlopeAccel[]; /* [16] by slope bits, on slippery ground */
 extern char kObjectNoiseParams[];   /* parameters of MathNestedSine for ObjectNoise */

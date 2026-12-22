@@ -118,7 +118,9 @@ int CdInit(void);
 int CdReset(int mode);
 int CdSetDebug(int level);
 
-/* commands */
+/* commands; the CdControl functions return 1, or 0 for an error. CdControl waits until
+   the drive has taken the command, CdControlB also for its end, CdControlF not at all.
+   CdSync and CdReady with mode 0 wait, else they return 0 if there is no result yet. */
 int CdControl(u_char com, u_char *param, u_char *result);
 int CdControlB(u_char com, u_char *param, u_char *result);
 int CdControlF(u_char com, u_char *param);
@@ -137,12 +139,14 @@ CdlLOC *CdLastPos(void);
 char *CdComstr(u_char com);
 char *CdIntstr(u_char intr);
 
-/* reading */
+/* reading; the end of CdRead is asked with CdReadSync: sectors left, -1 for an error,
+   mode 0 waits. CdGetSector takes words of the current sector and waits, CdGetSector2
+   does not. */
 int CdRead(int sectors, u_long *buf, int mode);
 int CdReadSync(int mode, u_char *result);
 CdlCB CdReadCallback(CdlCB func);
 void CdReadBreak(void);
-int CdReadMode(int mode);
+int CdReadMode(int mode); /* 1: the data transfers of CdRead run in the background */
 int CdRead2(long mode);
 int CdGetSector(void *madr, int size);
 int CdGetSector2(void *madr, int size);
@@ -154,7 +158,7 @@ CdlLOC *CdIntToPos(int i, CdlLOC *p);
 int CdPosToInt(CdlLOC *p);
 CdlFILE *CdSearchFile(CdlFILE *fp, char *name);
 
-/* streaming */
+/* streaming; see the files st*.c in src/lib/libcd */
 void StSetRing(u_long *ring_addr, u_long ring_size);
 void StClearRing(void);
 void StUnSetRing(void);

@@ -49,6 +49,7 @@ faster. The .cdi of the port is used in the same way as the .gdi.
 | `-m FILE` | PS1 memory card (128 KB raw), read at the start, written at the end |
 | `-S DIR` | keeps the saves of the core (VMU); default: a new empty directory each run |
 | `-O KEY=VALUE`, `-l` | core option / list of them |
+| `-p FILE` | times and pictures of all frames, for `frames.py` |
 | `-r` | real clock (default: 2000-01-01 12:00 + emulated time) |
 | `-v`, `-vv`, `-vvv` | each script command / messages of the core |
 
@@ -69,6 +70,7 @@ One command per line or separated by `;`, `#` starts a comment. The run ends wit
     shot NAME                   shots NAME COUNT (consecutive frames, goes on at once)
     wav NAME | wav off          trace NAME | trace off
     dumpmem FILE ADDR:LEN       save NAME / load NAME (state)
+    option KEY=VALUE            changes a core option, e.g. reicast_device_port1_slot2=VMU: inserts a VMU
     reset    quit    include FILE
 
 - REF: `symbol[+offset][:s8|u8|s16|u16|s32|u32]`, default s16. Example `gPlayer+0x8:s32`.
@@ -83,6 +85,29 @@ One command per line or separated by `;`, `#` starts a comment. The run ends wit
 Scripts for the PS1 (`scripts/`): `to_title`, `title_menu`, `new_game` (lesson, intro, stage 0), `pause_menu`, `practice`,
 `replay_menu`, `game_over` (with the name entry), `exit_picture`, `ending` (staff roll, movie, name entry), `demos`,
 `music0`-`music3`. `demos` needs no buttons and works unchanged on both systems, `stages/stages.txt` presses only START.
+
+Scripts for the texts of the English version (`scripts/dc/en/`): `title`, `dialogs` (every message box), `captions`
+(pictures of the replay menu), `save` (a replay on the VMU, all steps), `practice` (system file), `names` (kana),
+`exit_picture`.
+To see the display of the VMU, let Flycast draw it into the picture: `-O reicast_vmu1_screen_display=enabled
+-O reicast_vmu1_screen_size_mult=5x`. It is then in the upper left corner of the `shot`s, 240x160 pixels.
+
+## Frame pacing
+
+`-p FILE` writes the time and the picture of every frame, and `frames.py FILE.txt` sums it up: in a stage each vertical
+blank must take exactly one step of the game and show a new picture. With the patched core the environment can slow down
+the PVR: `RENDER_BASE` = microseconds of each render, `RENDER_ADD` = more for one render in `RENDER_EVERY`.
+
+    RENDER_BASE=13000 RENDER_ADD=6000 RENDER_EVERY=13 ./dc.sh game.elf -o out -s scripts/demos.txt -p frames
+
+`lrrun` switches off some options of the core that change the timing. Options as users have them:
+`-O reicast_threaded_rendering=enabled -O reicast_vblank_pacing=disabled -O reicast_delay_frame_swapping=enabled`, and
+`-O reicast_emulate_framebuffer=enabled` for the full framebuffer emulation.
+
+Test with `reicast_vblank_pacing` enabled and disabled: `lrrun` enables it, the default of the core is disabled. Enabled
+together with threaded rendering and framebuffer emulation, Flycast loses pictures when the host needs long to draw them:
+its queue has four places, and the request to show a picture is dropped if the emulation is one picture ahead of the
+drawing (`Renderer_if.cpp`). `frames.py` then counts 0 new pictures for most frames, although the game has made and drawn each one.
 
 ## Traces
 

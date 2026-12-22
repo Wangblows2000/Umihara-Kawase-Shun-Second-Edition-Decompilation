@@ -78,7 +78,7 @@ static uint8_t *StrSector(int sector) {
     return gStrRing + sector % RING_SECTORS * STR_SECTOR_SIZE;
 }
 
-/* Reads part after part while there is room. */
+/* Reads part after part while there is room. At the end other files can be read. */
 static void *StrReadThread(void *unused) {
     int used;
     int size = 0;
@@ -110,6 +110,7 @@ static void *StrReadThread(void *unused) {
         cond_broadcast(&gStrChanged);
     }
     mutex_unlock(&gStrMutex);
+    DiscCacheRelease();
     return NULL;
 }
 
@@ -152,13 +153,16 @@ static const uint8_t *StrNextSound(void) {
 int StrOpen(const char *path, int sectorsPerSecond, int volume) {
     kthread_attr_t attr = {0};
 
+    DiscCacheHold();
     gStrFile = fs_open(path, O_RDONLY);
     if (gStrFile < 0) {
+        DiscCacheRelease();
         return 0;
     }
     gStrRing = memalign(32, PART_SIZE * PART_COUNT);
     if (gStrRing == NULL) {
         fs_close(gStrFile);
+        DiscCacheRelease();
         return 0;
     }
     gStrLoaded = gStrPicture = gStrSound = gStrSoundPosition = 0;

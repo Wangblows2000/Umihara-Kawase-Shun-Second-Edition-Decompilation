@@ -1,0 +1,83 @@
+# English: all steps of a replay on a VMU: save with a name that has signs, list, rename, play, delete. Needs an empty
+# VMU (a new directory for -S, or none).
+include ../../new_game.txt
+pad right
+wait 60
+pad -
+press start 4 20
+press y 4 60
+shot pause_menu
+press down 4 20
+press x 4 60
+shot buffer_list
+press down 4 20
+press x 4 60
+shot name_entry
+# grid: up from END to the row of signs, then row by row
+press down 4 10
+press down 4 10
+press x 4 10
+press left 4 10
+press x 4 10
+press down 4 10
+press left 4 10
+press x 4 30
+shot name_signs
+press up 4 10
+press up 4 10
+press up 4 10
+press right 4 10
+press right 4 10
+shot name_end
+press x 4 90
+shot save_confirm
+press x 4 0
+until gMenuDialog==1 600
+until gMenuDialogClosed==0 100
+wait 10
+shot saved
+press x 4 60
+press a 4 90
+shot menu_again
+# rename
+press down 4 20
+press x 4 120
+shot card_list
+press down 4 20
+press x 4 40
+shot card_list_blocks
+press down 4 20
+press x 4 90
+shot rename_entry
+press down 4 10
+press x 4 20
+press x 4 20
+press up 4 20
+press x 4 90
+shot rename_confirm
+press x 4 0
+until gMenuDialog==23 600
+until gMenuDialogClosed==0 100
+wait 10
+shot renamed
+press x 4 100
+shot after_rename
+press a 4 100
+press down 4 20
+press x 4 120
+shot delete_list
+press down 4 20
+press down 4 20
+press x 4 90
+shot delete_confirm
+press start 4 0
+until gMenuDialog==13 600
+until gMenuDialogClosed==0 100
+wait 10
+shot deleted
+press x 4 120
+shot empty_list
+press a 4 100
+press down 4 20
+press x 4 90
+shot quit_confirm

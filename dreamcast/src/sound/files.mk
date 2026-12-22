@@ -4,8 +4,8 @@ SOUND_LIB_REPLACED := ssinit ssstart sstickmode ssserialattr ssserialvol ssmvol 
 SOUND_LIB_SRC := $(filter-out $(SOUND_LIB_REPLACED:%=lib/libsnd/%.c), \
                  $(patsubst $(ROOT)/src/%,%,$(sort $(wildcard $(ROOT)/src/lib/libsnd/*.c)))) \
                  lib/libspu/spunote2pitch.c
-EXTRA_O += $(SOUND_LIB_SRC:%.c=$(OUT)/game/%.o)
+EXTRA_O += $(SOUND_LIB_SRC:%.c=$(OBJ)/game/%.o)
 
 # these files use the private headers of the library
-$(OUT)/game/lib/%.o: GAME_CFLAGS += -I$(ROOT)/src/lib
-$(OUT)/port/sound/%.o: PORT_CFLAGS += -I$(ROOT)/src/lib
+$(OBJ)/game/lib/%.o: GAME_CFLAGS += -I$(ROOT)/src/lib
+$(OBJ)/port/sound/%.o: PORT_CFLAGS += -I$(ROOT)/src/lib

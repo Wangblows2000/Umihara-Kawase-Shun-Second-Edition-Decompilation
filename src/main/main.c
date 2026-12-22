@@ -17,6 +17,9 @@
 #include "game/sprite.h"
 #include "game/title.h"
 #include "game/util.h"
+#ifdef DREAMCAST
+#include "vmu_lcd.h"
+#endif
 
 #define REPLAY_MENU_PICTURES 5
 
@@ -94,6 +97,9 @@ void main(void) {
         for (;;) {
             SetDispMask(0);
             ScreenClear();
+#ifdef DREAMCAST
+            VmuLcdShowFish(0);
+#endif
             result = TitleRun(0);
             if ((short)result >= 0) {
                 break;
@@ -115,6 +121,9 @@ void main(void) {
         case TITLE_REPLAY:
             do {
                 ScreenClear();
+#ifdef DREAMCAST
+                VmuLcdShowFish(0);
+#endif
                 ClearOTag(ot[0].ot, OT_LENGTH);
                 ClearOTag(ot[1].ot, OT_LENGTH);
                 ReplayMenuInitScreen((RandomNext() & 0xFF) * REPLAY_MENU_PICTURES / 256);
@@ -133,6 +142,9 @@ void main(void) {
             result = 0;
             for (;;) {
                 ScreenClear();
+#ifdef DREAMCAST
+                VmuLcdShowFish(0);
+#endif
                 result = PracticeSelectRun((short)result);
                 SetDispMask(0);
                 if ((short)result < 0) {

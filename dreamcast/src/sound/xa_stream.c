@@ -207,6 +207,7 @@ static void Stop(void) {
     free(gTrack->output[1]);
     free(gTrack);
     gTrack = NULL;
+    DiscCacheRelease();
 }
 
 /* Stops the track that plays; track >= 0: starts this one. */
@@ -222,15 +223,23 @@ void XaPlayTrack(short number) {
         return;
     }
     sprintf(path, "/cd/XA/TRACK%d.XA", number);
+    DiscCacheHold(); /* until Stop: the track needs the drive all the time */
     file = fs_open(path, O_RDONLY);
     if (file == FILEHND_INVALID) {
+        DiscCacheRelease();
         return;
     }
     if (fs_read(file, &header, sizeof(header)) != sizeof(header) || memcmp(header.magic, "XATR", 4) != 0) {
         fs_close(file);
+        DiscCacheRelease();
         return;
     }
     track = calloc(1, sizeof(*track));
+    if (track == NULL) {
+        fs_close(file);
+        DiscCacheRelease();
+        return;
+    }
     strcpy(track->path, path);
     track->file = file;
     track->length = header.length;
@@ -238,6 +247,15 @@ void XaPlayTrack(short number) {
     track->chunks = memalign(32, CHUNK_COUNT * CHUNK_SIZE);
     for (side = 0; side < 2; side++) {
         track->output[side] = memalign(32, STREAM_BUFFER / 2 + XA_GROUP_OUTPUT * sizeof(short));
+    }
+    if (track->chunks == NULL || track->output[0] == NULL || track->output[1] == NULL) { /* no music, but the game runs */
+        free(track->chunks);
+        free(track->output[0]);
+        free(track->output[1]);
+        free(track);
+        fs_close(file);
+        DiscCacheRelease();
+        return;
     }
     XaDecoderInit(&track->decoder);
     track->stream = snd_stream_alloc(NULL, STREAM_BUFFER);

@@ -1,0 +1,120 @@
+# English: every message box over the replay menu, opened by its number (MENU_DLG_*), whole and half open
+include title.txt
+poke gNameEntryText:u32 0x35333324
+poke gNameEntryOldText:u32 0x21222E
+poke gNameEntryBlocks 12
+poke gNameEntryArea 1
+poke gNameEntryResult 2
+poke gMenuDialogClosed 0
+poke gMenuDialog 0
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_00
+poke gMenuDialog 1
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_01
+poke gMenuDialog 2
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_02
+poke gMenuDialog 3
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_03
+poke gMenuDialog 4
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_04
+poke gMenuDialog 5
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_05
+poke gMenuDialog 6
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_06
+poke gMenuDialog 7
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_07
+poke gMenuDialog 8
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_08
+poke gMenuDialog 9
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_09
+poke gMenuDialog 10
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_10
+poke gMenuDialog 11
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_11
+poke gMenuDialog 12
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_12
+poke gMenuDialog 13
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_13
+poke gMenuDialog 14
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_14
+poke gMenuDialog 15
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_15
+poke gMenuDialog 16
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_16
+poke gMenuDialog 17
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_17
+poke gMenuDialog 18
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_18
+poke gMenuDialog 19
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_19
+poke gMenuDialog 20
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_20
+poke gMenuDialog 21
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_21
+poke gMenuDialog 22
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_22
+poke gMenuDialog 23
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_23
+poke gMenuDialog 24
+until gMenuBlinkTimer&8 40
+wait 2
+shot dialog_24
+# the box whose width differs most from the Japanese one, while it opens
+poke gMenuDialog 13
+poke gMenuDialogClosed 4
+wait 2
+shot opening_4
+poke gMenuDialogClosed 3
+wait 2
+shot opening_3
+poke gMenuDialogClosed 1
+wait 2
+shot opening_1
+poke gMenuDialog -1

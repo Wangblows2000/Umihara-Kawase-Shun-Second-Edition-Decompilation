@@ -12,14 +12,17 @@
 
    The original has triangle as a second jump button; Y takes its place because
    the controller has no select button. */
-#include <arch/timer.h>
+#include <dc/asic.h>
 #include <dc/maple.h>
 #include <dc/maple/controller.h>
+#include <kos/genwait.h>
+#include <kos/irq.h>
+#include <kos/thread.h>
 
 #include "game/input.h"
 #include "platform_dc.h"
 
-#define ANSWER_TIMEOUT 3000 /* microseconds; longer only while a VMU is written */
+#define ANSWER_TIMEOUT 3 /* milliseconds; longer only while a VMU is written */
 #define TRIGGER_PRESSED 64 /* of 255 */
 #define STICK_DOWN 64      /* of 127 */
 
@@ -34,13 +37,34 @@ static const ButtonMap kButtonMap[] = {
     {CONT_Y, PAD_SELECT},   {CONT_C, PAD_L2},           {CONT_Z, PAD_R2},           {CONT_D, PAD_SELECT},
 };
 
-/* KallistiOS asks the controllers at the start of each vertical blank. Their answer may come after the frame has been
-   sent to the PVR; without waiting for it the buttons would sometimes be those of the frame before. */
-static void AnswerWait(void) {
-    uint64_t start = timer_us_gettime64();
+static asic_evt_handler_entry_t gAnswerHandler; /* that of KallistiOS */
+static volatile int gIsWaiting;
 
-    while (maple_dma_in_progress() && timer_us_gettime64() - start < ANSWER_TIMEOUT) {
+static void AnswerInterrupt(uint32_t code, void *data) {
+    (void)data;
+    gAnswerHandler.hdl(code, gAnswerHandler.data);
+    if (gIsWaiting) {
+        gIsWaiting = 0;
+        genwait_wake_all((void *)&gIsWaiting);
+        thd_schedule(true); /* at once, not with the next timer interrupt */
     }
+}
+
+/* KallistiOS asks the controllers at the start of each vertical blank. Their answer may come after the frame has been
+   sent to the PVR; without waiting for it the buttons would sometimes be those of the frame before. The threads of sound
+   and disc can run meanwhile. */
+static void AnswerWait(void) {
+    int state = irq_disable();
+
+    if (gAnswerHandler.hdl == NULL) {
+        gAnswerHandler = asic_evt_set_handler(ASIC_EVT_MAPLE_DMA, AnswerInterrupt, NULL);
+    }
+    if (maple_dma_in_progress()) {
+        gIsWaiting = 1;
+        genwait_wait((void *)&gIsWaiting, "controller", ANSWER_TIMEOUT);
+        gIsWaiting = 0;
+    }
+    irq_restore(state);
 }
 
 /* Returns the PAD_* bits of the first controller; 0 without one. */

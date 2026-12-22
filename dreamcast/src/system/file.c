@@ -19,6 +19,7 @@
 
 /* part of a file */
 typedef struct {
+    const unsigned char *cached; /* the whole file, if it is in memory */
     file_t file;
     int offset;
     int size;
@@ -31,13 +32,14 @@ static char gReadBuffer[READ_BUFFER_SIZE] __attribute__((aligned(DISC_ALIGNMENT)
 /* the number n of a part, the last character of "MAPn" and "TEKIn" */
 #define PART_INDEX(name, prefixLength) ((signed char)(name)[prefixLength])
 
-/* Opens a file by the name that the game uses ("\NAME.BIN;1", "\DIR\NAME.BIN;1"). The names "MAP"
+/* Finds a file by the name that the game uses ("\NAME.BIN;1", "\DIR\NAME.BIN;1"). The names "MAP"
    and "TEKI" with one more character stand for a part of U3MAP.BIN and
    U3TEKI.BIN. Returns 0 if that is not possible now. */
 static int PartOpen(FilePart *part, const char *name) {
     char path[64];
     char *p;
     int index;
+    int total;
 
     part->offset = 0;
     if (strncmp(name, "MAP", 3) == 0) {
@@ -61,12 +63,17 @@ static int PartOpen(FilePart *part, const char *name) {
         }
     }
     *p = 0;
-    part->file = fs_open(path, O_RDONLY);
-    if (part->file == FILEHND_INVALID) {
-        return 0;
+    part->file = FILEHND_INVALID;
+    part->cached = DiscCacheFind(path, &total);
+    if (part->cached == NULL) {
+        part->file = fs_open(path, O_RDONLY);
+        if (part->file == FILEHND_INVALID) {
+            return 0;
+        }
+        total = fs_total(part->file);
     }
     if (part->size < 0) {
-        part->size = fs_total(part->file);
+        part->size = total;
     }
     return 1;
 }
@@ -75,6 +82,10 @@ static int PartOpen(FilePart *part, const char *name) {
    32; KallistiOS reads into others one sector for each command, which is ten times slower. So everything goes through
    gReadBuffer. */
 static int PartRead(FilePart *part, char *buffer, int size) {
+    if (part->cached != NULL) {
+        memcpy(buffer, part->cached + part->offset, size);
+        return 1;
+    }
     if (fs_seek(part->file, part->offset, SEEK_SET) != part->offset) {
         return 0;
     }
@@ -101,6 +112,7 @@ void *FileLoadPart(const char *name, void *dest, int size) {
         return buffer;
     }
     buffer = dest;
+    DiscCacheHold();
     for (;;) {
         FilePart part;
 
@@ -118,8 +130,11 @@ void *FileLoadPart(const char *name, void *dest, int size) {
                 }
             }
             isRead = PartRead(&part, buffer, size);
-            fs_close(part.file);
+            if (part.cached == NULL) {
+                fs_close(part.file);
+            }
             if (isRead) {
+                DiscCacheRelease();
                 return buffer;
             }
         }

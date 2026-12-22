@@ -11,6 +11,7 @@
 #include <kos/net.h>
 
 #include "vmu_card.h"
+#include "vmu_lcd.h"
 
 /* Layout of a formatted card. All cards for the console have it, larger ones show several of this kind. */
 #define ROOT_BLOCK 255
@@ -31,6 +32,14 @@ static vmu_root_t sRoot;
 static uint16_t sFat[TOTAL_BLOCKS];
 static vmu_dir_t sDir[DIR_ENTRIES];
 
+/* The display of the VMU stands still from this line to the end of the function: for all that talk to the card. */
+#define HOLD_DISPLAY() __attribute__((cleanup(DisplayRelease))) int hold = VmuLcdHold()
+
+static void DisplayRelease(int *hold) {
+    (void)hold;
+    VmuLcdRelease();
+}
+
 static void OnDetach(maple_device_t *device, void *data) {
     (void)data;
     if (device == sDevice) {
@@ -48,6 +57,7 @@ int VmuCardIsChanged(void) {
 }
 
 static int ReadCard(void) {
+    HOLD_DISPLAY();
     size_t i;
 
     if (vmufs_root_read(sDevice, &sRoot) != 0) {
@@ -131,6 +141,7 @@ int VmuCardFileExists(const char *name) {
 }
 
 int VmuCardReadFile(const char *name, int first, void *buffer, int maxBlocks) {
+    HOLD_DISPLAY();
     int index, block, i;
 
     if (!IsReady() || (index = vmufs_dir_find(&sRoot, sDir, name)) < 0) {
@@ -161,6 +172,7 @@ static int WriteTables(void) {
 }
 
 int VmuCardWriteFile(const char *name, const void *buffer, int blocks) {
+    HOLD_DISPLAY();
     vmu_dir_t entry;
     int index, freeBlocks;
 
@@ -190,6 +202,7 @@ int VmuCardWriteFile(const char *name, const void *buffer, int blocks) {
 }
 
 int VmuCardRenameFile(const char *name, const char *newName, const void *buffer, int blocks) {
+    HOLD_DISPLAY();
     int index, block, i;
 
     if (!IsReady() || (index = vmufs_dir_find(&sRoot, sDir, name)) < 0 || sDir[index].filesize < blocks) {
@@ -213,6 +226,7 @@ int VmuCardRenameFile(const char *name, const char *newName, const void *buffer,
 }
 
 int VmuCardDeleteFile(const char *name) {
+    HOLD_DISPLAY();
     if (!IsReady() || vmufs_dir_find(&sRoot, sDir, name) < 0) {
         return -1;
     }
@@ -229,6 +243,7 @@ int VmuCardDeleteFile(const char *name) {
 /* Writes an empty directory, the FAT and the root block. The root block is the last one, so that the card
    still counts as unformatted if this fails. */
 int VmuCardFormat(void) {
+    HOLD_DISPLAY();
     vmu_dir_t date;
     int i;
 

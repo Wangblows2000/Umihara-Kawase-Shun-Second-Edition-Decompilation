@@ -1,0 +1,11 @@
+# English: title with the name of the game, its menu, all pictures and windows of the replay menu
+include ../../to_title.txt
+wait 40
+shot title
+press start 4 20
+shot title_menu
+press down 4 6
+press start 4 0
+until gMenuMainSlide==0 600
+wait 30
+shot replay_menu

@@ -1,0 +1,38 @@
+# English: the menu of the practice, and the system file: load without a file, save, load.
+# Needs an empty VMU.
+include ../../title_menu.txt
+press down 4 6
+press down 4 6
+press start 4 0
+until gPanelPictures:u32!=0 600
+wait 120
+press x 4 60
+shot practice_menu
+press down 4 20
+press down 4 20
+press x 4 60
+shot load_confirm
+press x 4 0
+until gMenuDialog==19 300
+until gMenuDialogClosed==0 100
+wait 10
+shot no_data
+press x 4 60
+press down 4 20
+press x 4 60
+shot save_confirm
+press x 4 0
+until gMenuDialog==1 300
+until gMenuDialogClosed==0 100
+wait 10
+shot saved
+press x 4 60
+press x 4 60
+press down 4 20
+press down 4 20
+press x 4 60
+press x 4 0
+until gMenuDialog==15 300
+until gMenuDialogClosed==0 100
+wait 10
+shot loaded

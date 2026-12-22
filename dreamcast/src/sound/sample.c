@@ -65,13 +65,20 @@ static void ConvertPath(char *path, const char *name) {
     path[length] = '\0';
 }
 
-unsigned char *SampleReadFile(const char *name, int *size) {
+const unsigned char *SampleReadFile(const char *name, int *size, void **buffer) {
     char path[PATH_MAX_LENGTH];
+    const unsigned char *cached;
     unsigned char *data;
     file_t file;
     int total;
 
     ConvertPath(path, name);
+    *buffer = NULL;
+    cached = DiscCacheFind(path, size);
+    if (cached != NULL) {
+        return cached;
+    }
+    DiscCacheHold();
     for (;;) {
         file = fs_open(path, O_RDONLY);
         if (file != FILEHND_INVALID) {
@@ -83,6 +90,8 @@ unsigned char *SampleReadFile(const char *name, int *size) {
             total = DiscRead(file, data, *size);
             fs_close(file);
             if (total == *size) {
+                DiscCacheRelease();
+                *buffer = data;
                 return data;
             }
             free(data);

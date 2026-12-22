@@ -9,8 +9,6 @@
 /* see AdpcmDecode; the banks of the game need up to 1680 */
 #define EXTENSION_MAX 2048
 
-static const signed char kFilters[5][2] = {{0, 0}, {60, 0}, {115, -52}, {98, -55}, {122, -60}};
-
 typedef struct {
     int previous;
     int beforePrevious;
@@ -20,33 +18,57 @@ int AdpcmMaxSamples(int size) {
     return size / ADPCM_BLOCK_SIZE * ADPCM_BLOCK_SAMPLES + EXTENSION_MAX + 1;
 }
 
-static void DecodeBlock(const unsigned char *block, DecoderState *state, short *samples) {
-    int filter = block[0] >> 4;
-    int shift = block[0] & 0xF;
-    int factor0 = kFilters[filter > 4 ? 4 : filter][0];
-    int factor1 = kFilters[filter > 4 ? 4 : filter][1];
+static inline int Clamp(int sample) {
+    if ((short)sample != sample) {
+        sample = sample < 0 ? -0x8000 : 0x7FFF;
+    }
+    return sample;
+}
+
+/* DecodeBlock for one filter: with constant factors a bank takes 0.15 s instead of 0.18 s. */
+static inline __attribute__((always_inline)) void DecodeSamples(const unsigned char *data, int shift, DecoderState *state,
+                                                                short *samples, int factor0, int factor1) {
     int previous = state->previous;
     int beforePrevious = state->beforePrevious;
-    int i, sample;
+    int i;
+
+    for (i = 0; i < ADPCM_BLOCK_SAMPLES / 2; i++) { /* two in each step: they take turns in the variables */
+        int byte = *data++;
+
+        beforePrevious = Clamp(((short)(byte << 12) >> shift)
+                               + ((previous * factor0 + beforePrevious * factor1 + 32) >> 6));
+        *samples++ = beforePrevious;
+        previous = Clamp(((short)(byte >> 4 << 12) >> shift)
+                         + ((beforePrevious * factor0 + previous * factor1 + 32) >> 6));
+        *samples++ = previous;
+    }
+    state->previous = previous;
+    state->beforePrevious = beforePrevious;
+}
+
+static void DecodeBlock(const unsigned char *block, DecoderState *state, short *samples) {
+    int shift = block[0] & 0xF;
 
     if (shift > 12) {
         shift = 9;
     }
-    for (i = 0; i < ADPCM_BLOCK_SAMPLES; i++) {
-        sample = block[2 + i / 2] >> ((i & 1) * 4);
-        sample = (short)(sample << 12) >> shift;
-        sample += (previous * factor0 + beforePrevious * factor1 + 32) >> 6;
-        if (sample > 0x7FFF) {
-            sample = 0x7FFF;
-        } else if (sample < -0x8000) {
-            sample = -0x8000;
-        }
-        beforePrevious = previous;
-        previous = sample;
-        samples[i] = sample;
+    switch (block[0] >> 4) {
+    case 0:
+        DecodeSamples(block + 2, shift, state, samples, 0, 0);
+        break;
+    case 1:
+        DecodeSamples(block + 2, shift, state, samples, 60, 0);
+        break;
+    case 2:
+        DecodeSamples(block + 2, shift, state, samples, 115, -52);
+        break;
+    case 3:
+        DecodeSamples(block + 2, shift, state, samples, 98, -55);
+        break;
+    default:
+        DecodeSamples(block + 2, shift, state, samples, 122, -60);
+        break;
     }
-    state->previous = previous;
-    state->beforePrevious = beforePrevious;
 }
 
 /* The original hardware interpolates between 4 samples with a curve that takes away treble, the AICA linearly

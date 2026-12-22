@@ -136,9 +136,12 @@ static unsigned gFboW, gFboH;
 static PFNGLBINDFRAMEBUFFERPROC pglBindFramebuffer;
 static int gWantPicture; /* the picture of the next frame is needed */
 
+static int gNewPictures; /* that the core has shown in this frame */
+
 static void video_refresh(const void *data, unsigned w, unsigned h, size_t pitch) {
     if (!data || !w || !h)
         return; /* same picture as before */
+    gNewPictures++;
     if (data == RETRO_HW_FRAME_BUFFER_VALID) {
         gPicW = w;
         gPicH = h;
@@ -950,6 +953,13 @@ static void script_step(void) {
             gStateSave = strdup(a);
         } else if (!strcmp(cmd, "load")) {
             gStateLoad = strdup(a);
+        } else if (!strcmp(cmd, "option")) { /* option KEY=VALUE: changes a core option during the run */
+            char *c = strchr(a, '=');
+            if (!c)
+                die("option KEY=VALUE");
+            *c = 0;
+            opt_set(a, c + 1, 1, NULL);
+            gOptsChanged = 1;
         } else if (!strcmp(cmd, "reset")) {
             core.reset();
         } else if (!strcmp(cmd, "quit")) {
@@ -962,7 +972,29 @@ static void script_step(void) {
 
 static int gHookCalls;
 
+/* Option -p, see frames.py. With threaded rendering the core calls the hook from another thread, and not exactly once in
+   retro_run: so there are lines "game" from the hook and lines "picture" from retro_run. */
+static FILE *gFrameLog;
+static Ref gLogRefs[2];
+static int gLogRefCount;
+
+static double seconds(clockid_t clock) {
+    struct timespec t;
+    clock_gettime(clock, &t);
+    return t.tv_sec + t.tv_nsec / 1e9;
+}
+
+static void frame_log(double wall, double cpu) {
+    uint32_t hash = 2166136261u;
+    read_hw_picture();
+    for (size_t i = 0; gPicture && i < (size_t)gPicW * gPicH * 3; i++)
+        hash = (hash ^ gPicture[i]) * 16777619u;
+    fprintf(gFrameLog, "picture %ld %08x %d %.0f %.0f\n", gFrame, hash, gNewPictures, wall * 1e6, cpu * 1e6);
+}
+
 static void vblank_hook(void) {
+    if (gFrameLog && gLogRefCount == 2)
+        fprintf(gFrameLog, "game %lld %lld\n", (long long)ref_read(&gLogRefs[0]), (long long)ref_read(&gLogRefs[1]));
     if (gHookCalls++)
         return;
     script_step();
@@ -1013,6 +1045,7 @@ static const char kUsage[] =
     "  -c FILE           serial console of the Dreamcast (default: standard output)\n"
     "  -d DISC           .gdi/.cdi/.cue in the drive when CONTENT is an .elf (Dreamcast)\n"
     "  -m FILE           memory card / save RAM of the core: read at the start, written at the end\n"
+    "  -p FILE           times and pictures of all frames, for frames.py\n"
     "  -S DIR            directory for saves of the core (default: a new one, deleted at the end)\n"
     "  -r                real time clock instead of 2000-01-01 12:00; -v more messages (-vv, -vvv)\n";
 
@@ -1020,7 +1053,7 @@ int main(int argc, char **argv) {
     struct retro_system_info info = {0};
     struct retro_system_av_info av = {0};
     struct retro_game_info game = {0};
-    char *traceName = NULL, *wavName = NULL, *cardName = NULL;
+    char *traceName = NULL, *wavName = NULL, *cardName = NULL, *logName = NULL;
     void (**hook)(void);
     void (**serial)(unsigned char);
     char *fieldArgs[256], *whenArgs[8];
@@ -1032,7 +1065,7 @@ int main(int argc, char **argv) {
 
     setenv("LIBGL_ALWAYS_SOFTWARE", "1", 0);
     gSerial = stdout;
-    while ((c = getopt(argc, argv, "n:s:e:y:o:O:lf:F:w:t:a:c:d:m:S:rv")) != -1) {
+    while ((c = getopt(argc, argv, "n:s:e:y:o:O:lf:F:w:t:a:c:d:m:S:p:rv")) != -1) {
         size_t size;
         char *eq, *save, *line;
         switch (c) {
@@ -1067,6 +1100,7 @@ int main(int argc, char **argv) {
                 die("cannot write %s", optarg);
             break;
         case 'm': cardName = optarg; break;
+        case 'p': logName = optarg; break;
         case 'S': snprintf(gSaveDir, sizeof gSaveDir, "%s", optarg); mkdir(gSaveDir, 0777); break;
         case 'r': gRealTime = 1; break;
         case 'v': gVerbose++; break;
@@ -1111,7 +1145,7 @@ int main(int argc, char **argv) {
             {"cable_type", "VGA"}, {"region", "Japan"}, {"language", "Japanese"}, {"broadcast", "NTSC"},
             {"delay_frame_swapping", "disabled"}, {"auto_skip_frame", "disabled"}, {"frame_skipping", "disabled"},
             {"gdrom_fast_loading", "disabled"}, {"enable_dsp", "enabled"}, {"anisotropic_filtering", "off"},
-            {"detect_vsync_swap_interval", "disabled"}, {"digital_triggers", "disabled"}, {"texupscale", "disabled"},
+            {"detect_vsync_swap_interval", "disabled"}, {"digital_triggers", "disabled"}, {"texupscale", "1"},
             {"native_depth_interpolation", "disabled"}, {"device_port1_slot1", "VMU"}, {"device_port1_slot2", "None"},
             {"enable_rttb", "enabled"}, {"dcnet", "disabled"}, {"upnp", "disabled"}, {"emulate_bba", "disabled"},
         };
@@ -1186,6 +1220,13 @@ int main(int argc, char **argv) {
             memcpy(core.get_memory_data(RETRO_MEMORY_SAVE_RAM), d, n < m ? n : m);
         free(d);
     }
+    if (logName) {
+        static const char *const names[] = {"gStageFrameCount", "gFlipEnabled"};
+        gFrameLog = fopen(out_path(logName, ".txt"), "w");
+        for (unsigned i = 0; gFrameLog && i < sizeof names / sizeof *names; i++)
+            if (known(names[i]))
+                gLogRefs[gLogRefCount++] = parse_ref(names[i]);
+    }
     if (traceName)
         trace_open(traceName);
     if (wavName)
@@ -1197,8 +1238,15 @@ int main(int argc, char **argv) {
             break;
         gWantPicture = 1;
         gHookCalls = 0;
-        core.run();
-        if (!gHookCalls)
+        gNewPictures = 0;
+        if (gFrameLog) {
+            double wall = seconds(CLOCK_MONOTONIC), cpu = seconds(CLOCK_PROCESS_CPUTIME_ID);
+            core.run();
+            frame_log(seconds(CLOCK_MONOTONIC) - wall, seconds(CLOCK_PROCESS_CPUTIME_ID) - cpu);
+        } else {
+            core.run();
+        }
+        if (!gHookCalls && !hook) /* with threads a slow host can return before the next vertical blank */
             vblank_hook();
         for (int i = 0; i < gShotCount; i++) {
             write_png(gShots[i]);
@@ -1223,6 +1271,8 @@ int main(int argc, char **argv) {
     }
     trace_close();
     wav_close();
+    if (gFrameLog)
+        fclose(gFrameLog);
     if (cardName) {
         size_t m = core.get_memory_size(RETRO_MEMORY_SAVE_RAM);
         FILE *f = m ? fopen(cardName, "wb") : NULL;

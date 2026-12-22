@@ -14,6 +14,9 @@
      stored with the colors of their palette (ARGB1555), because the palette
      memory has room for only four palettes of 256 colors. The exception are
      blended ones, which need more than one bit of alpha.
+   - Pictures that the disc has in double resolution (gfx_hd.c) become textures in
+     cells of 64 x 64 texels of the game, 128 x 128 in the texture. Polygons are cut
+     at the borders of the cells. Everything else is the same.
    - The list is ordered from back to front. Each packet gets a depth by its
      place in the list. Packets without transparent texels go to the opaque list
      and those with transparent texels to the punch-through list, nearest first, so
@@ -25,17 +28,19 @@
 #include <kos.h>
 #include <dc/pvr.h>
 #include <dc/video.h>
+#include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "psyq/libgpu.h"
 #include "gfx_dc.h"
+#include "gfx_hd.h"
+#include "hd_files.h"
 #include "platform_dc.h"
+#include "video_memory.h"
 
-#define AREA_WIDTH 1024 /* texture area in texels of 16 bits */
-#define AREA_HEIGHT 512
-#define CELL_WIDTH 64 /* a page starts at a multiple of this */
+#define PAGE_UNIT 64 /* a page starts at a multiple of this, in texels of 16 bits */
 #define PAGE_SIZE 256
-#define TILE_SIZE 16 /* unit of the conversion */
 #define TILE_COUNT 16 /* in each direction of a page */
 #define PAGE_TILES (TILE_COUNT * TILE_COUNT)
 
@@ -48,36 +53,90 @@
 
 /* ---- Texture area ---- */
 
-static uint16_t gTexels[AREA_HEIGHT][AREA_WIDTH] __attribute__((aligned(32)));
-
-typedef enum {
-    TEXTURE_PAL4,  /* 4 bits, colors from a palette bank */
-    TEXTURE_PAL8,  /* 8 bits, colors from 16 palette banks */
-    TEXTURE_CLUT8, /* 8 bits in the texture area, stored with its colors */
-    TEXTURE_CLUT4, /* the same for 4 bits, when all palette banks are in use */
-    TEXTURE_RGB    /* 16 bits */
-} TextureKind;
+uint16_t gTexels[AREA_HEIGHT][AREA_WIDTH] __attribute__((aligned(32)));
 
 /* a page in video memory */
 typedef struct {
     pvr_ptr_t memory; /* NULL: entry is free */
+    pvr_ptr_t other;  /* a second place for pages that change often, or NULL; see TextureMakeWritable */
     TextureKind kind;
     short x, y;      /* place in the texture area */
     u_short clut;    /* name of the palette (GetClut), only TEXTURE_CLUT4 and 8 */
     short clutDirty; /* the palette may have changed */
-    int lastFrame;   /* frame that used it last */
+    int lastFrame;     /* frame that used it last */
+    int frameBefore;   /* and the one before that */
+    int otherFrame;    /* frame that used the other place last */
+    int writableFrame; /* the frame for which the PVR does not read this place any more */
+    int changes;       /* number of changes of tiles that were in use */
+    int isChanged;     /* there was one since the last frame that used the page */
     uint32_t valid[PAGE_TILES / 32];
+    uint32_t otherValid[PAGE_TILES / 32]; /* the same for the other place */
+    uint32_t used[PAGE_TILES / 32];       /* tiles of this place that were valid once: the PVR may read them */
     uint32_t opaque[PAGE_TILES / 32]; /* kinds with colors: no transparent texel in the tile */
+    uint32_t empty[PAGE_TILES / 32];  /* and: only transparent ones */
     uint16_t usedColors[PAGE_TILES];  /* TEXTURE_PAL4: bit for each color number in the tile */
     uint16_t colors[256];             /* palette used for the conversion */
 } Texture;
+
+#define CHANGES_OFTEN 64 /* number of changed tiles from which on a page is treated as one that changes often */
 
 #define TEXTURE_MAX 72
 static Texture gTextures[TEXTURE_MAX];
 static uint16_t gTileOffset[PAGE_TILES]; /* place of a tile in the twiddled order */
 
-static const int kTexelShift[] = {2, 1, 1, 2, 0};  /* log2 of the texels in 16 bits, by kind */
-static const int kMemoryBits[] = {4, 8, 16, 16, 16}; /* bits per texel in video memory */
+const int kTexelShift[] = {2, 1, 1, 2, 0};
+const int kMemoryBits[] = {4, 8, 16, 16, 16};
+
+/* ---- Cells: textures in double resolution ---- */
+
+#define CELL_SIZE 64 /* texels of the game in each direction */
+#define CELL_TEXELS (2 * CELL_SIZE)
+#define CELL_TILES (CELL_SIZE / TILE_SIZE)
+#define HD_TILE_TEXELS (2 * TILE_SIZE)
+
+typedef struct {
+    pvr_ptr_t memory; /* NULL: entry is free */
+    uint32_t key;     /* kind and place, see CELL_KEY; kinds with colors: also the palette */
+    short next;       /* the next one with the same hash, or free one; -1 = none */
+    uint16_t opaque;  /* bit for each tile: no transparent texel; not for TEXTURE_PAL4 */
+    uint16_t known;   /* bit for each tile: TEXTURE_PAL4: usedColors has all numbers, otherwise only 0;
+                         TEXTURE_PAL8: opaque is right for the palette of colorsVersion */
+    uint16_t written; /* bit for each tile: it was converted once, so the PVR may read it */
+    int lastFrame;    /* frame that used it last */
+    int frameBefore;  /* and the one before that */
+    uint32_t colorsVersion;               /* of the palette used for the conversion, or for opaque */
+    uint32_t changes[CELL_TILES * CELL_TILES]; /* number of the last change of the tile, 0 = never converted */
+    uint16_t usedColors[CELL_TILES * CELL_TILES];
+} Cell;
+
+/* x, y: place in cells */
+#define CELL_KEY(kind, clut, x, y) ((uint32_t)(clut) << 16 | (kind) << 12 | (y) << 8 | (x))
+#define CELL_MAX 640
+#define CELL_HASHES 256
+#define CELL_HASH(key) (((key) ^ (key) >> 8 ^ (key) >> 16 ^ (key) >> 20) & (CELL_HASHES - 1))
+static Cell *gCells; /* NULL: the disc has no pictures in double resolution */
+static short gCellHashes[CELL_HASHES];
+static short gCellFree; /* first free one, -1 = none */
+
+/* palettes of the cells with 8 bits per texel, and of those whose colors are stored in the texture */
+typedef struct {
+    int clut; /* with CELL_COLORS_16 for a palette of 16 colors; -1 = free */
+    short dirty;
+    int lastFrame;
+    uint32_t version;      /* another one after each change */
+    int transparent;       /* number of transparent colors besides color 0 */
+    uint16_t source[256];
+    uint32_t colors[256]; /* ARGB1555, each one twice */
+} CellColors;
+
+#define CELL_COLORS_16 0x8000
+#define CELL_COLORS_MAX 32
+static CellColors *gCellColors;
+
+/* The palette of 256 colors that gets banks although nothing is blended, -1 = none yet. That saves half of the texture
+   memory and most of the time for the conversion, but there is room for only one: the first one that a stage or menu
+   uses, which is that of the picture in the background. */
+static int gBankClut = -1;
 
 /* ---- Palette banks ---- */
 
@@ -96,6 +155,9 @@ typedef struct {
 #define PALETTE_BANKS 64
 static PaletteBank gPalettes[PALETTE_BANKS];
 static uint16_t gPalette8Colors[PALETTE_BANKS / 16][256];
+/* bank in which a palette was found last, by PALETTE_HASH; it may have another one now */
+static uint8_t gPaletteHints[64];
+#define PALETTE_HASH(key) (((key) ^ (key) >> 6 ^ (key) >> 12) & 63)
 
 /* ---- Lists ---- */
 
@@ -113,12 +175,18 @@ typedef struct {
     uint32_t last[4]; /* the header added last; a reversed list still lacks it */
 } List;
 
-#define OPAQUE_MAX 5000
-#define CUTOUT_MAX 9000
-#define BLENDED_MAX 5000
+/* The largest frames of the game have about 2000 parameters in all lists together. */
+#define OPAQUE_MAX 2500
+#define CUTOUT_MAX 5000
+#define BLENDED_MAX 2500
 static Parameter gOpaqueData[OPAQUE_MAX];
 static Parameter gCutoutData[CUTOUT_MAX];
 static Parameter gBlendedData[BLENDED_MAX];
+
+/* The PVR keeps at most 3 words for each strip and 6 for each vertex: 84 bytes for a strip of 3 vertices, which are 96
+   bytes here if the header is the same as before. So this holds everything that fits into the lists. The rest of the
+   video memory is for textures. */
+#define VERTEX_BUFFER_SIZE (((OPAQUE_MAX + CUTOUT_MAX + BLENDED_MAX) * 28 + 0x7FFF) & ~0x7FFF)
 
 static List gOpaque = {gOpaqueData, 0, OPAQUE_MAX, 0, {0}};
 static List gCutout = {gCutoutData, 0, CUTOUT_MAX, 1, {0}};
@@ -139,6 +207,7 @@ static volatile int gClearRequested; /* the game has cleared the frame buffers *
 static pvr_ptr_t gMovieTextures[2];
 static int gMovieShown = -1; /* index of the texture in use */
 static int gMovieFilled;     /* index of the texture given out */
+static int gMovieFrames[2];  /* frame that used each one last */
 static short gMovieRect[4];
 static int gMovieIsBackground;
 static uint32_t gMovieColor;
@@ -156,6 +225,7 @@ typedef struct {
    The numbers of the last frame, read by the test tools with the symbol table. */
 #ifdef PROFILE
 #include <arch/timer.h>
+#include <malloc.h>
 struct {
     int wait, build, send;     /* microseconds: for the PVR, for making the lists, for sending them */
     int tiles, pages, evicted; /* converted tiles, new textures, freed textures */
@@ -163,7 +233,14 @@ struct {
     int parameters;            /* vertices and headers */
     int textureBytes;          /* free texture memory */
     int renderTime;            /* microseconds of the PVR for the frame before */
+    int hdTiles;               /* converted tiles in double resolution */
+    int hdLoads;               /* groups of pictures read from the disc since the start */
+    int usedBytes;             /* texture memory used by this frame */
+    int freeMemory;            /* main memory that malloc can still give */
+    int opaqueParameters, cutoutParameters, blendedParameters;
+    int banks4, banks8, colors8; /* used by this frame: palettes in the PVR, and in the texels of cells */
 } gGfxStats;
+static int gStatHdTiles, gStatUsedBytes, gStatWait;
 static int gStatTiles, gStatPages, gStatEvicted, gStatPalettes;
 #define STAT_COUNT(counter) ((counter)++)
 #define STAT_TIME() timer_us_gettime64()
@@ -175,11 +252,27 @@ static int gStatTiles, gStatPages, gStatEvicted, gStatPalettes;
 
 static asic_evt_handler_entry_t gRenderDoneHandler; /* that of KallistiOS */
 static volatile int gIsWaiting;
-static int gMemoryIsFree; /* the PVR has finished the last frame, and the next one is not sent yet */
+/* A scene is what is sent to the PVR; the last frame may be sent again (GfxVBlank). At most two are not finished. */
+static volatile int gScenesSent;
+static volatile int gScenesFinished;
+static volatile int gSceneFrames[4]; /* the frame (gFrame) of a scene, by its number & 3 */
+static volatile int gFrameDrawn;     /* the PVR reads nothing any more that only this frame and those before it used */
+
+static void FrameDrawnUpdate(void) {
+    if (gScenesFinished == gScenesSent) {
+        gFrameDrawn = gSceneFrames[(gScenesSent - 1) & 3];
+    } else {
+        gFrameDrawn = gSceneFrames[gScenesFinished & 3] - 1;
+    }
+}
 
 /* The handler of KallistiOS wakes the threads that wait for the end of the
    drawing, but they would run only at the next timer interrupt, up to 10 ms later. */
 static void RenderDoneInterrupt(uint32_t code, void *data) {
+    if (gScenesFinished != gScenesSent) {
+        gScenesFinished++;
+        FrameDrawnUpdate();
+    }
     gRenderDoneHandler.hdl(code, gRenderDoneHandler.data);
     if (gIsWaiting) {
         thd_schedule(true);
@@ -194,13 +287,37 @@ static void RenderWait(void) {
     gIsWaiting = 0;
 }
 
-/* Before the first change of textures or palettes in a frame. Without changes the lists are made while the PVR still
-   draws the frame before. */
-static void MemoryWait(void) {
-    if (!gMemoryIsFree) {
+/* Before a change of a texture or palette that this frame used last: the PVR may still draw it, or not even have begun.
+   Everything that is not used by such a frame can be changed at once. */
+static void SceneWait(int frame) {
+    if (frame > gFrameDrawn) {
+        int sent = gScenesSent;
+#ifdef PROFILE
+        uint64_t start = STAT_TIME();
+#endif
+
         RenderWait();
-        gMemoryIsFree = 1;
+        if (gScenesFinished - sent < 0) { /* never, unless the PVR has left out an interrupt */
+            irq_disable_scoped();
+
+            gScenesFinished = sent;
+            FrameDrawnUpdate();
+        }
+#ifdef PROFILE
+        gStatWait += STAT_TIME() - start;
+#endif
     }
+}
+
+/* For GfxVBlank: */
+static volatile int gSentAtBlank;     /* gScenesSent at the last vertical blank */
+static volatile int gFinishedAtBlank; /* and gScenesFinished */
+static volatile int gIsBuilding;      /* the lists are being made */
+static volatile int gCanRepeat;       /* the lists and their textures are still those of the last frame */
+
+void GfxBlankBegin(void) {
+    gSentAtBlank = gScenesSent;
+    gFinishedAtBlank = gScenesFinished;
 }
 
 static void GfxShowDisplay(int on) {
@@ -212,10 +329,36 @@ static void GfxShowDisplay(int on) {
     }
 }
 
+/* Loads the index of the pictures in double resolution, if the disc has any. */
+static void CellsInit(void) {
+    Cell *cells;
+    int i;
+
+    if (!HdAreaInit()) {
+        return;
+    }
+    cells = calloc(CELL_MAX, sizeof(Cell));
+    gCellColors = calloc(CELL_COLORS_MAX, sizeof(CellColors));
+    if (cells == NULL || gCellColors == NULL) {
+        return;
+    }
+    for (i = 0; i < CELL_HASHES; i++) {
+        gCellHashes[i] = -1;
+    }
+    for (i = 0; i < CELL_MAX; i++) {
+        cells[i].next = i + 1 < CELL_MAX ? i + 1 : -1;
+    }
+    for (i = 0; i < CELL_COLORS_MAX; i++) {
+        gCellColors[i].clut = -1;
+        gCellColors[i].lastFrame = -1;
+    }
+    gCells = cells;
+}
+
 void GfxInit(void) {
     pvr_init_params_t params = {
         {PVR_BINSIZE_32, PVR_BINSIZE_0, PVR_BINSIZE_32, PVR_BINSIZE_0, PVR_BINSIZE_32},
-        768 * 1024, /* vertex buffer */
+        VERTEX_BUFFER_SIZE,
         0,          /* no DMA */
         0,          /* no antialiasing */
         1,          /* blended polygons in the order of the list */
@@ -227,6 +370,7 @@ void GfxInit(void) {
 
     vid_set_mode(DM_640x480, PM_RGB565); /* progressive on VGA, else interlaced */
     pvr_init(&params);
+    VideoMemoryInit();
     gRenderDoneHandler = asic_evt_set_handler(ASIC_EVT_PVR_RENDERDONE_TSP, RenderDoneInterrupt, NULL);
     vid_border_color(0, 0, 0);
     pvr_set_bg_color(0.0f, 0.0f, 0.0f);
@@ -250,6 +394,7 @@ void GfxInit(void) {
         gPalettes[i].lastFrame = -1;
     }
     GfxShowDisplay(0);
+    CellsInit();
 }
 
 /* ---- Pictures ---- */
@@ -290,8 +435,25 @@ static void TexelsChanged(int x, int y, int w, int h) {
         for (row = top; row <= bottom; row++) {
             for (column = left; column <= right; column++) {
                 int tile = row * TILE_COUNT + column;
+                uint32_t bit = 1u << (tile & 31);
 
-                t->valid[tile >> 5] &= ~(1u << (tile & 31));
+                if (t->valid[tile >> 5] & bit) {
+                    t->valid[tile >> 5] &= ~bit;
+                    t->changes++;
+                    t->isChanged = 1;
+                }
+                t->otherValid[tile >> 5] &= ~bit;
+            }
+        }
+    }
+    if (gCells != NULL) {
+        for (i = 0; i < CELL_COLORS_MAX; i++) {
+            CellColors *p = &gCellColors[i];
+            int clutX = (p->clut & 0x3F) << 4;
+            int clutY = p->clut >> 6 & 0x1FF;
+
+            if (y <= clutY && clutY < y + h && x < clutX + 256 && clutX < x + w) {
+                p->dirty = 1;
             }
         }
     }
@@ -313,6 +475,7 @@ int LoadImage(RECT *rect, u_long *p) {
     uint16_t *src = (uint16_t *)p;
     int w = rect->w;
     int h = rect->h;
+    int first = -1, last = 0; /* rows that differ from what is there */
     int y;
 
     if (rect->x + w > AREA_WIDTH) {
@@ -325,10 +488,21 @@ int LoadImage(RECT *rect, u_long *p) {
         return 0;
     }
     for (y = 0; y < h; y++) {
-        memcpy(&gTexels[rect->y + y][rect->x], src, w * 2);
+        uint16_t *dest = &gTexels[rect->y + y][rect->x];
+
+        if (memcmp(dest, src, w * 2) != 0) {
+            memcpy(dest, src, w * 2);
+            first = first < 0 ? y : first;
+            last = y;
+        }
         src += rect->w;
     }
-    TexelsChanged(rect->x, rect->y, w, h);
+    if (first >= 0) {
+        TexelsChanged(rect->x, rect->y + first, w, last - first + 1);
+    }
+    if (gCells != NULL) {
+        HdAreaChanged(rect->x, rect->y, w, h, first, last, p, rect->w, rect->h);
+    }
     return 0;
 }
 
@@ -361,6 +535,13 @@ int ClearImage(RECT *rect, u_char r, u_char g, u_char b) {
         }
     }
     TexelsChanged(rect->x, rect->y, right - rect->x, bottom - rect->y);
+    if (gCells != NULL && right > rect->x && bottom > rect->y) {
+        HdAreaChanged(rect->x, rect->y, right - rect->x, bottom - rect->y, 0, bottom - rect->y - 1, NULL, 0, 0);
+        if (right - rect->x >= SCREEN_PIXELS_X && bottom - rect->y >= SCREEN_PIXELS_Y) { /* a stage or menu begins */
+            gBankClut = -1;
+            HdFilesRetry();
+        }
+    }
     if (rect->x == 0 && rect->y == 0 && right >= SCREEN_PIXELS_X && bottom >= 2 * SCREEN_PIXELS_Y) {
         gClearRequested = 1; /* both frame buffers of the original */
     }
@@ -374,14 +555,6 @@ int DrawSync(int mode) {
 }
 
 /* ---- Colors ---- */
-
-/* 1 bit mask, blue, green, red to ARGB1555; 0 is transparent, black with the mask bit is not */
-static inline uint16_t ColorTo1555(uint32_t c) {
-    if (c == 0) {
-        return 0;
-    }
-    return 0x8000 | (c & 0x1F) << 10 | (c & 0x3E0) | (c >> 10 & 0x1F);
-}
 
 /* Color of a palette bank. The colors are multiplied by their alpha already, the
    blending is always color + (1 - alpha) * background: this gives all kinds of
@@ -430,36 +603,49 @@ static uint16_t *ClutTexels(int clut) {
 static void PaletteUpload(int bank, uint16_t *colors, int count, int blend) {
     int i;
 
-    MemoryWait();
     for (i = 0; i < count; i++) {
         pvr_set_pal_entry(bank * 16 + i, ColorTo8888(colors[i], blend));
     }
 }
 
 /* Returns the number of the first palette bank with these colors, filled if
-   necessary, or -1 if all are used by this frame. banks: 1 or 16. */
+   necessary, or -1 if all are used by this frame. banks: 1 or 16. A bank whose
+   colors have changed while the PVR still draws with the old ones stays as it is,
+   and the new ones go to another bank if there is one. */
 static int PaletteFind(int clut, int blend, int banks) {
     int key = (clut & 0x7FFF) | blend << 16;
     int step = banks;
     int best = -1;
     int bestFrame = gFrame;
+    int changed = -1;    /* the bank with the old colors */
+    int changedFrame = 0;
     uint16_t *src = ClutTexels(clut);
     PaletteBank *p;
     int i, j;
 
-    for (i = 0; i < PALETTE_BANKS; i += step) {
+    i = gPaletteHints[PALETTE_HASH(key)];
+    if (gPalettes[i].key != key || gPalettes[i].banks != banks) {
+        i = 0;
+    }
+    for (; i < PALETTE_BANKS; i += step) {
         p = &gPalettes[i];
         if (p->key == key && p->banks == banks) {
             uint16_t *copy = banks == 1 ? p->colors : gPalette8Colors[i / 16];
 
-            p->lastFrame = gFrame;
+            gPaletteHints[PALETTE_HASH(key)] = i;
             if (p->dirty) {
                 p->dirty = 0;
                 if (memcmp(copy, src, banks * 32) != 0) {
-                    best = i;
-                    goto fill;
+                    changed = best = i;
+                    changedFrame = p->lastFrame;
+                    if (changedFrame <= gFrameDrawn) {
+                        bestFrame = changedFrame;
+                        goto fill;
+                    }
+                    break;
                 }
             }
+            p->lastFrame = gFrame;
             return i;
         }
     }
@@ -481,6 +667,14 @@ static int PaletteFind(int clut, int blend, int banks) {
             best = first;
         }
     }
+    if (changed >= 0) {
+        if (best < 0 || bestFrame > gFrameDrawn) {
+            best = changed;
+            bestFrame = changedFrame;
+            goto fill;
+        }
+        gPalettes[changed].key = -1;
+    }
     if (best < 0) {
         return -1;
     }
@@ -494,7 +688,6 @@ static int PaletteFind(int clut, int blend, int banks) {
     for (j = 0; j < banks; j++) {
         gPalettes[best + j].key = -1;
         gPalettes[best + j].banks = 0;
-        gPalettes[best + j].lastFrame = gFrame;
     }
     p = &gPalettes[best];
     p->key = key;
@@ -502,7 +695,11 @@ static int PaletteFind(int clut, int blend, int banks) {
     p->dirty = 0;
 fill:
     STAT_COUNT(gStatPalettes);
+    SceneWait(bestFrame);
     p = &gPalettes[best];
+    for (j = 0; j < banks; j++) {
+        p[j].lastFrame = gFrame;
+    }
     p->transparent = 0;
     if (banks == 1) {
         memcpy(p->colors, src, 32);
@@ -573,12 +770,15 @@ static void TileConvertPal8(uint16_t *src, uint32_t *dest) {
 }
 
 /* Two texels below each other, as they stand in the texture. */
-#define TEXEL_PAIR(upper, lower) (all &= (upper) & (lower), (upper) | (lower) << 16)
+#define TEXEL_PAIR(upper, lower) (all &= (upper) & (lower), any |= (upper) | (lower), (upper) | (lower) << 16)
 
-/* Kinds that are stored with colors. Returns 1 if no texel is transparent. The tile is read in the order of the
-   texture, 4 x 4 texels at a time. */
+/* What the texels of a tile are */
+enum { TILE_EMPTY, TILE_MIXED, TILE_OPAQUE }; /* only transparent ones, both, none */
+
+/* Kinds that are stored with colors. Returns what the tile is. It is read in the order of the texture, 4 x 4 texels at
+   a time. */
 static int TileConvertColors(TextureKind kind, const uint16_t *src, const uint16_t *colors, uint32_t *dest) {
-    uint32_t all = 0x8000;
+    uint32_t all = 0x8000, any = 0;
     int i, half;
 
     for (i = 0; i < 16; i++) {
@@ -631,7 +831,56 @@ static int TileConvertColors(TextureKind kind, const uint16_t *src, const uint16
             break;
         }
     }
-    return all != 0;
+    return all != 0 ? TILE_OPAQUE : any == 0 ? TILE_EMPTY : TILE_MIXED;
+}
+
+/* The PVR may still draw a frame with the pictures that were in a page before. Pages that change often have a second
+   place for this case, and the frames use them in turn: so the game does not have to wait for the PVR when that needs
+   nearly the whole time between two vertical blanks (staff roll). Returns 0 if the PVR reads the other place, too, or
+   there is none. */
+static int TextureSwitch(Texture *t) {
+    uint32_t valid[PAGE_TILES / 32];
+    pvr_ptr_t memory = t->memory;
+
+    if (t->other == NULL) {
+        if (t->changes < CHANGES_OFTEN) {
+            return 0;
+        }
+        t->other = VideoMemoryAlloc(PAGE_SIZE * PAGE_SIZE * kMemoryBits[t->kind] / 8);
+        if (t->other == NULL) {
+            return 0;
+        }
+        t->otherFrame = 0;
+        memset(t->otherValid, 0, sizeof(t->otherValid));
+    }
+    if (t->otherFrame > gFrameDrawn) {
+        return 0;
+    }
+    t->memory = t->other;
+    t->other = memory;
+    t->otherFrame = t->frameBefore;
+    memcpy(valid, t->valid, sizeof(valid));
+    memcpy(t->valid, t->otherValid, sizeof(valid));
+    memcpy(t->otherValid, valid, sizeof(valid));
+    memset(t->used, 0xFF, sizeof(t->used));
+    t->writableFrame = gFrame;
+    return 1;
+}
+
+/* Before a tile is written. Returns 1 if the page is at its other place now. */
+static int TextureMakeWritable(Texture *t, int tile) {
+    if (t->writableFrame == gFrame || (t->frameBefore > gFrameDrawn && !(t->used[tile >> 5] & 1u << (tile & 31)))) {
+        return 0;
+    }
+    if (t->frameBefore > gFrameDrawn) {
+        if (TextureSwitch(t)) {
+            t->otherFrame = gFrame; /* packets before this one may use it */
+            return 1;
+        }
+        SceneWait(t->frameBefore);
+    }
+    t->writableFrame = gFrame;
+    return 0;
 }
 
 /* Converts one tile of a page into video memory. */
@@ -652,53 +901,101 @@ static void TileUpload(Texture *t, int column, int row) {
     case TEXTURE_PAL8:
         TileConvertPal8(src, buffer);
         break;
-    default:
-        if (TileConvertColors(t->kind, src, t->colors, buffer)) {
+    default: {
+        int state = TileConvertColors(t->kind, src, t->colors, buffer);
+
+        t->opaque[tile >> 5] &= ~bit;
+        t->empty[tile >> 5] &= ~bit;
+        if (state == TILE_OPAQUE) {
             t->opaque[tile >> 5] |= bit;
-        } else {
-            t->opaque[tile >> 5] &= ~bit;
+        } else if (state == TILE_EMPTY) {
+            t->empty[tile >> 5] |= bit;
         }
         break;
     }
-    MemoryWait();
+    }
     pvr_sq_load((uint8_t *)t->memory + gTileOffset[tile] * size, buffer, size, PVR_DMA_VRAM64);
     t->valid[tile >> 5] |= bit;
+    t->used[tile >> 5] |= bit;
     STAT_COUNT(gStatTiles);
 }
 
+static void CellFree(int number) {
+    Cell *cell = &gCells[number];
+    short *link = &gCellHashes[CELL_HASH(cell->key)];
+
+    while (*link != number) {
+        link = &gCells[*link].next;
+    }
+    *link = cell->next;
+    cell->next = gCellFree;
+    gCellFree = number;
+    SceneWait(cell->lastFrame);
+    VideoMemoryFree(cell->memory);
+    cell->memory = NULL;
+}
+
 static void TextureFree(Texture *t) {
-    MemoryWait();
-    pvr_mem_free(t->memory);
+    SceneWait(t->otherFrame > t->lastFrame ? t->otherFrame : t->lastFrame);
+    VideoMemoryFree(t->memory);
+    if (t->other != NULL) {
+        VideoMemoryFree(t->other);
+        t->other = NULL;
+    }
     t->memory = NULL;
 }
 
 /* Frees the texture that was not used for the longest time. Returns 0 if all are used by this frame. */
 static int TextureEvict(void) {
-    Texture *oldest = NULL;
+    int oldest = -1; /* number of a texture, or of a cell + TEXTURE_MAX */
+    int oldestFrame = gFrame;
     int i;
 
     for (i = 0; i < TEXTURE_MAX; i++) {
-        Texture *t = &gTextures[i];
-
-        if (t->memory != NULL && t->lastFrame != gFrame && (oldest == NULL || t->lastFrame < oldest->lastFrame)) {
-            oldest = t;
+        if (gTextures[i].memory != NULL && gTextures[i].lastFrame < oldestFrame) {
+            oldestFrame = gTextures[i].lastFrame;
+            oldest = i;
         }
     }
-    if (oldest == NULL) {
+    if (gCells != NULL) {
+        for (i = 0; i < CELL_MAX; i++) {
+            if (gCells[i].memory != NULL && gCells[i].lastFrame < oldestFrame) {
+                oldestFrame = gCells[i].lastFrame;
+                oldest = i + TEXTURE_MAX;
+            }
+        }
+    }
+    if (oldest < 0) {
         return 0;
     }
-    TextureFree(oldest);
+    if (oldest >= TEXTURE_MAX) {
+        CellFree(oldest - TEXTURE_MAX);
+    } else {
+        TextureFree(&gTextures[oldest]);
+    }
     STAT_COUNT(gStatEvicted);
     return 1;
 }
 
+/* Returns room for a texture, NULL if everything is used by this frame. */
+static pvr_ptr_t TextureAlloc(int size) {
+    pvr_ptr_t memory;
+
+    while ((memory = VideoMemoryAlloc(size)) == NULL) {
+        if (!TextureEvict()) {
+            return NULL;
+        }
+    }
+    return memory;
+}
+
 /* Returns the page as a texture of this kind, without looking at its tiles; NULL if there is no room. */
 static Texture *TextureFind(TextureKind kind, int x, int y, int clut) {
-    static int last;
-    Texture *t = &gTextures[last];
+    static uint8_t last[64]; /* where the texture with this place and palette was found, by a hash */
+    int hash = (x / PAGE_UNIT ^ y >> 4 ^ clut ^ clut >> 6) & 63;
+    Texture *t = &gTextures[last[hash]];
     Texture *free = NULL;
     int hasColors = kind == TEXTURE_CLUT8 || kind == TEXTURE_CLUT4;
-    int size;
     int i;
 
     if (!hasColors) {
@@ -717,18 +1014,21 @@ static Texture *TextureFind(TextureKind kind, int x, int y, int clut) {
         }
         if (i == TEXTURE_MAX) {
             if (free == NULL) {
-                if (!TextureEvict()) {
-                    return NULL;
-                }
-                for (free = gTextures; free->memory != NULL; free++) {
+                for (free = NULL; free == NULL;) { /* cells may be older */
+                    if (!TextureEvict()) {
+                        return NULL;
+                    }
+                    for (i = 0; i < TEXTURE_MAX; i++) {
+                        if (gTextures[i].memory == NULL) {
+                            free = &gTextures[i];
+                        }
+                    }
                 }
             }
             t = free;
-            size = PAGE_SIZE * PAGE_SIZE * kMemoryBits[kind] / 8;
-            while ((t->memory = pvr_mem_malloc(size)) == NULL) {
-                if (!TextureEvict()) {
-                    return NULL;
-                }
+            t->memory = TextureAlloc(PAGE_SIZE * PAGE_SIZE * kMemoryBits[kind] / 8);
+            if (t->memory == NULL) {
+                return NULL;
             }
             STAT_COUNT(gStatPages);
             t->kind = kind;
@@ -736,12 +1036,27 @@ static Texture *TextureFind(TextureKind kind, int x, int y, int clut) {
             t->y = y;
             t->clut = clut;
             t->clutDirty = hasColors;
+            t->changes = t->isChanged = 0;
+            t->lastFrame = t->otherFrame = t->writableFrame = 0;
             memset(t->valid, 0, sizeof(t->valid));
+            memset(t->used, 0, sizeof(t->used));
             memset(t->colors, 0, sizeof(t->colors));
         }
-        last = t - gTextures;
+        last[hash] = t - gTextures;
     }
-    t->lastFrame = gFrame;
+    if (t->lastFrame != gFrame) {
+#ifdef PROFILE
+        gStatUsedBytes += PAGE_SIZE * PAGE_SIZE * kMemoryBits[kind] / 8;
+#endif
+        t->frameBefore = t->lastFrame;
+        t->lastFrame = gFrame;
+        if (t->isChanged) { /* before the first packet: later the PVR would need both places for this frame */
+            t->isChanged = 0;
+            if (t->frameBefore > gFrameDrawn) {
+                TextureSwitch(t);
+            }
+        }
+    }
     if (t->clutDirty) {
         uint16_t colors[256];
         int count = kind == TEXTURE_CLUT8 ? 256 : 16;
@@ -754,37 +1069,257 @@ static Texture *TextureFind(TextureKind kind, int x, int y, int clut) {
         if (memcmp(colors, t->colors, count * 2) != 0) {
             memcpy(t->colors, colors, count * 2);
             memset(t->valid, 0, sizeof(t->valid));
+            memset(t->otherValid, 0, sizeof(t->otherValid));
         }
     }
     return t;
 }
 
-/* Converts the tiles of the texels u0 to u1, v0 to v1 (both included) that are not up to date. Returns 1 if none
-   of them has transparent texels; transparent: bits of the transparent colors for TEXTURE_PAL4. */
+/* transparent: bits of the transparent colors for TEXTURE_PAL4 */
+static int TileState(const Texture *t, int tile, int transparent) {
+    uint32_t bit = 1u << (tile & 31);
+
+    switch (t->kind) {
+    case TEXTURE_PAL4:
+        return (t->usedColors[tile] & transparent) == 0  ? TILE_OPAQUE
+               : (t->usedColors[tile] & ~transparent) == 0 ? TILE_EMPTY
+                                                           : TILE_MIXED;
+    case TEXTURE_PAL8: /* only for blended packets, which do not need to know it */
+        return TILE_MIXED;
+    default:
+        return t->opaque[tile >> 5] & bit ? TILE_OPAQUE : t->empty[tile >> 5] & bit ? TILE_EMPTY : TILE_MIXED;
+    }
+}
+
+/* Converts the tiles of the texels u0 to u1, v0 to v1 (both included) that are not up to date. Returns what all of
+   them together are. */
 static int TexturePrepare(Texture *t, int u0, int v0, int u1, int v1, int transparent) {
-    int opaque = 1;
+    int states = 0; /* bit for each one that occurs */
     int row, column;
 
+again:
     for (row = v0 >> 4; row <= v1 >> 4; row++) {
         for (column = u0 >> 4; column <= u1 >> 4; column++) {
             int c = column & (TILE_COUNT - 1);
             int r = row & (TILE_COUNT - 1);
             int tile = r * TILE_COUNT + c;
-            uint32_t bit = 1u << (tile & 31);
 
-            if (!(t->valid[tile >> 5] & bit)) {
+            if (!(t->valid[tile >> 5] & 1u << (tile & 31))) {
+                if (TextureMakeWritable(t, tile)) {
+                    goto again; /* the tiles before this one may be out of date in the other place */
+                }
                 TileUpload(t, c, r);
             }
-            if (t->kind == TEXTURE_PAL4) {
-                if (t->usedColors[tile] & transparent) {
+            states |= 1 << TileState(t, tile, transparent);
+        }
+    }
+    return states == 1 << TILE_OPAQUE ? TILE_OPAQUE : states == 1 << TILE_EMPTY ? TILE_EMPTY : TILE_MIXED;
+}
+
+/* ---- Cells ---- */
+
+/* The colors of a palette for the cells, up to date. */
+static CellColors *CellColorsFind(TextureKind kind, int clut) {
+    static uint32_t version;
+    static uint8_t last[64]; /* where the palette was found, by a hash */
+    int hash = (clut ^ clut >> 6) & 63;
+    CellColors *found = NULL;
+    uint16_t *source = ClutTexels(clut);
+    int count = 256;
+    int i;
+
+    if (kind == TEXTURE_CLUT4) {
+        clut |= CELL_COLORS_16;
+        count = 16;
+    }
+
+    for (i = gCellColors[last[hash]].clut == clut ? last[hash] : 0; i < CELL_COLORS_MAX; i++) {
+        CellColors *p = &gCellColors[i];
+
+        if (p->clut == clut) {
+            found = p;
+            break;
+        }
+        if (found == NULL || p->lastFrame < found->lastFrame) {
+            found = p;
+        }
+    }
+    last[hash] = found - gCellColors;
+    found->lastFrame = gFrame;
+    if (found->clut != clut) {
+        found->clut = clut;
+        found->dirty = 0;
+    } else {
+        if (!found->dirty) {
+            return found;
+        }
+        found->dirty = 0;
+        if (memcmp(found->source, source, count * 2) == 0) {
+            return found;
+        }
+    }
+    found->version = ++version;
+    found->transparent = 0;
+    memset(found->source, 0, sizeof(found->source));
+    memcpy(found->source, source, count * 2);
+    for (i = 0; i < 256; i++) {
+        found->colors[i] = ColorTo1555(found->source[i]) * 0x00010001u; /* signed, it would overflow */
+        if (i != 0 && i < count && found->source[i] == 0) {
+            found->transparent++;
+        }
+    }
+    return found;
+}
+
+/* Returns the cell, without looking at its tiles; NULL if there is no room. */
+static Cell *CellFind(uint32_t key) {
+    static int last;
+    int hash = CELL_HASH(key);
+    TextureKind kind = key >> 12 & 0xF;
+    Cell *cell;
+    int number;
+
+    if (gCells[last].key != key || gCells[last].memory == NULL) {
+        for (number = gCellHashes[hash]; number >= 0 && gCells[number].key != key; number = gCells[number].next) {
+        }
+        if (number < 0) {
+            pvr_ptr_t memory = TextureAlloc(CELL_TEXELS * CELL_TEXELS * kMemoryBits[kind] / 8);
+
+            if (memory == NULL) {
+                return NULL;
+            }
+            while (gCellFree < 0) {
+                if (!TextureEvict()) {
+                    VideoMemoryFree(memory);
+                    return NULL;
+                }
+            }
+            number = gCellFree;
+            cell = &gCells[number];
+            gCellFree = cell->next;
+            memset(cell, 0, sizeof(*cell));
+            cell->memory = memory;
+            cell->key = key;
+            cell->next = gCellHashes[hash];
+            gCellHashes[hash] = number;
+            STAT_COUNT(gStatPages);
+        }
+        last = number;
+    }
+    cell = &gCells[last];
+#ifdef PROFILE
+    if (cell->lastFrame != gFrame) {
+        gStatUsedBytes += CELL_TEXELS * CELL_TEXELS * kMemoryBits[kind] / 8;
+    }
+#endif
+    if (cell->lastFrame != gFrame) {
+        cell->frameBefore = cell->lastFrame;
+        cell->lastFrame = gFrame;
+    }
+    return cell;
+}
+
+/* Number of the last change of a tile at x, y (texels of 16 bits). */
+static uint32_t TileChange(int x, int y, int shift) {
+    const uint32_t *p = &gBlockChanges[BLOCK_NUMBER(x, y)];
+    uint32_t change = p[0];
+
+    switch (shift) {
+    case 0:
+        change = p[2] > change ? p[2] : change;
+        change = p[3] > change ? p[3] : change;
+        /* fall through */
+    case 1:
+        change = p[1] > change ? p[1] : change;
+        break;
+    }
+    return change;
+}
+
+/* Converts the tiles of the texels u0 to u1, v0 to v1 (in the cell, both included) that are not up to date. x, y:
+   place of the cell. Returns 1 if none of them has transparent texels; transparent: bits of the transparent colors for
+   TEXTURE_PAL4, colors: for the other kinds with a palette, NULL if it is blended. */
+static int CellPrepare(Cell *cell, TextureKind kind, int x, int y, int u0, int v0, int u1, int v1, int transparent,
+                       CellColors *colors) {
+    static uint32_t buffer[HD_TILE_TEXELS * HD_TILE_TEXELS * 2 / 4] __attribute__((aligned(32)));
+    int shift = kTexelShift[kind];
+    int size = HD_TILE_TEXELS * HD_TILE_TEXELS * kMemoryBits[kind] / 8;
+    int opaque = 1;
+    int row, column;
+
+    if (colors != NULL && cell->colorsVersion != colors->version) {
+        cell->colorsVersion = colors->version;
+        cell->known = 0;
+        if (kind != TEXTURE_PAL8) {
+            memset(cell->changes, 0, sizeof(cell->changes));
+        }
+    }
+    for (row = v0 / TILE_SIZE; row <= v1 / TILE_SIZE; row++) {
+        for (column = u0 / TILE_SIZE; column <= u1 / TILE_SIZE; column++) {
+            int tile = row * CELL_TILES + column;
+            int tileX = x + (column * TILE_SIZE >> shift), tileY = y + row * TILE_SIZE;
+            uint32_t change = TileChange(tileX, tileY, shift) + 1; /* never 0 */
+            int bit = 1 << tile;
+
+            if (cell->changes[tile] != change) {
+                int result = HdTileConvert(kind, tileX, tileY, colors != NULL ? colors->colors : NULL, buffer);
+
+                if (cell->written & bit) { /* else no frame before this one shows the tile */
+                    SceneWait(cell->frameBefore);
+                }
+                cell->written |= bit;
+                pvr_sq_load((uint8_t *)cell->memory + gTileOffset[row * TILE_COUNT + column] * size, buffer, size,
+                            PVR_DMA_VRAM64);
+                cell->changes[tile] = change;
+                cell->usedColors[tile] = result;
+                cell->known &= ~bit;
+                cell->opaque = result ? cell->opaque | bit : cell->opaque & ~bit;
+                STAT_COUNT(gStatHdTiles);
+            }
+            if (kind == TEXTURE_PAL4) {
+                if ((transparent & ~1) && !(cell->known & bit)) {
+                    cell->known |= bit;
+                    cell->usedColors[tile] = HdTileColors(tileX, tileY);
+                }
+                if (cell->usedColors[tile] & transparent) {
                     opaque = 0;
                 }
-            } else if (!(t->opaque[tile >> 5] & bit)) {
+                continue;
+            }
+            if (kind == TEXTURE_PAL8 && colors != NULL && !(cell->known & bit)) {
+                int isOpaque = !cell->usedColors[tile] || colors->colors[0] != 0;
+
+                if (isOpaque && colors->transparent != 0) {
+                    isOpaque = HdTileIsOpaque(tileX, tileY, colors->colors);
+                }
+                cell->known |= bit;
+                cell->opaque = isOpaque ? cell->opaque | bit : cell->opaque & ~bit;
+            }
+            if (!(cell->opaque & bit)) {
                 opaque = 0;
             }
         }
     }
     return opaque;
+}
+
+/* Returns 1 if a picture in double resolution has texels in the tiles of u0 to u1, v0 to v1 of the page at x, y. */
+static int PageIsHd(int x, int y, int shift, int u0, int v0, int u1, int v1) {
+    int row, column;
+
+    for (row = v0 / TILE_SIZE; row <= v1 / TILE_SIZE; row++) {
+        int block = BLOCK_NUMBER(0, y + (row * TILE_SIZE & (PAGE_SIZE - 1)));
+
+        for (column = (u0 & -TILE_SIZE) >> shift; column <= u1 >> shift; column += BLOCK_WIDTH) {
+            const uint32_t *mask =
+                gHdMasks[block + ((x + (column & ((PAGE_SIZE >> shift) - 1))) & (AREA_WIDTH - 1)) / BLOCK_WIDTH];
+
+            if (mask[0] | mask[1]) {
+                return 1;
+            }
+        }
+    }
+    return 0;
 }
 
 /* ---- Polygons ---- */
@@ -809,7 +1344,10 @@ typedef struct {
 #define HEADER_NO_FOG (PVR_FOG_DISABLE << 22)
 #define HEADER_ALPHA (1 << 20)
 #define HEADER_SHADING(env) ((env) << 6)
-#define HEADER_UV_256 (PVR_UV_SIZE_256 << 3 | PVR_UV_SIZE_256)
+#define HEADER_UV_SIZE(size) ((size) << 3 | (size))
+#define HEADER_UV_PAGE HEADER_UV_SIZE(PVR_UV_SIZE_256)
+/* the coordinates of a cell stay inside it, also if a sample lies exactly at the border */
+#define HEADER_UV_CELL (PVR_UV_SIZE_128 << 3 | PVR_UV_SIZE_128 | 1 << 15 | 1 << 16)
 
 /* Adds a header with the values of list->last. */
 static void HeaderAdd(List *list) {
@@ -825,7 +1363,8 @@ static Parameter *ListReserve(List *list, const uint32_t *header, int vertices) 
     if (list->count + vertices + 2 > list->max) {
         return NULL;
     }
-    if (memcmp(list->last, header, sizeof(list->last)) != 0) {
+    if (list->last[3] != header[3] || list->last[2] != header[2] || list->last[1] != header[1]
+        || list->last[0] != header[0]) {
         if (list->isReversed && list->count != 0) { /* the header of the strips before, which come after it */
             HeaderAdd(list);
         }
@@ -880,8 +1419,11 @@ static void BackgroundInvert(const Point *points, int count) {
 static void PlainAdd(const Point *points, int count, uint32_t rgb, int blend) {
     Material m;
 
-    if (rgb == 0 && blend != BLEND_NONE && blend != BLEND_AVERAGE) { /* adds or subtracts nothing */
-        return;
+    if (blend != BLEND_NONE && blend != BLEND_AVERAGE) {
+        rgb &= 0xF8F8F8; /* the original adds and subtracts with 5 bits per component */
+        if (rgb == 0) {
+            return;
+        }
     }
     switch (blend) {
     case BLEND_NONE:
@@ -931,38 +1473,129 @@ static uint32_t ShadeSplit(uint32_t rgb, uint32_t *over) {
 
 /* what is needed to draw a textured packet */
 typedef struct {
+    TextureKind kind;
+    int bank;        /* of the palette */
+    int transparent; /* TEXTURE_PAL4: bits of the transparent colors */
+    int x, y;        /* the page */
+    int clut;
+    int u0, v0, u1, v1; /* used texels, both ends included; u1 and v1 can be behind the page: it repeats */
+    int isHd;           /* drawn with cells; if not, the next ones are used: */
     Material material;
+    CellColors *colors; /* if isHd, for palettes that are not in the banks for 16 colors, and not blended */
     uint32_t color;
     uint32_t over;
     int blend;
+    int state; /* TILE_OPAQUE or TILE_MIXED */
+    const Texture *texture;
+    /* the part of the page that the PVR gets as texture, in texels */
+    int blockU, blockV;
+    int blockBits; /* log2 of its size */
 } TexturedDraw;
 
+static void MaterialTextured(Material *m, const TexturedDraw *draw, int isOpaque, pvr_ptr_t memory, uint32_t uvFormat) {
+    uint32_t blending = HEADER_BLEND(PVR_BLEND_ONE, PVR_BLEND_INVSRCALPHA);
+    uint32_t format;
+    int listType;
+
+    if (draw->blend != BLEND_NONE) {
+        m->list = &gBlended;
+        listType = PVR_LIST_TR_POLY;
+    } else if (isOpaque) {
+        m->list = &gOpaque;
+        listType = PVR_LIST_OP_POLY;
+        blending = HEADER_BLEND(PVR_BLEND_ONE, PVR_BLEND_ZERO);
+    } else {
+        m->list = &gCutout;
+        listType = PVR_LIST_PT_POLY;
+        blending = HEADER_BLEND(PVR_BLEND_SRCALPHA, PVR_BLEND_INVSRCALPHA);
+    }
+    switch (draw->kind) {
+    case TEXTURE_PAL4:
+        format = PVR_TXRFMT_PAL4BPP | PVR_TXRFMT_4BPP_PAL(draw->bank);
+        break;
+    case TEXTURE_PAL8:
+        format = PVR_TXRFMT_PAL8BPP | PVR_TXRFMT_8BPP_PAL(draw->bank / 16);
+        break;
+    default:
+        format = PVR_TXRFMT_ARGB1555;
+        break;
+    }
+    m->header[0] = HEADER_COMMAND(listType) | HEADER_TEXTURED;
+    m->header[1] = HEADER_DEPTH | HEADER_MODE1_TEXTURED;
+    m->header[2] = blending | HEADER_NO_FOG | PVR_MIPBIAS_NORMAL << 8 | HEADER_SHADING(PVR_TXRENV_MODULATE) | uvFormat;
+    m->header[3] = format | to_pvr_txr_ptr(memory);
+}
+
+/* Prepares the texture of the page for the texels of the packet. Returns 0 if there is no room. */
+static int PageMaterial(Material *m, const TexturedDraw *draw) {
+    Texture *t = TextureFind(draw->kind, draw->x, draw->y, draw->clut);
+    int state;
+
+    if (t == NULL) {
+        return 0;
+    }
+    state = TexturePrepare(t, draw->u0, draw->v0, draw->u1, draw->v1, draw->transparent);
+    MaterialTextured(m, draw, state == TILE_OPAQUE, t->memory, HEADER_UV_PAGE);
+    return 1;
+}
+
+/* Pages in which pictures change often, like that of the player. In the twiddled order each quarter of a texture, and
+   each quarter of that, is a texture itself. Emulators convert a texture as a whole when a part of it changes, so
+   for these pages the PVR gets the smallest one that contains the packet. */
+#define BLOCK_BITS_PAGE 8
+#define BLOCK_BITS_MIN 6
+
+static void TexturedSetBlock(TexturedDraw *draw) {
+    int bits = BLOCK_BITS_PAGE;
+
+    if (draw->texture->changes >= CHANGES_OFTEN && draw->u1 < PAGE_SIZE && draw->v1 < PAGE_SIZE) {
+        while (bits > BLOCK_BITS_MIN && draw->u0 >> (bits - 1) == draw->u1 >> (bits - 1)
+               && draw->v0 >> (bits - 1) == draw->v1 >> (bits - 1)) {
+            bits--;
+        }
+    }
+    draw->blockBits = bits;
+    draw->blockU = draw->u0 >> bits << bits;
+    draw->blockV = draw->v0 >> bits << bits;
+}
+
+/* Chooses the list for a packet, or a part of it, with or without transparent texels. */
+static void TexturedSetState(TexturedDraw *draw, int state) {
+    int offset = gTileOffset[(draw->blockV / TILE_SIZE) * TILE_COUNT + draw->blockU / TILE_SIZE]
+                 * (TILE_SIZE * TILE_SIZE * kMemoryBits[draw->kind] / 8);
+
+    draw->state = state;
+    MaterialTextured(&draw->material, draw, state == TILE_OPAQUE, (uint8_t *)draw->texture->memory + offset,
+                     HEADER_UV_SIZE(draw->blockBits - 3));
+}
+
 /* Finds the texture and palette of a packet. u0 to v1: used texels, both ends included. Returns 0 if it cannot be
-   drawn. */
+   drawn, or has only transparent texels. */
 static int TexturedPrepare(TexturedDraw *draw, int code, uint32_t rgb, int clut, int u0, int v0, int u1, int v1) {
-    int x = (gTPage & 0xF) * CELL_WIDTH;
-    int y = (gTPage & 0x10) << 4;
     int depth = gTPage >> 7 & 3;
     int blend = code & 2 ? gTPage >> 5 & 3 : BLEND_NONE;
     int bank = 0;
-    int transparent = 0;
-    int isOpaque;
-    int listType;
-    uint32_t format;
     TextureKind kind;
-    Texture *t;
 
+    draw->x = (gTPage & 0xF) * PAGE_UNIT;
+    draw->y = (gTPage & 0x10) << 4;
+    draw->clut = clut & 0x7FFF;
+    draw->isHd = gCells != NULL && PageIsHd(draw->x, draw->y, 2 - (depth > 2 ? 2 : depth), u0, v0, u1, v1);
+    draw->transparent = 0;
     if (depth == 0) {
         kind = TEXTURE_PAL4;
         bank = PaletteFind(clut, blend, 1);
         if (bank < 0) {
             kind = TEXTURE_CLUT4;
         } else {
-            transparent = gPalettes[bank].transparent;
+            draw->transparent = gPalettes[bank].transparent;
         }
     } else if (depth == 1) {
         kind = TEXTURE_CLUT8;
-        if (blend != BLEND_NONE) {
+        if (draw->isHd && gBankClut < 0) {
+            gBankClut = draw->clut;
+        }
+        if (blend != BLEND_NONE || (draw->isHd && draw->clut == gBankClut)) {
             bank = PaletteFind(clut, blend, 16);
             if (bank >= 0) {
                 kind = TEXTURE_PAL8;
@@ -971,64 +1604,298 @@ static int TexturedPrepare(TexturedDraw *draw, int code, uint32_t rgb, int clut,
     } else {
         kind = TEXTURE_RGB;
     }
-    t = TextureFind(kind, x, y, clut & 0x7FFF);
-    if (t == NULL) {
-        return 0;
-    }
-    isOpaque = TexturePrepare(t, u0, v0, u1, v1, transparent);
+    draw->kind = kind;
+    draw->bank = bank;
     draw->blend = blend;
-    if (blend != BLEND_NONE) {
-        draw->material.list = &gBlended;
-        listType = PVR_LIST_TR_POLY;
-    } else if (isOpaque) {
-        draw->material.list = &gOpaque;
-        listType = PVR_LIST_OP_POLY;
-    } else {
-        draw->material.list = &gCutout;
-        listType = PVR_LIST_PT_POLY;
-    }
+    draw->u0 = u0;
+    draw->v0 = v0;
+    draw->u1 = u1;
+    draw->v1 = v1;
     draw->over = 0;
     draw->color = 0xFFFFFFFF;
     if (!(code & 1)) {
         draw->color = 0xFF000000 | ShadeSplit(rgb, &draw->over);
     }
-    switch (kind) {
-    case TEXTURE_PAL4:
-        format = PVR_TXRFMT_PAL4BPP | PVR_TXRFMT_4BPP_PAL(bank);
-        break;
-    case TEXTURE_PAL8:
-        format = PVR_TXRFMT_PAL8BPP | PVR_TXRFMT_8BPP_PAL(bank / 16);
-        break;
-    default:
-        format = PVR_TXRFMT_ARGB1555;
-        break;
+    if (!draw->isHd) {
+        Texture *t = TextureFind(kind, draw->x, draw->y, draw->clut);
+        int state;
+
+        if (t == NULL) {
+            return 0;
+        }
+        state = TexturePrepare(t, u0, v0, u1, v1, draw->transparent);
+        if (state == TILE_EMPTY) {
+            return 0;
+        }
+        draw->texture = t;
+        TexturedSetBlock(draw);
+        TexturedSetState(draw, state);
+        return 1;
     }
-    draw->material.header[0] = HEADER_COMMAND(listType) | HEADER_TEXTURED;
-    draw->material.header[1] = HEADER_DEPTH | HEADER_MODE1_TEXTURED;
-    draw->material.header[2] =
-        (blend == BLEND_NONE ? (listType == PVR_LIST_PT_POLY ? HEADER_BLEND(PVR_BLEND_SRCALPHA, PVR_BLEND_INVSRCALPHA)
-                                                             : HEADER_BLEND(PVR_BLEND_ONE, PVR_BLEND_ZERO))
-                             : HEADER_BLEND(PVR_BLEND_ONE, PVR_BLEND_INVSRCALPHA))
-        | HEADER_NO_FOG | PVR_MIPBIAS_NORMAL << 8 | HEADER_SHADING(PVR_TXRENV_MODULATE) | HEADER_UV_256;
-    draw->material.header[3] = format | to_pvr_txr_ptr(t->memory);
+    draw->colors = NULL;
+    if (kind == TEXTURE_CLUT8 || kind == TEXTURE_CLUT4 || (kind == TEXTURE_PAL8 && blend == BLEND_NONE)) {
+        draw->colors = CellColorsFind(kind, draw->clut);
+    }
     return 1;
 }
 
-static void TexturedAdd(TexturedDraw *draw, const Point *points, int count) {
-    if (draw->blend == BLEND_SUBTRACT) {
-        BackgroundInvert(points, count);
-    }
-    StripAdd(&draw->material, points, count, draw->color);
-    if (draw->blend == BLEND_SUBTRACT) {
-        BackgroundInvert(points, count);
-    }
+static void TexturedStrip(const TexturedDraw *draw, const Material *material, const Point *points, int count) {
+    StripAdd(material, points, count, draw->color);
     if (draw->over != 0) { /* brighter than the texture: the part above 1 is added */
-        Material m = draw->material;
+        Material m = *material;
 
         m.list = &gBlended;
         m.header[0] = HEADER_COMMAND(PVR_LIST_TR_POLY) | HEADER_TEXTURED;
         m.header[2] = (m.header[2] & 0x03FFFFFF) | HEADER_BLEND(PVR_BLEND_ONE, PVR_BLEND_ONE);
         StripAdd(&m, points, count, 0xFF000000 | draw->over);
+    }
+}
+
+/* ---- Polygons cut at the borders of the cells ----
+   Texture coordinates are in texels of the game here. The place of a cut on an edge is calculated in the same way for
+   both parts and for the other polygon at this edge, so there are no gaps. */
+
+#define CUT_CORNERS_MAX 8 /* a triangle cut on four sides has up to 7 */
+
+/* Draws the part of a polygon that lies in one cell. column, row: its place, counted from the start of the page. */
+static void CellStripAdd(const TexturedDraw *draw, const Point *points, int count, int column, int row) {
+    int shift = kTexelShift[draw->kind];
+    int left = column * CELL_SIZE, top = row * CELL_SIZE;
+    int u0 = draw->u0 - left, u1 = draw->u1 - left, v0 = draw->v0 - top, v1 = draw->v1 - top;
+    int x = (draw->x + ((left & (PAGE_SIZE - 1)) >> shift)) & (AREA_WIDTH - 1);
+    int y = draw->y + (top & (PAGE_SIZE - 1));
+    int hasColors = draw->kind == TEXTURE_CLUT8 || draw->kind == TEXTURE_CLUT4;
+    Point part[CUT_CORNERS_MAX];
+    Material m;
+    Cell *cell;
+    int i;
+
+    u0 = u0 < 0 ? 0 : u0;
+    v0 = v0 < 0 ? 0 : v0;
+    u1 = u1 >= CELL_SIZE ? CELL_SIZE - 1 : u1;
+    v1 = v1 >= CELL_SIZE ? CELL_SIZE - 1 : v1;
+    cell = CellFind(CELL_KEY(draw->kind, hasColors ? draw->clut : 0, x / (CELL_SIZE >> shift),
+                             y / CELL_SIZE));
+    if (cell != NULL) {
+        int isOpaque = CellPrepare(cell, draw->kind, x, y, u0, v0, u1, v1, draw->transparent, draw->colors);
+
+        MaterialTextured(&m, draw, isOpaque, cell->memory, HEADER_UV_CELL);
+        for (i = 0; i < count; i++) {
+            part[i].x = points[i].x;
+            part[i].y = points[i].y;
+            part[i].u = (points[i].u - left) * (1.0f / CELL_SIZE);
+            part[i].v = (points[i].v - top) * (1.0f / CELL_SIZE);
+        }
+    } else { /* no room: the normal page needs less */
+        if (!PageMaterial(&m, draw)) {
+            return;
+        }
+        for (i = 0; i < count; i++) {
+            part[i].x = points[i].x;
+            part[i].y = points[i].y;
+            part[i].u = points[i].u * (1.0f / PAGE_SIZE);
+            part[i].v = points[i].v * (1.0f / PAGE_SIZE);
+        }
+    }
+    TexturedStrip(draw, &m, part, count);
+}
+
+/* first and last cell of the range between two coordinates */
+#define CELL_FIRST(low) ((int)(low) / CELL_SIZE)
+#define CELL_LAST(high) (((int)ceilf(high) - 1) / CELL_SIZE)
+
+/* An upright rectangle, points in the order of a strip. */
+static void CellRectangleAdd(const TexturedDraw *draw, const Point *points) {
+    const Point *a = &points[0], *b = &points[3];
+    int columnFirst = CELL_FIRST(a->u < b->u ? a->u : b->u), columnLast = CELL_LAST(a->u > b->u ? a->u : b->u);
+    int rowFirst = CELL_FIRST(a->v < b->v ? a->v : b->v), rowLast = CELL_LAST(a->v > b->v ? a->v : b->v);
+    float scaleX = a->u != b->u ? (b->x - a->x) / (b->u - a->u) : 0.0f;
+    float scaleY = a->v != b->v ? (b->y - a->y) / (b->v - a->v) : 0.0f;
+    int column, row, i;
+
+    /* the coordinates can reach a little beyond the last texel */
+    columnLast = columnLast > draw->u1 / CELL_SIZE ? draw->u1 / CELL_SIZE : columnLast;
+    columnLast = columnLast < columnFirst ? columnFirst : columnLast; /* one line of texels */
+    rowLast = rowLast < rowFirst ? rowFirst : rowLast;
+    for (row = rowFirst; row <= rowLast; row++) {
+        for (column = columnFirst; column <= columnLast; column++) {
+            Point low = *a, high = *b;
+            Point part[4];
+
+            /* the sides that are cut: those with the higher coordinate are on the other end in a mirrored picture */
+            if (column > columnFirst) {
+                Point *side = a->u < b->u ? &low : &high;
+
+                side->u = column * CELL_SIZE;
+                side->x = a->x + (side->u - a->u) * scaleX;
+            }
+            if (column < columnLast) {
+                Point *side = a->u < b->u ? &high : &low;
+
+                side->u = (column + 1) * CELL_SIZE;
+                side->x = a->x + (side->u - a->u) * scaleX;
+            }
+            if (row > rowFirst) {
+                Point *side = a->v < b->v ? &low : &high;
+
+                side->v = row * CELL_SIZE;
+                side->y = a->y + (side->v - a->v) * scaleY;
+            }
+            if (row < rowLast) {
+                Point *side = a->v < b->v ? &high : &low;
+
+                side->v = (row + 1) * CELL_SIZE;
+                side->y = a->y + (side->v - a->v) * scaleY;
+            }
+            for (i = 0; i < 4; i++) {
+                part[i].x = i & 1 ? high.x : low.x;
+                part[i].u = i & 1 ? high.u : low.u;
+                part[i].y = i & 2 ? high.y : low.y;
+                part[i].v = i & 2 ? high.v : low.v;
+            }
+            CellStripAdd(draw, part, 4, column, row);
+        }
+    }
+}
+
+/* Keeps the part of a convex polygon (corners in order) where the coordinate is on this side of the border. isV: v
+   instead of u, side: 1 = above it. Returns the number of corners. */
+static int PolygonCut(const Point *points, int count, Point *out, int isV, float border, int side) {
+    int outCount = 0;
+    int i;
+
+    for (i = 0; i < count; i++) {
+        const Point *a = &points[i];
+        const Point *b = &points[i + 1 == count ? 0 : i + 1];
+        float da = (isV ? a->v : a->u) - border;
+        float db = (isV ? b->v : b->u) - border;
+
+        if (side ? da >= 0.0f : da <= 0.0f) {
+            out[outCount++] = *a;
+        }
+        if ((da < 0.0f && db > 0.0f) || (da > 0.0f && db < 0.0f)) {
+            Point *p = &out[outCount++];
+            float t;
+
+            if (da > 0.0f) { /* always from the lower end */
+                const Point *other = a;
+                float d = da;
+
+                a = b;
+                b = other;
+                da = db;
+                db = d;
+            }
+            t = da / (da - db);
+            p->x = a->x + (b->x - a->x) * t;
+            p->y = a->y + (b->y - a->y) * t;
+            p->u = isV ? a->u + (b->u - a->u) * t : border;
+            p->v = isV ? border : a->v + (b->v - a->v) * t;
+        }
+    }
+    return outCount;
+}
+
+static void CellTriangleAdd(const TexturedDraw *draw, const Point *points) {
+    float lowU = points[0].u, highU = lowU, lowV = points[0].v, highV = lowV;
+    int columnFirst, columnLast, rowFirst, rowLast, column, row;
+    int i;
+
+    for (i = 1; i < 3; i++) {
+        lowU = points[i].u < lowU ? points[i].u : lowU;
+        highU = points[i].u > highU ? points[i].u : highU;
+        lowV = points[i].v < lowV ? points[i].v : lowV;
+        highV = points[i].v > highV ? points[i].v : highV;
+    }
+    columnFirst = CELL_FIRST(lowU);
+    columnLast = CELL_LAST(highU);
+    rowFirst = CELL_FIRST(lowV);
+    rowLast = CELL_LAST(highV);
+    columnLast = columnLast < columnFirst ? columnFirst : columnLast;
+    rowLast = rowLast < rowFirst ? rowFirst : rowLast;
+    for (row = rowFirst; row <= rowLast; row++) {
+        Point band[CUT_CORNERS_MAX], other[CUT_CORNERS_MAX];
+        int bandCount = 3;
+
+        memcpy(band, points, 3 * sizeof(Point));
+        if (row > rowFirst) {
+            bandCount = PolygonCut(band, bandCount, other, 1, row * CELL_SIZE, 1);
+            memcpy(band, other, bandCount * sizeof(Point));
+        }
+        if (row < rowLast) {
+            bandCount = PolygonCut(band, bandCount, other, 1, (row + 1) * CELL_SIZE, 0);
+            memcpy(band, other, bandCount * sizeof(Point));
+        }
+        for (column = columnFirst; column <= columnLast; column++) {
+            Point part[CUT_CORNERS_MAX], strip[CUT_CORNERS_MAX];
+            int count = bandCount;
+
+            memcpy(part, band, bandCount * sizeof(Point));
+            if (column > columnFirst) {
+                count = PolygonCut(part, count, other, 0, column * CELL_SIZE, 1);
+                memcpy(part, other, count * sizeof(Point));
+            }
+            if (column < columnLast) {
+                count = PolygonCut(part, count, other, 0, (column + 1) * CELL_SIZE, 0);
+                memcpy(part, other, count * sizeof(Point));
+            }
+            if (count < 3) {
+                continue;
+            }
+            for (i = 0; i < count; i++) { /* 0 1 n-1 2 n-2 ... */
+                strip[i] = part[i == 0 ? 0 : i & 1 ? (i + 1) / 2 : count - i / 2];
+            }
+            CellStripAdd(draw, strip, count, column, row);
+        }
+    }
+}
+
+/* 3 or 4 corners in the order of a strip */
+static void CellPolygonAdd(const TexturedDraw *draw, const Point *p, int count) {
+    int i;
+
+    if (count == 4 && p[0].x == p[2].x && p[1].x == p[3].x && p[0].y == p[1].y && p[2].y == p[3].y && p[0].u == p[2].u
+        && p[1].u == p[3].u && p[0].v == p[1].v && p[2].v == p[3].v) {
+        CellRectangleAdd(draw, p);
+        return;
+    }
+    for (i = 1; i < count; i++) {
+        if (CELL_FIRST(p[i].u) != CELL_FIRST(p[0].u) || CELL_FIRST(p[i].v) != CELL_FIRST(p[0].v)) {
+            break;
+        }
+    }
+    if (i == count) {
+        CellStripAdd(draw, p, count, CELL_FIRST(p[0].u), CELL_FIRST(p[0].v));
+        return;
+    }
+    CellTriangleAdd(draw, p);
+    if (count == 4) {
+        CellTriangleAdd(draw, p + 1);
+    }
+}
+
+/* Texture coordinates in texels. */
+static void TexturedAdd(const TexturedDraw *draw, const Point *points, int count) {
+    if (draw->blend == BLEND_SUBTRACT) {
+        BackgroundInvert(points, count);
+    }
+    if (draw->isHd) {
+        CellPolygonAdd(draw, points, count);
+    } else {
+        Point scaled[4];
+        float scale = 1.0f / (1 << draw->blockBits);
+        int i;
+
+        for (i = 0; i < count; i++) {
+            scaled[i].x = points[i].x;
+            scaled[i].y = points[i].y;
+            scaled[i].u = (points[i].u - draw->blockU) * scale;
+            scaled[i].v = (points[i].v - draw->blockV) * scale;
+        }
+        TexturedStrip(draw, &draw->material, scaled, count);
+    }
+    if (draw->blend == BLEND_SUBTRACT) {
+        BackgroundInvert(points, count);
     }
 }
 
@@ -1117,8 +1984,8 @@ static int OutlineGrow(const Point *points, int count, Gradient *moves) {
 static float CoordinatePlace(float value, float low, float high, const Gradient *gradient, const Gradient *move) {
     float sum = gradient->x + gradient->y;
 
-    if (high - low < 1.0f) { /* a single line of texels */
-        return (low + 0.5f) * (1.0f / PAGE_SIZE);
+    if (high - low < 1.0f) { /* a single line of texels, or the first of two in a picture of double resolution */
+        return low + 0.25f;
     }
     value += 0.5f - 0.5f * sum + gradient->x * move->x + gradient->y * move->y;
     if (sum < 0.0f) { /* mirrored: the texel at the high end is drawn */
@@ -1129,7 +1996,7 @@ static float CoordinatePlace(float value, float low, float high, const Gradient 
     } else if (value > high) {
         value = high - TEXEL_INSET;
     }
-    return value * (1.0f / PAGE_SIZE);
+    return value;
 }
 
 /* the gradients of u and v in a triangle; 0 if it has no area */
@@ -1190,6 +2057,136 @@ static int PolygonPlace(Point *points, int count, int grow) {
     return 1;
 }
 
+/* Parts of a rectangle.
+
+   Large sprites consist mostly of transparent texels (lettering, clouds, plants), and the PVR has to look at each one
+   in the punch-through list. So the tiles without any color are left out, and those without transparent texels go to
+   the opaque list, where they also hide what is behind them. */
+typedef struct {
+    int left, top, right, bottom; /* in tiles; right and bottom are not included */
+    int state;
+} Part;
+
+#define PARTS_MAX 40
+#define PART_GAIN 2 /* a further polygon must save the PVR the pixels of so many tiles, else it takes longer itself */
+
+/* Divides the texels u to u + w, v to v + h. Returns the number of parts, or 0 if that saves too little. */
+static int RectangleDivide(const TexturedDraw *draw, int u, int v, int w, int h, int separateOpaque, Part *parts) {
+    int count = 0, saved = 0;
+    int row, column;
+
+    for (row = v >> 4; row <= (v + h - 1) >> 4; row++) {
+        Part *run = NULL; /* the current part of this row */
+
+        for (column = u >> 4; column <= (u + w - 1) >> 4; column++) {
+            int tile = (row & (TILE_COUNT - 1)) * TILE_COUNT + (column & (TILE_COUNT - 1));
+            int state = TileState(draw->texture, tile, draw->transparent);
+
+            if (state == TILE_OPAQUE && !separateOpaque) {
+                state = TILE_MIXED;
+            }
+            saved += state != TILE_MIXED;
+            if (state == TILE_EMPTY) {
+                run = NULL;
+                continue;
+            }
+            if (run == NULL || run->state != state) {
+                if (count == PARTS_MAX) {
+                    return 0;
+                }
+                run = &parts[count++];
+                run->left = column;
+                run->top = row;
+                run->bottom = row + 1;
+                run->state = state;
+            }
+            run->right = column + 1;
+        }
+        /* parts of this row that continue one of the rows before */
+        for (run = parts + count - 1; run >= parts && run->top == row; run--) {
+            Part *above;
+
+            for (above = parts; above < run; above++) {
+                if (above->bottom == row && above->left == run->left && above->right == run->right
+                    && above->state == run->state) {
+                    above->bottom++;
+                    *run = parts[--count];
+                    break;
+                }
+            }
+        }
+    }
+    return saved >= (count - 1) * PART_GAIN ? count : 0;
+}
+
+/* In texels. With a screen of 256 pixels, each is 2.5 pixels of the output wide, and the center of each fifth of these
+   is exactly between two texels. Rounding errors of the PVR would decide which one is shown, and not the same in all
+   parts of a sprite. This is less than the distance of all other centers from the next texel (0.2). */
+#define U_OFFSET (1.0f / 32)
+
+/* Draws a rectangle at x, y with the texels u to u + w, v to v + h. */
+static void RectangleTexturedAdd(TexturedDraw *draw, float x, float y, int u, int v, int w, int h) {
+    Part parts[PARTS_MAX];
+    float offset = gScaleX != OUTPUT_SCALE ? U_OFFSET : 0.0f;
+    int count = 0;
+    int i, corner;
+
+    if (draw->isHd) { /* in one part: it is cut at the borders of the cells */
+        Point points[4];
+
+        for (corner = 0; corner < 4; corner++) {
+            points[corner].x = x + (corner & 1 ? w : 0);
+            points[corner].y = y + (corner & 2 ? h : 0);
+            points[corner].u = u + (corner & 1 ? w : 0) + offset;
+            points[corner].v = v + (corner & 2 ? h : 0);
+        }
+        TexturedAdd(draw, points, 4);
+        return;
+    }
+    if (draw->state != TILE_OPAQUE) {
+        if (draw->blend == BLEND_NONE) {
+            count = RectangleDivide(draw, u, v, w, h, 1, parts);
+        }
+        if (count == 0) {
+            count = RectangleDivide(draw, u, v, w, h, 0, parts);
+        }
+    }
+    if (count == 0) {
+        parts[0].left = u >> 4;
+        parts[0].top = v >> 4;
+        parts[0].right = (u + w + TILE_SIZE - 1) >> 4;
+        parts[0].bottom = (v + h + TILE_SIZE - 1) >> 4;
+        parts[0].state = draw->state;
+        count = 1;
+    }
+    for (i = 0; i < count; i++) {
+        const Part *p = &parts[i];
+        int u0 = p->left * TILE_SIZE > u ? p->left * TILE_SIZE : u;
+        int v0 = p->top * TILE_SIZE > v ? p->top * TILE_SIZE : v;
+        int u1 = p->right * TILE_SIZE < u + w ? p->right * TILE_SIZE : u + w;
+        int v1 = p->bottom * TILE_SIZE < v + h ? p->bottom * TILE_SIZE : v + h;
+        Point points[4];
+
+        if (x + (u1 - u) <= 0 || x + (u0 - u) >= SCREEN_PIXELS_X || y + (v1 - v) <= gClipTop
+            || y + (v0 - v) >= gClipBottom) {
+            continue;
+        }
+        for (corner = 0; corner < 4; corner++) {
+            int cornerU = corner & 1 ? u1 : u0;
+            int cornerV = corner & 2 ? v1 : v0;
+
+            points[corner].x = x + (cornerU - u);
+            points[corner].y = y + (cornerV - v);
+            points[corner].u = cornerU + offset;
+            points[corner].v = cornerV;
+        }
+        if (p->state != draw->state) {
+            TexturedSetState(draw, p->state);
+        }
+        TexturedAdd(draw, points, 4);
+    }
+}
+
 static void RectangleAdd(int code, uint32_t rgb, int x, int y, int w, int h, int uv, int clut) {
     Point points[4];
     float left = x + gOffsetX, top = y + gOffsetY;
@@ -1198,25 +2195,20 @@ static void RectangleAdd(int code, uint32_t rgb, int x, int y, int w, int h, int
     if (w <= 0 || h <= 0 || left >= SCREEN_PIXELS_X || top >= gClipBottom || left + w <= 0 || top + h <= gClipTop) {
         return;
     }
-    for (i = 0; i < 4; i++) {
-        points[i].x = left + (i & 1 ? w : 0);
-        points[i].y = top + (i & 2 ? h : 0);
-        points[i].u = 0.0f;
-        points[i].v = 0.0f;
-    }
     if (code & 4) {
         TexturedDraw draw;
         int u = uv & 0xFF, v = uv >> 8 & 0xFF;
 
-        if (!TexturedPrepare(&draw, code, rgb, clut, u, v, u + w - 1, v + h - 1)) {
-            return;
+        if (TexturedPrepare(&draw, code, rgb, clut, u, v, u + w - 1, v + h - 1)) {
+            RectangleTexturedAdd(&draw, left, top, u, v, w, h);
         }
-        for (i = 0; i < 4; i++) {
-            points[i].u = (u + (i & 1 ? w : 0)) * (1.0f / PAGE_SIZE);
-            points[i].v = (v + (i & 2 ? h : 0)) * (1.0f / PAGE_SIZE);
-        }
-        TexturedAdd(&draw, points, 4);
     } else {
+        for (i = 0; i < 4; i++) {
+            points[i].x = left + (i & 1 ? w : 0);
+            points[i].y = top + (i & 2 ? h : 0);
+            points[i].u = 0.0f;
+            points[i].v = 0.0f;
+        }
         PlainAdd(points, 4, rgb, code & 2 ? gTPage >> 5 & 3 : BLEND_NONE);
     }
 }
@@ -1326,13 +2318,16 @@ void *GfxMovieTexture(int w, int h) {
     (void)h;
     gMovieFilled = gMovieShown == 0;
     if (gMovieTextures[gMovieFilled] == NULL) {
-        while ((gMovieTextures[gMovieFilled] = pvr_mem_malloc(MOVIE_TEXTURE_WIDTH * MOVIE_TEXTURE_HEIGHT * 2)) == NULL) {
-            if (!TextureEvict()) {
-                return NULL;
-            }
+        gCanRepeat = 0; /* its textures may have to make room */
+        gMovieTextures[gMovieFilled] = TextureAlloc(MOVIE_TEXTURE_WIDTH * MOVIE_TEXTURE_HEIGHT * 2);
+        if (gMovieTextures[gMovieFilled] == NULL) {
+            return NULL;
         }
     }
-    MemoryWait(); /* the frame that shows this one may still be drawn */
+    if (gMovieFrames[gMovieFilled] == gFrame) { /* the last frame shows this one */
+        gCanRepeat = 0;
+    }
+    SceneWait(gMovieFrames[gMovieFilled]);
     return gMovieTextures[gMovieFilled];
 }
 
@@ -1371,10 +2366,11 @@ void GfxMovieBackground(int r, int g, int b) {
 void GfxMovieEnd(void) {
     int i;
 
-    MemoryWait();
+    gCanRepeat = 0;
     for (i = 0; i < 2; i++) {
+        SceneWait(gMovieFrames[i]);
         if (gMovieTextures[i] != NULL) {
-            pvr_mem_free(gMovieTextures[i]);
+            VideoMemoryFree(gMovieTextures[i]);
             gMovieTextures[i] = NULL;
         }
     }
@@ -1391,6 +2387,7 @@ static void MoviePictureAdd(int x, int y, int w, int h) {
     if (gMovieShown < 0 || gMovieTextures[gMovieShown] == NULL) {
         return;
     }
+    gMovieFrames[gMovieShown] = gFrame;
     m.list = &gOpaque;
     m.header[0] = HEADER_COMMAND(PVR_LIST_OP_POLY) | HEADER_TEXTURED;
     m.header[1] = HEADER_DEPTH | HEADER_MODE1_TEXTURED;
@@ -1409,6 +2406,7 @@ static void MoviePictureAdd(int x, int y, int w, int h) {
 /* ---- Frame ---- */
 
 static void FrameBegin(void) {
+    gIsBuilding = 1;
     gClearRequested = 0;
     gFrame++;
     gDepth = 1.0f;
@@ -1419,12 +2417,28 @@ static void FrameBegin(void) {
 static void ListSend(List *list, pvr_list_t type) {
     pvr_list_begin(type);
     if (list->count != 0) {
-        if (list->isReversed) {
-            HeaderAdd(list);
-        }
         pvr_prim(list->isReversed ? &list->data[list->max - list->count] : list->data, list->count * sizeof(Parameter));
     }
     pvr_list_finish();
+}
+
+/* Sends the lists, which stay as they are. */
+static void FrameSend(void) {
+    gIsWaiting = 1;
+    pvr_wait_ready(); /* the PVR has begun to draw the last frame, its lists are not written any more */
+    gIsWaiting = 0;
+    pvr_scene_begin();
+    ListSend(&gOpaque, PVR_LIST_OP_POLY);
+    ListSend(&gCutout, PVR_LIST_PT_POLY);
+    { /* before the end of the last list: the PVR may start at once then */
+        irq_disable_scoped();
+
+        gSceneFrames[gScenesSent & 3] = gFrame;
+        gScenesSent++;
+        FrameDrawnUpdate();
+    }
+    ListSend(&gBlended, PVR_LIST_TR_POLY);
+    pvr_scene_finish();
 }
 
 static void FrameEnd(void) {
@@ -1442,15 +2456,12 @@ static void FrameEnd(void) {
             PlainAdd(points, 4, 0, BLEND_NONE);
         }
     }
-    gIsWaiting = 1;
-    pvr_wait_ready(); /* the PVR has begun to draw the last frame, its lists are not written any more */
-    gIsWaiting = 0;
-    gMemoryIsFree = 0;
-    pvr_scene_begin();
-    ListSend(&gOpaque, PVR_LIST_OP_POLY);
-    ListSend(&gCutout, PVR_LIST_PT_POLY);
-    ListSend(&gBlended, PVR_LIST_TR_POLY);
-    pvr_scene_finish();
+    if (gCutout.count != 0) { /* a reversed list: its header is the last thing to be added */
+        HeaderAdd(&gCutout);
+    }
+    FrameSend();
+    gCanRepeat = 1;
+    gIsBuilding = 0;
 }
 
 void GfxMovieDrawFrame(void) {
@@ -1465,6 +2476,9 @@ void GfxMovieDrawFrame(void) {
     FrameEnd();
 }
 
+/* While the game loads or shows a movie it sends no frame in many vertical blanks. The last one is drawn again there: some
+   emulators show a picture and hand over the sound only when the PVR draws. Without that they run several blanks at
+   once, so the movie is too fast and the sound stutters. */
 void GfxVBlank(void) {
     if (gClearRequested) {
         FrameBegin();
@@ -1472,6 +2486,8 @@ void GfxVBlank(void) {
         gClipBottom = SCREEN_PIXELS_Y;
         pvr_set_bg_color(0.0f, 0.0f, 0.0f);
         FrameEnd();
+    } else if (gCanRepeat && !gIsBuilding && gScenesSent == gSentAtBlank && gFinishedAtBlank == gSentAtBlank) {
+        FrameSend();
     }
 }
 
@@ -1549,7 +2565,7 @@ int DrawOTag(u_long *ot) {
     uint64_t start = STAT_TIME(), built, ready;
     pvr_stats_t stats;
 
-    gStatTiles = gStatPages = gStatEvicted = gStatPalettes = 0;
+    gStatTiles = gStatPages = gStatEvicted = gStatPalettes = gStatHdTiles = gStatUsedBytes = gStatWait = 0;
 #endif
 
     FrameBegin();
@@ -1575,16 +2591,38 @@ int DrawOTag(u_long *ot) {
     FrameEnd();
 #ifdef PROFILE
     pvr_get_stats(&stats);
-    gGfxStats.wait = ready - start;
-    gGfxStats.build = built - ready;
+    gGfxStats.wait = ready - start + gStatWait;
+    gGfxStats.build = built - ready - gStatWait;
     gGfxStats.send = STAT_TIME() - built;
     gGfxStats.tiles = gStatTiles;
     gGfxStats.pages = gStatPages;
     gGfxStats.evicted = gStatEvicted;
     gGfxStats.palettes = gStatPalettes;
     gGfxStats.parameters = gOpaque.count + gCutout.count + gBlended.count;
-    gGfxStats.textureBytes = pvr_mem_available();
+    gGfxStats.textureBytes = VideoMemoryAvailable();
     gGfxStats.renderTime = stats.rnd_last_time / 1000;
+    gGfxStats.hdTiles = gStatHdTiles;
+    gGfxStats.hdLoads = gHdFilesStats.loads;
+    gGfxStats.usedBytes = gStatUsedBytes;
+    gGfxStats.freeMemory = mallinfo().fordblks + (int)(_arch_mem_top - (uintptr_t)sbrk(0));
+    gGfxStats.opaqueParameters = gOpaque.count;
+    gGfxStats.cutoutParameters = gCutout.count;
+    gGfxStats.blendedParameters = gBlended.count;
+    {
+        int i;
+
+        gGfxStats.banks4 = gGfxStats.banks8 = gGfxStats.colors8 = 0;
+        for (i = 0; i < PALETTE_BANKS; i++) {
+            if (gPalettes[i].lastFrame == gFrame && gPalettes[i].banks == 1) {
+                gGfxStats.banks4++;
+            } else if (gPalettes[i].lastFrame == gFrame && gPalettes[i].banks == 16) {
+                gGfxStats.banks8++;
+            }
+        }
+        for (i = 0; gCells != NULL && i < CELL_COLORS_MAX; i++) {
+            gGfxStats.colors8 += gCellColors[i].lastFrame == gFrame;
+        }
+    }
 #endif
     return 0;
 }

@@ -187,7 +187,11 @@ void HeapInit(void) {
     int *size;
 
     low = 0;
+#ifdef DREAMCAST
+    high = 0x150000; /* a little more than the PlayStation has: the rest is for the files of the port */
+#else
     high = 0x200000;
+#endif
     do {
         mid = ((low + high) >> 1) & ~3;
         block = malloc(mid);

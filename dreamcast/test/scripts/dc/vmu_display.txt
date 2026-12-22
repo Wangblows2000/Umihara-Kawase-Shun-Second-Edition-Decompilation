@@ -1,0 +1,58 @@
+# display of the VMU (options in README.md): logo, title, lesson, start, play, lives, pause, death, last life, game over
+wait 200
+shot logo
+include ../title_menu.txt
+shot title
+press start 4 0
+until gStageFlags:u16==0x8100 1200
+until gStageFrameCount==60 1200
+shot lesson
+press start 4 0
+until gStageFlags:u16==0x8001 1500
+wait 40
+shot intro
+press start 4 0
+until gStageFlags:u16==0x8000 600
+until gStageFrameCount==30 600
+shot play
+poke gPlayer+0x1AC:s16 1
+wait 3
+shot l1
+wait 10
+shot l1b
+wait 10
+shot l1c
+wait 60
+shot l1d
+poke gPlayer+0x1AC:s16 4
+wait 70
+shot l4
+poke gPlayer+0x1AC:s16 5
+wait 70
+shot l5
+poke gPlayer+0x1AC:s16 12
+wait 70
+shot l12
+press start 4 30
+shot pause
+press start 4 30
+poke gPlayer+0x1AC:s16 1
+poke gPlayer+0x8:s32 0x200000
+until gPlayer+0x1AC:s16==0 1500
+wait 70
+shot death
+until gStageFlags:u16==0x8000 1500
+wait 30
+shot respawn
+poke gPlayer+0x8:s32 0x200000
+until gPlayer+0x1AC:s16==-1 1500
+wait 20
+shot over
+wait 130
+shot over2
+press start 4 0
+wait 150
+shot rank
+print gVmuLcdState+8:s32
+print gVmuLcdState+12:s32
+print gVmuLcdState+16:s32

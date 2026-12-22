@@ -9,8 +9,10 @@ void TimerInit(void);
 /* input.c */
 unsigned long InputReadPad(void);
 
-/* gfx.c: called after the VSync callback; clears the screen if the game has done so without drawing a frame */
+/* gfx.c: called after the VSync callback; clears the screen or draws the last frame again if the game has sent none */
 void GfxVBlank(void);
+/* gfx.c: called in the interrupt at the start of the vertical blank */
+void GfxBlankBegin(void);
 
 /* main_dc.c: stops the program after an error that the game cannot handle; a red screen as on the original */
 void PlatformFatalError(void);

@@ -1,0 +1,78 @@
+# Staff roll. First character of a line: h heading, n name, t two names in columns, s title of a song, i its credits
+# (label | name). An empty line is the space between two groups; draw.py spreads the groups over the roll.
+h Executive Producer
+n Yoshiro Kimura
+
+h Executive Director
+n Yoshimasa Takasaki
+
+h Director
+h System Design
+h Main Programmer
+h Map Design
+n Kiyoshi Sakai
+
+h Character Design
+h Illustration
+h Character Animation Design
+h Package and Manual Design
+h Title Calligraphy
+n Toshinobu Kondo
+
+h Pixel Art
+n Hideyuki Yamashita
+n Junko Kawahara
+
+h Assistant Programmer
+n Yukiko Fukaya
+
+h Assistant Map Design
+n Keisuke Ito
+n Yuta Hanazawa
+n Hiroko Iwatani
+n Yukiko Fukaya
+n Shinta Takamura
+n Hideyuki Yamashita
+
+h Music Composition
+h Sound Work
+n Atsuhiro Motoyama
+n Shinji Tachikawa
+
+h Sound Effects
+n Public and Basic
+n Sound Craft
+
+h Theme Song Producers
+n Yubun Kurosawa
+n Yuji Oki
+n pas de chat
+
+s “The Blue of the Sky”
+i Lyrics | Michiru Sanzan
+i Music | Atsuhiro Motoyama
+i Arranged | Atsuhiro Motoyama
+i | Yuji Oki
+i Vocals | Manami Komori
+
+s “My Heart Is Waking Up”
+i Lyrics | Miho Fujiwara
+i Music | Atsuhiro Motoyama
+i Arranged | Masahito Nakano
+i Vocals | Manami Komori
+
+h Animation Production
+n Studio Zain
+
+h Press Relations
+t Miki Orito | Naoya Iida
+
+h Special Thanks
+n Scubapro Asia
+n Gyokuroen
+n Umeda Aerial Photography
+n Nasu Onsen Sanraku
+n Hiroshi Kunihara
+n Akihiro Murayama
+n Toru Zeku
+n Hisanori Saito and Family

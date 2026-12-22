@@ -1,0 +1,95 @@
+; Signs of the small font (10x8) that the game does not have, for tools/localize.py.
+; glyph CODE [large]: CODE is the number in the font, for signs of ASCII their code - 0x20. "#" letter, "o" the dark
+; letter inside a button; the tool adds gradient and shadow. "large" is the drawing for the double resolution (20x16).
+
+glyph 03 ; number sign
+..##.##
+.#######
+..##.##
+..##.##
+.#######
+..##.##
+
+glyph 06 ; ampersand
+..###
+.##.##
+..###
+.###.##
+##.###
+.###.##
+
+glyph 0A ; asterisk
+...
+.#.##.#
+..####
+.######
+..####
+.#.##.#
+
+glyph 0B ; plus
+...
+...##
+...##
+.######
+...##
+...##
+
+glyph 0C ; comma
+...
+...
+...
+...
+...
+.###
+.###
+..#
+
+glyph D6 ; button A
+..#####
+.###o###
+###o#o###
+###o#o###
+##ooooo##
+.#o###o#
+..#####
+
+glyph D7 ; button X
+..#####
+.#o###o#
+###o#o###
+####o####
+###o#o###
+.#o###o#
+..#####
+
+glyph D6 large
+......######......
+...############...
+..######oo######..
+.#######oo#######.
+.######oooo######.
+#######oooo#######
+######oooooo######
+######oo##oo######
+#####oooooooo#####
+.####oooooooo####.
+.####oo####oo####.
+..###o######o###..
+...############...
+......######......
+
+glyph D7 large
+......######......
+...############...
+..##############..
+.####oo####oo####.
+.####ooo##ooo####.
+######oooooo######
+#######oooo#######
+#######oooo#######
+#######oooo#######
+.#####oo##oo#####.
+.####oo####oo####.
+..###oo####oo###..
+...############...
+......######......

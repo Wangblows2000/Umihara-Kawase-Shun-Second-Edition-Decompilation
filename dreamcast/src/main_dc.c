@@ -2,13 +2,14 @@
 #include <kos.h>
 #include <dc/video.h>
 
+#include "disc_dc.h"
 #include "gfx_dc.h"
 #include "platform_dc.h"
 
 KOS_INIT_FLAGS(INIT_DEFAULT);
 
-/* the movie player and the name entry keep large buffers on the stack */
-#define GAME_STACK (1024 * 1024)
+/* The movie player and the name entry keep buffers on the stack; 73 KB is the most that was measured. */
+#define GAME_STACK (256 * 1024)
 
 /* main of src/main/main.c */
 void GameMain(void);
@@ -37,6 +38,7 @@ int main(int argc, char **argv) {
     dbglog_set_level(DBG_CRITICAL);
     GfxInit();
     TimerInit();
+    DiscCacheInit();
     attributes.stack_size = GAME_STACK;
     attributes.prio = PRIO_DEFAULT;
     attributes.label = "game";

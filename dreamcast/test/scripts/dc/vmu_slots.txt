@@ -1,0 +1,61 @@
+# display of the VMU: card pulled out and put in, a second card, next stage with an exit picture, back to the title
+include ../title_menu.txt
+press start 4 0
+until gStageFlags:u16==0x8100 1200
+poke gStageDefs+0x20:s16 1
+until gStageFrameCount==10 1200
+press start 4 0
+until gStageFlags:u16==0x8001 1500
+press start 4 0
+until gStageFlags:u16==0x8000 600
+until gStageFrameCount==30 600
+# out and in again, then a second one
+option reicast_device_port1_slot1=None
+wait 90
+shot removed
+option reicast_device_port1_slot1=VMU
+wait 90
+shot inserted
+option reicast_device_port1_slot2=VMU
+wait 90
+print gVmuLcdState+8:s32
+poke gPlayer+0x1AC:s16 7
+wait 80
+print gVmuLcdState+8:s32
+shot two_vmus
+poke gPlayer+0x5C:s16 1
+wait 100
+until gStageEndTimer==1 600
+wait 60
+shot exit_picture
+wait 60
+press start 4 0
+until gStageIndex==1 900
+wait 3
+shot next_loading
+until gStageFlags:u16==0x8000||gStageFlags:u16==0x8001||gStageFlags:u16==0x8100 1500
+wait 60
+shot next_stage
+if gStageFlags:u16==0x8100 press start 4 0
+until gStageFlags:u16==0x8001 1500
+press start 4 0
+until gStageFlags:u16==0x8000 600
+wait 20
+press start 4 20
+press y 4 60
+shot pause_menu
+# leave to the title: last item, then yes
+press down 4 20
+press down 4 20
+press down 4 20
+press down 4 20
+press x 4 40
+shot leave
+press down 4 20
+press x 4 0
+until gStageFlags:u16&0x80 300
+wait 300
+shot title_again
+print gVmuLcdState+8:s32
+print gVmuLcdState+12:s32
+print gVmuLcdState+16:s32

@@ -27,6 +27,10 @@ static const char kSystemFileName[] = FILE_PREFIX "__SYS"; /* no key has an unde
 #define PS_HEADER_PALETTE 0x60
 #define PS_HEADER_ICON 0x80
 
+#ifdef ENGLISH
+#define ENGLISH_TITLE "Umihara Kawase Shun" /* the name of the game in the titles */
+#endif
+
 /* data of a replay file */
 typedef struct {
     u_char name[CARD_NAME_LENGTH]; /* codes of the game font, 0 = end */
@@ -61,6 +65,14 @@ u_char CardGameToAscii(u_char c) {
     return 0;
 }
 
+/* Signs of the English name entry: in the font they have the order of ASCII, in the names of the PlayStation files
+   kana had their places. */
+#ifdef ENGLISH
+#define IS_ENGLISH_SIGN(c) ((c) > 0 && (c) < 0x40 && CardGameToAscii(c) == 0)
+#else
+#define IS_ENGLISH_SIGN(c) 0
+#endif
+
 /* Copies the name of a replay up to a code that is no character, without the blanks at the end. This is what
    the file name kept on the PlayStation. Returns the length. */
 static int CopyReplayName(u_char *dst, const u_char *src) {
@@ -68,7 +80,7 @@ static int CopyReplayName(u_char *dst, const u_char *src) {
     int i;
 
     for (length = 0; length < CARD_NAME_LENGTH; length++) {
-        if (src[length] == 0 || CardGameToAscii(src[length]) == 0) {
+        if (src[length] == 0 || (CardGameToAscii(src[length]) == 0 && !IS_ENGLISH_SIGN(src[length]))) {
             break;
         }
     }
@@ -115,6 +127,56 @@ static void MakeFileName(char *fileName, const u_char *name) {
     } while (VmuCardFileExists(fileName));
 }
 
+#ifdef ENGLISH
+/* Makes the header of a replay file with the name that stands in its data: the name of the game and of the replay, in
+   ASCII. Kana from another version become half-width characters on the VMU itself, see below, and Shift-JIS in the
+   title for the file list of the console. */
+static void MakeReplayHeader(int dataSize) {
+    char vmuTitle[17];
+    char title[33];
+    ReplayFile *file = (ReplayFile *)FILE_DATA;
+    int length;
+    int kana;
+    int c;
+    int i;
+
+    memset(title, ' ', sizeof(title) - 1);
+    title[sizeof(title) - 1] = 0;
+    length = sizeof(ENGLISH_TITLE " ") - 1;
+    memcpy(title, ENGLISH_TITLE, length - 1);
+    strcpy(vmuTitle, FILE_PREFIX " ");
+    for (i = 0; i < CARD_NAME_LENGTH && file->name[i] != 0; i++) {
+        c = CardGameToAscii(file->name[i]);
+        kana = -1;
+        if (IS_ENGLISH_SIGN(file->name[i])) {
+            c = file->name[i] + CARD_CHAR_FIRST;
+        } else if (c == '+') {
+            c = '-'; /* the long dash, which the name entry has as a hyphen */
+        } else if (c > ' ' && c < '0') {
+            kana = c + 0xA6 - 0x21; /* wo, small kana, a to e */
+        } else if (c > '9' && c < 'A') {
+            kana = c + 0xB5 - 0x3A; /* o to sa */
+        } else if (c > 'Z') {
+            kana = c + 0xBC - 0x5B; /* shi to n, the marks */
+        }
+        if (kana < 0) {
+            vmuTitle[FILE_PREFIX_LENGTH + 1 + i] = c;
+            if (length < (int)sizeof(title) - 1) {
+                title[length++] = c;
+            }
+        } else {
+            vmuTitle[FILE_PREFIX_LENGTH + 1 + i] = kana;
+            if (length < (int)sizeof(title) - 2) {
+                title[length++] = kAsciiToSjis[c - CARD_CHAR_FIRST][0];
+                title[length++] = kAsciiToSjis[c - CARD_CHAR_FIRST][1];
+            }
+        }
+    }
+    vmuTitle[FILE_PREFIX_LENGTH + 1 + i] = 0;
+    VmuCardMakeHeader(sFileBuffer, vmuTitle, title, &gReplayCardHeader[PS_HEADER_PALETTE],
+                      &gReplayCardHeader[PS_HEADER_ICON], dataSize);
+}
+#else
 /* Makes the header of a replay file with the name that stands in its data: the name of the game and of the
    replay, for the VMU itself in its half-width characters. These have the order of kAsciiToSjis, but the
    digits and the letters stand between the kana there. */
@@ -146,6 +208,7 @@ static void MakeReplayHeader(int dataSize) {
     VmuCardMakeHeader(sFileBuffer, vmuTitle, title, &gReplayCardHeader[PS_HEADER_PALETTE],
                       &gReplayCardHeader[PS_HEADER_ICON], dataSize);
 }
+#endif
 
 /* ---- State ---- */
 
@@ -386,7 +449,11 @@ static int SumSystemSave(SystemSave *save) {
 /* Writes the stage records and the ranking to the system file. Returns CARD_SAVE_*, -1 = other error. */
 short CardSaveSystem(void) {
     SystemSave *save = (SystemSave *)FILE_DATA;
+#ifdef ENGLISH
+    char title[] = ENGLISH_TITLE " System Data";
+#else
     char title[PS_HEADER_SYSTEM_LENGTH + 1];
+#endif
     int i;
 
     if (CardCheck() != CARD_READY) {
@@ -405,8 +472,10 @@ short CardSaveSystem(void) {
         save->ranking[i] = gRanking[i];
     }
     save->checksum = SumSystemSave(save);
+#ifndef ENGLISH
     memcpy(title, &gSystemCardHeader[PS_HEADER_TITLE], PS_HEADER_SYSTEM_LENGTH);
     title[PS_HEADER_SYSTEM_LENGTH] = 0;
+#endif
     VmuCardMakeHeader(sFileBuffer, FILE_PREFIX " SYSTEM", title, &gSystemCardHeader[PS_HEADER_PALETTE],
                       &gSystemCardHeader[PS_HEADER_ICON], sizeof(SystemSave));
     return VmuCardWriteFile(kSystemFileName, sFileBuffer, FILE_BLOCKS(sizeof(SystemSave)));

@@ -21,6 +21,9 @@
 #include "game/util.h"
 #ifdef DREAMCAST
 #include "platform_dc.h"
+#include "vmu_lcd.h"
+
+#define VMU_GAME_OVER_FRAMES 120 /* the display of the VMU keeps the numbers so long */
 #endif
 
 #define MUSIC_NOT_LOADED (-1) /* gStageMusic */
@@ -182,6 +185,12 @@ int StageLoop(short mode) {
     MapDrawInit();
     fadeSpeed = 2;
     for (;;) {
+#ifdef DREAMCAST
+        /* a lesson leaves the numbers of the stage that follows it */
+        if (!(gStageFlags & (STAGE_FLAG_DEMO | STAGE_FLAG_LESSON))) {
+            VmuLcdShowField(gStageDefs[gStageIndex].fieldNumber, &gPlayer.lives);
+        }
+#endif
         if (!(gStageFlags & STAGE_FLAG_MODE_MASK)) {
             i = gStageDefs[gStageIndex].lessonReplay;
             if (i != 0 && (!(i & STAGE_LESSON_FIRST_TRY) || !(gStageRunFlags & STAGE_RUN_RETRY))) {
@@ -565,6 +574,9 @@ int StageLoop(short mode) {
                 short oldTopLine;
                 short h;
 
+#ifdef DREAMCAST
+                VmuLcdShowFish(0);
+#endif
                 rollX = gStaffRollRect.x;
                 rollV = gStaffRollRect.y;
                 for (i = 0; i < 2; i++) {
@@ -716,6 +728,9 @@ int StageLoop(short mode) {
                 fadeSpeed = gStageIndex;
                 if (picture != 0) {
                     ScreenClear();
+#ifdef DREAMCAST
+                    VmuLcdShowFish(0);
+#endif
                     switch (picture) {
                     case 1:
                         ExitPictureShow(0);
@@ -774,6 +789,9 @@ void GameOverRun(void) {
     short (*positions)[2];
     int *file; /* offsets of the TIMs */
 
+#ifdef DREAMCAST
+    VmuLcdShowFish(VMU_GAME_OVER_FRAMES);
+#endif
     SetDispMask(0);
     ScreenClear();
     file = FileLoad(sGameOverFileName, 0);

@@ -50,6 +50,8 @@ bss. `main` is at `0x8001172C`, the entry point is the PsyQ `__SN_ENTRY_POINT` a
   All game functions are used; graphics, sound, movies, disc, controller, timing and memory card have native code.
 - In the emulator, the variables of the game are equal to those of the PlayStation version in every frame of the four
   demos and of 53 stages with recorded inputs.
+- English texts, pictures in double resolution and the display of the VMU are parts of the port only; `LANGUAGE=ja` and
+  `HD=0` build it without the first two.
 - Not tested on a real console.
 
 ## Known limits

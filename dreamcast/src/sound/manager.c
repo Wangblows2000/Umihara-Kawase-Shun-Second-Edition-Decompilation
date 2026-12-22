@@ -10,13 +10,16 @@
 #include "voice.h"
 
 #define VAG_MAX 256
+#define BANK_NAME_LENGTH 32
 #define TICK_RATE 60
 #define FREE_AFTER_TICKS 15 /* a voice is free after this time with envelope 0 */
 #define PROGRAM_NONE 0xFF
 
 extern long _svm_envx_ptr;
 
-/* The waveforms of the bank that is open; only one is open at a time. */
+/* The waveforms of the last bank; only one is open at a time. They stay in the sound memory after it was closed, because
+   the same song often starts again and to decode them takes 0.2 s. */
+static char gBankName[BANK_NAME_LENGTH];
 static Sample gBankSamples[VAG_MAX];
 static u_short gBankStarts[VAG_MAX]; /* place in the file in 8 bytes, the address that the library uses */
 static int gBankSampleCount;
@@ -170,33 +173,25 @@ void SsSetRVol(short left, short right) {
     SsUtSetReverbDepth(left, right);
 }
 
-/* Called by SsVabClose: frees the waveforms. The last notes may still sound; nothing overwrites the memory before
-   the next bank is loaded. */
+/* Called by SsVabClose. The last notes may still sound; nothing overwrites the memory before the next bank is loaded. */
 void SpuFree(u_long address) {
-    int i;
+}
+
+/* Decodes the waveforms of a bank into the sound memory, in place of those of the last one. */
+static void BankLoadSamples(const char *name, const VabHdr *header) {
+    const u_short *sizes;
+    const u_char *file;
+    void *buffer;
+    int fileSize;
+    int i, size, start;
 
     for (i = 0; i < gBankSampleCount; i++) {
         SampleFree(&gBankSamples[i]);
     }
-}
-
-short SoundBankLoad(const char *name, void *vabHeader) {
-    VabHdr *header = vabHeader;
-    u_short *sizes;
-    u_char *file;
-    int fileSize;
-    int i, size, start;
-    short vab;
-
-    vab = SsVabOpenHeadSticky(vabHeader, -1, 0);
-    if (vab == -1) {
-        PlatformFatalError();
-    }
-    file = SampleReadFile(name, &fileSize);
-    VoiceStop((1 << spuVmMaxVoice) - 1);
+    file = SampleReadFile(name, &fileSize, &buffer);
     /* behind the header, the table of programs and the tones; the first size is not one of a waveform */
-    sizes = (u_short *)((u_char *)vabHeader + sizeof(VabHdr) + 128 * sizeof(ProgAtr)
-                        + header->ps * 16 * sizeof(VagAtr));
+    sizes = (const u_short *)((const u_char *)header + sizeof(VabHdr) + 128 * sizeof(ProgAtr)
+                              + header->ps * 16 * sizeof(VagAtr));
     start = sizes[0] * 8;
     for (i = 0; i < header->vs; i++) {
         size = sizes[i + 1] * 8;
@@ -208,7 +203,20 @@ short SoundBankLoad(const char *name, void *vabHeader) {
         start += size;
     }
     gBankSampleCount = header->vs;
-    free(file);
+    free(buffer);
+}
+
+short SoundBankLoad(const char *name, void *vabHeader) {
+    short vab = SsVabOpenHeadSticky(vabHeader, -1, 0);
+
+    if (vab == -1) {
+        PlatformFatalError();
+    }
+    VoiceStop((1 << spuVmMaxVoice) - 1);
+    if (strcmp(gBankName, name) != 0) {
+        BankLoadSamples(name, vabHeader);
+        strlcpy(gBankName, name, sizeof(gBankName));
+    }
     _svm_vab_used[vab] = 1; /* the waveforms are loaded */
     _spu_setInTransfer(0);
     return vab;

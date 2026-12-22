@@ -29,14 +29,16 @@ DATA_START = AUDIO_SECTORS + SESSION_GAP
 MIN_DATA_SECTORS = 300
 END_PADDING = 150     # drives read ahead beyond the last file
 
-# Order on the disc: what is loaded together lies together. The streams come last: they are the biggest part and
-# need one seek only. Files that are not in the list come between the two groups.
+# Order on the disc: that in which the game loads the files from the start on (then dreamcast/src/system/disc_cache.c),
+# so the drive seeks little. The streams of the game come last: they are the biggest part and need one seek only. Files
+# that are not in the list come between the two groups.
 SMALL_FILES = (
-    "U3FONT.BIN", "U3SE.BIN", "U3PLY.BIN", "U3TRAP.BIN", "U3TITL.BIN", "REG.BIN", "RENSYUU.BIN",
-    "U3MAP.BIN", "U3TEKI.BIN", "BGS.BIN", "BG0.BIN", "BGP0.TIM", "BG1.BIN", "BGP1.TIM", "BG2.BIN", "BGP2.TIM",
+    "HD.IDX", "U3PLY.BIN", "U3MAP.BIN", "U3TEKI.BIN", "XING119.STR", "U3FONT.BIN", "U3SE.BIN", "U3TITL.BIN",
+    "U3TRAP.BIN", "BGS.BIN", "BG0.BIN", "BGP0.TIM", "BG1.BIN", "BGP1.TIM", "BG2.BIN", "BGP2.TIM",
     "BG3.BIN", "BGP3.TIM", "MUSIC/UMIS_01.VQ", "MUSIC/UMIS_01.VB", "MUSIC/UMIS_02.VQ", "MUSIC/UMIS_02.VB",
-    "MUSIC/UMIS_03.VQ", "MUSIC/UMIS_03.VB", "MUSIC/UMIS_04.VQ", "MUSIC/UMIS_04.VB", "U3GMOV.BIN")
-STREAMS = ("XING119.STR", "XA/TRACK0.XA", "XA/TRACK4.XA", "TV.STR")
+    "MUSIC/UMIS_03.VQ", "MUSIC/UMIS_03.VB", "MUSIC/UMIS_04.VQ", "MUSIC/UMIS_04.VB", "U3GMOV.BIN", "RENSYUU.BIN",
+    "REG.BIN")
+STREAMS = ("XA/TRACK0.XA", "XA/TRACK4.XA", "TV.STR")
 
 
 # ---------------------------------------------------------------- boot program and boot sectors
@@ -146,6 +148,8 @@ def disc_order(files):
 
 def read_directory(datadir):
     """path on the disc: (size, path of the file)"""
+    if not os.path.isdir(datadir):
+        sys.exit(f"{datadir}: no such directory")
     files = {}
     for base, dirs, names in os.walk(datadir):
         dirs.sort()
@@ -380,6 +384,10 @@ def main():
     parser.add_argument("boot", metavar="BOOT.BIN")
     parser.add_argument("datadir", metavar="DATADIR")
     parser.add_argument("out", metavar="OUT.cdi")
+    parser.add_argument("--overlay", action="append", default=[], metavar="DIR",
+                        help="directory whose files replace those of DATADIR or are added; can be given several times")
+    parser.add_argument("--file", action="append", default=[], metavar="FILE",
+                        help="one more file for the root of the disc; can be given several times")
     parser.add_argument("--title", default="UMIHARA KAWASE SHUN SECOND EDITION")
     parser.add_argument("--maker", default="HOMEBREW", help="name of the maker, at most 16 characters")
     parser.add_argument("--product", default="T-00000", help="product number, at most 10 characters")
@@ -408,6 +416,13 @@ def main():
         sys.exit(f"{args.boot}: {len(boot)} bytes do not fit into the memory; objcopy took a section it should not")
     boot = scramble(boot)
     files = read_directory(args.datadir)
+    for directory in args.overlay:
+        files.update(read_directory(directory))
+    for path in args.file:
+        name = os.path.basename(path).upper()
+        if not re.fullmatch(r"[A-Z0-9_]{1,8}(\.[A-Z0-9_]{0,3})?", name) or name == BOOT_NAME:
+            sys.exit(f"{path}: the disc needs names like NAME.EXT with A-Z, 0-9 and _")
+        files[name] = (os.path.getsize(path), path)
     head, sectors, length = make_iso(ip, boot, files, args)
     if DATA_START + length + POSTGAP > 80 * 60 * 75:
         sys.exit("the files do not fit on a CD")

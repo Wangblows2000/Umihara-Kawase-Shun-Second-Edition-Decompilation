@@ -1,0 +1,22 @@
+# A replay with a name in kana (from the Japanese version of the port) in the English version: it is written and shown
+# like any other. The name is put into the variable while the name entry is open. Needs an empty VMU.
+include ../../new_game.txt
+press start 4 20
+press y 4 60
+press down 4 20
+press x 4 60
+press down 4 20
+press x 4 60
+poke gNameEntryText:u32 0x506A7E56       # hiragana with a mark
+poke gNameEntryText+4:u32 0x40403321
+press x 4 90
+shot kana_confirm
+press x 4 0
+until gMenuDialog==1 600
+until gMenuDialogClosed==0 100
+press x 4 60
+press a 4 60
+press a 4 60
+press down 4 20
+press x 4 120
+shot kana_list

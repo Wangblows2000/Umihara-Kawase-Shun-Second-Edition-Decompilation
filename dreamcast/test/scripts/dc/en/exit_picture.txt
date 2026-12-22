@@ -1,0 +1,30 @@
+# English: caption of an exit picture. A leaves it, as it says
+include ../../title_menu.txt
+press start 4 0
+until gStageFlags:u16==0x8100 1200
+poke gStageDefs+0x20:s16 1       # picture of exit 0
+until gStageFrameCount==10 1200
+press start 4 0
+until gStageFlags:u16==0x8001 1500
+press start 4 0
+until gStageFlags:u16==0x8000 600
+until gStageFrameCount==30 600
+poke gPlayer+0x5C:s16 1          # doorTimer: goes into a door, exit 0
+wait 100
+until gStageFlags:u16&0x8000 10
+until gStageEndTimer==1 600
+wait 60
+# after UP or DOWN the caption comes at once. It gets brighter and darker in 64 frames
+press down 4 0
+wait 12
+shot caption_1
+wait 12
+shot caption_2
+wait 12
+shot caption_3
+wait 12
+shot caption_4
+wait 12
+shot caption_5
+press a 4 0
+until gStageIndex==1 900

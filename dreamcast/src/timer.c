@@ -11,19 +11,28 @@
 #include <kos/thread.h>
 
 #include "platform_dc.h"
+#include "vmu_lcd.h"
 
-/* above all other threads of the game */
-#define VBLANK_PRIORITY (PRIO_DEFAULT - 5)
+/* Above all others: KallistiOS moves a thread that has waited for a long time up step by step, but not over 0. */
+#define VBLANK_PRIORITY (-1)
 #define VBLANK_STACK (64 * 1024)
+
+#define SCHEDULER_TICK 10 /* milliseconds, as in KallistiOS */
 
 /* VSync gives times in horizontal blanks, 15734 in a second */
 #define HBLANKS_PER_SECOND 15734
+
+/* A picture for the VMU has to arrive before the next vertical blank, 16.7 ms after the last one: it is only sent in
+   this first part of the time, in microseconds. */
+#define VMU_SEND_TIME 10000
 
 void SoundTick(void);
 void VSyncHandler(void);
 
 static volatile int gBlankCount;   /* vertical blanks since the start */
-static volatile int gBlankHandled; /* gBlankCount when the callback last ended */
+static volatile uint32_t gBlankTime; /* time of the last one in microseconds */
+static volatile int gBlankStarted; /* gBlankCount when the callback last began */
+static volatile int gBlankHandled; /* and when it last ended */
 static int gLastWaited;            /* gBlankHandled at the last VSync that waited */
 static uint64_t gLastTime;         /* time of it in microseconds */
 static void (*volatile gCallback)(void);
@@ -32,8 +41,19 @@ static void VBlankInterrupt(uint32_t code, void *data) {
     (void)code;
     (void)data;
     gBlankCount++;
+    gBlankTime = (uint32_t)timer_us_gettime64();
+    GfxBlankBegin();
     genwait_wake_all((void *)&gBlankCount);
     thd_schedule(true); /* at once, not with the next timer interrupt */
+}
+
+/* Regular call of the scheduler. That of KallistiOS gives the time to another thread even if this has a lower priority;
+   then the game would run for 10 ms in the middle of the callback, when the callback may be changing the state of the
+   music, and the callback would be late. */
+static void SchedulerTick(irq_context_t *context) {
+    (void)context;
+    thd_schedule(true);
+    timer_primary_wakeup(SCHEDULER_TICK);
 }
 
 static void *VBlankThread(void *arg) {
@@ -48,6 +68,7 @@ static void *VBlankThread(void *arg) {
             genwait_wait((void *)&gBlankCount, "vblank", 0);
         }
         seen = gBlankCount;
+        gBlankStarted = seen;
         irq_restore(state);
         callback = gCallback;
         if (callback != NULL) {
@@ -61,6 +82,8 @@ static void *VBlankThread(void *arg) {
                 SoundTick();
             }
         }
+        VmuLcdUpdate((uint32_t)timer_us_gettime64() - gBlankTime < VMU_SEND_TIME);
+        gBlankStarted = seen;
         gBlankHandled = seen;
         genwait_wake_all((void *)&gBlankHandled);
     }
@@ -74,6 +97,7 @@ void TimerInit(void) {
     attributes.stack_size = VBLANK_STACK;
     attributes.prio = VBLANK_PRIORITY;
     attributes.label = "vblank";
+    timer_primary_set_callback(SchedulerTick);
     vblank_handler_add(VBlankInterrupt, NULL);
     thd_create_ex(&attributes, VBlankThread, NULL);
     gLastTime = timer_us_gettime64();
@@ -103,7 +127,8 @@ int VSync(int mode) {
         if (mode > 1) {
             BlankWait(gLastWaited + mode - 1);
         }
-        BlankWait(gBlankHandled + 1);
+        /* A callback that runs now and waits for something is too old: it did not see that a frame is ready. */
+        BlankWait(gBlankStarted + 1);
         gLastWaited = gBlankHandled;
         gLastTime = timer_us_gettime64();
     }

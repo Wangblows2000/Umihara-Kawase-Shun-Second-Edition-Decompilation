@@ -1,0 +1,50 @@
+# English: the five pictures behind the replay menu. Which one comes is a random number, so its start is set here.
+include ../../to_title.txt
+wait 30
+press start 4 10
+press down 4 6
+poke gRandomState 171
+press start 4 0
+until gMenuMainSlide==0 600
+wait 20
+shot caption_1
+press a 4 0
+until gTitleState==2 1500
+wait 30
+press start 4 10
+press down 4 6
+poke gRandomState 30
+press start 4 0
+until gMenuMainSlide==0 600
+wait 20
+shot caption_2
+press a 4 0
+until gTitleState==2 1500
+wait 30
+press start 4 10
+press down 4 6
+poke gRandomState 145
+press start 4 0
+until gMenuMainSlide==0 600
+wait 20
+shot caption_3
+press a 4 0
+until gTitleState==2 1500
+wait 30
+press start 4 10
+press down 4 6
+poke gRandomState 4
+press start 4 0
+until gMenuMainSlide==0 600
+wait 20
+shot caption_4
+press a 4 0
+until gTitleState==2 1500
+wait 30
+press start 4 10
+press down 4 6
+poke gRandomState 119
+press start 4 0
+until gMenuMainSlide==0 600
+wait 20
+shot caption_5

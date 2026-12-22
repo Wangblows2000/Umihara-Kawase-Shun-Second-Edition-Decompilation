@@ -1,0 +1,31 @@
+# Which pictures the disc gets in double resolution and how they are made. The first line that fits a name counts.
+#
+#   waifu2x   network for drawings, then the colors of the original palette
+#   edges     moves existing texels along slanted edges; for letters and shapes with few colors
+#   original  no picture in double resolution: each texel stays a block of 2x2
+#
+# name              method    why
+U3FONT              edges     letters: strokes and shadows stay sharp, steps go away
+U3PLY_LURE          edges     a few texels large
+U3PLY_*             waifu2x   drawn figure with soft shading
+U3TRAP_08_*         edges     flat shapes of 16 colors
+U3TRAP_09_*         edges     flat shapes of 16 colors
+U3TRAP_16_*         original  pegs: checkered squares, the same with every method
+U3TRAP_17_*         original  pegs
+U3TRAP_12_*         edges     pistons: circles become round, the checkered squares stay
+U3TRAP_13_*         edges     pistons
+U3TRAP_*            waifu2x   surface of the water, painted
+U3TEKI_01_*         edges     about 12x7 texels: waifu2x wears the outline away
+U3TEKI_11_*         edges     the same, 14x11
+U3TEKI_24_*         edges     the same, 14x10
+U3TEKI_28_*         edges     the same, 14x10
+U3TEKI_*            waifu2x   painted fish
+BGS_00              edges     bevelled wall edges: right angles stay, slopes lose their steps
+BGS_01              edges     the same behind the map, and the ladders
+BG*                 waifu2x   painted props and patterns, photos of the background
+U3TITL_*            waifu2x   drawing and brush letters
+REG_*               waifu2x   drawings behind the menus
+RENSYUU_*           waifu2x   drawings of the practice menu
+U3GMOV_*            waifu2x   ink drawings
+EX_*                waifu2x   drawings
+U3STAFF*            waifu2x   letters with grey edges

@@ -8,8 +8,8 @@
 void SampleLoad(Sample *sample, const unsigned char *data, int size);
 void SampleFree(Sample *sample);
 
-/* Reads a file of the disc; the name has the form of the original. Tries again until it succeeds. The caller
-   frees the memory. */
-unsigned char *SampleReadFile(const char *name, int *size);
+/* Gives a file of the disc; the name has the form of the original. Tries again until it succeeds. The caller frees
+   *buffer afterwards, which is NULL if the file is in the cache. */
+const unsigned char *SampleReadFile(const char *name, int *size, void **buffer);
 
 #endif /* DC_SAMPLE_H */

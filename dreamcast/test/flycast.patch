@@ -37,6 +37,22 @@ diff -ru '--exclude=.git' '--exclude=SDL' flycast/core/hw/pvr/spg.cpp harness/fl
  			asic_RaiseInterrupt(holly_SCANINT1);
  		}
  
+@@ -306,6 +313,15 @@
+ 			cycles = std::min(450000 + size * 100, 1500000);
+ 		}
+ 	}
++	// Test of the frame pacing: RENDER_BASE = microseconds of each render, RENDER_ADD = more for one in RENDER_EVERY
++	static const int base = getenv("RENDER_BASE") ? atoi(getenv("RENDER_BASE")) : 0;
++	static const int add = getenv("RENDER_ADD") ? atoi(getenv("RENDER_ADD")) : 0;
++	static const int every = getenv("RENDER_EVERY") ? atoi(getenv("RENDER_EVERY")) : 1;
++	static int count;
++	if (base > 0)
++		cycles = base * (SH4_MAIN_CLOCK / 1000000);
++	if (++count % every == 0)
++		cycles += add * (SH4_MAIN_CLOCK / 1000000);
+ 	sh4_sched_request(render_end_schid, cycles);
+ }
+ 
 diff -ru '--exclude=.git' '--exclude=SDL' flycast/core/hw/sh4/modules/serial.cpp harness/flycast-src/core/hw/sh4/modules/serial.cpp
 --- flycast/core/hw/sh4/modules/serial.cpp	2026-12-22 08:30:53.290958555 +0000
 +++ harness/flycast-src/core/hw/sh4/modules/serial.cpp	2026-12-22 08:36:04.791076933 +0000

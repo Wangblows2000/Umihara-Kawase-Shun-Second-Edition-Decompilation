@@ -39,6 +39,7 @@ int main(int argc, char **argv) {
     GfxInit();
     TimerInit();
     DiscCacheInit();
+    WarmupInit();
     attributes.stack_size = GAME_STACK;
     attributes.prio = PRIO_DEFAULT;
     attributes.label = "game";

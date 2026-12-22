@@ -239,8 +239,10 @@ struct {
     int freeMemory;            /* main memory that malloc can still give */
     int opaqueParameters, cutoutParameters, blendedParameters;
     int banks4, banks8, colors8; /* used by this frame: palettes in the PVR, and in the texels of cells */
+    int polygons, thin, runs, runsMax; /* polygons, thin ones (ThinRuns), their rectangles, and the most of one */
 } gGfxStats;
 static int gStatHdTiles, gStatUsedBytes, gStatWait;
+static int gStatPolygons, gStatThin, gStatRuns, gStatRunsMax;
 static int gStatTiles, gStatPages, gStatEvicted, gStatPalettes;
 #define STAT_COUNT(counter) ((counter)++)
 #define STAT_TIME() timer_us_gettime64()
@@ -315,7 +317,22 @@ static volatile int gFinishedAtBlank; /* and gScenesFinished */
 static volatile int gIsBuilding;      /* the lists are being made */
 static volatile int gCanRepeat;       /* the lists and their textures are still those of the last frame */
 
+/* Called in the interrupt of the vertical blank, after KallistiOS has switched to the new picture.
+   The register for the address of the next drawing then still has the address of the picture on the screen, until the
+   next scene begins. Without framebuffer emulation Flycast compares the two when it has drawn a scene, and if they are
+   equal it shows the picture at once, but it also does so at the switch. If its drawing is a little late, each picture
+   is shown twice, waits twice for the display, and the game runs at 30 Hz from then on. So the register gets its next
+   value here already. For the PVR this changes nothing: it reads the register when a scene begins. */
 void GfxBlankBegin(void) {
+    static uint32_t shown;
+    uint32_t now = PVR_GET(PVR_FB_ADDR);
+
+    if (now != shown) {
+        if (PVR_GET(PVR_RENDER_ADDR) == now) {
+            PVR_SET(PVR_RENDER_ADDR, shown);
+        }
+        shown = now;
+    }
     gSentAtBlank = gScenesSent;
     gFinishedAtBlank = gScenesFinished;
 }
@@ -326,6 +343,20 @@ static void GfxShowDisplay(int on) {
         PVR_SET(PVR_VIDEO_CFG, PVR_GET(PVR_VIDEO_CFG) & ~8);
     } else {
         PVR_SET(PVR_VIDEO_CFG, PVR_GET(PVR_VIDEO_CFG) | 8);
+    }
+}
+
+/* 640 x 480 pixels: progressive on VGA, else interlaced. The entry of KallistiOS for VGA starts the picture 4 pixels
+   too far right (at 172), so that the left edge is black and the right one is cut off. */
+#define VGA_BITMAP_X 0xA8 /* as official software has it; for television it is 0xA4, as in KallistiOS */
+
+static void DisplayModeSet(void) {
+    vid_set_mode(DM_640x480, PM_RGB565);
+    if (vid_mode->cable_type == CT_VGA) {
+        vid_mode_t mode = *vid_mode;
+
+        mode.bitmapx = VGA_BITMAP_X;
+        vid_set_mode_ex(&mode);
     }
 }
 
@@ -368,7 +399,7 @@ void GfxInit(void) {
     int x, y, bit;
     int i;
 
-    vid_set_mode(DM_640x480, PM_RGB565); /* progressive on VGA, else interlaced */
+    DisplayModeSet();
     pvr_init(&params);
     VideoMemoryInit();
     gRenderDoneHandler = asic_evt_set_handler(ASIC_EVT_PVR_RENDERDONE_TSP, RenderDoneInterrupt, NULL);
@@ -1569,9 +1600,10 @@ static void TexturedSetState(TexturedDraw *draw, int state) {
                      HEADER_UV_SIZE(draw->blockBits - 3));
 }
 
-/* Finds the texture and palette of a packet. u0 to v1: used texels, both ends included. Returns 0 if it cannot be
-   drawn, or has only transparent texels. */
-static int TexturedPrepare(TexturedDraw *draw, int code, uint32_t rgb, int clut, int u0, int v0, int u1, int v1) {
+/* Finds the texture and palette of a packet. u0 to v1: used texels, both ends included. canBeHd: use the
+   pictures in double resolution. Returns 0 if it cannot be drawn, or has only transparent texels. */
+static int TexturedPrepare(TexturedDraw *draw, int code, uint32_t rgb, int clut, int u0, int v0, int u1, int v1,
+                           int canBeHd) {
     int depth = gTPage >> 7 & 3;
     int blend = code & 2 ? gTPage >> 5 & 3 : BLEND_NONE;
     int bank = 0;
@@ -1580,7 +1612,7 @@ static int TexturedPrepare(TexturedDraw *draw, int code, uint32_t rgb, int clut,
     draw->x = (gTPage & 0xF) * PAGE_UNIT;
     draw->y = (gTPage & 0x10) << 4;
     draw->clut = clut & 0x7FFF;
-    draw->isHd = gCells != NULL && PageIsHd(draw->x, draw->y, 2 - (depth > 2 ? 2 : depth), u0, v0, u1, v1);
+    draw->isHd = canBeHd && gCells != NULL && PageIsHd(draw->x, draw->y, 2 - (depth > 2 ? 2 : depth), u0, v0, u1, v1);
     draw->transparent = 0;
     if (depth == 0) {
         kind = TEXTURE_PAL4;
@@ -1639,17 +1671,24 @@ static int TexturedPrepare(TexturedDraw *draw, int code, uint32_t rgb, int clut,
     return 1;
 }
 
+/* For the second part of a packet that is brighter than its texture: the part above 1 is added. */
+static void MaterialBrighten(Material *m) {
+    m->list = &gBlended;
+    m->header[0] = HEADER_COMMAND(PVR_LIST_TR_POLY) | HEADER_TEXTURED;
+    m->header[2] = (m->header[2] & 0x03FFFFFF) | HEADER_BLEND(PVR_BLEND_ONE, PVR_BLEND_ONE);
+}
+
 static void TexturedStrip(const TexturedDraw *draw, const Material *material, const Point *points, int count) {
     StripAdd(material, points, count, draw->color);
-    if (draw->over != 0) { /* brighter than the texture: the part above 1 is added */
+    if (draw->over != 0) {
         Material m = *material;
 
-        m.list = &gBlended;
-        m.header[0] = HEADER_COMMAND(PVR_LIST_TR_POLY) | HEADER_TEXTURED;
-        m.header[2] = (m.header[2] & 0x03FFFFFF) | HEADER_BLEND(PVR_BLEND_ONE, PVR_BLEND_ONE);
+        MaterialBrighten(&m);
         StripAdd(&m, points, count, 0xFF000000 | draw->over);
     }
 }
+
+#define PLACED_MAX 8 /* vertices of a polygon, see PolygonPlace */
 
 /* ---- Polygons cut at the borders of the cells ----
    Texture coordinates are in texels of the game here. The place of a cut on an edge is calculated in the same way for
@@ -1850,7 +1889,7 @@ static void CellTriangleAdd(const TexturedDraw *draw, const Point *points) {
     }
 }
 
-/* 3 or 4 corners in the order of a strip */
+/* 3 or more corners in the order of a strip */
 static void CellPolygonAdd(const TexturedDraw *draw, const Point *p, int count) {
     int i;
 
@@ -1868,9 +1907,8 @@ static void CellPolygonAdd(const TexturedDraw *draw, const Point *p, int count) 
         CellStripAdd(draw, p, count, CELL_FIRST(p[0].u), CELL_FIRST(p[0].v));
         return;
     }
-    CellTriangleAdd(draw, p);
-    if (count == 4) {
-        CellTriangleAdd(draw, p + 1);
+    for (i = 0; i + 2 < count; i++) {
+        CellTriangleAdd(draw, p + i);
     }
 }
 
@@ -1882,7 +1920,7 @@ static void TexturedAdd(const TexturedDraw *draw, const Point *points, int count
     if (draw->isHd) {
         CellPolygonAdd(draw, points, count);
     } else {
-        Point scaled[4];
+        Point scaled[PLACED_MAX];
         float scale = 1.0f / (1 << draw->blockBits);
         int i;
 
@@ -1906,14 +1944,18 @@ static void TexturedAdd(const TexturedDraw *draw, const Point *points, int count
    in the middle of each. Two things are done so that these show the same:
 
    - The slanted edges are moved outwards as far as necessary to cover all four
-     pixels of each pixel that the original draws. Without that the background
-     shines through between polygons that do not share their corners.
+     pixels of each pixel that the original draws (but see PictureEdgeReserve).
+     Without that the background shines through between polygons that do not
+     share their corners.
    - The texture coordinates are moved by half a pixel back and by half a texel
      to the middle of the texel, also in mirrored pictures. They never leave the
      texels that belong to the polygon. */
 #define SAMPLE_FIRST 0.25f /* the places of the samples of the PVR in a pixel of the original */
 #define SAMPLE_LAST 0.75f
 #define CORNER_MOVE_MAX 1.5f
+/* Mean width in pixels. In narrower polygons a corner that would move farther than this is cut off. Else it is only
+   limited, and pixels at its edges can be missing: of a wide polygon only near the corner, but here all along. */
+#define NARROW_WIDTH 2.0f
 #define TEXEL_INSET (1.0f / 32.0f)
 
 /* change of a texture coordinate from a pixel to the next one */
@@ -1924,15 +1966,72 @@ typedef struct {
 static const uint8_t kOutline3[] = {0, 1, 2};
 static const uint8_t kOutline4[] = {0, 1, 3, 2}; /* a strip, the original has the same order */
 
+/* Distance by which a slanted edge of a polygon that is a part of a picture, in the original size, moves back inwards,
+   multiplied with its length. w, h: its size, not 0.
+
+   Such polygons mostly lie behind another picture that has the same edge as a stair of pixels, with a slope of 1:1,
+   1:2 and so on. In double resolution the outer quarter of each step is missing there, and the polygon would be seen
+   as a fringe. So it leaves out this quarter, too. Between two such polygons the other one covers it; but with a slope
+   of 1:1 both have the same quarters, so only right edges do that.
+
+   The original leaves out the pixels exactly on a right edge. The last ones that it draws are a pixel in the shorter
+   direction away from it. */
+static inline float PictureEdgeReserve(float w, float h, int isRight) {
+    float low = w < h ? w : h, high = w < h ? h : w;
+
+    if ((int)(high / low) * low != high) {
+        return 0.0f;
+    }
+    /* a tenth of a pixel more or less, against rounding errors */
+    return isRight ? low * 1.1f : low == high ? low * -0.1f : low * 0.1f;
+}
+
 static float Limit(float value, float low, float high) {
     return value < low ? low : value > high ? high : value;
 }
 
-/* Calculates how the corners move. Returns 0 if the polygon is not convex; then nothing moves. */
-static int OutlineGrow(const Point *points, int count, Gradient *moves) {
+/* A corner that is cut off: where the moved edge begins or ends. normal: of the edge, inwards; distance: how far it
+   moves, multiplied with the length of the normal; other: normal of the other edge. */
+static __attribute__((noinline)) void CornerCut(const Gradient *normal, float distance, const Gradient *other,
+                                                float otherDistance, Gradient *move) {
+    float rest;
+
+    if (normal->x == 0.0f || normal->y == 0.0f) { /* it ends beside the end of the other one */
+        CornerCut(other, otherDistance, normal, distance, move);
+        if (normal->x == 0.0f) {
+            move->x = normal->y < 0.0f ? move->x : 0.0f;
+            move->y = 0.0f;
+        } else {
+            move->x = 0.0f;
+            move->y = normal->x < 0.0f ? move->y : 0.0f;
+        }
+        return;
+    }
+    /* through the outermost pixel of the PVR for the pixel at the corner */
+    move->x = normal->x > 0.0f ? SAMPLE_FIRST : SAMPLE_LAST;
+    move->y = normal->y > 0.0f ? SAMPLE_FIRST : SAMPLE_LAST;
+    rest = (distance - normal->x * move->x - normal->y * move->y) / (normal->x * normal->x + normal->y * normal->y);
+    move->x += normal->x * rest;
+    move->y += normal->y * rest;
+    /* the pixels at the lower and right end do not belong to the polygon: the one before */
+    if (other->x == 0.0f && other->y < 0.0f) {
+        move->x += normal->y / normal->x;
+        move->y -= 1.0f;
+    } else if (other->y == 0.0f && other->x < 0.0f) {
+        move->x -= 1.0f;
+        move->y += normal->x / normal->y;
+    }
+}
+
+/* Calculates how the corners move. moves: of each corner and the edge before it, ends: with the edge after it, which
+   is different if the corner is cut off. Returns 0 if the polygon is not convex; then nothing moves. Else 1, or 2 if a
+   corner is cut off; only then ends is filled in. grow: 0 if nothing moves in any case. */
+static int OutlineGrow(const Point *points, int count, int grow, int isNarrow, Gradient *moves, Gradient *ends) {
     const uint8_t *order = count == 4 ? kOutline4 : kOutline3;
-    float normalX[4], normalY[4], distance[4];
+    Gradient normals[4];
+    float distance[4];
     float sign = 0.0f;
+    int cut = 0; /* bit for each corner */
     int i;
 
     memset(moves, 0, count * sizeof(*moves));
@@ -1940,27 +2039,37 @@ static int OutlineGrow(const Point *points, int count, Gradient *moves) {
         const Point *a = &points[order[i]];
         const Point *b = &points[order[i + 1 == count ? 0 : i + 1]];
 
-        normalX[i] = a->y - b->y;
-        normalY[i] = b->x - a->x;
+        normals[i].x = a->y - b->y;
+        normals[i].y = b->x - a->x;
     }
     for (i = 0; i < count; i++) {
         int next = i + 1 == count ? 0 : i + 1;
-        float cross = normalX[i] * normalY[next] - normalY[i] * normalX[next];
+        float cross = normals[i].x * normals[next].y - normals[i].y * normals[next].x;
 
         if (cross == 0.0f || cross * sign < 0.0f) {
             return 0;
         }
         sign = cross;
     }
+    if (!grow) {
+        return 1;
+    }
     for (i = 0; i < count; i++) {
         if (sign < 0.0f) { /* the normals point inwards */
-            normalX[i] = -normalX[i];
-            normalY[i] = -normalY[i];
+            normals[i].x = -normals[i].x;
+            normals[i].y = -normals[i].y;
         }
         distance[i] = 0.0f;
-        if (normalX[i] != 0.0f && normalY[i] != 0.0f) {
-            distance[i] = normalX[i] * (normalX[i] > 0.0f ? SAMPLE_FIRST : SAMPLE_LAST)
-                          + normalY[i] * (normalY[i] > 0.0f ? SAMPLE_FIRST : SAMPLE_LAST);
+        if (normals[i].x != 0.0f && normals[i].y != 0.0f) {
+            const Point *a = &points[order[i]];
+            const Point *b = &points[order[i + 1 == count ? 0 : i + 1]];
+            float w = fabsf(normals[i].y), h = fabsf(normals[i].x);
+
+            distance[i] = normals[i].x * (normals[i].x > 0.0f ? SAMPLE_FIRST : SAMPLE_LAST)
+                          + normals[i].y * (normals[i].y > 0.0f ? SAMPLE_FIRST : SAMPLE_LAST);
+            if (w == fabsf(b->u - a->u) && h == fabsf(b->v - a->v)) {
+                distance[i] += PictureEdgeReserve(w, h, normals[i].x < 0.0f);
+            }
         }
     }
     for (i = 0; i < count; i++) { /* the corner is where the moved edges before and behind it meet */
@@ -1971,13 +2080,31 @@ static int OutlineGrow(const Point *points, int count, Gradient *moves) {
         if (distance[i] == 0.0f && distance[before] == 0.0f) {
             continue;
         }
-        det = 1.0f / (normalX[before] * normalY[i] - normalY[before] * normalX[i]);
-        move->x = Limit((distance[before] * normalY[i] - distance[i] * normalY[before]) * det, -CORNER_MOVE_MAX,
-                        CORNER_MOVE_MAX);
-        move->y = Limit((normalX[before] * distance[i] - normalX[i] * distance[before]) * det, -CORNER_MOVE_MAX,
-                        CORNER_MOVE_MAX);
+        det = 1.0f / (normals[before].x * normals[i].y - normals[before].y * normals[i].x);
+        move->x = (distance[before] * normals[i].y - distance[i] * normals[before].y) * det;
+        move->y = (normals[before].x * distance[i] - normals[i].x * distance[before]) * det;
+        if (fabsf(move->x) > CORNER_MOVE_MAX || fabsf(move->y) > CORNER_MOVE_MAX) {
+            if (isNarrow) {
+                cut |= 1 << i;
+            } else {
+                move->x = Limit(move->x, -CORNER_MOVE_MAX, CORNER_MOVE_MAX);
+                move->y = Limit(move->y, -CORNER_MOVE_MAX, CORNER_MOVE_MAX);
+            }
+        }
     }
-    return 1;
+    if (cut == 0) {
+        return 1;
+    }
+    memcpy(ends, moves, count * sizeof(*moves));
+    for (i = 0; i < count; i++) {
+        int before = i == 0 ? count - 1 : i - 1;
+
+        if (cut >> i & 1) {
+            CornerCut(&normals[before], distance[before], &normals[i], distance[i], &moves[order[i]]);
+            CornerCut(&normals[i], distance[i], &normals[before], distance[before], &ends[order[i]]);
+        }
+    }
+    return 2;
 }
 
 /* Coordinate of the texture at a corner. low, high: range in the whole polygon. */
@@ -2021,13 +2148,38 @@ static int TriangleGradients(const Point *p, Gradient *u, Gradient *v) {
     return 1;
 }
 
+/* used texels, both ends included */
+typedef struct {
+    float lowU, highU, lowV, highV;
+} TexelRange;
+
+static void TexelRangeSet(TexelRange *range, const Point *points, int count) {
+    int i;
+
+    range->lowU = range->highU = points[0].u;
+    range->lowV = range->highV = points[0].v;
+    for (i = 1; i < count; i++) {
+        range->lowU = points[i].u < range->lowU ? points[i].u : range->lowU;
+        range->highU = points[i].u > range->highU ? points[i].u : range->highU;
+        range->lowV = points[i].v < range->lowV ? points[i].v : range->lowV;
+        range->highV = points[i].v > range->highV ? points[i].v : range->highV;
+    }
+}
+
+/* Order of the vertices of a strip if corners are cut off, also for 3 corners: the corner, and if it is the end of the
+   edge before it (0) or the beginning of the one after it (1). A pair of corner 1 or 2 encloses one of the other. */
+static const uint8_t kCutCorner[PLACED_MAX] = {0, 0, 1, 2, 1, 2, 3, 3};
+static const uint8_t kCutSide[PLACED_MAX] = {1, 0, 0, 1, 1, 0, 0, 1};
+
 /* Moves the corners and texture coordinates as described above. grow: 0 for blended polygons, which must not
-   overlap. Returns 0 if the polygon has to be drawn as two triangles, or is empty. */
-static int PolygonPlace(Point *points, int count, int grow) {
-    Gradient moves[4] = {{0}};
+   overlap. Returns the number of vertices in placed, or 0 if the polygon has to be drawn as two triangles, or is
+   empty. */
+static int PolygonPlace(const Point *points, int count, const TexelRange *range, int grow, int isNarrow,
+                        Point *placed) {
+    Gradient moves[4], ends[4];
     Gradient u[2], v[2];
-    float lowU = points[0].u, highU = lowU, lowV = points[0].v, highV = lowV;
-    int isConvex = OutlineGrow(points, count, moves);
+    int isConvex = OutlineGrow(points, count, grow, isNarrow, moves, ends);
+    int placedCount = isConvex == 2 ? 2 * count : count;
     int i;
 
     if (!isConvex && count == 4) {
@@ -2036,25 +2188,272 @@ static int PolygonPlace(Point *points, int count, int grow) {
     if (!TriangleGradients(points, &u[0], &v[0])) {
         return 0;
     }
-    if (count == 4 && !TriangleGradients(points + 1, &u[1], &v[1])) {
-        return 0;
+    if (count == 4) {
+        const Point *p = points;
+
+        if (p[3].x - p[2].x == p[1].x - p[0].x && p[3].y - p[2].y == p[1].y - p[0].y
+            && p[3].u - p[2].u == p[1].u - p[0].u && p[3].v - p[2].v == p[1].v - p[0].v) {
+            u[1] = u[0]; /* a parallelogram, like all rectangles */
+            v[1] = v[0];
+        } else if (!TriangleGradients(points + 1, &u[1], &v[1])) {
+            return 0;
+        }
     }
-    if (!grow) {
-        memset(moves, 0, sizeof(moves));
+    for (i = 0; i < placedCount; i++, placed++) {
+        int corner = i;
+        const Gradient *move = &moves[i];
+        const Point *from;
+
+        if (placedCount != count) { /* corners that are not cut off come twice */
+            corner = kCutCorner[i];
+            move = kCutSide[i] ? &ends[corner] : &moves[corner];
+        }
+        from = &points[corner];
+        placed->x = from->x + move->x;
+        placed->y = from->y + move->y;
+        placed->u = CoordinatePlace(from->u, range->lowU, range->highU, &u[corner == 3], move);
+        placed->v = CoordinatePlace(from->v, range->lowV, range->highV, &v[corner == 3], move);
     }
-    for (i = 1; i < count; i++) {
-        lowU = points[i].u < lowU ? points[i].u : lowU;
-        highU = points[i].u > highU ? points[i].u : highU;
-        lowV = points[i].v < lowV ? points[i].v : lowV;
-        highV = points[i].v > highV ? points[i].v : highV;
+    return placedCount;
+}
+
+/* Polygons seen almost from the side, like the walls of spikes.
+
+   The original draws only a few pixels of them, or none, because hardly any corner of its pixels lies inside. On the
+   PVR, with twice the resolution and the moved edges, they would be lines without gaps. So they become rectangles of
+   exactly the pixels that the original draws, with the texels that it takes: in the pictures in double resolution
+   transparent and other ones are not at the same places. The same for flat ones that are a little wider, like the top
+   of a wall, in which the PVR would show lines of the texture that the original skips. */
+#define THIN_WIDTH 1.5f /* polygons narrower than this, in pixels */
+#define FLAT_LINES 4    /* and narrow ones (NARROW_WIDTH) with at most so many rows or columns, */
+#define FLAT_TEXELS 2   /* if the original leaves out texels between them: more than so many for each */
+#define THIN_RUNS_MAX 64
+#define RUN_BITS 20 /* of the fraction */
+#define RUN_ONE (1 << RUN_BITS)
+#define RUN_ERROR (1 << 9) /* more than the sum of the errors of all steps, less than the smallest fraction */
+
+/* The runs go in the direction in which the polygon is long; across it each has one pixel. */
+typedef struct {
+    short line;        /* place across the direction */
+    short first, last; /* pixels; last is not included */
+    short triangle;    /* 1: the second one of a polygon with 4 corners */
+} Run;
+
+static Run gRuns[THIN_RUNS_MAX]; /* not on the stack: a large frame makes the code of all polygons slower */
+
+/* an edge of a triangle, for one line after the other */
+typedef struct {
+    uint32_t place; /* the first pixel after the edge */
+    uint32_t step;
+} RunEdge;
+
+static void RunEdgeSet(RunEdge *edge, float line0, float place0, float line1, float place1, int isUpright) {
+    float slope = (place1 - place0) / (line1 - line0);
+
+    /* A pixel exactly on an edge belongs to the polygon to the right of the edge, or below if it is horizontal. So in
+       columns it is before an edge that goes down to the right, and else after it. */
+    edge->place = ((uint32_t)(int)place0 << RUN_BITS) + RUN_ONE + (isUpright && slope > 0.0f ? RUN_ERROR : -RUN_ERROR);
+    edge->step = (int)(slope * RUN_ONE);
+}
+
+/* Adds the pixels of a triangle to the runs. isUpright: they are columns. Returns the new number of runs, or -1 if
+   there are too many. */
+static int TriangleRuns(const Point *points, int triangle, int isUpright, Run *runs, int count) {
+    int lineMin = isUpright ? 0 : gClipTop, lineMax = isUpright ? SCREEN_PIXELS_X : gClipBottom;
+    int placeMin = isUpright ? gClipTop : 0, placeMax = isUpright ? gClipBottom : SCREEN_PIXELS_X;
+    float line[3], place[3];
+    RunEdge edges[2]; /* 0: from the first to the last corner */
+    int isAfter;
+    int i, half;
+
+    for (i = 0; i < 3; i++) { /* corners in the order of the lines */
+        float l = isUpright ? points[i].x : points[i].y;
+        float p = isUpright ? points[i].y : points[i].x;
+        int k;
+
+        for (k = i; k > 0 && line[k - 1] > l; k--) {
+            line[k] = line[k - 1];
+            place[k] = place[k - 1];
+        }
+        line[k] = l;
+        place[k] = p;
     }
-    for (i = 0; i < count; i++) {
-        points[i].u = CoordinatePlace(points[i].u, lowU, highU, &u[i == 3], &moves[i]);
-        points[i].v = CoordinatePlace(points[i].v, lowV, highV, &v[i == 3], &moves[i]);
-        points[i].x += moves[i].x;
-        points[i].y += moves[i].y;
+    if (line[0] == line[2]) {
+        return count;
     }
-    return 1;
+    isAfter = (place[1] - place[0]) * (line[2] - line[0]) > (place[2] - place[0]) * (line[1] - line[0]);
+    RunEdgeSet(&edges[0], line[0], place[0], line[2], place[2], isUpright);
+    for (half = 0; half < 2; half++) { /* before and after the corner in the middle */
+        int l = line[half], end = line[half + 1];
+
+        if (l == end) {
+            continue;
+        }
+        RunEdgeSet(&edges[1], line[half], place[half], line[half + 1], place[half + 1], isUpright);
+        for (; l < end; l++) {
+            int first = (int)edges[!isAfter].place >> RUN_BITS;
+            int last = (int)edges[isAfter].place >> RUN_BITS;
+
+            edges[0].place += edges[0].step;
+            edges[1].place += edges[1].step;
+            first = first < placeMin ? placeMin : first;
+            last = last > placeMax ? placeMax : last;
+            if (first >= last || l < lineMin || l >= lineMax) {
+                continue;
+            }
+            if (count == THIN_RUNS_MAX) {
+                return -1;
+            }
+            runs[count].line = l;
+            runs[count].first = first;
+            runs[count].last = last;
+            runs[count].triangle = triangle;
+            count++;
+        }
+    }
+    return count;
+}
+
+static int IsFlat(int lines, int texels) {
+    return lines <= FLAT_LINES && texels > lines * FLAT_TEXELS;
+}
+
+/* Finds the runs of a thin polygon. Returns their number, or -1 if there are too many. */
+static __attribute__((noinline)) int ThinRuns(const Point *points, int count, int isUpright, Run *runs) {
+    int runCount = TriangleRuns(points, 0, isUpright, runs, 0);
+
+    if (count == 4 && runCount >= 0) {
+        runCount = TriangleRuns(points + 1, 1, isUpright, runs, runCount);
+    }
+    return runCount;
+}
+
+/* A texture coordinate in a triangle, in the scale of the PVR: value + change along and across the runs. */
+typedef struct {
+    float value;
+    float along, across;
+    float low, high;
+} RunTexture;
+
+/* corner: the first one of the triangle, value: there. low, high: range in the whole polygon; block, scale: of the part
+   of the page that is the texture. The same places as in CoordinatePlace. */
+static void RunTextureSet(RunTexture *t, const Point *corner, float value, float low, float high, Gradient gradient,
+                          int isUpright, float block, float scale) {
+    if (high - low < 1.0f) {
+        value = low + 0.25f;
+        gradient.x = gradient.y = 0.0f;
+    } else {
+        /* the original rounds up if a place is exactly between two texels */
+        value += 0.5f + TEXEL_INSET * 0.5f - (corner->x + 0.5f) * gradient.x - (corner->y + 0.5f) * gradient.y;
+        high += gradient.x + gradient.y < 0.0f ? 1.0f : 0.0f;
+    }
+    t->value = (value - block) * scale;
+    t->along = (isUpright ? gradient.y : gradient.x) * scale;
+    t->across = (isUpright ? gradient.x : gradient.y) * scale;
+    t->low = (low + TEXEL_INSET - block) * scale;
+    t->high = (high - TEXEL_INSET - block) * scale;
+}
+
+static inline float RunCoordinate(const RunTexture *t, float along, float across) {
+    float value = t->value + along * t->along + across * t->across;
+
+    value = value < t->low ? t->low : value;
+    return value > t->high ? t->high : value;
+}
+
+static inline void RunVertexSet(pvr_vertex_t *vertex, int isUpright, float along, float across, float u, float v,
+                                uint32_t color) {
+    vertex->flags = PVR_CMD_VERTEX;
+    vertex->x = isUpright ? across : along;
+    vertex->y = isUpright ? along : across;
+    vertex->z = gDepth;
+    vertex->u = u;
+    vertex->v = v;
+    vertex->argb = color;
+    vertex->oargb = 0;
+}
+
+/* Adds the vertices of the runs again, with another material and color. */
+static void RunsCopy(const Material *material, const Parameter *from, int count, uint32_t color) {
+    Parameter *p = ListReserve(material->list, material->header, count);
+    int i;
+
+    if (p != NULL) {
+        memcpy(p, from, count * sizeof(Parameter));
+        for (i = 0; i < count; i++) {
+            p[i].vertex.argb = color;
+        }
+    }
+}
+
+/* Draws the runs. draw: without double resolution. */
+static __attribute__((noinline)) void ThinAdd(const TexturedDraw *draw, const Point *points, int count, int isUpright,
+                                              const Run *runs, int runCount) {
+    const Material *material = &draw->material;
+    uint32_t color = draw->color;
+    float scale = 1.0f / (1 << draw->blockBits);
+    float alongScale = isUpright ? OUTPUT_SCALE : gScaleX, acrossScale = isUpright ? gScaleX : OUTPUT_SCALE;
+    RunTexture u[2], v[2];
+    Material invert;
+    Parameter *added, *p;
+    int i;
+
+    for (i = 0; i < count - 2; i++) {
+        const Point *first = &points[i];
+        Gradient du = {0.0f, 0.0f}, dv = {0.0f, 0.0f};
+
+        TriangleGradients(first, &du, &dv);
+        RunTextureSet(&u[i], first, first->u, draw->u0, draw->u1, du, isUpright, draw->blockU, scale);
+        RunTextureSet(&v[i], first, first->v, draw->v0, draw->v1, dv, isUpright, draw->blockV, scale);
+    }
+    if (draw->blend == BLEND_SUBTRACT) { /* as in TexturedAdd */
+        MaterialPlain(&invert, PVR_BLEND_INVDESTCOLOR, PVR_BLEND_ZERO);
+        material = &invert;
+        color = 0xFFFFFFFF;
+    }
+    added = p = ListReserve(material->list, material->header, runCount * 4);
+    if (p == NULL) {
+        return;
+    }
+    for (i = 0; i < runCount; i++) {
+        const Run *run = &runs[i];
+        const RunTexture *tu = &u[run->triangle], *tv = &v[run->triangle];
+        float line = run->line, first = run->first, last = run->last;
+        float u0, v0, u1, v1; /* texture coordinates of both ends */
+
+        /* Across the run, and along it if it has only one pixel, these are those of the middle: all four pixels of the
+           PVR show the texel that the original takes there. */
+        if (run->last - run->first == 1) {
+            u0 = u1 = RunCoordinate(tu, first + 0.5f, line + 0.5f);
+            v0 = v1 = RunCoordinate(tv, first + 0.5f, line + 0.5f);
+        } else {
+            u0 = RunCoordinate(tu, first, line + 0.5f);
+            v0 = RunCoordinate(tv, first, line + 0.5f);
+            u1 = RunCoordinate(tu, last, line + 0.5f);
+            v1 = RunCoordinate(tv, last, line + 0.5f);
+        }
+        first *= alongScale;
+        last *= alongScale;
+        line *= acrossScale;
+        RunVertexSet(&p[0].vertex, isUpright, first, line, u0, v0, color);
+        RunVertexSet(&p[1].vertex, isUpright, first, line + acrossScale, u0, v0, color);
+        RunVertexSet(&p[2].vertex, isUpright, last, line, u1, v1, color);
+        RunVertexSet(&p[3].vertex, isUpright, last, line + acrossScale, u1, v1, color);
+        p[3].vertex.flags = PVR_CMD_VERTEX_EOL;
+        p += 4;
+    }
+    if (material != &draw->material) {
+        RunsCopy(&draw->material, added, runCount * 4, draw->color);
+    }
+    if (draw->over != 0) {
+        Material over = draw->material;
+
+        MaterialBrighten(&over);
+        RunsCopy(&over, added, runCount * 4, 0xFF000000 | draw->over);
+    }
+    if (material != &draw->material) {
+        RunsCopy(&invert, added, runCount * 4, 0xFFFFFFFF);
+    }
 }
 
 /* Parts of a rectangle.
@@ -2199,7 +2598,7 @@ static void RectangleAdd(int code, uint32_t rgb, int x, int y, int w, int h, int
         TexturedDraw draw;
         int u = uv & 0xFF, v = uv >> 8 & 0xFF;
 
-        if (TexturedPrepare(&draw, code, rgb, clut, u, v, u + w - 1, v + h - 1)) {
+        if (TexturedPrepare(&draw, code, rgb, clut, u, v, u + w - 1, v + h - 1, 1)) {
             RectangleTexturedAdd(&draw, left, top, u, v, w, h);
         }
     } else {
@@ -2211,6 +2610,10 @@ static void RectangleAdd(int code, uint32_t rgb, int x, int y, int w, int h, int
         }
         PlainAdd(points, 4, rgb, code & 2 ? gTPage >> 5 & 3 : BLEND_NONE);
     }
+}
+
+static float TriangleArea(const Point *p) { /* twice the area */
+    return fabsf((p[1].x - p[0].x) * (p[2].y - p[0].y) - (p[2].x - p[0].x) * (p[1].y - p[0].y));
 }
 
 /* Polygon of 3 or 4 corners. */
@@ -2238,29 +2641,68 @@ static void PolygonAdd(int code, uint32_t rgb, const short (*xy)[2], const u_cha
     }
     if (uv != NULL) {
         TexturedDraw draw;
+        Point placed[PLACED_MAX];
+        TexelRange range;
+        int placedCount;
         int minU = 255, maxU = 0, minV = 255, maxV = 0;
+        float w = maxX - minX, h = maxY - minY;
+        float longest = w > h ? w : h;
+        float area = TriangleArea(points); /* divided by longest: the mean width, of a triangle the largest one */
+        int runCount = -1;
+        int isNarrow;
 
+        if (count == 4) {
+            area = (area + TriangleArea(points + 1)) * 0.5f;
+        }
+        if (area == 0.0f) {
+            return;
+        }
+        isNarrow = area < longest * NARROW_WIDTH;
         for (i = 0; i < count; i++) {
             minU = uv[i][0] < minU ? uv[i][0] : minU;
             maxU = uv[i][0] > maxU ? uv[i][0] : maxU;
             minV = uv[i][1] < minV ? uv[i][1] : minV;
             maxV = uv[i][1] > maxV ? uv[i][1] : maxV;
         }
-        if (!TexturedPrepare(&draw, code, rgb, clut, minU, minV, maxU, maxV)) {
+        STAT_COUNT(gStatPolygons);
+        if (isNarrow
+            && (area < longest * THIN_WIDTH
+                || IsFlat(w < h ? w : h, maxU - minU < maxV - minV ? maxU - minU : maxV - minV))) {
+            STAT_COUNT(gStatThin);
+            runCount = ThinRuns(points, count, h > w, gRuns);
+            if (runCount == 0) { /* no pixel */
+                return;
+            }
+        }
+        if (!TexturedPrepare(&draw, code, rgb, clut, minU, minV, maxU, maxV, runCount < 0)) {
+            return;
+        }
+        if (runCount > 0) {
+#ifdef PROFILE
+            gStatRuns += runCount;
+            gStatRunsMax = runCount > gStatRunsMax ? runCount : gStatRunsMax;
+#endif
+            ThinAdd(&draw, points, count, h > w, gRuns, runCount);
             return;
         }
         i = draw.blend == BLEND_NONE;
-        if (PolygonPlace(points, count, i)) {
-            TexturedAdd(&draw, points, count);
+        range.lowU = minU;
+        range.highU = maxU;
+        range.lowV = minV;
+        range.highV = maxV;
+        placedCount = PolygonPlace(points, count, &range, i, isNarrow, placed);
+        if (placedCount != 0) {
+            TexturedAdd(&draw, placed, placedCount);
         } else if (count == 4) { /* the original draws two triangles, too: 0 1 2 and 1 2 3 */
-            Point second[3];
-
-            memcpy(second, points + 1, sizeof(second));
-            if (PolygonPlace(points, 3, i)) {
-                TexturedAdd(&draw, points, 3);
+            TexelRangeSet(&range, points, 3);
+            placedCount = PolygonPlace(points, 3, &range, i, isNarrow, placed);
+            if (placedCount != 0) {
+                TexturedAdd(&draw, placed, placedCount);
             }
-            if (PolygonPlace(second, 3, i)) {
-                TexturedAdd(&draw, second, 3);
+            TexelRangeSet(&range, points + 1, 3);
+            placedCount = PolygonPlace(points + 1, 3, &range, i, isNarrow, placed);
+            if (placedCount != 0) {
+                TexturedAdd(&draw, placed, placedCount);
             }
         }
     } else {
@@ -2566,6 +3008,7 @@ int DrawOTag(u_long *ot) {
     pvr_stats_t stats;
 
     gStatTiles = gStatPages = gStatEvicted = gStatPalettes = gStatHdTiles = gStatUsedBytes = gStatWait = 0;
+    gStatPolygons = gStatThin = gStatRuns = gStatRunsMax = 0;
 #endif
 
     FrameBegin();
@@ -2608,6 +3051,10 @@ int DrawOTag(u_long *ot) {
     gGfxStats.opaqueParameters = gOpaque.count;
     gGfxStats.cutoutParameters = gCutout.count;
     gGfxStats.blendedParameters = gBlended.count;
+    gGfxStats.polygons = gStatPolygons;
+    gGfxStats.thin = gStatThin;
+    gGfxStats.runs = gStatRuns;
+    gGfxStats.runsMax = gStatRunsMax;
     {
         int i;
 

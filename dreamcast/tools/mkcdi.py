@@ -33,7 +33,7 @@ END_PADDING = 150     # drives read ahead beyond the last file
 # so the drive seeks little. The streams of the game come last: they are the biggest part and need one seek only. Files
 # that are not in the list come between the two groups.
 SMALL_FILES = (
-    "HD.IDX", "U3PLY.BIN", "U3MAP.BIN", "U3TEKI.BIN", "XING119.STR", "U3FONT.BIN", "U3SE.BIN", "U3TITL.BIN",
+    "WARM.DAT", "HD.IDX", "U3PLY.BIN", "U3MAP.BIN", "U3TEKI.BIN", "XING119.STR", "U3FONT.BIN", "U3SE.BIN", "U3TITL.BIN",
     "U3TRAP.BIN", "BGS.BIN", "BG0.BIN", "BGP0.TIM", "BG1.BIN", "BGP1.TIM", "BG2.BIN", "BGP2.TIM",
     "BG3.BIN", "BGP3.TIM", "MUSIC/UMIS_01.VQ", "MUSIC/UMIS_01.VB", "MUSIC/UMIS_02.VQ", "MUSIC/UMIS_02.VB",
     "MUSIC/UMIS_03.VQ", "MUSIC/UMIS_03.VB", "MUSIC/UMIS_04.VQ", "MUSIC/UMIS_04.VB", "U3GMOV.BIN", "RENSYUU.BIN",

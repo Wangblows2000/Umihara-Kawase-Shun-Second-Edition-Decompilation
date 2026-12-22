@@ -113,6 +113,10 @@ static void BlankWait(int count) {
     irq_restore(state);
 }
 
+void TimerWaitBlank(void) {
+    BlankWait(gBlankHandled + 1);
+}
+
 /* See psyq/libetc.h. */
 int VSync(int mode) {
     uint64_t now;

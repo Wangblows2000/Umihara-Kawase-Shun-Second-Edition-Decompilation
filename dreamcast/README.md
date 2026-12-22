@@ -29,6 +29,7 @@ Results in `build/dc` (ignored by git):
 | `files/` | files taken from your disc |
 | `en/` | English pictures made from them |
 | `hd/` | pictures in double resolution, made from these files |
+| `WARM.DAT` | list of the blocks of the program, for emulators |
 
 The same input gives the same `umihara.cdi`, byte for byte. `IMAGE` is only needed the first time. `PROFILE=1` adds time
 measurement (`gGfxStats`), `HD=0` leaves out the pictures in double resolution. Python 3 and a C compiler for your own
@@ -92,6 +93,7 @@ to the original.
 | memory card | VMU files with title and icon | `save/` |
 | (nothing) | display of the VMU | `vmu_lcd.c` |
 | start-up, memory | KallistiOS; the heap of the game is a block in its 16 MB | `main_dc.c` |
+| (nothing) | code prepared before it is needed, only in emulators | `warmup.c` |
 
 Unchanged are player, rope, collision, maps, objects, enemies, gimmicks, replays, menus, score and everything else in
 `src/`.
@@ -119,6 +121,8 @@ of the output, without filter. Slanted edges get the finer steps of the output. 
   into the video memory: they convert every texture again that has a part in a page that was written. For the same
   reason the PVR gets only the quarter with the packet of a page that changes often.
 - Texture coordinates are not corrected for perspective, as on the PlayStation: the game has only flat polygons.
+- Polygons narrower than 1.5 pixels of the game, like walls seen almost from the side, become rectangles of exactly the
+  pixels that the original draws, or nothing if it draws none. With the finer steps they would be lines without gaps.
 
 ### Pictures in double resolution
 
@@ -171,6 +175,21 @@ scheduler.
 While the game loads or shows a movie, the last frame is drawn again in each vertical blank without a new one. Some
 emulators run faster than the clock while nothing is drawn.
 
+### Code that runs for the first time
+
+Emulators translate a block of SH-4 code when it is executed for the first time, about 0.15 ms each. The first throw of
+the line in a stage has 280 new blocks, the first note of the music as many: that repeated pictures exactly when the
+player did something. `warmup.c` lets the emulator do this work before: 6000 blocks at the black screen before the logo
+movie (0.5 to 1 s), 11500 more during the movie and the title, 24 in each vertical blank (8 while a stage is played).
+
+- It does not call functions of the game. `tools/warmup.py` finds the blocks in the finished program, executes each one
+  symbolically and chooses registers and memory contents with which it only touches a scratch buffer and variables that
+  are saved before and restored after it. The result is the file `WARM.DAT`. Of the 17700 blocks of the game, 200 are
+  left out, for example those that access the hardware.
+- An interrupt ends the execution after exactly one block. All interrupts of the program are off for these 7 us.
+- On a console nothing of this happens: the program compares the speed of memory with and without cache first.
+- `WARM.DAT` has a checksum of the code of the game. With the file of another program nothing is prepared.
+
 ### Loading
 
 During the logo movie and the title screen a thread reads files that are needed often into memory: about 2 MB of them, and
@@ -185,7 +204,15 @@ The port makes and draws a picture in each vertical blank and never skips one. F
 - In the RetroArch core, `Vblank Pacing` has to be off (the default) if `Full Framebuffer Emulation` and
   `Threaded Rendering` are both on. With it Flycast throws away most of the pictures, and the screen stutters or
   seems to stand still.
-- Full framebuffer emulation is not needed by the port and costs time on the host.
+- Screens with more than 60 Hz: set the display to 60 Hz for the game, with `VSync` on. Flycast shows each picture for a
+  whole number of refreshes (refresh rate / 60, rounded down). At 144 Hz that is 2, which is too fast for the game; then
+  the sound sets the pace, in blocks of 23 ms (SDL sound). In a simulated 72 Hz display (144 / 2) every fifth picture
+  stood twice as long as the others.
+- Full framebuffer emulation is not needed by the port and costs time on the host. Without it and with `Delay Frame
+  Swapping` on (the default), Flycast shows a picture at the switch of the address, and once more if its drawing ends
+  only after that: then a game with a picture in each blank falls to 30 Hz, and the sound breaks up. `GfxBlankBegin`
+  prevents this with the address register of the next drawing. Measured at a simulated 60 Hz display: 60 new pictures
+  in each second of 100 s with and without framebuffer emulation, and no gap in the sound after the start.
 
 ## Test
 
@@ -204,6 +231,9 @@ Results, all in Flycast:
 - Every frame of the demos takes exactly one vertical blank.
 - VMU display: in 7000 frames of play with random buttons, deaths, extra lives, exits and game overs it always had the
   numbers of the game, one vertical blank later at most. The buttons arrived in the same frames as without the display.
+- Preparation of the code (`warmup.c`): a checksum of the whole main memory before and after each 64 blocks was equal for
+  all blocks. New blocks in one frame of play: at most 19 in the demos (217 without it), 31 in the first of the 53 stages
+  one after the other (217) and 3 in the later ones (50), 10 in 5 minutes with random buttons.
 - Read errors of the drive, put in by a changed emulator, are repeated without a visible effect.
 - An emulator with caches, address errors and noise in the memory at the start gave the same results for the demos
   (commit 9427d5e).

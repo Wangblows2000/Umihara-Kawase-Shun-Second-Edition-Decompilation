@@ -17,6 +17,7 @@ IMAGE   ?=
 ELF     := $(OUT)/umihara.elf
 BIN     := $(OUT)/umihara.bin
 CDI     := $(OUT)/umihara.cdi
+WARM    := $(OUT)/WARM.DAT
 EXE     := $(OUT)/files/SLPS_025.49
 
 # LANGUAGE=en: menus and pictures in English. LANGUAGE=ja: the texts of the original
@@ -140,6 +141,9 @@ $(OUT)/vmu_art.o: $(OUT)/vmu_art.c
 $(ELF): $(OBJS) $(ELF_STATE)
 	kos-cc -o $@ $(OBJS) $(LIBS) -Wl,-Map,$(OUT)/umihara.map
 
+$(WARM): $(ELF) tools/warmup.py
+	$(PYTHON) tools/warmup.py $(ELF) $(OUT)/umihara.map $@
+
 $(BIN): $(ELF)
 	$(KOS_OBJCOPY) -R .stack -O binary $< $@
 
@@ -154,8 +158,8 @@ $(HD_DIR)/HD.DAT: tools/enhance.py tools/hdpictures.py tools/enhance_list.txt $(
 
 $(HD_DIR)/HD.IDX: $(HD_DIR)/HD.DAT
 
-$(CDI): $(BIN) tools/mkcdi.py $(EXE) $(CDI_DATA) $(CDI_STATE)
-	$(PYTHON) tools/mkcdi.py $(BIN) $(OUT)/files/cd $@ $(CDI_FLAGS)
+$(CDI): $(BIN) $(WARM) tools/mkcdi.py $(EXE) $(CDI_DATA) $(CDI_STATE)
+	$(PYTHON) tools/mkcdi.py $(BIN) $(OUT)/files/cd $@ --file $(WARM) $(CDI_FLAGS)
 
 clean:
 	rm -rf $(OUT)

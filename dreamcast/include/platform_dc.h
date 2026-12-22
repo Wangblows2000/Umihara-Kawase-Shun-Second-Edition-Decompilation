@@ -5,6 +5,11 @@
 
 /* timer.c: starts the thread that runs the VSync callback of the game */
 void TimerInit(void);
+/* waits until this callback has run again */
+void TimerWaitBlank(void);
+
+/* warmup.c: in an emulator, lets it translate the code of the game before that is needed */
+void WarmupInit(void);
 
 /* input.c */
 unsigned long InputReadPad(void);

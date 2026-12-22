@@ -1126,6 +1126,11 @@ void PufferfishDraw(Object *o) {
     poly = SpriteDrawRotatedScaled(OtSlotCurrent(32), x, y, o->flags, &sprites[(o->animFrame >> 8) + 1],
         o->timer, o->work30);
     hits = 16 - (u8)((u_short)o->state >> 4);
+#ifdef DREAMCAST
+    if (poly == NULL) { /* outside the picture; the original writes to the address 0 */
+        return;
+    }
+#endif
     SetShadeTex(poly, 0);
     poly->r0 = SPRITE_SHADE_NORMAL + hits;
     poly->g0 = SPRITE_SHADE_NORMAL - hits * 2;

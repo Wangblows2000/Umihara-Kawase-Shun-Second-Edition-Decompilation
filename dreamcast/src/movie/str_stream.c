@@ -13,12 +13,14 @@
 #include <dc/sq.h>
 #include <malloc.h>
 #include <string.h>
+#include "disc_dc.h"
 #include "str_sound.h"
 #include "str_stream.h"
 
 #define PART_SECTORS 64
 #define PART_SIZE (PART_SECTORS * STR_SECTOR_SIZE)
 #define PART_COUNT 3
+#define READ_TRIES 3
 #define RING_SECTORS (PART_SECTORS * PART_COUNT)
 #define PREFILL_SECTORS (PART_SECTORS * 2) /* loaded before the movie starts */
 
@@ -79,7 +81,8 @@ static uint8_t *StrSector(int sector) {
 /* Reads part after part while there is room. */
 static void *StrReadThread(void *unused) {
     int used;
-    int size;
+    int size = 0;
+    int tries;
 
     (void)unused;
     mutex_lock(&gStrMutex);
@@ -90,7 +93,12 @@ static void *StrReadThread(void *unused) {
             continue;
         }
         mutex_unlock(&gStrMutex);
-        size = fs_read(gStrFile, StrSector(gStrLoaded), PART_SIZE);
+        for (tries = 0; tries < READ_TRIES; tries++) {
+            size = DiscRead(gStrFile, StrSector(gStrLoaded), PART_SIZE);
+            if (size >= 0) {
+                break;
+            }
+        }
         mutex_lock(&gStrMutex);
         if (size > 0) {
             gStrLoaded += size / STR_SECTOR_SIZE;

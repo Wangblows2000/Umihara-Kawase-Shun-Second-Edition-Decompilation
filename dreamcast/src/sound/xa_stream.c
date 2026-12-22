@@ -10,6 +10,7 @@
 #include <kos/cache.h>
 #include <kos/fs.h>
 #include <kos/thread.h>
+#include "disc_dc.h"
 #include "xa_decoder.h"
 
 #define OUTPUT_RATE 44100
@@ -24,6 +25,7 @@
 #define STREAM_BUFFER 0x4000 /* bytes for each side in the sound memory, 0.19 s */
 #define DECODER_WAIT 20      /* ms */
 #define READER_WAIT 50
+#define PATH_LENGTH 24
 #define DECODER_PRIORITY (PRIO_DEFAULT - 2) /* above the game, below the vertical blank */
 #define READER_PRIORITY (PRIO_DEFAULT - 1)
 #define THREAD_STACK 0x4000
@@ -36,6 +38,7 @@ typedef struct {
 } TrackHeader;
 
 typedef struct {
+    char path[PATH_LENGTH];
     file_t file;
     unsigned char *chunks;
     short *output[2];    /* left, right: what the stream takes at once, with space for one more group */
@@ -59,17 +62,32 @@ static XaTrack *gTrack; /* the one that plays, or NULL */
 static unsigned int gPosition; /* in sectors, at the last check */
 static int gPollTimer;
 
-/* Reads a chunk; the last one of the track is filled up with zeros, which give silence. */
+static void FileClose(XaTrack *track) {
+    if (track->file != FILEHND_INVALID) {
+        fs_close(track->file);
+        track->file = FILEHND_INVALID;
+    }
+}
+
+/* Reads a chunk. After an error the file is opened again the next time, because its handle does not work any more when
+   the lid was open. The last one of the track is filled up with zeros, which give silence. */
 static int ReadChunk(XaTrack *track, int number) {
     unsigned char *chunk = track->chunks + number % CHUNK_COUNT * CHUNK_SIZE;
     int count = 0;
     int result = 1;
 
+    if (track->file == FILEHND_INVALID) {
+        track->file = fs_open(track->path, O_RDONLY);
+    }
+    if (track->file == FILEHND_INVALID) {
+        return 0;
+    }
     if (fs_seek(track->file, HEADER_SIZE + number * CHUNK_SIZE, SEEK_SET) < 0) {
+        FileClose(track);
         return 0;
     }
     while (count < CHUNK_SIZE && result > 0) {
-        result = fs_read(track->file, chunk + count, CHUNK_SIZE - count);
+        result = DiscRead(track->file, chunk + count, CHUNK_SIZE - count);
         if (result > 0) {
             count += result;
         }
@@ -77,7 +95,11 @@ static int ReadChunk(XaTrack *track, int number) {
     if (count < CHUNK_SIZE) {
         memset(chunk + count, 0, CHUNK_SIZE - count);
     }
-    return result >= 0;
+    if (result < 0) {
+        FileClose(track);
+        return 0;
+    }
+    return 1;
 }
 
 static void *ReaderThread(void *param) {
@@ -179,7 +201,7 @@ static void Stop(void) {
     thd_join(gTrack->player, NULL);
     snd_stream_destroy(gTrack->stream); /* silent before the reader ends, which may wait for the drive */
     thd_join(gTrack->reader, NULL);
-    fs_close(gTrack->file);
+    FileClose(gTrack);
     free(gTrack->chunks);
     free(gTrack->output[0]);
     free(gTrack->output[1]);
@@ -190,9 +212,9 @@ static void Stop(void) {
 /* Stops the track that plays; track >= 0: starts this one. */
 void XaPlayTrack(short number) {
     TrackHeader header;
-    char path[24];
     file_t file;
     XaTrack *track;
+    char path[PATH_LENGTH];
     int side;
 
     Stop();
@@ -209,6 +231,7 @@ void XaPlayTrack(short number) {
         return;
     }
     track = calloc(1, sizeof(*track));
+    strcpy(track->path, path);
     track->file = file;
     track->length = header.length;
     track->trackChunks = (header.groupCount * XA_GROUP_SIZE + CHUNK_SIZE - 1) / CHUNK_SIZE;

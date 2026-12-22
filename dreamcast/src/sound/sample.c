@@ -8,6 +8,7 @@
 #include <kos/fs.h>
 #include <kos/thread.h>
 #include "adpcm.h"
+#include "disc_dc.h"
 #include "platform_dc.h"
 #include "sample.h"
 
@@ -68,7 +69,7 @@ unsigned char *SampleReadFile(const char *name, int *size) {
     char path[PATH_MAX_LENGTH];
     unsigned char *data;
     file_t file;
-    int total, count;
+    int total;
 
     ConvertPath(path, name);
     for (;;) {
@@ -79,12 +80,7 @@ unsigned char *SampleReadFile(const char *name, int *size) {
             if (data == NULL) {
                 PlatformFatalError();
             }
-            for (total = 0; total < *size; total += count) {
-                count = fs_read(file, data + total, *size - total);
-                if (count <= 0) {
-                    break;
-                }
-            }
+            total = DiscRead(file, data, *size);
             fs_close(file);
             if (total == *size) {
                 return data;

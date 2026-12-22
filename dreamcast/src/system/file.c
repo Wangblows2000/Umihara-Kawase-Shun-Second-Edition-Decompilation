@@ -6,6 +6,7 @@
 
 #include "game/file.h"
 #include "game/main.h"
+#include "disc_dc.h"
 #include "platform_dc.h"
 #include "sound_dc.h"
 
@@ -25,7 +26,7 @@ typedef struct {
 
 #define READ_BUFFER_SIZE 0x10000
 
-static char gReadBuffer[READ_BUFFER_SIZE] __attribute__((aligned(32)));
+static char gReadBuffer[READ_BUFFER_SIZE] __attribute__((aligned(DISC_ALIGNMENT)));
 
 /* the number n of a part, the last character of "MAPn" and "TEKIn" */
 #define PART_INDEX(name, prefixLength) ((signed char)(name)[prefixLength])
@@ -78,7 +79,7 @@ static int PartRead(FilePart *part, char *buffer, int size) {
         return 0;
     }
     while (size > 0) {
-        int count = fs_read(part->file, gReadBuffer, size < READ_BUFFER_SIZE ? size : READ_BUFFER_SIZE);
+        int count = DiscRead(part->file, gReadBuffer, size < READ_BUFFER_SIZE ? size : READ_BUFFER_SIZE);
 
         if (count <= 0) {
             return 0;

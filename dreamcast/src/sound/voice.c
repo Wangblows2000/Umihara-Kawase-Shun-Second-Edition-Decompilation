@@ -11,6 +11,7 @@
 #include <dc/sound/stream.h>
 #include "aica_regs.h"
 #include "reverb.h"
+#include "sound_dc.h"
 #include "voice.h"
 
 #define FRAME_SAMPLES 735 /* 44100 / 60 */
@@ -264,7 +265,7 @@ void VoiceInit(void) {
     Voice *voice;
     int i, reg;
 
-    snd_stream_init(); /* also starts the sound driver of KallistiOS */
+    SoundDriverStart();
     for (i = 1; i <= EG_RATE_MAX; i++) {
         /* 96 dB take 118.2 s with rate 1, 88.6 s with rate 2, half of it for each 2 rates more */
         gEgSteps[i] = (int)(EG_SILENCE / 44100.0f / ((i & 1) ? 118.2f : 177.2f) * ldexpf(1, i / 2));

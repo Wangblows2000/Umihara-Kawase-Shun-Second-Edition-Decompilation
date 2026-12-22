@@ -120,6 +120,12 @@ static int StrWaitLoaded(int end) {
 
     mutex_lock(&gStrMutex);
     while (gStrLoaded < end && !gStrLoadEnd) {
+        /* The pictures have used everything and only the sound still keeps its sectors: it does not go on (that depends on
+           the sound processor). The movie has to end nevertheless, so the sound loses them. */
+        if (gStrPicture == gStrLoaded && gStrLoaded + PART_SECTORS > gStrSound + RING_SECTORS) {
+            gStrSound = gStrSoundPosition = gStrPicture;
+            cond_broadcast(&gStrChanged);
+        }
         gStrWasLate = 1;
         cond_wait(&gStrChanged, &gStrMutex);
     }
@@ -137,7 +143,7 @@ static void StrRelease(int *position, int sector) {
 
 /* For str_sound.c: the next sound sector, valid until the next call, or NULL if none is loaded. */
 static const uint8_t *StrNextSound(void) {
-    int position = gStrSoundPosition;
+    int position = gStrSoundPosition; /* also changed in StrWaitLoaded; then a sector may be heard twice */
     int isSound = 0;
 
     while (position < gStrLoaded && !isSound) {

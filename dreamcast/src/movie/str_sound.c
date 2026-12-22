@@ -6,6 +6,7 @@
 #include <dc/sound/stream.h>
 #include <dc/spu.h>
 #include <string.h>
+#include "sound_dc.h"
 #include "str_sound.h"
 #include "../sound/xa_decoder.h"
 
@@ -87,7 +88,7 @@ void StrSoundOpen(const unsigned char *(*next)(void), int volume) {
     gStrSoundThread = NULL;
     gStrSoundVolume = volume;
     XaDecoderInit(&gStrSoundDecoder);
-    snd_stream_init(); /* the logo movie plays before the sound of the game is started */
+    SoundDriverStart(); /* the logo movie plays before the sound of the game is started */
     gStrSoundStream = snd_stream_alloc(NULL, STREAM_BUFFER);
     if (gStrSoundStream != SND_STREAM_INVALID) {
         snd_stream_set_callback_direct(gStrSoundStream, StrSoundCallback);

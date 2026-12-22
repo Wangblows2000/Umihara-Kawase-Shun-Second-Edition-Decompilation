@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 void _SsVmPitchBend(short seq_sep, short vab_id, short prog, short note); /* _SsVmProgramChange? */
 extern void (*_SsFCALL_control2[])(short, short, u_char); /* _SsFCALL control change entries */

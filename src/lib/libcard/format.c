@@ -1,22 +1,24 @@
 #include "lib.h"
+#include "psyq/libapi.h"
 
-/* _card_format: clears the 15 directory frames, the 20 broken-sector frames and
+/* libcard format.c: _card_format clears the 15 directory frames, the 20 broken-sector frames and
    the MC header frame, reads frame 0 back and loads the card (_card_load). */
+
+/* directory frame, only the first 0x20 bytes */
 typedef struct {
-    int attr;
-    int size;
-    u_short next;
-    char pad[22];
+    int attr;     /* 0x00 0xA0: free */
+    int size;     /* 0x04 */
+    u_short next; /* 0x08 next block of the file, 0xFFFF: none */
+    char pad[22]; /* 0x0A */
 } CARD_DIR;
-extern u_char _card_buf[];
-extern CARD_DIR _card_dir[];
-extern int _card_broken[];
+
+extern u_char _card_buf[];   /* one frame */
+extern CARD_DIR _card_dir[]; /* 15 */
+extern int _card_broken[];   /* 20 */
+
+/* psyq/memory.h cannot be used: memcpy has to be the built-in function here,
+   it is expanded in place */
 extern char *bzero(char *s, int n);
-extern void _new_card(void);
-extern int _card_write(long chan, long block, u_char *buf);
-extern int _card_read(long chan, long block, u_char *buf);
-extern int _card_load(long chan);
-extern int _card_status(long chan);
 
 static inline int _card_write_sum(long chan, long block, u_char *buf)
 {

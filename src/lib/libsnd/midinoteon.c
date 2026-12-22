@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 void _SsVmKeyOn(short seq_sep_no, short vab_id, short prog, short note, short voll, short pan); /* _SsVmKeyOn */
 void _SsVmKeyOff(short seq_sep_no, short vab_id, short prog, short note); /* _SsVmKeyOff */

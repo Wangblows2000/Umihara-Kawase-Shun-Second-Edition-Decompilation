@@ -1,6 +1,10 @@
 #include "lib.h"
+#include "libc/libc_int.h"
+#include "psyq/libapi.h"
+#include "psyq/memory.h"
+#include "psyq/stdio.h"
+#include "psyq/strings.h"
 
-/* memchr */
 void *memchr(u_char *s, int c, int n)
 {
     if (s == 0 || n <= 0)
@@ -12,13 +16,13 @@ void *memchr(u_char *s, int c, int n)
     return 0;
 }
 
-extern char _ctype_tab1[];   /* _ctype_ + 1 */
 extern int putchar_col;      /* output column */
 extern int putchar_cnt;      /* buffered byte count */
 extern char putchar_buf[];   /* output buffer */
-extern int write(int fd, char *buf, int n); /* write */
 
-/* putchar */
+/* the classes are read as signed char here (lb), in ctype.c as u_char (lbu) */
+#define ISPRINT(c) (((char *)_ctype_tab1)[(u_char)(c)] & (_U | _L | _N | _P | _B))
+
 void putchar(char c)
 {
     switch (c) {
@@ -32,7 +36,7 @@ void putchar(char c)
         } while (putchar_col & 7);
         return;
     default:
-        if (_ctype_tab1[(u_char)c] & 0x97)
+        if (ISPRINT(c))
             putchar_col++;
         break;
     }
@@ -48,7 +52,7 @@ void putchar(char c)
     }
 }
 
-/* flush */
+/* writes the rest of the buffer */
 void _putchar_flush(void)
 {
     if (putchar_cnt > 0) {
@@ -70,7 +74,7 @@ void _putchar_nobuf(char c)
         } while (putchar_col & 7);
         goto flush;
     default:
-        if (_ctype_tab1[(u_char)c] & 0x97)
+        if (ISPRINT(c))
             putchar_col++;
         break;
     }
@@ -92,7 +96,7 @@ flush:
 
 /* strlen: the original enters the loop with `j test; nop` after
    `beqz s, ret0` (v0 = 0 in the slot); 2.7.2 lays the null test out differently */
-int strlen(char *s)
+int strlen(const char *s)
 {
     int n;
 

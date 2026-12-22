@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 extern char spuVmMaxVoice;         /* spuVmMaxVoice */
 extern unsigned int _snd_vmask; /* _snd_vmask */

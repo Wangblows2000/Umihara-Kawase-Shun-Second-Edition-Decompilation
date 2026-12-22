@@ -19,6 +19,7 @@ LD_FLAGS   := -EL --no-check-sections -nostdlib -T $(LD_SCRIPT) -T undefined_sym
 LIB_S      := $(patsubst %,src/lib/%.s,$(shell awk '$$2 == "s" {print $$1}' libs.txt))
 S_FILES    := asm/header.s $(LIB_S) asm/data/57864.data.s
 C_FILES    := $(shell find src -name '*.c')
+H_FILES    := $(shell find include src -name '*.h')
 O_FILES    := $(patsubst %.s,$(BUILD)/%.o,$(S_FILES)) $(patsubst %.c,$(BUILD)/%.o,$(C_FILES))
 
 .PHONY: all check clean progress
@@ -28,7 +29,7 @@ $(BUILD)/%.o: %.s
 	@mkdir -p $(dir $@)
 	$(AS) $(AS_FLAGS) -o $@ $<
 
-$(BUILD)/src/%.o: src/%.c $(wildcard include/*.h) tools/maspsx.py tools/buildcfg.py
+$(BUILD)/src/%.o: src/%.c $(H_FILES) tools/maspsx.py tools/buildcfg.py
 	$(PYTHON) tools/cc.py $< $@
 
 $(LD_SCRIPT): tus.txt $(wildcard libs.txt) tools/mkld.py

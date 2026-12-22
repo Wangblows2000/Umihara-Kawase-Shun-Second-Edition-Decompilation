@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 extern long _spu_rev_flag;  /* _spu_rev_flag */
 extern long _spu_rev_reserve_wa;  /* _spu_rev_reserve_wa */

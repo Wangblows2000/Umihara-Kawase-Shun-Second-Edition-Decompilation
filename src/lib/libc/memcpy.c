@@ -1,6 +1,6 @@
 #include "lib.h"
+#include "psyq/memory.h"
 
-/* memcpy */
 char *memcpy(char *d, char *s, int n)
 {
     char *r;

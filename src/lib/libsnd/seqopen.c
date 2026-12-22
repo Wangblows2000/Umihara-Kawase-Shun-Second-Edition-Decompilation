@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 extern long _snd_openflag; /* _snd_openflag */
 

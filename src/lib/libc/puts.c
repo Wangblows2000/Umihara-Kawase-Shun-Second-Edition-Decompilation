@@ -1,10 +1,9 @@
 #include "lib.h"
+#include "libc/libc_int.h"
+#include "psyq/stdio.h"
 
 extern char str_NULL[]; /* "<NULL>" */
-extern void putchar(char c); /* putchar */
-extern void _putchar_flush(void);   /* flush */
 
-/* puts */
 void puts(char *s)
 {
     char c;

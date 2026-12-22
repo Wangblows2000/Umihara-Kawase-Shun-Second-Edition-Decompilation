@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 /* _SsContRpn1 */
 void _SsContRpn1(short sep_no, short seq_no, u_char data)

@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 extern short _spu_rev_depth_l;
 extern short _spu_rev_depth_r;

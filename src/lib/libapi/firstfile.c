@@ -1,26 +1,23 @@
 #include "lib.h"
+#include "psyq/libapi.h"
+#include "psyq/strings.h"
 
 /* libapi firstfile: installs a hook in the BIOS device table entry of the
    device named by the path prefix, then calls the BIOS firstfile2 */
 
-typedef struct {
-    char *name;
-    int unk4[12];
-    int (*firstfile)();
-    int unk38[6];
-} DCB; /* BIOS device control block, 0x50 bytes */
+typedef struct device_table DCB;
 
+/* kernel variables: device table and its size in bytes */
 #define DCB_TABLE (*(DCB **)0x150)
 #define DCB_SIZE (*(u_long *)0x154)
 
-extern int (*_saved_firstfile)();        /* saved device firstfile */
-extern char _firstfile_dev[];          /* device name */
-extern int strcmp(char *s1, char *s2); /* strcmp */
-extern void *firstfile2(char *name, void *dir); /* firstfile2 (BIOS) */
+extern int (*_saved_firstfile)(); /* function of the driver */
+extern char _firstfile_dev[];     /* device name */
+
+struct DIRENTRY *firstfile2(char *name, struct DIRENTRY *dir); /* BIOS */
 int _firstfile_hook(int *a, int b, int c);
 
-/* firstfile */
-void *firstfile(char *name, void *dir)
+struct DIRENTRY *firstfile(char *name, struct DIRENTRY *dir)
 {
     char *s;
     char *d;
@@ -38,8 +35,8 @@ void *firstfile(char *name, void *dir)
     tbl = DCB_TABLE;
     n = DCB_SIZE / sizeof(DCB);
     for (p = tbl; p < tbl + n; p++) {
-        if (p->name != 0 && strcmp(p->name, _firstfile_dev) == 0) {
-            _saved_firstfile = p->firstfile;
+        if (p->dt_string != 0 && strcmp(p->dt_string, _firstfile_dev) == 0) {
+            _saved_firstfile = p->dt_firstfile;
             found = 1;
             goto done;
         }
@@ -52,15 +49,15 @@ done:
     tbl = DCB_TABLE;
     n = DCB_SIZE / sizeof(DCB);
     for (p = tbl; p < tbl + n; p++) {
-        if (p->name != 0 && strcmp(p->name, _firstfile_dev) == 0) {
-            p->firstfile = _firstfile_hook;
+        if (p->dt_string != 0 && strcmp(p->dt_string, _firstfile_dev) == 0) {
+            p->dt_firstfile = _firstfile_hook;
             break;
         }
     }
     return firstfile2(name, dir);
 }
 
-/* _firstfile_hook */
+/* called once instead of the function of the driver, takes itself out again */
 int _firstfile_hook(int *a, int b, int c)
 {
     DCB *p;
@@ -74,8 +71,8 @@ int _firstfile_hook(int *a, int b, int c)
     n = DCB_SIZE / sizeof(DCB);
     f = _saved_firstfile;
     for (p = tbl; p < tbl + n; p++) {
-        if (p->name != 0 && strcmp(p->name, _firstfile_dev) == 0) {
-            p->firstfile = f;
+        if (p->dt_string != 0 && strcmp(p->dt_string, _firstfile_dev) == 0) {
+            p->dt_firstfile = f;
             break;
         }
     }

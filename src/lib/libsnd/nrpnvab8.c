@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 /* _SsSetNrpnVabAttr8 */
 void _SsSetNrpnVabAttr8(short vab_id, short prog, short tone, VagAtr vagatr, short fn, u_char data)

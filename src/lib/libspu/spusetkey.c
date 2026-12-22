@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 extern long _spu_keystat;      /* _spu_keystat */
 extern volatile long _spu_RQvoice;      /* _spu_RQvoice */

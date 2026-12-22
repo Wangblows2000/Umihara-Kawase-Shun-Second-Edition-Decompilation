@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 /* B(0x0A) BIOS stub (WaitEvent?), 16 bytes; splat had merged it with the
    next function */

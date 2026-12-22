@@ -1,55 +1,48 @@
 #include "lib.h"
+#include "libcd/libcd_int.h"
+#include "psyq/libetc.h"
+#include "psyq/stdio.h"
 
-/* libcd bios.c */
+/* libcd bios.c: access to the drive */
 
-typedef void (*CdlCB)(u_char, u_char *);
-
+/* results of the last interrupts (CdlComplete ...), 0 = none */
 typedef struct {
-    u_char sync;  /* 0x0 */
-    u_char ready; /* 0x1 */
-    u_char c;     /* 0x2 */
+    u_char sync;  /* 0x0 of the command */
+    u_char ready; /* 0x1 data ready or error */
+    u_char c;     /* 0x2 data end */
 } CD_INTR;
 
-extern volatile u_char *CDREG0; /* CD reg0 (index/status) */
-extern volatile u_char *CDREG1; /* CD reg1 */
-extern volatile u_char *CDREG2; /* CD reg2 */
-extern volatile u_char *CDREG3; /* CD reg3 */
-extern volatile int *cd_COM_DELAY;    /* COM_DELAY */
-extern volatile u_short *cd_SPU_reg; /* SPU */
-extern volatile int *cd_CDROM_DELAY;    /* CD delay */
-extern volatile int *cd_DPCR;    /* DPCR */
-extern volatile int *D3_MADR;    /* DMA3 MADR */
-extern volatile int *D3_BCR;    /* DMA3 BCR */
-extern volatile int *D3_CHCR;    /* DMA3 CHCR */
-extern volatile CD_INTR CD_intr; /* sync / ready interrupt status */
-extern int CD_info;
-
-extern int CD_status;   /* CD_status */
-extern int CD_status1;   /* CD_status1 */
-extern u_char CD_mode; /* CD_mode */
-extern u_char CD_com; /* CD_com */
-extern u_char CD_pos[]; /* CD_pos */
-extern int CD_debug;   /* CD_debug */
-extern CdlCB CD_cbsync; /* CD_cbsync */
-extern CdlCB CD_cbready; /* CD_cbready */
-extern char *CD_comstr[]; /* CD_comstr */
-extern char *CD_intstr[]; /* CD_intstr */
-/* per-command tables: [0] command is still pending after
-   Acknowledge (a Complete interrupt follows), [1] command clears the ready status, [2] Acknowledge carries status, [3] parameter
-   count */
-extern int CD_com_table[4][32];
-
-extern u_char CD_result_sync[8]; /* sync result */
-extern u_char CD_result_ready[8]; /* ready result */
-extern u_char CD_result_end[8];
+/* time limit of a wait loop */
 typedef struct {
-    int time;   /* 0x0 */
-    int count;  /* 0x4 */
-    char *name; /* 0x8 */
+    int time;   /* 0x0 end, in vertical blanks */
+    int count;  /* 0x4 loops, if there are no vertical blanks */
+    char *name; /* 0x8 function for the message */
 } CD_ALARM;
-extern CD_ALARM CD_alarm; /* CD timeout alarm */
 
-extern int CD_test_parmnum;
+/* registers */
+extern volatile u_char *CDREG0; /* index, status */
+extern volatile u_char *CDREG1;
+extern volatile u_char *CDREG2;
+extern volatile u_char *CDREG3;
+extern volatile int *cd_COM_DELAY;
+extern volatile int *cd_CDROM_DELAY;
+extern volatile u_short *cd_SPU_reg;
+extern volatile int *cd_DPCR;
+extern volatile int *D3_MADR; /* DMA: CD-ROM */
+extern volatile int *D3_BCR;
+extern volatile int *D3_CHCR;
+
+extern int CD_info;
+extern volatile CD_INTR CD_intr;
+extern CD_ALARM CD_alarm;
+extern u_char CD_result_sync[8]; /* result bytes for the members of CD_intr */
+extern u_char CD_result_ready[8];
+extern u_char CD_result_end[8];
+/* by command: [0] a second interrupt (complete) follows, [1] clears
+   CD_intr.ready, [2] the first interrupt carries the status, [3] number of
+   parameters */
+extern int CD_com_table[4][32];
+extern int CD_test_parmnum;      /* CD_com_table[3][0x19] */
 
 extern char str_CD_timeout[]; /* "CD timeout: " */
 extern char str_cd_state[]; /* "%s:(%s) Sync=%s, Ready=%s\n" */
@@ -61,20 +54,14 @@ extern char str_CD_cw[]; /* "CD_cw" */
 extern char str_CD_init[]; /* "CD_init:" */
 extern char str_CD_init_addr[]; /* "addr=%08x\n" */
 extern char str_CD_datasync[]; /* "CD_datasync" */
-
-extern int printf(char *fmt, ...);  /* printf */
-extern void puts(char *s);         /* puts */
-extern int VSync(int mode);        /* VSync */
-extern int ResetCallback(void);            /* ResetCallback */
-extern void *InterruptCallback(int irq, void (*func)()); /* InterruptCallback */
-extern int CheckCallback(void);            /* CheckCallback */
+extern char str_DiskError[]; /* "DiskError: " */
+extern char str_cd_error_code[]; /* "com=%s,code=(%02x:%02x)\n" */
+extern char str_unknown_intr[]; /* "CDROM: unknown intr" */
+extern char str_intr_number[]; /* "(%d)\n" */
 
 int getintr(void);
-void CD_flush(void);
 
 #define COPY8(d, s) { u_char *_d = (u_char *)(d), *_s = (u_char *)(s); int _n; if (_d) for (_n = 7; _n != -1; _n--) *_d++ = *_s++; }
-
-
 
 static inline void set_alarm(char *name)
 {
@@ -95,7 +82,6 @@ static inline int get_alarm(void)
     return 0;
 }
 
-/* callback */
 static inline void callback(void)
 {
     u_char old = *CDREG0 & 3;
@@ -123,13 +109,6 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libcd/bios", str_cd_error_code);
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd/bios", str_unknown_intr);
 
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd/bios", str_intr_number);
-
-/* getintr */
-extern int CD_nopen;     /* shell open count */
-extern char str_DiskError[];  /* "DiskError: " */
-extern char str_cd_error_code[];  /* "com=%s,code=(%02x:%02x)\n" */
-extern char str_unknown_intr[];  /* "CDROM: unknown intr" */
-extern char str_intr_number[];  /* "(%d)\n" */
 
 int getintr(void)
 {
@@ -226,7 +205,6 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libcd/bios", str_CD_init_addr);
 
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd/bios", str_CD_datasync);
 
-/* CD_sync */
 int CD_sync(int mode, u_char *result)
 {
     int st;
@@ -247,7 +225,6 @@ int CD_sync(int mode, u_char *result)
     }
 }
 
-/* CD_ready */
 int CD_ready(int mode, u_char *result)
 {
     int st;
@@ -273,7 +250,6 @@ int CD_ready(int mode, u_char *result)
     }
 }
 
-/* CD_cw */
 int CD_cw(u_char com, u_char *param, u_char *result, int async)
 {
     int i;
@@ -312,7 +288,6 @@ int CD_cw(u_char com, u_char *param, u_char *result, int async)
     return CD_intr.sync == 5 ? -1 : 0;
 }
 
-/* CD_vol */
 inline int CD_vol(u_char *vol)
 {
     *CDREG0 = 2;
@@ -325,7 +300,6 @@ inline int CD_vol(u_char *vol)
     return 0;
 }
 
-/* CD_flush */
 inline void CD_flush(void)
 {
     *CDREG0 = 1;
@@ -341,7 +315,6 @@ inline void CD_flush(void)
     *cd_COM_DELAY = 0x1325;
 }
 
-/* CD_initvol */
 int CD_initvol(void)
 {
     u_char vol[4];
@@ -359,7 +332,6 @@ int CD_initvol(void)
     return 0;
 }
 
-/* CD_initintr */
 inline void CD_initintr(void)
 {
     CD_cbready = 0;
@@ -370,7 +342,6 @@ inline void CD_initintr(void)
     InterruptCallback(2, callback);
 }
 
-/* CD_init */
 int CD_init(void)
 {
     puts(str_CD_init);
@@ -391,7 +362,6 @@ int CD_init(void)
     return 0;
 }
 
-/* CD_datasync */
 int CD_datasync(int mode)
 {
     set_alarm(str_CD_datasync);
@@ -406,7 +376,6 @@ int CD_datasync(int mode)
     }
 }
 
-/* CD_getsector */
 int CD_getsector(void *madr, int size)
 {
     *CDREG0 = 0;
@@ -426,7 +395,6 @@ int CD_getsector(void *madr, int size)
     return 0;
 }
 
-/* CD_getsector2 */
 int CD_getsector2(void *madr, int size)
 {
     volatile int dummy;
@@ -445,7 +413,6 @@ int CD_getsector2(void *madr, int size)
     return 0;
 }
 
-/* CD_set_test_parmnum */
 void CD_set_test_parmnum(int n)
 {
     CD_test_parmnum = n;

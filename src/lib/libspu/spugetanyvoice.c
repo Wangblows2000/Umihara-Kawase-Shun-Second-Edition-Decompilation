@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 /* _SpuGetAnyVoice */
 long _SpuGetAnyVoice(long word_idx1, long word_idx2)

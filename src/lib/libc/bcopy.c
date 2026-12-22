@@ -1,6 +1,6 @@
 #include "lib.h"
+#include "psyq/memory.h"
 
-/* bcopy */
 char *bcopy(char *s, char *d, int n)
 {
     char *r;

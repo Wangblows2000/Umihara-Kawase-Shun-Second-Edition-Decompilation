@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 /* _SsSndTempo (tempo fade); the t0/t1/a2 allocation of row ptr, seq offset
    and sep copy needs the global-prune cc1 patch (docs/LIBS.md) */

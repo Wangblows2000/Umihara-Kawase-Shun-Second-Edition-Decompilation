@@ -1,12 +1,15 @@
 #include "lib.h"
+#include "psyq/libgpu.h"
+#include "psyq/libetc.h"
+#include "psyq/libapi.h"
+#include "psyq/memory.h"
+#include "psyq/stdio.h"
 
-/* PsyQ prototype: differs from the compiler's built-in, so calls stay calls */
-extern char *memcpy(char *d, char *s, int n);
+/* libgpu sys.c: drawing queue, environments and access to the GPU */
 
-/* PsyQ libgpu sys.c */
-
+/* functions that depend on the way the GPU is reached, 0x40 bytes */
 typedef struct {
-    int (*f0)();
+    char *rcsid;
     int (*addque)();
     int (*addque2)();
     int (*clr)();
@@ -24,73 +27,72 @@ typedef struct {
     int (*sync)();
 } GPU_IFACE;
 
-typedef struct {
-    short x, y, w, h;
-} RECT_;
-
-typedef struct {
-    unsigned addr : 24;
-    unsigned len : 8;
-} P_TAG_;
-
-extern GPU_IFACE *gpu_jtb;
-extern int (*GPU_printf)();
-extern u_char GEnv_mode, GEnv_debug, GEnv_reverse;
-extern char str_DrawSync[];
-extern char str_ClearImage[], str_ClearImage2[], str_LoadImage[], str_StoreImage[], str_MoveImage[], str_ClearOTag[], str_ClearOTagR[], str_DrawOTag[];
-extern volatile u_long *GPU_DATA, *GPU_STATUS, *D2_MADR, *D2_BCR, *D2_CHCR;
-extern u_char _ctlbuf[];
+/* waiting drawing request, 0x60 bytes */
 typedef struct {
     int (*func)();
-    u_long *param;
+    u_long *param; /* the data of the caller or data[] */
     int arg;
     u_long data[21];
 } GPU_QUEUE;
-extern volatile GPU_QUEUE _que[];
-extern int _addque_mask;
-int _exeque();
-int SetIntrMask(int mask);
-int _version(int mode);
-extern u_char GEnv_draw[], GEnv_disp[];
-extern u_long gpu_ot_term[];
-extern u_long gpu_ot_term_tag;
-extern void checkRECT(char *s, RECT_ *r);
-extern short GEnv_w, GEnv_h;
-extern int gpu_alarm_time, gpu_alarm_count;
-extern volatile int _qin, _qout;
-extern int _reset_mask;
-extern volatile u_long *gpu_DPCR;
-extern char str_GPU_timeout[], str_LoadImage2[];
-void _image2_callback(void);
-extern volatile u_long *D6_MADR, *D6_BCR, *D6_CHCR;
-extern u_long gpu_move_param[];
-extern char str_bad_RECT[], str_rect[], str_rect_caller[];
+
+typedef void (*GPU_CB)();
+
+/* state of the library, 0x80 bytes */
 typedef struct {
-    RECT_ clip;
-    short ofs[2];
-    RECT_ tw;
-    u_short tpage;
-    u_char dtd, dfe, isbg, r0, g0, b0;
-    u_long dr_env[16];
-} DRAWENV_;
-typedef struct {
-    RECT_ disp;
-    RECT_ screen;
-    u_char isinter, isrgb24, pad0, pad1;
-} DISPENV_;
-typedef struct {
-    u_char version, mode, debug, reverse;
-    short w, h;
-    int flag;
-    void (*cb)();
-    DRAWENV_ draw;
-    volatile DISPENV_ disp;
+    u_char version;        /* 0x00 GPU type, result of _version */
+    u_char mode;           /* 0x01 SetGraphQueue: 0 = no queue */
+    u_char debug;          /* 0x02 SetGraphDebug */
+    u_char reverse;        /* 0x03 mirrored picture */
+    short w, h;            /* 0x04 size of the frame buffer */
+    int flag;              /* 0x08 requests since the last call of cb */
+    void (*cb)();          /* 0x0C DrawSyncCallback */
+    DRAWENV draw;          /* 0x10 current environments */
+    volatile DISPENV disp; /* 0x6C */
 } GPU_CTL;
+
 extern GPU_CTL GEnv;
-extern char str_PutDrawEnv[], str_DrawOTagEnv[];
-void SetDrawEnv(void *dr, DRAWENV_ *env);
-extern char str_SetGraphDebug[], str_SetGrapQue[], str_DrawSyncCallback[], str_SetDispMask[];
-extern void *DMACallback(int dma, void (*func)());
+/* members of GEnv under their own names: the code reaches them without the
+   address of GEnv */
+extern u_char GEnv_mode, GEnv_debug, GEnv_reverse;
+extern short GEnv_w, GEnv_h;
+extern u_char GEnv_draw[], GEnv_disp[];
+
+extern u_char gpu_iface[];
+extern GPU_IFACE *gpu_jtb;
+extern int (*GPU_printf)();
+extern int gpu_vram_w[], gpu_vram_h[]; /* by GPU type */
+extern u_char gpu_hdots[];             /* video clocks of a pixel, by width */
+extern u_short gpu_hrange[];           /* start and end of a line, by video mode and width */
+
+extern volatile GPU_QUEUE _que[64];
+extern volatile int _qin, _qout;
+extern int _addque_mask, _exeque_mask, _reset_mask; /* saved interrupt masks */
+extern int gpu_alarm_time, gpu_alarm_count;
+extern u_char _ctlbuf[]; /* last value of each control command */
+
+extern u_long gpu_ot_term[]; /* packet behind every ordering table */
+extern u_long gpu_ot_term_tag;
+extern u_long gpu_move_param[];
+extern u_long gpu_clear_packet[];
+extern u_long gpu_clear_restore[];
+
+/* registers */
+extern volatile u_long *GPU_DATA, *GPU_STATUS;
+extern volatile u_long *D2_MADR, *D2_BCR, *D2_CHCR; /* DMA: packets */
+extern volatile u_long *D6_MADR, *D6_BCR, *D6_CHCR; /* DMA: clear table */
+extern volatile u_long *gpu_DPCR;
+
+extern char str_ResetGraph_jtb[], str_ResetGraph[], str_SetGraphDebug[], str_SetGrapQue[];
+extern char str_DrawSyncCallback[], str_SetDispMask[], str_DrawSync[];
+extern char str_bad_RECT[], str_rect[], str_rect_caller[];
+extern char str_ClearImage[], str_ClearImage2[], str_LoadImage[], str_LoadImage2[], str_StoreImage[], str_MoveImage[];
+extern char str_ClearOTag[], str_ClearOTagR[], str_DrawOTag[];
+extern char str_PutDrawEnv[], str_DrawOTagEnv[], str_PutDispEnv[], str_GPU_timeout[];
+
+void checkRECT(char *s, RECT *r);
+int _exeque();
+int _version(int mode);
+void _image2_callback(void);
 void _memset(u_char *p, int c, int n);
 
 INCLUDE_RODATA("asm/nonmatchings/lib/libgpu/sys", D_80010D1C);
@@ -143,10 +145,6 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libgpu/sys", str_LoadImage2);
 
 HANDWRITTEN_ASM(libpress_80052774);
 
-/* ResetGraph */
-extern char str_ResetGraph_jtb[], str_ResetGraph[];
-extern u_char gpu_iface[];
-extern int gpu_vram_w[], gpu_vram_h[];
 int ResetGraph(int mode)
 {
     u_char *p;
@@ -188,7 +186,6 @@ int SetGraphDebug(int level)
     return old;
 }
 
-/* SetGraphQueue */
 int SetGraphQueue(int mode)
 {
     u_char *p = &GEnv_mode;
@@ -204,14 +201,11 @@ int SetGraphQueue(int mode)
     return old;
 }
 
-/* GetGraphDebug */
 int GetGraphDebug(void)
 {
     return GEnv_debug;
 }
 
-/* DrawSyncCallback */
-typedef void (*GPU_CB)();
 GPU_CB DrawSyncCallback(GPU_CB func)
 {
     u_char *p = &GEnv_debug;
@@ -224,7 +218,6 @@ GPU_CB DrawSyncCallback(GPU_CB func)
     return old;
 }
 
-/* SetDispMask */
 void SetDispMask(int mask)
 {
     u_char *p = &GEnv_debug;
@@ -236,7 +229,6 @@ void SetDispMask(int mask)
     gpu_jtb->ctl(mask ? 0x3000000 : 0x3000001);
 }
 
-/* DrawSync */
 int DrawSync(int mode)
 {
     if (GEnv_debug >= 2) {
@@ -247,7 +239,7 @@ int DrawSync(int mode)
 
 /* checkRECT: only the regs of the fn pointer and the 5th printf arg in the
    shared tail are swapped */
-void checkRECT(char *s, RECT_ *r)
+void checkRECT(char *s, RECT *r)
 {
     u_char *p = &GEnv_debug;
 
@@ -267,36 +259,31 @@ void checkRECT(char *s, RECT_ *r)
     }
 }
 
-/* ClearImage */
-int ClearImage(RECT_ *rect, u_char r, u_char g, u_char b)
+int ClearImage(RECT *rect, u_char r, u_char g, u_char b)
 {
     checkRECT(str_ClearImage, rect);
     return gpu_jtb->addque2(gpu_jtb->clr, rect, 8, (b << 16) | (g << 8) | r);
 }
 
-/* ClearImage2 */
-int ClearImage2(RECT_ *rect, u_char r, u_char g, u_char b)
+int ClearImage2(RECT *rect, u_char r, u_char g, u_char b)
 {
     checkRECT(str_ClearImage2, rect);
     return gpu_jtb->addque2(gpu_jtb->clr, rect, 8, 0x80000000 | (b << 16) | (g << 8) | r);
 }
 
-/* LoadImage */
-int LoadImage(RECT_ *rect, u_long *p)
+int LoadImage(RECT *rect, u_long *p)
 {
     checkRECT(str_LoadImage, rect);
     return gpu_jtb->addque2(gpu_jtb->dws, rect, 8, p);
 }
 
-/* StoreImage */
-int StoreImage(RECT_ *rect, u_long *p)
+int StoreImage(RECT *rect, u_long *p)
 {
     checkRECT(str_StoreImage, rect);
     return gpu_jtb->addque2(gpu_jtb->drs, rect, 8, p);
 }
 
-/* MoveImage */
-int MoveImage(RECT_ *rect, int x, int y)
+int MoveImage(RECT *rect, int x, int y)
 {
     checkRECT(str_MoveImage, rect);
     if (rect->w == 0 || rect->h == 0)
@@ -307,7 +294,6 @@ int MoveImage(RECT_ *rect, int x, int y)
     return gpu_jtb->addque2(gpu_jtb->cwc, gpu_move_param - 2, 20, 0);
 }
 
-/* ClearOTag */
 u_long *ClearOTag(u_long *ot, int n)
 {
     u_long *t;
@@ -316,8 +302,8 @@ u_long *ClearOTag(u_long *ot, int n)
         GPU_printf(str_ClearOTag, ot, n);
     }
     while (--n) {
-        ((P_TAG_ *)ot)->len = 0;
-        ((P_TAG_ *)ot)->addr = (u_long)(ot + 1);
+        setlen(ot, 0);
+        setaddr(ot, ot + 1);
         ot++;
     }
     t = &gpu_ot_term_tag;
@@ -326,7 +312,6 @@ u_long *ClearOTag(u_long *ot, int n)
     return ot;
 }
 
-/* ClearOTagR */
 u_long *ClearOTagR(u_long *ot, int n)
 {
     u_long *t;
@@ -341,16 +326,14 @@ u_long *ClearOTagR(u_long *ot, int n)
     return ot;
 }
 
-/* DrawPrim */
 int DrawPrim(u_long *p)
 {
-    int len = ((u_char *)p)[3];
+    int len = getlen(p);
 
     gpu_jtb->sync(0);
     return gpu_jtb->cwb(p + 1, len);
 }
 
-/* DrawOTag */
 int DrawOTag(u_long *p)
 {
     if (GEnv_debug >= 2) {
@@ -359,52 +342,45 @@ int DrawOTag(u_long *p)
     return gpu_jtb->addque2(gpu_jtb->cwc, p, 0, 0);
 }
 
-/* PutDrawEnv */
-DRAWENV_ *PutDrawEnv(DRAWENV_ *env)
+DRAWENV *PutDrawEnv(DRAWENV *env)
 {
     u_char *p = &GEnv_debug;
 
     if (*p >= 2)
         GPU_printf(str_PutDrawEnv, env);
-    SetDrawEnv(env->dr_env, env);
-    env->dr_env[0] |= 0xFFFFFF;
-    gpu_jtb->addque2(gpu_jtb->cwc, env->dr_env, 0x40, 0);
-    memcpy(p + 0xE, env, 0x5C);
+    SetDrawEnv(&env->dr_env, env);
+    env->dr_env.tag |= 0xFFFFFF;
+    gpu_jtb->addque2(gpu_jtb->cwc, &env->dr_env, 0x40, 0);
+    memcpy(p + 0xE, env, sizeof(DRAWENV));
     return env;
 }
 
-/* DrawOTagEnv */
-void DrawOTagEnv(u_long *ot, DRAWENV_ *env)
+void DrawOTagEnv(u_long *ot, DRAWENV *env)
 {
     u_char *p = &GEnv_debug;
 
     if (*p >= 2)
         GPU_printf(str_DrawOTagEnv, ot, env);
-    SetDrawEnv(env->dr_env, env);
-    env->dr_env[0] = (env->dr_env[0] & 0xFF000000) | ((u_long)ot & 0xFFFFFF);
-    gpu_jtb->addque2(gpu_jtb->cwc, env->dr_env, 0x40, 0);
-    memcpy(p + 0xE, env, 0x5C);
+    SetDrawEnv(&env->dr_env, env);
+    env->dr_env.tag = (env->dr_env.tag & 0xFF000000) | ((u_long)ot & 0xFFFFFF);
+    gpu_jtb->addque2(gpu_jtb->cwc, &env->dr_env, 0x40, 0);
+    memcpy(p + 0xE, env, sizeof(DRAWENV));
 }
 
-/* GetDrawEnv */
-void *GetDrawEnv(void *env)
+DRAWENV *GetDrawEnv(DRAWENV *env)
 {
-    memcpy(env, GEnv_draw, 0x5C);
+    memcpy(env, GEnv_draw, sizeof(DRAWENV));
     return env;
 }
 
-/* PutDispEnv */
-extern char str_PutDispEnv[];
-extern u_char gpu_hdots[];
-extern u_short gpu_hrange[];
-DISPENV_ *PutDispEnv(DISPENV_ *env)
+DISPENV *PutDispEnv(DISPENV *env)
 {
     int hs, he, vs, ve;
     int mode = 0x08000000;
     int k;
     int d;
     int fits;
-    volatile RECT_ *r;
+    volatile RECT *r;
 
     if (GEnv.debug >= 2)
         GPU_printf(str_PutDispEnv, env);
@@ -472,44 +448,39 @@ DISPENV_ *PutDispEnv(DISPENV_ *env)
         gpu_jtb->ctl(0x06000000 | ((he & 0xFFF) << 12) | (hs & 0xFFF));
         gpu_jtb->ctl(0x07000000 | ((ve & 0x3FF) << 10) | (vs & 0x3FF));
     }
-    memcpy(&GEnv.disp, env, 0x14);
+    memcpy(&GEnv.disp, env, sizeof(DISPENV));
     return env;
 }
 
-/* GetDispEnv */
-void *GetDispEnv(void *env)
+DISPENV *GetDispEnv(DISPENV *env)
 {
-    memcpy(env, GEnv_disp, 0x14);
+    memcpy(env, GEnv_disp, sizeof(DISPENV));
     return env;
 }
 
-/* GetODE */
 int GetODE(void)
 {
     return gpu_jtb->status() >> 31;
 }
 
-/* SetDrawArea */
-void SetDrawArea(u_long *p, RECT_ *r)
+void SetDrawArea(DR_AREA *p, RECT *r)
 {
-    ((u_char *)p)[3] = 2;
-    p[1] = get_cs(r->x, r->y);
-    p[2] = get_ce((short)(r->x + r->w - 1), (short)(r->y + r->h - 1));
+    setlen(p, 2);
+    p->code[0] = get_cs(r->x, r->y);
+    p->code[1] = get_ce((short)(r->x + r->w - 1), (short)(r->y + r->h - 1));
 }
 
-/* SetDrawOffset */
-void SetDrawOffset(u_long *p, u_short *ofs)
+void SetDrawOffset(DR_OFFSET *p, u_short *ofs)
 {
-    ((u_char *)p)[3] = 2;
-    p[1] = get_ofs(((short *)ofs)[0], ((short *)ofs)[1]);
-    p[2] = 0;
+    setlen(p, 2);
+    p->code[0] = get_ofs(((short *)ofs)[0], ((short *)ofs)[1]);
+    p->code[1] = 0;
 }
 
-/* SetDrawEnv2 */
-void SetDrawEnv2(void *dr, DRAWENV_ *env)
+void SetDrawEnv2(DR_ENV *dr, DRAWENV *env)
 {
-    u_long *p = dr;
-    RECT_ r;
+    u_long *p = (u_long *)dr;
+    RECT r;
     int len;
 
     p[1] = get_cs(env->clip.x, env->clip.y);
@@ -532,14 +503,13 @@ void SetDrawEnv2(void *dr, DRAWENV_ *env)
         p[len++] = *(u_long *)&r.x;
         p[len++] = *(u_long *)&r.w;
     }
-    ((u_char *)p)[3] = len - 1;
+    setlen(p, len - 1);
 }
 
-/* SetDrawEnv */
-void SetDrawEnv(void *dr, DRAWENV_ *env)
+void SetDrawEnv(DR_ENV *dr, DRAWENV *env)
 {
-    u_long *p = dr;
-    RECT_ r;
+    u_long *p = (u_long *)dr;
+    RECT r;
     int len;
 
     p[1] = get_cs(env->clip.x, env->clip.y);
@@ -568,10 +538,9 @@ void SetDrawEnv(void *dr, DRAWENV_ *env)
             p[len++] = *(u_long *)&r.w;
         }
     }
-    ((u_char *)p)[3] = len - 1;
+    setlen(p, len - 1);
 }
 
-/* get_mode */
 u_long get_mode(int dfe, int dtd, int tpage)
 {
     return ((dtd) ? 0xE1000200 : 0xE1000000) | ((dfe) ? 0x400 : 0) | (tpage & 0x9FF);
@@ -599,14 +568,12 @@ u_long get_ce(short x, short y)
     return 0xE4000000 | ((cy & 0x3FF) << 10) | (x & 0x3FF);
 }
 
-/* get_ofs */
 u_long get_ofs(int x, int y)
 {
     return 0xE5000000 | ((y & 0x7FF) << 11) | (x & 0x7FF);
 }
 
-/* get_tw */
-u_long get_tw(RECT_ *tw)
+u_long get_tw(RECT *tw)
 {
     u_long pat[4];
 
@@ -620,13 +587,11 @@ u_long get_tw(RECT_ *tw)
     return 0;
 }
 
-/* _status */
 u_long _status(void)
 {
     return *GPU_STATUS;
 }
 
-/* _otc */
 int _otc(u_long *ot, int n)
 {
     *gpu_DPCR |= 0x08000000;
@@ -643,10 +608,7 @@ int _otc(u_long *ot, int n)
     return n;
 }
 
-/* _clr */
-extern u_long gpu_clear_packet[];
-extern u_long gpu_clear_restore[];
-int _clr(RECT_ *rect, u_long color)
+int _clr(RECT *rect, u_long color)
 {
     rect->w = (rect->w < 0) ? 0 : ((rect->w > GEnv_w - 1) ? GEnv_w - 1 : rect->w);
     rect->h = (rect->h < 0) ? 0 : ((rect->h > GEnv_h - 1) ? GEnv_h - 1 : rect->h);
@@ -676,8 +638,7 @@ int _clr(RECT_ *rect, u_long color)
     return 0;
 }
 
-/* _dws */
-int _dws(RECT_ *rect, u_long *p)
+int _dws(RECT *rect, u_long *p)
 {
     int size;
     int n;
@@ -712,8 +673,7 @@ int _dws(RECT_ *rect, u_long *p)
     return 0;
 }
 
-/* _drs */
-int _drs(RECT_ *rect, u_long *p)
+int _drs(RECT *rect, u_long *p)
 {
     int size;
     int n;
@@ -751,20 +711,17 @@ int _drs(RECT_ *rect, u_long *p)
     return 0;
 }
 
-/* _ctl */
 void _ctl(u_long v)
 {
     *GPU_STATUS = v;
     _ctlbuf[v >> 24] = v;
 }
 
-/* _getctl */
 int _getctl(int n)
 {
     return _ctlbuf[n];
 }
 
-/* _cwb */
 int _cwb(u_long *p, int n)
 {
     int i = n - 1;
@@ -778,7 +735,6 @@ int _cwb(u_long *p, int n)
     return 0;
 }
 
-/* _cwc */
 void _cwc(u_long addr)
 {
     *GPU_STATUS = 0x04000002;
@@ -787,20 +743,17 @@ void _cwc(u_long addr)
     *D2_CHCR = 0x01000401;
 }
 
-/* _param */
 u_long _param(u_long n)
 {
     *GPU_STATUS = n | 0x10000000;
     return *GPU_DATA & 0xFFFFFF;
 }
 
-/* _addque */
 int _addque(int (*func)(), u_long *param, int size)
 {
     return _addque2(func, param, 0, size);
 }
 
-/* _addque2 */
 int _addque2(int (*func)(), u_long *param, int len, int arg)
 {
     u_char *p;
@@ -838,12 +791,10 @@ int _addque2(int (*func)(), u_long *param, int len, int arg)
     return (_qin - _qout) & 0x3F;
 }
 
-/* _exeque */
-extern int _exeque_mask;
 int _exeque(void)
 {
     u_char *p;
-    void (*cb)();
+    GPU_CB cb;
 
     if (*D2_CHCR & 0x01000000)
         return 1;
@@ -871,7 +822,6 @@ int _exeque(void)
 
 /* Matches with the GCC 2.8 reorg.c find_dead_or_set_registers backport;
    stock 2.7.2 cc1 fills one beqz delay slot differently (li v0,3). */
-/* _reset */
 int _reset(int mode)
 {
     _reset_mask = SetIntrMask(0);
@@ -899,7 +849,6 @@ int _reset(int mode)
     return _version(mode);
 }
 
-/* _sync */
 int _sync(int mode)
 {
     int n;
@@ -923,7 +872,6 @@ int _sync(int mode)
     return (((*D2_CHCR & 0x01000000) || !(*GPU_STATUS & 0x04000000)) && n == 0) ? 1 : n;
 }
 
-/* set_alarm */
 void set_alarm(void)
 {
     gpu_alarm_time = VSync(-1) + 0xF0;
@@ -949,7 +897,6 @@ int get_alarm(void)
     return 0;
 }
 
-/* _version */
 int _version(int mode)
 {
     *GPU_STATUS = 0x10000007;
@@ -966,7 +913,7 @@ int _version(int mode)
 }
 
 /* LoadImage2 (set_alarm inlined) */
-int LoadImage2(RECT_ *rect, u_long *p)
+int LoadImage2(RECT *rect, u_long *p)
 {
     checkRECT(str_LoadImage2, rect);
     gpu_alarm_time = VSync(-1) + 0xF0;
@@ -982,7 +929,7 @@ int LoadImage2(RECT_ *rect, u_long *p)
 }
 
 /* StoreImage2 (set_alarm inlined) */
-int StoreImage2(RECT_ *rect, u_long *p)
+int StoreImage2(RECT *rect, u_long *p)
 {
     checkRECT(str_StoreImage, rect);
     gpu_alarm_time = VSync(-1) + 0xF0;
@@ -998,7 +945,7 @@ int StoreImage2(RECT_ *rect, u_long *p)
 }
 
 /* MoveImage2 (set_alarm inlined) */
-int MoveImage2(RECT_ *rect, int x, int y)
+int MoveImage2(RECT *rect, int x, int y)
 {
     checkRECT(str_MoveImage, rect);
     gpu_alarm_time = VSync(-1) + 0xF0;
@@ -1041,7 +988,6 @@ void _image2_callback(void)
     DMACallback(2, _exeque);
 }
 
-/* memset2 */
 void _memset(u_char *p, int c, int n)
 {
     int i = n - 1;

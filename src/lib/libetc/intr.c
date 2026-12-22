@@ -1,103 +1,69 @@
 #include "lib.h"
+#include "libetc/libetc_int.h"
+#include "psyq/libapi.h"
+#include "psyq/libetc.h"
+#include "psyq/setjmp.h"
+#include "psyq/stdio.h"
 
-/* libetc intr.c */
+/* libetc intr.c: interrupt callbacks */
 
-typedef struct {
-    void *(*f[7])();
-} INTR_IFACE;
+extern u_short intrEnv_in_callback;   /* intrEnv.in_callback */
+extern int intr_timeout_count;        /* interrupts that nobody handled */
+extern volatile u_short *intr_I_MASK; /* registers */
+extern volatile u_short *intr_I_STAT;
+extern volatile u_long *intr_DPCR;
 
-extern INTR_IFACE *intr_jtb;      /* interrupt interface table */
-extern u_short intrEnv_in_callback;          /* in-callback flag */
-extern volatile u_short *intr_I_MASK; /* I_MASK */
-extern volatile u_short *intr_I_STAT; /* I_STAT */
-extern volatile u_long *intr_DPCR;  /* DPCR */
-extern int intr_timeout_count;               /* spurious interrupt counter */
-extern char str_unexpected_interrupt[];            /* "unexpected interrupt(%04x)\n" */
-extern char str_intr_timeout[];            /* "intr timeout(%04x:%04x)\n" */
+extern char str_unexpected_interrupt[]; /* "unexpected interrupt(%04x)\n" */
+extern char str_intr_timeout[];         /* "intr timeout(%04x:%04x)\n" */
 
-typedef struct {
-    u_short initialized;
-    u_short in_callback;
-    void (*handlers[11])();
-    u_short enabled;
-    u_short saved_mask;
-    int saved_pcr;
-    int buf[12];
-    int stack[1024];
-} INTR_ENV;
-
-extern INTR_ENV intrEnv;          /* intrEnv */
-
-extern int printf(char *fmt, ...);  /* printf */
-extern void EnterCriticalSection(void);           /* EnterCriticalSection */
-extern void ExitCriticalSection(void);           /* ExitCriticalSection */
-extern int ChangeClearPad(int val);         /* ChangeClearPad */
-extern int ChangeClearRCnt(int rcnt, int f); /* ChangeClearRCnt */
-extern void _96_remove();               /* _96_remove */
-extern int setjmp(int *buf);        /* setjmp */
-extern void HookEntryInt(int *buf);       /* HookEntryInt */
-extern void ResetEntryInt(void);           /* ResetEntryInt */
-extern void *startIntrVSync(void);          /* startIntrVSync */
-extern void *startIntrDMA(void);          /* startIntrDMA */
 void trapIntr(void);
-void ReturnFromException(void);
 void memclr(int *p, int n);
 
-/* ResetCallback */
 int ResetCallback(void)
 {
-    return (int)intr_jtb->f[3]();
+    return (int)intr_jtb->reset_callback();
 }
 
-/* InterruptCallback */
 void *InterruptCallback(int irq, void (*func)())
 {
-    return intr_jtb->f[2](irq, func);
+    return intr_jtb->interrupt_callback(irq, func);
 }
 
-/* DMACallback */
 void *DMACallback(int dma, void (*func)())
 {
-    return intr_jtb->f[1](dma, func);
+    return intr_jtb->dma_callback(dma, func);
 }
 
-/* VSyncCallback */
 void *VSyncCallback(void (*func)())
 {
-    return intr_jtb->f[5](4, func);
+    return intr_jtb->vsync_callback(4, func);
 }
 
-/* VSyncCallbacks */
 void *VSyncCallbacks(int ch, void (*func)())
 {
-    return intr_jtb->f[5](ch, func);
+    return intr_jtb->vsync_callback(ch, func);
 }
 
-/* StopCallback */
 int StopCallback(void)
 {
-    return (int)intr_jtb->f[4]();
+    return (int)intr_jtb->stop_callback();
 }
 
-/* RestartCallback */
 int RestartCallback(void)
 {
-    return (int)intr_jtb->f[6]();
+    return (int)intr_jtb->restart_callback();
 }
 
-/* CheckCallback */
 int CheckCallback(void)
 {
     return intrEnv_in_callback;
 }
 
-/* GetIntrMask */
 int GetIntrMask(void)
 {
     return *intr_I_MASK;
 }
 
-/* SetIntrMask */
 int SetIntrMask(int mask)
 {
     int old = *intr_I_MASK;
@@ -111,13 +77,11 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libetc/intr", str_unexpected_interrupt);
 
 INCLUDE_RODATA("asm/nonmatchings/lib/libetc/intr", str_intr_timeout);
 
-/* startIntr */
-/* startIntr. The setjmp name matters: cc1 treats that call as returning twice
+/* The setjmp name matters: cc1 treats that call as returning twice
    and carries no equivalences past it.
    _96_remove gets the callback table as an argument it does not take: in the
    target $a0 holds intr_jtb at that call (without the argument the pointer
    is in $v1). That the original passed it is inferred from this. */
-extern int setjmp(int *buf) __asm__("setjmp");
 void *startIntr(void)
 {
     if (intrEnv.initialized != 0)
@@ -130,15 +94,14 @@ void *startIntr(void)
     intrEnv.buf[1] = (int)&intrEnv.stack[1004];
     HookEntryInt(intrEnv.buf);
     intrEnv.initialized = 1;
-    intr_jtb->f[5] = startIntrVSync();
-    intr_jtb->f[1] = startIntrDMA();
+    intr_jtb->vsync_callback = startIntrVSync();
+    intr_jtb->dma_callback = startIntrDMA();
     _96_remove(intr_jtb);
     ExitCriticalSection();
     return &intrEnv;
 }
 
-/* trapIntr */
-/* trapIntr: the final test reads I_STAT into a u_short first; `*I_STAT & *I_MASK`
+/* The final test reads I_STAT into a u_short first; `*I_STAT & *I_MASK`
    gets its and-operands swapped by combine (zero_extend merge) */
 void trapIntr(void)
 {
@@ -174,7 +137,6 @@ void trapIntr(void)
     ReturnFromException();
 }
 
-/* setIntr */
 void *setIntr(int irq, void (*func)())
 {
     void (*prev)() = intrEnv.handlers[irq];
@@ -207,7 +169,6 @@ void *setIntr(int irq, void (*func)())
     return prev;
 }
 
-/* stopIntr */
 /* intrEnv fields: original addresses them off one base register, this cc1 folds to absolute %hi/%lo */
 void *stopIntr(void)
 {
@@ -223,7 +184,6 @@ void *stopIntr(void)
     return &intrEnv;
 }
 
-/* restartIntr */
 /* intrEnv fields: original addresses them off one base register, this cc1 folds to absolute %hi/%lo */
 void *restartIntr(void)
 {
@@ -237,7 +197,6 @@ void *restartIntr(void)
     return &intrEnv;
 }
 
-/* memclr */
 void memclr(int *p, int n)
 {
     int i = n - 1;
@@ -249,4 +208,4 @@ void memclr(int *p, int n)
     }
 }
 
-BIOS_CALL(ReturnFromException, BIOS_B0, 0x17); /* ReturnFromException */
+BIOS_CALL(ReturnFromException, BIOS_B0, 0x17);

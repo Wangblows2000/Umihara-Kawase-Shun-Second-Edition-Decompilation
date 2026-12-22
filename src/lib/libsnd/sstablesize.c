@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 extern short _snd_seq_s_max; /* _snd_seq_s_max */
 extern short _snd_seq_t_max; /* _snd_seq_t_max */

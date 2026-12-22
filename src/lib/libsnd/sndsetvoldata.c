@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 /* _SsSndCrescendo */
 void _SsSndSetVolData(short sep_no, short seq_no, long vol, long v_time)

@@ -1,67 +1,27 @@
 #include "lib.h"
+#include "libcd/libcd_int.h"
+#include "psyq/stdio.h"
 
-/* libcd streaming: StCdInterrupt2, _memcpy_w, st_dma_check, CdIntToPos, CdPosToInt */
+/* libcd streaming: StCdInterrupt, mem2mem, dma_execute, CdIntToPos, CdPosToInt */
 
-typedef struct {
-    u_char minute;
-    u_char second;
-    u_char sector;
-    u_char track;
-} CdlLOC;
+/* registers */
+extern volatile u_char *st_CDREG0;
+extern volatile u_char *st_CDREG2;
+extern volatile u_char *st_CDREG3;
+extern volatile u_long *st_CDROM_DELAY;
+extern volatile u_long *st_COM_DELAY;
+extern volatile u_long *st_DPCR;
+extern volatile u_char *st_DICR;
+extern volatile u_long *st_D1_CHCR; /* DMA: MDEC out */
+extern volatile u_long *st_D3_CHCR; /* DMA: CD-ROM */
 
-#define ENCODE_BCD(n) ((((n) / 10) << 4) + ((n) % 10))
-#define DECODE_BCD(n) ((((n) >> 4) * 10) + ((n) & 0xF))
+extern int StIntr_exit;               /* where StCdInterrupt returned the last time */
+extern int StEmu_Idx;                 /* next sector at StEmu_Addr */
+extern int StRingIdx2;
+extern u_long *StRingBase;            /* data block of the current sector */
+extern volatile u_short *StCurHeader; /* header of the current sector */
 
-extern volatile u_char *st_CDREG0; /* CD reg0 */
-extern volatile u_long *st_DPCR; /* DPCR */
-extern volatile u_char *st_DICR; /* DICR */
-extern char str_dma_status_error[];           /* "DMA STATUS ERROR %x\n" */
-
-/* 32-byte sector header in the ring */
-typedef struct {
-    short status;
-    short type;
-    short secCount;
-    short nSectors;
-    u_long frame;
-    u_long unkC[4];
-    CdlLOC loc;
-} StHEAD;
-
-extern volatile u_char *st_CDREG2; /* CD reg2 */
-extern volatile u_char *st_CDREG3; /* CD reg3 */
-extern volatile u_long *st_CDROM_DELAY; /* CDROM_DELAY */
-extern volatile u_long *st_COM_DELAY; /* COM_DELAY */
-extern volatile u_long *st_D1_CHCR; /* DMA1 CHCR (MDEC out) */
-extern volatile u_long *st_D3_CHCR; /* DMA3 CHCR (CD) */
-extern int StIntr_exit;              /* last exit of StCdInterrupt2 */
-
-extern u_long Stframe_no;    /* current frame */
-extern short Stsector_offset;     /* next sector in the frame */
-extern int StRgb24;       /* 24-bit mode */
-extern int StCdIntrFlag;       /* sector missed while MDEC out DMA was busy */
-extern int StCHANNEL;       /* next channel */
-extern u_long StStartFrame;    /* start frame */
-extern int StCurChannel;       /* channel */
-extern int StFinalSector;       /* final sector of the frame is in */
-extern int StEmu_Idx;       /* sector index in the memory stream */
-extern int StRingIdx1;       /* ring write index */
-extern int StRingIdx2;       /* ring index of the frame being read */
-extern u_char *StEmu_Addr;   /* memory stream (replaces the CD) */
-extern u_long StEndFrame;    /* end frame */
-extern u_long StSTART_FLAG;    /* waiting for the start frame */
-extern u_long *StRingBase;   /* sector data in the ring */
-extern StHEAD *StRingAddr;   /* ring */
-extern u_long StRingSize;    /* ring size */
-extern int StMode;       /* stream mode */
-extern void (*StFunc2)(void); /* StSetStream func2 */
-extern volatile u_short *StCurHeader; /* current sector header, as halfwords */
-
-extern int CdReady(int mode, u_char *result);  /* CdReady */
-extern void data_ready_callback(void);                     /* data_ready_callback */
-extern void init_ring_status(int start, u_long n);      /* init_ring_status */
-
-extern int printf(char *fmt, ...); /* printf */
+extern char str_dma_status_error[]; /* "DMA STATUS ERROR %x\n" */
 
 #define DMA_MADR(ch) ((volatile u_long *)(0x1F801080 + (ch) * 16))
 /* `<< 4`, not `* 16`: a shift is expanded into a register, so every CHCR
@@ -71,9 +31,8 @@ extern int printf(char *fmt, ...); /* printf */
 
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd/stinterrupt", str_dma_status_error);
 
-/* StCdInterrupt2 */
 /* One CD sector of a stream: read the 32-byte sector header into the ring,
-   check channel/frame/sector order, then DMA the 504 data words. If
+   check channel/frame/sector order, then DMA the StSECTOR_WORDS data words. If
    StEmu_Addr is set the stream comes from memory instead of the CD.
    mem2mem / dma_execute are called with one more argument than they
    take, so they were not declared here.
@@ -100,16 +59,16 @@ void StCdInterrupt(void)
         StIntr_exit = 1;
         return;
     }
-    if (CdReady(1, result) == 5)
+    if (CdReady(1, result) == CdlDiskError)
         return;
     stat = result[0];
     stat2 = result[1];
-    if (stat & 4) { /* seek error */
+    if (stat & CdlStatSeekError) {
         StIntr_exit = 3;
         return;
     }
     StCurHeader = (volatile u_short *)&StRingAddr[StRingIdx1];
-    if (*StCurHeader != 0) {
+    if (*StCurHeader != StFREE) {
         if (StEmu_Addr)
             StEmu_Idx++;
         StIntr_exit = 4;
@@ -140,7 +99,7 @@ void StCdInterrupt(void)
 
     if (StSTART_FLAG == 1 && StStartFrame != 0) {
         if (StStartFrame != StCurHeader[4]) {
-            *StCurHeader = 0;
+            *StCurHeader = StFREE;
             if (StEmu_Addr)
                 StEmu_Idx++;
             return;
@@ -153,7 +112,7 @@ void StCdInterrupt(void)
         else
             *StCurHeader; /* the target has this volatile read (0x8005992C) */
         StIntr_exit = 5;
-        *StCurHeader = 0;
+        *StCurHeader = StFREE;
         return;
     }
     if (Stsector_offset != StCurHeader[2] || (Stframe_no != 0 && Stframe_no != StCurHeader[4])) {
@@ -161,7 +120,7 @@ void StCdInterrupt(void)
         Stsector_offset = 0;
         init_ring_status(StRingIdx2, StRingIdx1 - StRingIdx2);
         StRingIdx1 = StRingIdx2;
-        *StCurHeader = 0;
+        *StCurHeader = StFREE;
         if (StEmu_Addr)
             StEmu_Idx++;
         StIntr_exit = 6;
@@ -175,7 +134,7 @@ void StCdInterrupt(void)
             Stsector_offset = 0;
             init_ring_status(StRingIdx2, StRingIdx1 - StRingIdx2);
             StRingIdx1 = StRingIdx2;
-            *StCurHeader = 0;
+            *StCurHeader = StFREE;
             StSTART_FLAG = 1;
             if (StFunc2)
                 StFunc2();
@@ -186,7 +145,7 @@ void StCdInterrupt(void)
         }
         if (StRingSize - StRingIdx1 - 1 < StCurHeader[3]) {
             if (StEndFrame == 0) {
-                *StCurHeader = 1;
+                *StCurHeader = StLOOPEND;
                 StSTART_FLAG = 1;
                 if (StFunc2)
                     StFunc2();
@@ -195,14 +154,14 @@ void StCdInterrupt(void)
                 StIntr_exit = 8;
                 return;
             }
-            if (StRingAddr->status != 0) {
-                *StCurHeader = 0;
+            if (*(short *)&StRingAddr->id != StFREE) {
+                *StCurHeader = StFREE;
                 if (StEmu_Addr)
                     StEmu_Idx++;
                 StIntr_exit = 9;
                 return;
             }
-            *StCurHeader = 1;
+            *StCurHeader = StLOOPEND;
             StRingIdx1 = 0;
             p = (u_long *)StRingAddr;
             q = (u_long *)StCurHeader;
@@ -214,7 +173,7 @@ void StCdInterrupt(void)
     }
     StIntr_exit = 10;
     Stsector_offset++;
-    StRingBase = (u_long *)&StRingAddr[StRingSize] + StRingIdx1 * 504;
+    StRingBase = (u_long *)&StRingAddr[StRingSize] + StRingIdx1 * StSECTOR_WORDS;
     chcr = 0x11000000;
     if (StRgb24) {
         *st_CDROM_DELAY = 0x20943;
@@ -226,30 +185,29 @@ void StCdInterrupt(void)
     if (StCurHeader[3] - 1 == StCurHeader[2]) {
         StFinalSector = 1;
         if (StEmu_Addr) {
-            mem2mem(StRingBase, StEmu_Addr + StEmu_Idx * 0x800 + 0x20, 504, 1);
+            mem2mem(StRingBase, StEmu_Addr + StEmu_Idx * 0x800 + 0x20, StSECTOR_WORDS, 1);
             StEmu_Idx++;
         } else {
-            dma_execute(3, StRingBase, 0, 504, chcr, 1, 0);
+            dma_execute(3, StRingBase, 0, StSECTOR_WORDS, chcr, 1, 0);
         }
         Stsector_offset = 0;
         Stframe_no = 0;
         StCurChannel = StCHANNEL;
     } else {
         if (StEmu_Addr) {
-            mem2mem(StRingBase, StEmu_Addr + StEmu_Idx * 0x800 + 0x20, 504, 0);
+            mem2mem(StRingBase, StEmu_Addr + StEmu_Idx * 0x800 + 0x20, StSECTOR_WORDS, 0);
             StEmu_Idx++;
         } else {
-            dma_execute(3, StRingBase, 0, 504, chcr, 0, 0);
+            dma_execute(3, StRingBase, 0, StSECTOR_WORDS, chcr, 0, 0);
         }
     }
     *st_COM_DELAY = 0x1325;
-    *StCurHeader = 3;
+    *StCurHeader = StBUSY;
     StRingIdx1++;
     if (StEmu_Addr && StFinalSector)
         data_ready_callback();
 }
 
-/* _memcpy_w */
 void mem2mem(u_long *d, u_long *s, u_int n)
 {
     u_int i;
@@ -263,7 +221,6 @@ void mem2mem(u_long *d, u_long *s, u_int n)
     } while (i < n);
 }
 
-/* st_dma_check */
 /* Read a DMA register back into a volatile, so that the write before it has
    reached the controller. The loop notes of the do/while (0) are a scheduling
    barrier: nothing after the first readback moves above it. */
@@ -312,7 +269,6 @@ void dma_execute(int ch, u_long madr, u_long bs, u_long bc, u_long chcr, u_char 
     DMA_READBACK(*p);
 }
 
-/* CdIntToPos */
 CdlLOC *CdIntToPos(int i, CdlLOC *p)
 {
     int min, sec, sector;
@@ -322,14 +278,13 @@ CdlLOC *CdIntToPos(int i, CdlLOC *p)
     sector = i % 75;
     min = sec / 60;
     sec = sec % 60;
-    p->sector = ENCODE_BCD(sector);
-    p->second = ENCODE_BCD(sec);
-    p->minute = ENCODE_BCD(min);
+    p->sector = itob(sector);
+    p->second = itob(sec);
+    p->minute = itob(min);
     return p;
 }
 
-/* CdPosToInt */
 int CdPosToInt(CdlLOC *p)
 {
-    return (DECODE_BCD(p->minute) * 60 + DECODE_BCD(p->second)) * 75 + DECODE_BCD(p->sector) - 150;
+    return (btoi(p->minute) * 60 + btoi(p->second)) * 75 + btoi(p->sector) - 150;
 }

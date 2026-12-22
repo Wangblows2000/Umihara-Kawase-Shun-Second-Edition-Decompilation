@@ -1,17 +1,6 @@
 #include "lib.h"
+#include "libcd/libcd_int.h"
 
-extern int StEmu_Addr;
-extern void (*StFunc1)(void);
-extern int StRgb24;
-extern int StCurChannel;
-extern int StCHANNEL;
-extern short Stsector_offset;
-extern int Stframe_no;
-extern void (*StFunc2)(void);
-
-extern void StSetMask(u_long mask, u_long start, u_long end); /* StSetMask */
-
-/* StSetStream */
 void StSetStream(u_long mode, u_long start_frame, u_long end_frame, void (*func1)(void), void (*func2)(void))
 {
     StSetMask(1, start_frame, end_frame);

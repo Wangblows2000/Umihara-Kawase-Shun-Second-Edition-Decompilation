@@ -1,42 +1,42 @@
 #include "lib.h"
+#include "psyq/libapi.h"
+#include "psyq/libetc.h"
 
-/* libapi: memory card / pad setup wrappers */
+/* libapi: start and stop of the memory card and controller drivers. The BIOS
+   functions (names with a 2) are called through these and some kernel patches. */
 
-extern int EnterCriticalSection(void);  /* EnterCriticalSection */
-extern void ExitCriticalSection(void); /* ExitCriticalSection */
-extern int ChangeClearPad(int);   /* ChangeClearPad */
-extern int VSync(int);   /* VSync */
-extern void InitCARD2(long); /* InitCARD2 */
-extern void StartCARD2(void); /* StartCARD2 */
-extern void StopCARD2(void); /* StopCARD2 */
-extern void _patch_card_b0(void); /* _patch_card_b0 */
-extern void _patch_card(void); /* _patch_card */
-extern void _patch_card2(void); /* _patch_card2 */
-extern void _copy_memcard_patch(void); /* _copy_memcard_patch */
-extern void _ExitCard(void); /* _ExitCard */
-extern void InitPAD2(void *, void *, void *, void *); /* InitPAD2 */
-extern void StartPAD2(void); /* StartPAD2 */
-extern void StopPAD2(void); /* StopPAD2 */
-extern void PAD_init2(void *, void *, void *, void *); /* PAD_init2 */
-extern int SysEnqIntRP(int, void *); /* SysEnqIntRP */
-extern int SysDeqIntRP(int, void *); /* SysDeqIntRP */
-extern void EnablePAD(void);
-extern void DisablePAD(void);
-extern void _patch_pad(void); /* _patch_pad */
-extern void _remove_ChgclrPAD(void); /* _remove_ChgclrPAD */
+/* BIOS */
+void InitCARD2(long val);
+void StartCARD2(void);
+void StopCARD2(void);
+void InitPAD2(char *buf1, long size1, char *buf2, long size2);
+void StartPAD2(void);
+void StopPAD2(void);
+void PAD_init2(void *a, void *b, void *c, void *d);
 
-extern int _pad_active;           /* pad patched flag */
-extern volatile short *_joy_reg;
-extern volatile int *_intr_reg;
+/* patches of the kernel */
+void _patch_card_b0(void);
+void _patch_card(void);
+void _patch_card2(void);
+void _copy_memcard_patch(void);
+void _ExitCard(void);
+void _patch_pad(void);
+void _remove_ChgclrPAD(void);
+void EnablePAD(void);
+void DisablePAD(void);
 
+/* entry of a kernel interrupt list (SysEnqIntRP), 0x10 bytes */
 typedef struct {
-    void *next;
-    int (*func1)();
-    int (*func2)();
-    int mask;
+    void *next;     /* 0x0 */
+    int (*func1)(); /* 0x4 handler */
+    int (*func2)(); /* 0x8 check: is it this interrupt? */
+    int mask;       /* 0xC */
 } INTRQ;
 
-extern INTRQ _pad_intrq;         /* pad interrupt queue entry */
+extern INTRQ _pad_intrq;
+extern int _pad_active;          /* 1: InitPAD or PAD_init was called */
+extern volatile short *_joy_reg; /* registers: controller port */
+extern volatile int *_intr_reg;  /* [0] I_STAT, [1] I_MASK */
 
 int _get_pad_active(void);
 int _patch_pad_intr(void);
@@ -44,7 +44,6 @@ int _remove_pad_intr(void);
 int _pad_intr_handler(void);
 int _pad_intr_check(void);
 
-/* InitCARD */
 void InitCARD(long val)
 {
     int s;
@@ -63,7 +62,6 @@ void InitCARD(long val)
         ExitCriticalSection();
 }
 
-/* StartCARD */
 int StartCARD(void)
 {
     int s;
@@ -76,7 +74,6 @@ int StartCARD(void)
     return 0;
 }
 
-/* StopCARD */
 int StopCARD(void)
 {
     StopCARD2();
@@ -95,7 +92,7 @@ int _get_pad_active(void)
     return _pad_active;
 }
 
-/* PAD_init */
+/* PadInit (libetc/pad.c) passes only two arguments */
 void PAD_init(void *a, void *b, void *c, void *d)
 {
     _remove_ChgclrPAD();
@@ -108,8 +105,7 @@ void PAD_init(void *a, void *b, void *c, void *d)
     _pad_active = 1;
 }
 
-/* InitPAD */
-void InitPAD(void *a, void *b, void *c, void *d)
+void InitPAD(char *buf1, long size1, char *buf2, long size2)
 {
     _remove_ChgclrPAD();
     EnterCriticalSection();
@@ -117,11 +113,10 @@ void InitPAD(void *a, void *b, void *c, void *d)
     ExitCriticalSection();
     ChangeClearPad(0);
     _patch_pad_intr();
-    InitPAD2(a, b, c, d);
+    InitPAD2(buf1, size1, buf2, size2);
     _pad_active = 1;
 }
 
-/* StartPAD */
 int StartPAD(void)
 {
     StartPAD2();
@@ -130,7 +125,6 @@ int StartPAD(void)
     return 1;
 }
 
-/* StopPAD */
 void StopPAD(void)
 {
     DisablePAD();
@@ -149,7 +143,6 @@ static inline void intrq_unlink(INTRQ *q)
     q->mask = 0;
 }
 
-/* _patch_pad_intr */
 int _patch_pad_intr(void)
 {
     EnterCriticalSection();
@@ -162,7 +155,6 @@ int _patch_pad_intr(void)
     return 1;
 }
 
-/* _remove_pad_intr */
 int _remove_pad_intr(void)
 {
     EnterCriticalSection();

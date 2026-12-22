@@ -1,21 +1,19 @@
 #include "lib.h"
+#include "psyq/libapi.h"
+#include "psyq/libetc.h"
+#include "psyq/stdio.h"
 
-/* libetc vsync.c: VSync, v_wait (+ ChangeClearRCnt BIOS stub) */
+/* libetc vsync.c: VSync */
 
-extern volatile u_long *vsync_GPU_STATUS; /* GPU_STATUS */
-extern volatile u_long *vsync_RCNT1; /* RCNT1 count */
-extern volatile int Hcount;     /* Hcount */
-extern volatile int Vcount_last;     /* last Vcount */
-extern volatile int Vcount;     /* Vcount */
-extern char str_VSync_timeout[];           /* "VSync: timeout\n" */
-
-extern void puts(char *s);              /* puts */
-extern int ChangeClearPad(int val);              /* ChangeClearPad */
-extern int ChangeClearRCnt(int rcnt, int flag);   /* ChangeClearRCnt */
+extern volatile u_long *vsync_GPU_STATUS; /* registers */
+extern volatile u_long *vsync_RCNT1;
+extern volatile int Hcount;      /* horizontal blanks ... */
+extern volatile int Vcount_last; /* ... and vertical blanks at the last VSync */
+extern volatile int Vcount;      /* vertical blanks */
+extern char str_VSync_timeout[]; /* "VSync: timeout\n" */
 
 void v_wait(int count, int timeout);
 
-/* VSync */
 int VSync(int mode)
 {
     volatile u_long rcnt;
@@ -45,7 +43,6 @@ int VSync(int mode)
     return hcnt;
 }
 
-/* v_wait */
 void v_wait(int count, int timeout)
 {
     volatile int t = timeout << 15;
@@ -62,4 +59,4 @@ void v_wait(int count, int timeout)
 
 INCLUDE_RODATA("asm/nonmatchings/lib/libetc/vsync", str_VSync_timeout);
 
-BIOS_CALL(ChangeClearRCnt, BIOS_C0, 0x0A); /* ChangeClearRCnt */
+BIOS_CALL(ChangeClearRCnt, BIOS_C0, 0x0A);

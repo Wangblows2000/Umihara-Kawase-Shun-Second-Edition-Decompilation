@@ -1,8 +1,8 @@
 #include "lib.h"
+#include "psyq/libetc.h"
 
-extern int video_mode; /* video mode */
+extern int video_mode; /* MODE_NTSC or MODE_PAL */
 
-/* SetVideoMode */
 int SetVideoMode(int mode)
 {
     int old = video_mode;
@@ -10,7 +10,6 @@ int SetVideoMode(int mode)
     return old;
 }
 
-/* GetVideoMode */
 int GetVideoMode(void)
 {
     return video_mode;

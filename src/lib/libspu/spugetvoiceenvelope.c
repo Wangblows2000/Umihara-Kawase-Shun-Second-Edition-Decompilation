@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 /* SpuGetVoiceEnvelope */
 void SpuGetVoiceEnvelope(int vNum, short *envx)

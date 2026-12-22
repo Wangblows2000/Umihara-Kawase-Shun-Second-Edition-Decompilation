@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 extern char spuVmMaxVoice; /* spuVmMaxVoice */
 extern short _svm_sreg_buf[]; /* _svm_sreg_buf, 8 shorts per voice */

@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 u_short SsPitchFromNote(short a, short b, u_char c, u_char d);
 

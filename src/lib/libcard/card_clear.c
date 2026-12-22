@@ -1,9 +1,7 @@
 #include "lib.h"
+#include "psyq/libapi.h"
 
-extern void _new_card(void);                     /* _new_card */
-extern int _card_write(long chan, long block, unsigned char *buf); /* _card_write */
-
-/* _card_clear */
+/* writes to a block that nobody uses: accepts a changed card */
 int _card_clear(long chan)
 {
     _new_card();

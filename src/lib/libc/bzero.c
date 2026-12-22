@@ -1,6 +1,6 @@
 #include "lib.h"
+#include "psyq/memory.h"
 
-/* bzero */
 char *bzero(char *s, int n)
 {
     char *r;
@@ -14,4 +14,4 @@ char *bzero(char *s, int n)
     return r;
 }
 
-BIOS_CALL(_card_read, BIOS_B0, 0x4F); /* _card_read */
+BIOS_CALL(_card_read, BIOS_B0, 0x4F);

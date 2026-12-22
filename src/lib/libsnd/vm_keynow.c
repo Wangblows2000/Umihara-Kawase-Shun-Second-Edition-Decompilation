@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 extern u_short _svm_okof1;
 extern u_short _svm_okof2;

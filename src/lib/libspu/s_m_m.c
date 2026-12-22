@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 /* SpuMalloc: take the first free block that fits; the rest of it becomes a new free block */
 extern long _spu_rev_reserve_wa; /* _spu_rev_reserve_wa */

@@ -1,20 +1,11 @@
 #include "lib.h"
+#include "libcd/libcd_int.h"
+#include "psyq/libetc.h"
+#include "psyq/stdio.h"
 
-/* libcd cdread.c */
+/* libcd cdread.c: CdRead */
 
-typedef void (*CdlCB)(u_char, u_char *);
-
-typedef struct {
-    u_char minute;
-    u_char second;
-    u_char sector;
-    u_char track;
-} CdlLOC;
-
-extern CdlCB CD_cbread; /* CdRead callback */
-extern int CD_read_mode;   /* CdRead mode flags */
-
-/* cdread.c static state */
+/* state of CdRead */
 typedef struct {
     int nsec;         /* 0x00 sectors to read */
     u_long *addr;     /* 0x04 destination */
@@ -33,20 +24,7 @@ typedef struct {
 } CD_READ;
 extern volatile CD_READ CD_read;
 
-extern CdlCB CdSyncCallback(CdlCB func);              /* CdSyncCallback */
-extern CdlCB CdReadyCallback(CdlCB func);              /* CdReadyCallback */
-extern int CdControlF(u_char com, u_char *param); /* CdControlF */
-extern void *CdDataCallback(void *func);              /* CdDataCallback */
-extern int CdStatus(void);                      /* CdStatus */
-extern int CdMode(void);                      /* CdMode */
-extern CdlLOC *CdLastPos(void);                  /* CdLastPos */
-extern void CdFlush(void);                     /* CdFlush */
-extern int CdControl(u_char com, u_char *param, u_char *result); /* CdControl */
-extern int CdPosToInt(CdlLOC *p);                 /* CdPosToInt */
-extern int VSync(int mode);                  /* VSync */
-extern void puts(char *s);                   /* puts */
-extern int CdReady(int mode, u_char *result);  /* CdSync */
-extern int CdControlB(u_char com, u_char *param, u_char *result); /* CdControlB */
+extern char str_CdRead_sector_error[];
 extern char str_CdRead_shell_open[];
 extern char str_CdRead_retry[];
 void cb_read(u_char intr, u_char *result);
@@ -60,11 +38,6 @@ inline void cb_pause(void)
     CD_read.done = 0;
 }
 
-
-extern int CdGetSector(void *madr, int size);  /* CdGetSector */
-extern int CdGetSector2(void *madr, int size);  /* CdGetSector2 */
-extern int CdDataSync(int mode);              /* CdDataSync */
-extern char str_CdRead_sector_error[];
 
 /* cb_read: ready callback of CdRead */
 void cb_read(u_char intr, u_char *result)
@@ -292,7 +265,6 @@ int CdReadSync(int mode, u_char *result)
     }
 }
 
-/* CdReadCallback */
 CdlCB CdReadCallback(CdlCB func)
 {
     CdlCB old = CD_cbread;

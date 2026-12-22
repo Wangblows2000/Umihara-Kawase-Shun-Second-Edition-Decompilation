@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 short _SsVabOpenHeadWithMode(u_char *addr, short vabid, long (*alloc)(), long sb);
 long _SsVabDummy();

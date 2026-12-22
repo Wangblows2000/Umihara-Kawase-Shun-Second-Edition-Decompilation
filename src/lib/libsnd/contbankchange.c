@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 /* _SsContBankChange */
 void _SsContBankChange(short sep_no, short seq_no)

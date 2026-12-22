@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 long SpuSetReverb(long on_off); /* SpuSetReverb */
 

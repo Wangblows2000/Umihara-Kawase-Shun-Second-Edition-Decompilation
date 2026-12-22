@@ -1,18 +1,17 @@
 #include "lib.h"
+#include "libetc/libetc_int.h"
+#include "psyq/libetc.h"
 
-/* libetc vsync interrupt: startIntrVSync, trapIntrVSync, setIntrVSync, memclr */
+/* libetc intr_vb.c: vertical blank interrupt */
 
-extern void (*vsync_callbacks[8])(void); /* VSync callbacks */
-extern int Vcount;     /* Vcount */
-extern volatile u_long *vsync_RCNT1_mode; /* root counter mode register */
-
-extern void *InterruptCallback(int irq, void (*func)()); /* InterruptCallback */
+extern void (*vsync_callbacks[8])(void);  /* 4: VSyncCallback */
+extern int Vcount;                        /* number of vertical blanks */
+extern volatile u_long *vsync_RCNT1_mode; /* register */
 
 void trapIntrVSync(void);
 void *setIntrVSync(int ch, void (*func)(void));
 void memclr_vsync(int *p, int n);
 
-/* startIntrVSync */
 void *startIntrVSync(void)
 {
     *vsync_RCNT1_mode = 0x100;
@@ -22,7 +21,6 @@ void *startIntrVSync(void)
     return setIntrVSync;
 }
 
-/* trapIntrVSync */
 void trapIntrVSync(void)
 {
     int i;
@@ -34,7 +32,6 @@ void trapIntrVSync(void)
     }
 }
 
-/* setIntrVSync */
 void *setIntrVSync(int ch, void (*func)(void))
 {
     void (*old)(void) = vsync_callbacks[ch];
@@ -44,7 +41,6 @@ void *setIntrVSync(int ch, void (*func)(void))
     return old;
 }
 
-/* memclr */
 void memclr_vsync(int *p, int n)
 {
     int i = n - 1;

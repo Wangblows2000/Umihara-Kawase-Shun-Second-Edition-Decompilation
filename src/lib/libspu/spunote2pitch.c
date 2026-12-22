@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 extern u_short _spu_note_table[]; /* _spu_ntable */
 extern u_short _spu_fine_table[]; /* _spu_ftable */

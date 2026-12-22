@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 /* _SsInitSoundSeq */
 extern long VBLANK_MINUS;   /* VSync rate (_snd_seq_tick_env) */

@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 extern long _spu_env;               /* _spu_env */
 extern volatile u_short _spu_RQ[]; /* _spu_RQ: shadow of SPU regs 0xC4.. */

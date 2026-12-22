@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 /* _SsSetProgramChange */
 void _SsSetProgramChange(short sep_no, short seq_no, u_char prog)

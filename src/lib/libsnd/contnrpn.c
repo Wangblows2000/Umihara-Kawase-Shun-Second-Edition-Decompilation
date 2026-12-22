@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 typedef void (*SsMarkCallbackProc)(short sep_no, short seq_no, short data);
 extern SsMarkCallbackProc _SsMarkCallback[][16]; /* _SsMarkCallback */

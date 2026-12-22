@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 /* _SsGetSeqData; 3 diffs: the original sets v0 = 0 in the slot of a beqz
    to the return, gcc here puts the read_pos store there instead */

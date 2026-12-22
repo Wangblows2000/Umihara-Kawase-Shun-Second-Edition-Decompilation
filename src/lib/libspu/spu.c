@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 /* PsyQ <stdarg.h> */
 typedef char *va_list;

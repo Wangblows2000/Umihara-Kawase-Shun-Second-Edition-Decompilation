@@ -1,23 +1,20 @@
 #include "lib.h"
+#include "libc/libc_int.h"
+#include "psyq/memory.h"
+#include "psyq/strings.h"
 
 /* libc prnt(): the 4.3BSD _doprnt() without floating point, writing through
    putchar(). printf() calls it as prnt(1, fmt, ap). */
 
-typedef char *va_list;
-
-#define __va_rounded_size(TYPE) (((sizeof(TYPE) + sizeof(int) - 1) / sizeof(int)) * sizeof(int))
-#define va_arg(AP, TYPE) (AP += __va_rounded_size(TYPE), *((TYPE *)(AP - __va_rounded_size(TYPE))))
-
-extern char _ctype_tab1[]; /* _ctype_ + 1 */
-
-#define _N 0x04
 #define isdigit(c) (_ctype_tab1[(unsigned char)(c)] & _N)
 #define isascii(c) ((unsigned)(c) <= 0x7f)
 
 /* space for %c and %[diouxX] */
 #define BUF 40
 
-#define PUTC(ch) (void)putchar(ch) /* putchar */
+/* psyq/stdio.h is not included: with the prototype of putchar the argument would
+   be converted to char before the call */
+#define PUTC(ch) (void)putchar(ch)
 
 #define ARG() \
     _ulong = flags & LONGINT ? va_arg(argp, long) : \
@@ -34,7 +31,6 @@ extern char _ctype_tab1[]; /* _ctype_ + 1 */
 #define ZEROPAD 0x20   /* zero (as opposed to blank) pad */
 #define HEXPREFIX 0x40 /* add 0x or 0X prefix */
 
-/* prnt */
 int prnt(fd, fmt0, argp)
     int fd;
     u_char *fmt0;
@@ -176,7 +172,7 @@ rflag:  switch (*++fmt) {
             if (prec >= 0) {
                 /* can't use strlen; can only look for the NUL in the
                    first `prec' characters, and strlen() will go further */
-                char *p, *memchr(); /* memchr */
+                char *p;
 
                 if (p = memchr(t, 0, prec)) {
                     size = p - t;
@@ -185,7 +181,7 @@ rflag:  switch (*++fmt) {
                 } else
                     size = prec;
             } else
-                size = strlen(t); /* strlen */
+                size = strlen(t);
             sign = '\0';
             goto pforw;
         case 'U':

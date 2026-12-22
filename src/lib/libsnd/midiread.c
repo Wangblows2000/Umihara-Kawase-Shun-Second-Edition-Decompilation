@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 long _SsGetSeqData(short sep_no, short seq_no);
 void _SsSndNextSep(short sep_no, short seq_no);

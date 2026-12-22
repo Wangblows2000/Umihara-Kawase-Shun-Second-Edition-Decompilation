@@ -1,21 +1,23 @@
 #include "lib.h"
+#include "psyq/libapi.h"
 
-/* libetc root counters (rcnt) */
+/* libapi counter.c: root counters */
+
+/* registers of a counter, 0x10 bytes */
 typedef struct {
-    u_short count;
+    u_short count;  /* 0x0 */
     u_short pad0;
-    u_short mode;
+    u_short mode;   /* 0x4 */
     u_short pad1;
-    u_short target;
+    u_short target; /* 0x8 */
     u_short pad2;
     u_long pad3;
 } RCNT_REG;
 
-extern volatile RCNT_REG *rcnt_reg; /* _rcnt */
-extern volatile u_long *rcnt_intr_reg;   /* interrupt mask register */
-extern long rcnt_intr_mask[];             /* interrupt mask bits per counter */
+extern volatile RCNT_REG *rcnt_reg;
+extern volatile u_long *rcnt_intr_reg; /* [0] I_STAT, [1] I_MASK */
+extern long rcnt_intr_mask[];          /* interrupt bits by counter */
 
-/* SetRCnt */
 long SetRCnt(u_long spec, u_short target, long mode)
 {
     int i = spec & 0xFFFF;
@@ -27,25 +29,24 @@ long SetRCnt(u_long spec, u_short target, long mode)
     rcnt_reg[i].mode = 0;
     rcnt_reg[i].target = target;
     if (i == 0 || i == 1) {
-        if (mode & 0x10) {
+        if (mode & RCntMdGATE) {
             c = 0x49;
         }
-        if (!(mode & 1)) {
+        if (!(mode & RCntMdSC)) {
             c |= 0x100;
         }
     } else if (i == 2) {
-        if (!(mode & 1)) {
+        if (!(mode & RCntMdSC)) {
             c = 0x248;
         }
     }
-    if (mode & 0x1000) {
+    if (mode & RCntMdINTR) {
         c |= 0x10;
     }
     rcnt_reg[i].mode = c;
     return 1;
 }
 
-/* GetRCnt */
 long GetRCnt(u_long spec)
 {
     int i = spec & 0xFFFF;
@@ -56,7 +57,6 @@ long GetRCnt(u_long spec)
     return rcnt_reg[i].count;
 }
 
-/* StartRCnt */
 long StartRCnt(u_long spec)
 {
     int i = spec & 0xFFFF;
@@ -65,7 +65,6 @@ long StartRCnt(u_long spec)
     return i < 3;
 }
 
-/* StopRCnt */
 long StopRCnt(u_long spec)
 {
     int i = spec & 0xFFFF;
@@ -74,7 +73,6 @@ long StopRCnt(u_long spec)
     return 1;
 }
 
-/* ResetRCnt */
 long ResetRCnt(u_long spec)
 {
     int i = spec & 0xFFFF;

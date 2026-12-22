@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 long _SsVmSetVol(short seq_sep_no, short vab_id, short prog, u_short vol, u_short pan);
 void _SsVmSetProgVol(short vab_id, short prog, u_char data);

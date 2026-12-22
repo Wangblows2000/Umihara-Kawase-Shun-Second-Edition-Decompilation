@@ -1,15 +1,6 @@
 #include "lib.h"
+#include "psyq/libgpu.h"
 
-typedef struct { short x, y, w, h; } RECT;
-typedef struct {
-    RECT disp;
-    RECT screen;
-    u_char isinter;
-    u_char isrgb24;
-    u_char pad0, pad1;
-} DISPENV;
-
-/* SetDefDispEnv */
 DISPENV *SetDefDispEnv(DISPENV *env, int x, int y, int w, int h)
 {
     env->disp.x = x;

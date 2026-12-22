@@ -1,19 +1,10 @@
 #include "lib.h"
+#include "libcd/libcd_int.h"
+#include "psyq/memory.h"
+#include "psyq/stdio.h"
+#include "psyq/strings.h"
 
-/* libcd iso9660.c (CdSearchFile) */
-
-typedef struct {
-    u_char minute;
-    u_char second;
-    u_char sector;
-    u_char track;
-} CdlLOC;
-
-typedef struct {
-    CdlLOC pos;    /* 0x00 */
-    u_long size;   /* 0x04 */
-    char name[16]; /* 0x08 */
-} CdlFILE;
+/* libcd iso9660.c: CdSearchFile */
 
 /* directory (path table) entry */
 typedef struct {
@@ -33,8 +24,6 @@ extern CD_DIR CD_dir[128]; /* directories */
 extern u_char CD_sector_buf[2048]; /* sector buffer */
 extern int CD_cached_dir; /* cached directory */
 extern int CD_media_nopen; /* media change count at the last CD_newmedia */
-extern int CD_nopen; /* media change (shell open) count */
-extern int CD_debug; /* CD_debug */
 
 extern char str_path_level_error[]; /* "%s: path level (%d) error\n" */
 extern char str_dir_not_found[]; /* "%s: dir was not found\n" */
@@ -49,17 +38,6 @@ extern char str_newmedia_PT_error[]; /* "CD_newmedia: Read error (PT:%08x)\n" */
 extern char str_newmedia_searching[]; /* "CD_newmedia: sarching dir..\n" */
 extern char str_newmedia_dir[]; /* "\t%08x,%04x,%04x,%s\n" */
 extern char str_newmedia_found[]; /* "CD_newmedia: %d dir entries found\n" */
-
-extern int printf(char *fmt, ...);             /* printf */
-extern char *strcpy(char *dst, const char *src);      /* inlined: builtins on */
-extern char *strcpy(char *dst, const char *src);      /* builtin */
-extern int strcmp(char *s1, char *s2);         /* strcmp */
-extern int strncmp(char *s1, char *s2, int n);  /* strncmp */
-extern char *memcpy(char *d, char *s, int n);  /* memcpy */
-extern int CdControl(u_char com, u_char *param, u_char *result); /* CdControl */
-extern CdlLOC *CdIntToPos(int i, CdlLOC *p);       /* CdIntToPos */
-extern int CdRead(int sectors, u_long *buf, int mode); /* CdRead */
-extern int CdReadSync(int mode, u_char *result);   /* CdReadSync */
 
 int _cmp(char *s1, char *s2);
 int CD_newmedia(void);
@@ -93,7 +71,6 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libcd/iso9660", str_newmedia_dir);
 
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd/iso9660", str_newmedia_found);
 
-/* CdSearchFile */
 CdlFILE *CdSearchFile(CdlFILE *fp, char *name)
 {
     char tmp[32];
@@ -159,13 +136,11 @@ CdlFILE *CdSearchFile(CdlFILE *fp, char *name)
     return 0;
 }
 
-/* _cmp */
 int _cmp(char *s1, char *s2)
 {
     return strncmp(s1, s2, 12) == 0;
 }
 
-/* CD_newmedia */
 int CD_newmedia(void)
 {
     u_char *buf = CD_sector_buf;
@@ -216,7 +191,6 @@ int CD_newmedia(void)
     return 1;
 }
 
-/* CD_searchdir */
 int CD_searchdir(int dir, char *name)
 {
     int i;
@@ -230,7 +204,6 @@ int CD_searchdir(int dir, char *name)
     return -1;
 }
 
-/* CD_cachefile */
 int CD_cachefile(int dir)
 {
     u_char *cp;
@@ -281,13 +254,12 @@ int CD_cachefile(int dir)
     return 1;
 }
 
-/* cd_read */
 int cd_read(int sectors, int lba, u_long *buf)
 {
     CdlLOC p;
 
     CdIntToPos(lba, &p);
-    CdControl(2, (u_char *)&p, 0);
-    CdRead(sectors, buf, 0x80);
+    CdControl(CdlSetloc, (u_char *)&p, 0);
+    CdRead(sectors, buf, CdlModeSpeed);
     return CdReadSync(0, 0) == 0;
 }

@@ -1,7 +1,7 @@
 #include "lib.h"
+#include "psyq/strings.h"
 
-/* strcpy */
-char *strcpy(char *d, char *s)
+char *strcpy(char *d, const char *s)
 {
     char *r;
 

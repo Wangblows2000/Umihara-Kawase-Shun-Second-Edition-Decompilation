@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 /* _SsVmInit */
 extern short _svm_damper;      /* _svm_rr_add */

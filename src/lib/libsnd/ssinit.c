@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 extern u_short _ss_spu_init[]; /* initial SPU volume/reverb registers */
 extern long _SsMarkCallback[32][16];

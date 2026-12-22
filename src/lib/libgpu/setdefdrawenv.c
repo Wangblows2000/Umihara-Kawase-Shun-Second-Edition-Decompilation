@@ -1,21 +1,7 @@
 #include "lib.h"
+#include "psyq/libgpu.h"
+#include "psyq/libetc.h"
 
-typedef struct { short x, y, w, h; } RECT;
-typedef struct { u_long tag; u_long code[15]; } DR_ENV;
-typedef struct {
-    RECT clip;
-    short ofs[2];
-    RECT tw;
-    u_short tpage;
-    u_char dtd;
-    u_char dfe;
-    u_char isbg;
-    u_char r0, g0, b0;
-    DR_ENV dr_env;
-} DRAWENV;
-extern int GetVideoMode(void); /* GetVideoMode */
-
-/* SetDefDrawEnv */
 DRAWENV *SetDefDrawEnv(DRAWENV *env, int x, int y, int w, int h)
 {
     int mode = GetVideoMode();

@@ -1,7 +1,7 @@
 #include "lib.h"
+#include "psyq/libgpu.h"
 
-/* GetClut */
 u_short GetClut(int x, int y)
 {
-    return (y << 6) | ((x >> 4) & 0x3f);
+    return getClut(x, y);
 }

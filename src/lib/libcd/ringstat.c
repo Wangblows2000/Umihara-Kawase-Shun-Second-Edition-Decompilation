@@ -1,8 +1,7 @@
 #include "lib.h"
+#include "libcd/libcd_int.h"
 
-extern u_long *StRingAddr; /* ring (8 words per sector header) */
-
-/* init_ring_status */
+/* marks n headers of the ring from index start on as free */
 void init_ring_status(int start, u_long n)
 {
     u_long i = 0;
@@ -10,8 +9,8 @@ void init_ring_status(int start, u_long n)
 
     if (n != 0) {
         do {
-            p = StRingAddr + (i + start) * 8;
-            *p = 0;
+            p = (u_long *)&StRingAddr[i + start];
+            *p = StFREE;
         } while (++i < n);
     }
 }

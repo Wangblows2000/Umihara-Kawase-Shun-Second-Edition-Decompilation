@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 void _SsVmSetSeqVol(short seq_sep_no, u_short voll, u_short volr, short mode); /* _SsVmSetSeqVol */
 

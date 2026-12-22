@@ -1,17 +1,14 @@
 #include "lib.h"
+#include "psyq/libapi.h"
+#include "psyq/libetc.h"
 
-/* libetc pad.c: PadInit, PadRead, PadStop */
+/* libetc pad.c: controllers with the BIOS */
 
 extern int PadMode;
-extern u_long PadIdentifier_buf;
+extern u_long PadIdentifier_buf; /* buttons of both ports, 0 = pressed */
 
-extern int ResetCallback(void);                    /* ResetCallback */
-extern int PAD_init(int mode, u_long *buf);   /* PAD_init */
-extern int ChangeClearPad(int val);                 /* ChangeClearPad */
-extern void PAD_dr(void);                   /* PAD_dr */
-extern void StopPAD(void);                   /* StopPAD */
+extern void PAD_dr(void);
 
-/* PadInit */
 void PadInit(int mode)
 {
     PadMode = mode;
@@ -21,14 +18,12 @@ void PadInit(int mode)
     ChangeClearPad(0);
 }
 
-/* PadRead */
 u_long PadRead(int id)
 {
     PAD_dr();
     return ~PadIdentifier_buf;
 }
 
-/* PadStop */
 void PadStop(void)
 {
     StopPAD();

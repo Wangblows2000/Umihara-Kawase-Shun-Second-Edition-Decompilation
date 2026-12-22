@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 extern u_char _svm_vab_used[]; /* _svm_vab_used */
 long _SsVmVSetUp(short vab_id, short prog);

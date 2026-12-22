@@ -1,7 +1,8 @@
 #include "lib.h"
+#include "libc/libc_int.h"
+#include "psyq/strings.h"
 
-/* strncmp */
-int strncmp(char *s1, char *s2, int n)
+int strncmp(const char *s1, const char *s2, int n)
 {
     int r;
 
@@ -22,7 +23,7 @@ int strncmp(char *s1, char *s2, int n)
 
 /* strncpy: matches with the GCC 2.8 combine REG_N_REFS fix (scratch
    gcc-2.7.2.3-gcc28-backports.patch); stock 2.7.2 spills a dead USE pseudo */
-char *strncpy(char *d, char *s, int n)
+char *strncpy(char *d, const char *s, int n)
 {
     char *r;
     int i;
@@ -40,10 +41,6 @@ char *strncpy(char *d, char *s, int n)
     return r;
 }
 
-typedef char *va_list;
-
-extern int prnt(int, char *, va_list); /* prnt */
-
 /* printf: not a stdarg function (_spu_t shows the cc1 varargs prologue,
    which stores a0-a3 before the frame is allocated). The arguments are put in
    their home slots by hand, next to the stacked ones, so prnt can walk them.
@@ -58,5 +55,5 @@ int printf(char *fmt, int a1, int a2, int a3)
     ap[0] = a1;
     ap[1] = a2;
     ap[2] = a3;
-    return prnt(1, fmt, (va_list)ap);
+    return prnt(1, (u_char *)fmt, (va_list)ap);
 }

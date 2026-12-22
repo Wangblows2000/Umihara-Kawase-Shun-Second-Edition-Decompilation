@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 extern SpuReverbAttr _svm_rattr;
 void SpuSetReverbModeParam(SpuReverbAttr *attr);

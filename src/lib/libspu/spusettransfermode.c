@@ -1,4 +1,4 @@
-#include "snd_int.h"
+#include "libsnd/libsnd_int.h"
 
 extern long _spu_trans_mode; /* _spu_trans_mode */
 extern long _spu_transMode; /* _spu_transMode */

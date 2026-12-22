@@ -7,12 +7,14 @@ import re
 import subprocess
 import sys
 
+import buildcfg
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BLK = re.compile(r"#ifdef NON_MATCHING\n(.*?)#else\n(.*?)#endif\n", re.S)
 
 
 def try_file(path):
-    tu = os.path.splitext(os.path.basename(path))[0]
+    tu = buildcfg.tu_name(path)
     promoted = 0
     while True:
         src = open(path).read()
@@ -23,9 +25,8 @@ def try_file(path):
             if not funcs:
                 continue
             cand = src[:m.start()] + cbody + src[m.end():]
-            tmpdir = os.path.join(ROOT, "scratch", "promote", "lib" if "/lib/" in os.path.abspath(path) else "")
-            os.makedirs(tmpdir, exist_ok=True)
-            tmp = os.path.join(tmpdir, tu + ".c")
+            tmp = os.path.join(ROOT, "build", "promote", tu + ".c")
+            os.makedirs(os.path.dirname(tmp), exist_ok=True)
             open(tmp, "w").write(cand)
             ok = True
             for f in funcs:

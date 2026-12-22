@@ -15,14 +15,9 @@ PYTHON     := python3
 AS_FLAGS   := -EL -march=r3000 -mtune=r3000 -no-pad-sections -O1 -G0 -Iinclude
 LD_FLAGS   := -EL --no-check-sections -nostdlib -T $(LD_SCRIPT) -T undefined_syms_auto.txt -T undefined_funcs_auto.txt -Map $(BUILD)/$(BASENAME).map
 
-ifneq ($(wildcard libs.txt),)
 # hand-written objects that are not part of a C file (libs.txt kind s)
-LIB_S      := $(patsubst %,src/lib/asm/%.s,$(shell awk '$$2 == "s" {print $$1}' libs.txt))
-else
-LIB_S      := asm/lib/text.s
-endif
-# asm/lib/rodata.s exists only before `tools/libsplit.py rodata`
-S_FILES    := asm/header.s $(LIB_S) $(wildcard asm/lib/rodata.s) asm/data/57864.data.s
+LIB_S      := $(patsubst %,src/lib/%.s,$(shell awk '$$2 == "s" {print $$1}' libs.txt))
+S_FILES    := asm/header.s $(LIB_S) asm/data/57864.data.s
 C_FILES    := $(shell find src -name '*.c')
 O_FILES    := $(patsubst %.s,$(BUILD)/%.o,$(S_FILES)) $(patsubst %.c,$(BUILD)/%.o,$(C_FILES))
 

@@ -6,6 +6,8 @@ import re
 import subprocess
 import sys
 
+import buildcfg
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 src_path, func = sys.argv[1], sys.argv[2]
 src = open(src_path).read()
@@ -16,8 +18,7 @@ for m in BLK.finditer(src):
         break
 else:
     sys.exit("no NON_MATCHING block for " + func)
-d = os.path.join(ROOT, "build", "nmdiff", func, "lib" if "/lib/" in os.path.abspath(src_path) else "")
-os.makedirs(d, exist_ok=True)
-tmp = os.path.join(d, os.path.basename(src_path))
+tmp = os.path.join(ROOT, "build", "nmdiff", func, (buildcfg.tu_name(src_path) or func) + ".c")
+os.makedirs(os.path.dirname(tmp), exist_ok=True)
 open(tmp, "w").write(cand)
 sys.exit(subprocess.call([sys.executable, os.path.join(ROOT, "tools", "fdiff.py"), func, tmp] + sys.argv[3:], cwd=ROOT))

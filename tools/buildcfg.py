@@ -27,9 +27,24 @@ if os.environ.get("LIBPROFILE") == "fill":
 MASPSX_FILL = os.environ.get("LIBPROFILE") == "fill"
 
 
+def tu_name(src):
+    """Name of a source file in ref/tu_layout.txt: path below src/ (src/lib/ for
+    the libraries) without `.c`. Copies elsewhere are found by the end of their path."""
+    path = os.path.splitext(os.path.abspath(src))[0]
+    names = [l.split()[0] for l in open(os.path.join(ROOT, "ref", "tu_layout.txt")) if l.strip()]
+    hits = [n for n in names if path.endswith("/" + n)]
+    if not hits:
+        hits = [n for n in names if os.path.basename(n) == os.path.basename(path)]
+    return hits[0] if len(hits) == 1 else None
+
+
+def is_lib(src):
+    return "/lib/" in os.path.abspath(src).replace(ROOT, "") or (tu_name(src) or "").startswith("lib")
+
+
 def profile(src):
     """(cc1, cc1 flags, as flags) for a source file."""
-    if os.sep + "lib" + os.sep in os.path.abspath(src).replace(ROOT, ""):
+    if is_lib(src):
         # LIBXFLAGS="libcd:-fno-strength-reduce,libspu:..." (experiments)
         extra = ""
         base = os.path.basename(src)

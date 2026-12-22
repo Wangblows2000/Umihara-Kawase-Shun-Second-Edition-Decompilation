@@ -19,9 +19,9 @@ nm = subprocess.run(["mips-linux-gnu-nm", elf], capture_output=True, text=True, 
 nonm = {l.split()[2][:-len(".NON_MATCHING")] for l in nm.splitlines()
         if l.split()[-1].endswith(".NON_MATCHING")}
 hand = set()
-for f in glob.glob(os.path.join(ROOT, "src", "lib", "asm", "*.s")):
+for f in glob.glob(os.path.join(ROOT, "src", "lib", "**", "*.s"), recursive=True):
     hand |= set(re.findall(r"^(?:glabel|dlabel) (\w+)", open(f).read(), re.M))
-for f in glob.glob(os.path.join(ROOT, "src", "lib", "*.c")):
+for f in glob.glob(os.path.join(ROOT, "src", "lib", "**", "*.c"), recursive=True):
     hand |= set(re.findall(r"^BIOS_CALL\((\w+)", open(f).read(), re.M))
 rows = []
 for line in open(os.path.join(ROOT, "funcs.txt")):

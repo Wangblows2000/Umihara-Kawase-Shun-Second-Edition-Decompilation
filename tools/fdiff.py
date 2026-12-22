@@ -40,8 +40,9 @@ def load_funcs():
 
 def syms_script(path):
     """All known symbols as PROVIDE()s so the candidate links in place."""
-    if os.path.exists(path) and os.path.getmtime(path) >= os.path.getmtime(
-            os.path.join(ROOT, "ref", "syms.txt")):
+    tables = ["ref/syms.txt", "funcs.txt", "undefined_syms_auto.txt", "undefined_funcs_auto.txt"]
+    if os.path.exists(path) and os.path.getmtime(path) >= max(
+            os.path.getmtime(os.path.join(ROOT, f)) for f in tables):
         return
     lines = []
     for f in ("undefined_syms_auto.txt", "undefined_funcs_auto.txt", "symbol_addrs.txt"):
@@ -51,7 +52,9 @@ def syms_script(path):
         for line in open(p):
             m = re.match(r"\s*(\w+)\s*=\s*(0x[0-9A-Fa-f]+)", line)
             if m:
-                lines.append(f"PROVIDE({m.group(1)} = {m.group(2)});")
+                # data/bss: see the ref/syms.txt part below
+                hard = int(m.group(2), 16) >= 0x80067164 and f == "undefined_syms_auto.txt"
+                lines.append(f"{m.group(1)} = {m.group(2)};" if hard else f"PROVIDE({m.group(1)} = {m.group(2)});")
     for n, (v, s) in load_funcs().items():
         lines.append(f"PROVIDE({n} = 0x{v:08X});")
     ref_elf = os.path.join(ROOT, "ref", "syms.txt")
@@ -65,7 +68,9 @@ def syms_script(path):
                     lines.append(f"{p[2]} = 0x{p[0]};")
                 else:
                     lines.append(f"PROVIDE({p[2]} = 0x{p[0]});")
-    open(path, "w").write("\n".join(lines) + "\n")
+    tmp = f"{path}.{os.getpid()}"  # several fdiffs may run at once
+    open(tmp, "w").write("\n".join(lines) + "\n")
+    os.replace(tmp, path)
 
 
 def dis(words, vram):
@@ -106,7 +111,7 @@ def main():
     syms_script(script)
     ld = os.path.join(tmp, "link.ld")
     text_at, ro_at = vram, a.rodata if a.rodata else 0x90000000
-    tu = os.path.splitext(os.path.basename(a.src))[0]
+    tu = buildcfg.tu_name(a.src)
     lay = os.path.join(ROOT, "ref", "tu_layout.txt")
     if os.path.exists(lay):
         for line in open(lay):

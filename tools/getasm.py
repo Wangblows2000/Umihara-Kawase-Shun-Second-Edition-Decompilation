@@ -9,7 +9,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def get(func, path=None):
-    paths = [path] if path else [os.path.join(ROOT, "asm", "1D4C.s")]
+    paths = [path] if path else [os.path.join(ROOT, "ref", "text_full.s")]
     for p in paths:
         out, on = [], False
         for line in open(p):

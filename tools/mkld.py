@@ -7,27 +7,17 @@ tus = [l.split()[0] for l in open(os.path.join(ROOT, "tus.txt")) if l.strip()]
 
 objs_c = [f"build/src/{t}.o" for t in tus]
 
-# PsyQ library objects in link order (libs.txt: name c|s); before the split
-# the libraries are one asm file.
-LIBS = os.path.join(ROOT, "libs.txt")
-if os.path.exists(LIBS):
-    lib_objs = [f"build/src/lib/{n}.o" if k == "c" else f"build/src/lib/asm/{n}.o"
-                for n, k in (l.split() for l in open(LIBS) if l.strip())]
-else:
-    lib_objs = ["build/asm/lib/text.o"]
+# PsyQ library objects in link order (libs.txt: name c|s)
+lib_objs = [f"build/src/lib/{l.split()[0]}.o"
+            for l in open(os.path.join(ROOT, "libs.txt")) if l.strip()]
 lib_text = "\n".join(f"        {o}(.text);" for o in lib_objs)
-# Library rodata: one asm file until tools/libsplit.py rodata gives every
-# object its own .rodata (in link order, like the game TUs).
-if os.path.exists(os.path.join(ROOT, "asm", "lib", "rodata.s")) or not os.path.exists(LIBS):
-    lib_rodata = "        build/asm/lib/rodata.o(.rodata);"
-else:
-    lib_rodata = "\n".join(f"        {o}(.rodata);" for o in lib_objs)
+lib_rodata = "\n".join(f"        {o}(.rodata);" for o in lib_objs)
 
 
-# code_80042CDC, code_80047488 and code_8004AC74 are most likely one original
-# TU: ASPSX aligned the first jump table of code_8004AC74 to 8 bytes from the
-# TU start at 0x80010944 (.align 3), which leaves one zero word at 0x80010990.
-RODATA_PAD = {"build/src/code_80042CDC.o": 4}
+# menu/practice_draw to menu/menu_draw are most likely one original TU: ASPSX
+# aligned the first jump table of menu/menu_draw to 8 bytes from the TU start
+# at 0x80010944 (.align 3), which leaves one zero word at 0x80010990.
+RODATA_PAD = {"build/src/menu/menu_windows.o": 4}
 
 
 def sec(name, objs):

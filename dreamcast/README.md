@@ -98,6 +98,28 @@ Results, all in Flycast:
 - The same is true for 53 stages played with recorded inputs of 550 to 1030 frames each, one after the other without a
   restart (47400 frames).
 - Title, menus, practice, replay list, pause, game over, name entry, exit pictures, staff roll and both movies were compared
-  by picture, music and sound by spectrum and level. A replay was saved on a VMU, loaded after a restart and played.
-- **Not tested on a real Dreamcast.** Emulators do not model the caches, the bus, the speed of the PVR and the
-  drive exactly.
+  by picture, music and sound by spectrum, level and tempo. A replay was saved on a VMU, loaded after a restart and played.
+- 25 minutes of play with random buttons (`mkfuzz.py`) with several game overs and restarts: no crash.
+- Every frame of the demos takes exactly one vertical blank.
+- Read errors of the drive, put in by a changed emulator, are repeated without a visible effect.
+- An emulator with caches, address errors and noise in the memory at the start gave the same results for the demos
+  (commit 9427d5e).
+
+Load, measured in Flycast with `PROFILE=1`:
+
+- Game and renderer together take about 2 ms of the 16.7 ms of a frame on average. The first frame of a stage takes
+  longer, because all its textures are converted (11 ms in stage 0).
+- Video memory for textures is full after some stages. Then the texture that was not used for the longest time makes room;
+  in all 53 stages together this happened about 90 times.
+
+**Not tested on a real Dreamcast.** Emulators do not model the bus, the speed of the PVR and the drive exactly. The
+frame with the most work for the PVR is the staff roll (about 14 ms by calculation). Also untested are discs burned from
+`umihara.cdi` and real VMUs.
+
+## Differences from the original
+
+- The picture index of the ranking can be one too high in the original, which then hangs; here picture 0 is shown.
+- The original counts the blocks of a replay too low in the list for saving; here it shows the blocks of the VMU.
+- The free blocks of the memory card have three digits, because a VMU has 200.
+- Stages load much faster in the emulator. On a console that depends on the drive.
+- Triangle, a second jump button, has no button of its own.

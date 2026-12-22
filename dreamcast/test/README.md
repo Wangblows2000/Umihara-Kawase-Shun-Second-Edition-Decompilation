@@ -113,6 +113,10 @@ or use `--loose`, which leaves out about 260 values of that kind (the line and t
 demo mode, about 900 game frames each. Left out are the entries without a real stage (10, 16, 17, 26, 57-63).
 `--stages 0-3 --frames 300` for less.
 
+### Long test
+
+`./mkfuzz.py 1500 > scripts/fuzz.txt` writes a script of 25 minutes with random buttons for the Dreamcast.
+
 ## References of the PS1 original: `build/dc/ref`
 
 Made by `./make_ref.sh [DIR]` (about 90 s).

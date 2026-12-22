@@ -44,6 +44,14 @@ bss. `main` is at `0x8001172C`, the entry point is the PsyQ `__SN_ENTRY_POINT` a
   (`asm/data`), because it is game data; its variables are declared in the
   headers.
 
+## Dreamcast port
+
+- `make -C dreamcast` builds a bootable disc image from the same source ([dreamcast/README.md](dreamcast/README.md)).
+  All game functions are used; graphics, sound, movies, disc, controller, timing and memory card have native code.
+- In the emulator, the variables of the game are equal to those of the PlayStation version in every frame of the four
+  demos and of 53 stages with recorded inputs.
+- Not tested on a real console.
+
 ## Known limits
 
 - Some details of the source have no effect at run time and can only be

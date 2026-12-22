@@ -120,7 +120,8 @@ int PlayerIsCrushed(int unused, BoxBody *player) {
     return CollideMove16x32(&copy) & HIT_STUCK;
 }
 
-/* Moves a piston for one frame: it waits at both ends and turns round there. Returns the pixels moved. */
+/* Moves a piston for one frame: it waits at both ends and turns round there. The pause
+   counts only in the frames in which it would move by a pixel. Returns the pixels moved. */
 short PistonStep(Piston *piston) {
     short moved = 0;
     short oldPos;

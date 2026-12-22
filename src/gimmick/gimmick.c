@@ -293,7 +293,7 @@ void LoadLiftAdd(short tileX, short tileY, short surface) {
 }
 
 /* Adds a shaft to a piston. The tiles to the right of the first marker have the speed (0-0x80, in 1/128 pixel),
-   the start delay and the pauses at the two ends; 0 = keep the value. */
+   the start delay and the pauses at the two ends (units: Piston.pauseTimer); 0 = keep the value. */
 void PistonAdd(short tileX, short tileY, short surface) {
     u_char *params;
     short speed;

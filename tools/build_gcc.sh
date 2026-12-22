@@ -19,7 +19,7 @@ build() {
     VER=$1 SRCVER=$2 MD5=$3
     mkdir -p "$WORK"
     cd "$WORK"
-    [ -f gcc-$SRCVER.tar.gz ] || curl -fLO https://ftp.gnu.org/gnu/gcc/gcc-$SRCVER.tar.gz
+    [ -f gcc-$SRCVER.tar.gz ] || curl -fL --retry 5 --retry-all-errors -O https://ftp.gnu.org/gnu/gcc/gcc-$SRCVER.tar.gz
     if [ -n "$DBG" ]; then
         # separate tree, so the stock build's sources are left alone
         mkdir -p dbg && cp gcc-$SRCVER.tar.gz dbg/ && cd dbg

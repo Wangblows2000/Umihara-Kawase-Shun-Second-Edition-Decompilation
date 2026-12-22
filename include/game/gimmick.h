@@ -56,7 +56,7 @@ typedef struct {
     short speedAccum; /* 0x04 fraction of speed */
     short pos;        /* 0x06 extension in pixels, 0 to stroke - 1 */
     short stroke;     /* 0x08 longest shaft in pixels */
-    short pauseTimer; /* 0x0A frames left to wait; first value = start delay */
+    short pauseTimer; /* 0x0A left to wait, in steps of a pixel at `speed`; first value = start delay */
     short pauseRetracted; /* 0x0C wait at pos 0 */
     short pauseExtended;  /* 0x0E wait at the other end */
     short spriteIndex; /* 0x10 cap */

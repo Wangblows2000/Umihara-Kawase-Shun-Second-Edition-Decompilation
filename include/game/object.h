@@ -15,7 +15,7 @@ typedef struct Object {
     short flags;       /* 0x00 OBJ_* */
 #define OBJ_FACING_LEFT 0x0001
 #define OBJ_ON_GROUND 0x0002
-#define OBJ_NO_UPDATE 0x0080   /* the update callback is skipped */
+#define OBJ_NO_UPDATE 0x0080   /* the update callback is skipped; never set */
 #define OBJ_SLOPE_MASK 0x0F00  /* HIT_SLOPE_* of the floor */
 #define OBJ_NO_HOOK 0x1000     /* the lure does not hook it */
 #define OBJ_NO_TOUCH 0x2000    /* no contact with the player */

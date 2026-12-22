@@ -268,7 +268,7 @@ void *MapBuildFrontTiles(short x, short y, MapCell *cells, void *buffer) {
         rows++;
         cellY += MAP_FRONT_CELL_SIZE;
     } while (rows < SCREEN_HEIGHT / MAP_FRONT_CELL_SIZE + 1);
-    if (mode == 0) { /* no cell visible: the chain needs a second packet */
+    if (mode == 0) { /* no cell visible: the chain still gets two packets */
         ADD_DRAW_MODE(0);
     }
     *(DR_MODE *)buffer = gMapDrawModes[mode];
@@ -334,7 +334,7 @@ void *MapBuildBackTiles(short x, short y, MapCell *cells, void *buffer) {
         rows++;
         cellY += MAP_BACK_CELL_SIZE;
     } while (rows < SCREEN_HEIGHT / MAP_BACK_CELL_SIZE + 1);
-    if (mode == 0) { /* no cell visible: the chain needs a second packet */
+    if (mode == 0) { /* no cell visible: the chain still gets two packets */
         ADD_DRAW_MODE(0);
     }
     *(DR_MODE *)buffer = gMapDrawModes[mode];

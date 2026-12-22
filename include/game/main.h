@@ -24,7 +24,7 @@ extern OTBUF gOrderingTables[]; /* [2] one for each frame buffer */
 extern DRAWENV gDrawEnvs[2];
 extern DISPENV gDispEnvs[2];
 
-extern short gDisplayBufferIndex; /* pair of gDrawEnvs and gDispEnvs in use, 0 or 1 */
+extern short gDisplayBufferIndex; /* buffer being drawn, 0 or 1; the next swap shows it */
 extern short gDrawBufferIndex;    /* ordering table and packet buffers being built, 0 or 1 */
 extern short gFlipEnabled;        /* set while waiting for VSync: the handler may swap the buffers and draw */
 

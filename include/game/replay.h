@@ -5,7 +5,7 @@
 
 #include "psyq/types.h"
 
-/* Header of a replay, 8 bytes; pairs (pad state, number of frames) of halfwords follow */
+/* Header of a replay, 8 bytes; pairs (pad state, number of frames - 1) of halfwords follow */
 typedef struct {
     u_short next;   /* 0x0 index of the next record in gReplayRing, REPLAY_LAST = none; 0 in a file */
 #define REPLAY_LAST 0xFFFF
@@ -69,7 +69,7 @@ extern u_short gReplayRepeatCount; /* playback: frames left of the current pair 
 #define REPLAY_INFO_LENGTH 1
 #define REPLAY_INFO_RESULT 2
 #define REPLAY_INFO_BLOCKS 3
-extern short gReplayInfo;       /* stage, -1 = no replay */
+extern short gReplayInfo;       /* stage, -1 = separator between two games */
 extern short gReplayInfoLength; /* in halfwords */
 extern short gReplayInfoResult; /* REPLAY_RESULT_* */
 extern short gReplayInfoBlocks; /* size in blocks of the memory card */

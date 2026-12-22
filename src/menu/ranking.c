@@ -305,8 +305,9 @@ void RankingUpdateDuringMovie(void) {
     }
 }
 
-/* Left and right choose a character, square enters it, cross deletes the last one. When the name is full only
-   NAME_ENTRY_DELETE and NAME_ENTRY_END can be chosen. */
+/* Left and right choose a character, square or circle enters it, cross or triangle deletes the last one; on
+   NAME_ENTRY_END each of them ends the entry. When the name is full only NAME_ENTRY_DELETE and NAME_ENTRY_END can
+   be chosen. */
 void NameEntryInput(short pressed) {
     if (pressed & PAD_LEFT) {
         SoundPlaySe(SE_CURSOR);

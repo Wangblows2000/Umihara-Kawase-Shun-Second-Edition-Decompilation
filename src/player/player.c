@@ -527,6 +527,7 @@ void PlayerUpdate(Player *o) {
                         o->y |= 0xFF;
                         /* 0x4000 is never set */
                         o->flags = (o->flags & (PLAYER_ACTIVE | 0x4000 | PLAYER_FACING_LEFT)) | PLAYER_ON_LADDER;
+                        /* ends at once, because tile is an open ladder tile here: n stays 0 */
                         n = 0;
                         while (gMapShapes[tile] != 0 || gMapAttrs[tile] == MAP_MARK_DOOR) {
                             tile -= gMapWidth;
@@ -1129,7 +1130,8 @@ void PlayerUpdate(Player *o) {
         }
         o->flags |= PLAYER_ON_GROUND;
         if (o->crouchTimer) {
-            /* the line pulls up a crouching player: hops */
+            /* the line pulls up a crouching player: he resists with a downward speed of 0x77, which falls to 0x48
+               as the pull adds up */
             if (o->ropePullY >= 0) {
                 o->crouchPull = 0;
             } else {

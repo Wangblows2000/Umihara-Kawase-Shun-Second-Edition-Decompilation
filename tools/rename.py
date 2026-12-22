@@ -98,7 +98,7 @@ def main(argv):
         if new != text[p]:
             open(p, "w", encoding="utf-8", errors="surrogateescape").write(new)
             changed += 1
-    # hand-written and unmatched functions keep one .s file each
+    # the files in src/lib/asm have the name of their function
     for p in glob.glob("src/lib/asm/*.s"):
         base = os.path.splitext(os.path.basename(p))[0]
         if base in ren:

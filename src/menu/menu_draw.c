@@ -421,7 +421,7 @@ void MenuBeginFrame(void) {
 
 /* Sets up the screen for the replay menu and loads a background picture (0-4). */
 void ReplayMenuInitScreen(short picture) {
-    int *file; /* offsets of the pictures from the second word on */
+    int *file; /* starts with the offsets of the pictures; the first one is not for this menu */
     DRAWENV *env0;
     DRAWENV *env1;
 

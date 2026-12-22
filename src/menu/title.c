@@ -149,7 +149,7 @@ void TitleDraw(void) {
     gTitleDrawModeCount++;
 }
 
-/* The background moves down by 8 pixels in every frame; two sprites, because the picture is 256 lines high. */
+/* The background moves up by 8 pixels in every frame; two sprites, because the picture is 256 lines high. */
 void TitleDrawBackground(void) {
     gTitleScrollY = (gTitleScrollY + 8) & 0xFF;
     SpriteInit(&gTitleSprites[gDrawBufferIndex][gTitleSpriteCount], 0, 0, 0, (u_char)gTitleScrollY,

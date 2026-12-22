@@ -50,7 +50,7 @@ typedef struct Player {
 #define PLAYER_ON_GROUND 0x0002     /* while dying: lies on the floor */
 #define PLAYER_WALKING 0x0004       /* walk input or speed on the ground */
 #define PLAYER_AT_LADDER_TOP 0x0010 /* may step off sideways */
-#define PLAYER_LADDER_ODD 0x0020    /* parity of the ladder length, never read */
+#define PLAYER_LADDER_ODD 0x0020    /* meant as parity of the ladder length; never set or read */
 #define PLAYER_PUSH_RIGHT 0x0040    /* = HIT_CEILING_SLOPE_RIGHT: a ceiling slope pushes to the right */
 #define PLAYER_PUSH_LEFT 0x0080     /* = HIT_CEILING_SLOPE_LEFT */
 #define PLAYER_SLOPE_MASK 0x0F00    /* HIT_SLOPE_* of the floor */
@@ -85,8 +85,9 @@ typedef struct Player {
     short loadedBodyFrame; /* 0x024 frame that is in VRAM, -1 = none */
     short loadedArmFrame;  /* 0x026 */
     short animTimer;       /* 0x028 walk phase (0-0x7FF) on the ground, frames in the air otherwise */
-    short crouchTimer;     /* 0x02A 0 = upright; counts up to 4 while DOWN is held, larger after a landing or stun */
-    short crouchPull;      /* 0x02C upward pull of the line collected while crouching, turned into a hop */
+    short crouchTimer;     /* 0x02A 0 = upright; counts up to 4 while DOWN is held, else down;
+                              set to 6 or 8 after a ladder, ledge or stun */
+    short crouchPull;      /* 0x02C upward pull of the line collected while crouching (down to -0x1800) */
     short walkDelay;       /* 0x02E frames left in which UP or DOWN blocks walking, 8 while standing */
     short ledgeTimer;      /* 0x030 progress of the ledge climb (0-0x2F); else frames until the next grab */
     short pad32;
@@ -100,7 +101,7 @@ typedef struct Player {
     short deathMode;       /* 0x052 DEATH_MODE_* */
 #define DEATH_MODE_FALL_OVER 0
 #define DEATH_MODE_CRUSHED 1
-#define DEATH_MODE_AT_ONCE 2       /* only ends the stage */
+#define DEATH_MODE_AT_ONCE 2       /* only ends the stage; never set */
 #define DEATH_MODE_FLUTTER 0xFF    /* second part of the first two: flies away in a zigzag */
     short deathAnimTimer;  /* 0x054 */
     short deathAnimStep;   /* 0x056 step in kDeathBodyFrames */
@@ -116,7 +117,8 @@ typedef struct Player {
 #define PLAYER_HIT_DAZE 0
 #define PLAYER_HIT_PANIC 1             /* thrown over, runs in panic */
 #define PLAYER_HIT_FROM_LEFT 0x8000    /* only in the argument of PlayerKnockOut: pushes to the right */
-    short slopeSlideBoost; /* 0x066 grows while running on a steep slope: stronger slide back */
+    short slopeSlideBoost; /* 0x066 set to 0x80 by running on a steep slope: slides faster;
+                              falls while LEFT or RIGHT is held */
     short tumbleDirection; /* 0x068 fast flight: quarter of the direction 1-4, 0 = none */
     short depthOffset;     /* 0x06A depth while going through a door, 0 to -5 */
     /* the line */

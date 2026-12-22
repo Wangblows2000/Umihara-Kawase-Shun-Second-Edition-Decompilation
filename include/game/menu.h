@@ -47,7 +47,7 @@ int MenuRunMode(short mode, void (*drawBackground)(void));
 #define MENU_ENTRY_RETURN 1 /* the window gMenuReturnWindow, which lies over it, slides out */
 #define MENU_ENTRY_STAY 2   /* it is already open */
 
-/* entry: MENU_ENTRY_*. Result: 0 = "back", -1 = cancel, else the row or item */
+/* entry: MENU_ENTRY_*. Result: 0 = "back" ("end" of the name entry), -1 = cancel, else the row or item */
 short MenuSelectMainItem(short entry, short mode);
 short MenuSelectCardFile(short entry);
 short MenuSelectBufferReplay(short entry);
@@ -120,7 +120,7 @@ void MenuBuildNameEntry(short hiddenRows, u_short *dst); /* menu_dialogs.c */
 
 /* CLUTs */
 #define MENU_CLUT_TEXT 1  /* also the frames of the windows */
-#define MENU_CLUT_ALERT 2 /* frames of the boxes for failures, formatting and deleting */
+#define MENU_CLUT_ALERT 2 /* frames of the questions before formatting and deleting and of some failures */
 #define MENU_CLUT_BOX 5   /* frames of the other boxes, numbers, cursors of the name entry */
 
 /* ---- Building the maps ----
@@ -253,8 +253,8 @@ extern TILE gMenuShadowTiles[]; /* [2] */
 /* ---- List of the replays in memory (menu_messages.c) ---- */
 
 short ReplayListGetRow(short row); /* stage index or: */
-#define REPLAY_LIST_LOST (-1)  /* replay that cannot be used */
-#define REPLAY_LIST_EMPTY (-2) /* behind the last replay */
+#define REPLAY_LIST_SEPARATOR (-1) /* between the replays of two games */
+#define REPLAY_LIST_EMPTY (-2)     /* behind the last replay */
 #define REPLAY_LIST_BACK (-3)
 short *ReplayListGetInfo(short row);
 short ReplayListCountValid(void);
@@ -406,7 +406,7 @@ extern u_short kTextBufferFld[]; /* "FLD" */
 extern u_short kTextBufferCount[]; /* "fairu suu" (number of files) */
 extern u_short kTextBufferBack[]; /* "modoru" (back) */
 extern u_short kTextBufferEmptyRow[]; /* Dashes for a row without a replay */
-extern u_short kTextBufferLostRow[]; /* Dashes in another colour for a replay that cannot be used */
+extern u_short kTextBufferSeparatorRow[]; /* Dashes in another colour: separator between two games */
 extern u_short kTextNameTitle[]; /* "NAME" */
 
 /* ---- Texts of the boxes: rows of 8-bit characters ---- */

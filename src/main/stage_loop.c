@@ -842,8 +842,8 @@ void FrameSwap(void) {
     FrameStart();
 }
 
-/* Stops the program after an error that cannot be repaired: the odd write raises
-   an address exception, else the loop never ends. */
+/* Stops the program after an error that cannot be repaired: the write to an
+   address without memory raises an exception, else the loop never ends. */
 void FatalError(void) {
     *(short *)-2 = 0;
     for (;;) {

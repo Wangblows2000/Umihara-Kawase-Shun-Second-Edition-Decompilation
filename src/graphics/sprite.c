@@ -46,7 +46,8 @@ static inline void ObjectAddPopulation(Object *obj) {
 }
 
 /* Loads the sprite sets of all object types that the stage needs: those already marked, the ones that every stage
-   uses, their splashes and the types that appear again and again. Then counts the enemies that are there. */
+   uses, their splashes and the types that appear again and again. Then adds up the weights of the enemies that are
+   there in gEnemyLoad. */
 void ObjectLoadGraphics(void) {
     short cache[0x100];
     short i, j, k;

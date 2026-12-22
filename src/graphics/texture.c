@@ -177,11 +177,11 @@ short VramFitBottomEdge(RECT *corner) {
 }
 
 /* Reserves a free area for w x h pixels (mode: depth) and returns it. Candidates for the lower right corner are the
-   corner of the whole area and those beside and below the reserved ones, tried from right to left. Stops the game
-   when there is no room. */
+   corner of the whole area and those above and to the left of the reserved ones, tried from right to left. Stops the
+   game when there is no room. */
 RECT *VramAlloc(short w, short h, short mode) {
     Vec2s corners[2 * VRAM_RECT_MAX + 1];
-    short below[2 * VRAM_RECT_MAX + 1]; /* 1 = corner below an area: may move up, else to the left */
+    short moveUp[2 * VRAM_RECT_MAX + 1]; /* 1 = to the left of an area: may move up, else may move left */
     short count;
     short x, y;
     short i, j, k;
@@ -192,7 +192,7 @@ RECT *VramAlloc(short w, short h, short mode) {
     corners[0].x = VRAM_ALLOC_RIGHT;
     corners[0].y = VRAM_ALLOC_BOTTOM;
     gVramSearchHeight = h;
-    below[0] = 0;
+    moveUp[0] = 0;
     gVramSearchWidth = (w + (1 << shift) - 1) >> shift;
     count = 1;
     x = y = 0;
@@ -210,12 +210,12 @@ RECT *VramAlloc(short w, short h, short mode) {
             }
             for (k = count; k > j; k--) {
                 corners[k] = corners[k - 1];
-                below[k] = below[k - 1];
+                moveUp[k] = moveUp[k - 1];
             }
             count++;
             corners[j].x = x;
             corners[j].y = y;
-            below[j] = 0;
+            moveUp[j] = 0;
         }
         y = gVramRects[i].y + gVramRects[i].h;
         x = gVramRects[i].x;
@@ -230,16 +230,16 @@ RECT *VramAlloc(short w, short h, short mode) {
             }
             for (k = count; k > j; k--) {
                 corners[k] = corners[k - 1];
-                below[k] = below[k - 1];
+                moveUp[k] = moveUp[k - 1];
             }
             count++;
             corners[j].x = x;
             corners[j].y = y;
-            below[j] = 1;
+            moveUp[j] = 1;
         }
     }
     for (i = 0; i < count; i++) {
-        if (below[i] == 0) {
+        if (moveUp[i] == 0) {
             x = VramFitRightEdge((RECT *)&corners[i]);
             if (x != 0) {
                 y = corners[i].y;

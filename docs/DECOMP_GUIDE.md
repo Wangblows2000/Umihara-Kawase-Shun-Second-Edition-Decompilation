@@ -37,12 +37,13 @@ into `tools/gcc-2.8.1/cc1` and `tools/gcc-2.7.2/cc1`. The preprocessor is the `c
 
 The game compiler is the plain GNU release. GCC 2.8.0, `-fno-schedule-insns`,
 `-fno-rerun-cse-after-loop`, `-fno-strength-reduce` and changed allocation or scheduling priorities
-either change nothing or break functions. What the flags are worth in this program:
+either change nothing or break functions. What the flags are worth in this program (number of the
+530 functions whose own code changes):
 
-- without `-msoft-float` about two fifths of the game functions differ (loop.c hoists differently);
-- without `-msplit-addresses` almost three quarters differ;
-- with `-G0` about four fifths differ;
-- with GNU as `-O2` about three in ten differ: it fills delay slots that the original leaves empty;
+- without `-msoft-float` 85 differ (loop.c hoists differently);
+- without `-msplit-addresses` 289 differ;
+- with `-G0` 337 differ;
+- with GNU as `-O2` 70 differ: it fills delay slots that the original leaves empty;
 - `-mgpopt` and `-fno-builtin` make no difference.
 
 `tools/maspsx.py` rewrites the compiler output so that GNU as emits what ASPSX, the PsyQ assembler,
@@ -101,7 +102,8 @@ memory of its own: the linker takes the address from the data file or from
 `undefined_syms_auto.txt`.
 
 After a change to the split of the source files: edit `tus.txt` or `libs.txt`, run `make`, then
-`python3 tools/layout.py`, which reads the linker map and writes `ref/tu_layout.txt`.
+`python3 tools/layout.py`, which reads the linked program and writes `ref/tu_layout.txt` and
+`ref/syms.txt`.
 
 `tools/bootstrap.sh` does everything for a fresh clone. `tools/verify_clone.sh [COMMIT]` clones the
 repository into `build/vclone` and builds that commit with only the executable and the compilers of
@@ -126,8 +128,9 @@ compares the bytes of the function and of the `.rodata` of the file. The result 
 - `RODATA DIFF` means that a jump table, string or constant of the file differs.
 - `note: ... linked at ...` means that an earlier function of the file has the wrong size. A single
   differing `jal` or `j` target often has the same cause.
-- For experiments copy the file elsewhere and keep its name. `libapi/pad.c` and `libetc/pad.c` also
-  need the name of their directory.
+- For experiments copy the file elsewhere and keep its name. Where two files have the same name
+  (`pad.c` in libapi and libetc, `sys.c` in libgpu and libcd) the copy also needs the name of the
+  directory.
 
 ```sh
 mkdir -p build/try && cp src/gimmick/water.c build/try/
@@ -146,9 +149,9 @@ python3 tools/report.py                               # all game files, writes r
 python3 tools/firstdiff.py 5                          # after a failed make: the first 5 that differ
 ```
 
-`checkc.py` finds functions by name. It lists `set_alarm` and `get_alarm` as different, because
-`src/lib/libcd/bios.c` has static inline functions with the names of two functions of libgpu. This
-is no error. `make` has the last word.
+`checkc.py` finds functions by name and skips `static inline` functions. For everything it counts
+944 functions, one less than `make progress`: `callback` in `src/lib/libcd/bios.c` is
+`static inline`. `make` has the last word.
 
 ### Reading
 
@@ -336,8 +339,7 @@ Index first or base first:
   column first, `(&N[i][j])->f` and `(N[i] + j)->f` the row. Try them per field.
 - `(&a[i][j])->f` adds the field offset last, in the displacement of the load. `a[i][j].f` may add
   it to the base first (`addiu` of base + K, then `addu`).
-- `(T *)(i * 5 + (int)buf)` puts the index first. `gimmick.c` and the movie players need such
-  forms.
+- `(T *)(i * 5 + (int)buf)` puts the index first (`MAP_ATTR_PTR` in `gimmick.c`).
 - `(CD_dir + dir - 1)->pos` becomes `dir * 44 + (base - 44)`, `CD_dir[dir - 1].pos` multiplies
   `dir - 1`.
 - `e = &table[i]; e->clut` computes the shifted index before the `lui; addiu` of the table;
@@ -469,8 +471,8 @@ Delay slots (reorg.c):
 
 - `for` and `while` copy the exit test in front of the loop, except when a declaration (block note)
   or another statement stands between the start of the body and the test.
-  `do { if (c) { body } else break; } while (d);` keeps the test at the top (`WaterDraw`). For a
-  `for (;;)` with a `break`, a real local declared in the body stops the rotation (`MenuRunMode`).
+  `do { if (c) { body } else break; } while (d);` keeps the test at the top. For a
+  `for (;;)` with a `break`, a real local declared in the body stops the rotation.
 - `while (1) { ...; if (done) { clean up; return r; } }` lets the exit code share an address that
   loop.c moved out. With the `return` behind the loop the address is built again (`CdReadSync`).
 - The place of the exit test decides the layout: `for (;; r++) { if (r >= 8) return 0; ... }` moves
@@ -506,8 +508,7 @@ Invariants (loop.c): a value is moved out if `threshold * savings * life >= insn
   `AddPrim(&ot[gDrawBufferIndex], p)` in the inner one (`LiftDrawFrontWall`). The base must be the
   variable; `ot = &gOtLiftFront[i]` does not work.
 - An expression that is written at each use can be moved out as a value of its own and spilled as a
-  word (`p->y0 = bottom + dh` in `WaterDraw`).
-
+  word (`poly->y0 = bottom + topOffset` in `WaterDraw`).
 - Computing into the locals first and then storing them, `l = l * l / K; r = r * r / K;`, against
   storing the expressions decides which constants move out of the loop (`_SsVmSetSeqVol`).
 
@@ -569,8 +570,8 @@ Values that cse shares by itself:
 
 - Do not cache -1, a global or the address of a table row in a local: cse does it, and the local
   gets other references (`PracticeMoveSelection`).
-- Two saved registers that look like pointer variables, `qx = &dx[k]`, can be the shared addresses
-  of `dx[k]` written plainly in two copies of the code (`RopeProbeLure`).
+- Two saved registers that look like pointer variables, `p = &stepX[quarter]`, can be the shared
+  addresses of `stepX[quarter]` written plainly in two copies of the code (`RopeProbeLure`).
 
 Conflicts and preferences:
 

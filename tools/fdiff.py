@@ -5,7 +5,7 @@ Function-level matcher (asm-differ style).
   fdiff.py FUNC SRC.c [-q] [--cc1 PATH] [--flags "..."] [--rodata ADDR] [--keep]
 
 SRC.c may be a copy outside src/ if it keeps the file name, and the name of its
-directory where two files have the same name (libapi/pad.c, libetc/pad.c).
+directory where two files have the same name (pad.c, sys.c).
 Compiles SRC.c through cpp | cc1 | maspsx | gas, links the object with
 every known symbol placed at its original address and FUNC at its original
 vram, then compares the bytes with the original executable and prints a
@@ -155,7 +155,6 @@ def main():
         print(f"note: {a.func} linked at {cand_addr:08X}, original {vram:08X} "
               f"(earlier code in {a.src} changed size)")
     start = cand_addr - text_at
-    vram_c = cand_addr
     # candidate size: up to next function symbol in .text or end
     addrs = sorted(int(l.split()[0], 16) for l in nm.splitlines()
                    if len(l.split()) >= 3 and l.split()[-2] in ("T", "t"))

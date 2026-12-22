@@ -1220,7 +1220,7 @@
 8006b968 T kTextBufferCount
 8006b980 T kTextBufferBack
 8006b998 T kTextBufferEmptyRow
-8006b9a4 T kTextBufferLostRow
+8006b9a4 T kTextBufferSeparatorRow
 8006b9b0 T kTextNameTitle
 8006b9bc T kDialogSaveConfirm
 8006b9f4 T kDialogRenameConfirm

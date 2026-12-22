@@ -276,7 +276,7 @@ short *ReplayListGetInfo(short row) {
     return ReplayGetInfo(row - 1);
 }
 
-/* Number of replays that can be used. */
+/* Number of replays without the separators between two games. */
 short ReplayListCountValid(void) {
     short count = ReplayGetCount();
     short i;
@@ -285,7 +285,7 @@ short ReplayListCountValid(void) {
     i = 0;
     valid = 0;
     for (; i != count; i++) {
-        if (*ReplayGetInfo(i) != REPLAY_LIST_LOST) {
+        if (*ReplayGetInfo(i) != REPLAY_LIST_SEPARATOR) {
             valid++;
         }
     }

@@ -6,7 +6,8 @@
 #include "game/player.h"
 
 /* Result of the box moves (CollideMove..., MapMoveBox4, ObjectMoveBox...,
-   ObjectDef.move). The upper 16 bits are the attribute of the floor tile. */
+   ObjectDef.move). The upper 16 bits are the attribute of the floor tile, for the
+   4x4 box also that of a ceiling. */
 #define HIT_FLOOR_ATTR(hit) (((hit) >> 16) & 0xFF)
 #define HIT_FLOOR 0x8000
 #define HIT_CEILING 0x4000
@@ -60,8 +61,9 @@ int ObjectMoveBox4(Object *obj);
 /* ---- Tables of the tile shapes 0-31 (8x8 pixels) ---- */
 extern u_char kTileColumnMasks[][8]; /* [32] of each column: bit n = pixel row n is solid */
 extern u_char kTileRowMasks[][8];    /* [32] of each row: bit n = pixel column n is solid */
-extern short kTileSolidTop[][8];     /* [32] of each column: first solid row, 8 = empty */
-extern short kTileSolidBottom[][8];  /* [32] of each column: row after the last solid one, 0 = empty */
+extern short kTileSolidTop[][8];     /* [32] of each column: first solid row, 8 = empty; steep ceilings: all 0 */
+extern short kTileSolidBottom[][8];  /* [32] of each column: row after the last solid one, 0 = empty;
+                                        steep floors: all 0 */
 extern u_char kTileTopRows[];        /* [32] first solid row, 0 when the shape reaches the upper edge */
 extern u_char kTileBottomRows[];     /* [32] last solid row, bit 7 when the shape reaches the lower edge */
 extern u_char kTileShapeAbove[];     /* [32] shape that continues it past the upper map edge, 0 or 8 */

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Print the splat asm block for one function (for m2c / reading).
-   getasm.py FUNC [asmfile] [--rodata]"""
+"""Print the splat asm block for one function.
+   getasm.py FUNC [asmfile]"""
 import os
 import re
 import sys

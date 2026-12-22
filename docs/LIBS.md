@@ -42,7 +42,7 @@ What the executable itself says:
 | `$Id: bios.c,v 1.86 1997/03/28 07:42:42 makoto Exp yos $` | `libcd/bios` |
 | `$Id: intr.c,v 1.75 1997/02/07 09:00:36 makoto Exp $` | `libetc/intr` |
 | `Library Programs (c) 1993-1997 Sony Computer Entertainment Inc., All Rights Reserved.` | data section |
-| `Ps`, then the words 0 and 0x0045 | `libapi/96_init`, behind `_96_init` |
+| `Ps`, then the halfwords 0, 0 and 0x0045 | `libapi/96_init`, behind `_96_init` |
 
 The newest date is 1998-01-12, so the SDK is from 1998 or later. The tag in `_96_init` is the mark
 that PsyQ libraries carry. If its last number is the release, as it seems, the libraries are from
@@ -59,19 +59,19 @@ that fills delay slots itself:
     maspsx  -G0
     as      -O2 -G0
 
-How each part shows (number of the 415 C functions that match with another setting):
+How each part shows (the numbers are C functions, of 415, whose own code stays the same or changes):
 
-- *GCC 2.8.1* with the same flags matches less than a third. It schedules prologue and epilogue
+- *GCC 2.8.1* with the same flags matches 167. It schedules prologue and epilogue
   differently and lays out `if`/`else` in another way (`SetSemiTrans`, `ResetCallback`,
   `SsVabOpenHeadSticky`).
-- *GNU as `-O1`*, as for the game, matches 162. The compiler leaves the final `jr $ra` and some
+- *GNU as `-O1`*, as for the game, matches 190. The compiler leaves the final `jr $ra` and some
   other branches to the assembler, and ASPSX moved the instruction before them into the slot, even
   the second half of `lui $at; sw %lo(X)($at)` (`SpuSetTransferMode`). GNU as does this with `-O2`.
-- *`-msoft-float`*, which the game needs, breaks about 50. In `CdControl` for instance the constant
+- *`-msoft-float`*, which the game needs, breaks 26. In `CdControl` for instance the constant
   -1 is kept in `$fp` through the loop, which happens only without the flag.
-- *`-fno-builtin`* breaks `CD_cachefile`, `CD_newmedia` and `_card_format`: `strcpy` of a literal
-  was expanded in place.
-- *`-O3`* breaks 11 functions, because small functions are inlined.
+- *`-fno-builtin`* breaks `CD_cachefile` and `_card_format`: `strcpy` of a literal and `memcpy`
+  were expanded in place.
+- *`-O3`* breaks 7 functions, because small functions are inlined.
 - *`-G0`*: no C function of the libraries uses `$gp`. Only the start-up code, `setjmp` and
   `longjmp` touch it.
 
@@ -92,34 +92,34 @@ single files, `LIBXFLAGS="bios.c:-fno-strength-reduce"`), read by `tools/buildcf
 ## 3. Compiler patches
 
 The compiler of the SDK was not the GNU release of 2.7.2.3. With the unpatched release the code of
-110 of the 415 functions is different. The 20 patches in `tools/patches/` remove all of these
+113 of the 415 functions is different. The 20 patches in `tools/patches/` remove all of these
 differences. `tools/build_gcc.sh` applies them.
 
 Every patch but one is code that GCC 2.8.1 has, moved back to 2.7.2.3 (`loop-givbenefit` is a
 narrower version). That is the argument for them: they are no inventions to get a match, but
 changes that are known to have been made to this compiler at about that time, and each one was
 needed for functions whose source is plain. No single patch can be left out. The table shows how
-many functions get different code without it; the total is larger than 110 because functions need
+many functions get different code without it; the total is larger than 113 because functions need
 several.
 
 | patch (`gcc-2.7.2.3-*.patch`) | file | what it changes | functions |
 |---|---|---|---|
-| `cse-addrcost` | cse.c | `find_best_addr` replaces an address only if the new one is cheaper. Without it `base + off` turns back into `sym + off`, and `lui; addiu base; lw off(base)` cannot appear | 50 |
-| `combine-refcount` | combine.c | `try_combine` clears the reference count of a register that it made superfluous. Removes empty frames of 8 to 16 bytes | 26 |
-| `cse-notregcost` | cse.c | a truncating `subreg` of a register costs as much as the register. Without it `short` and `char` parameters get a second register | 22 |
-| `reorg-deadregs` | reorg.c | `find_dead_or_set_registers`: more is known about dead registers at a branch target, so slots can be filled from there | 21 |
-| `combine-nonzero` | combine.c | known zero bits are recorded for registers with several assignments too, so separate `lh` and `lhu` survive | 19 |
+| `cse-addrcost` | cse.c | `find_best_addr` replaces an address only if the new one is cheaper. Without it `base + off` turns back into `sym + off`, and `lui; addiu base; lw off(base)` cannot appear | 51 |
+| `combine-refcount` | combine.c | `try_combine` clears the reference count of a register that it made superfluous. Removes empty frames of 8 to 16 bytes | 27 |
+| `cse-notregcost` | cse.c | a truncating `subreg` of a register costs as much as the register. Without it `short` and `char` parameters get a second register | 25 |
+| `reorg-deadregs` | reorg.c | `find_dead_or_set_registers`: more is known about dead registers at a branch target, so slots can be filled from there | 23 |
+| `combine-nonzero` | combine.c | known zero bits are recorded for registers with several assignments too, so separate `lh` and `lhu` survive | 21 |
 | `reorg-ujump` | reorg.c | the slot of an unconditional jump may be filled from its target | 11 |
-| `expr-postinc` | expr.c | the increment of a value in memory keeps a copy of the old value | 9 |
+| `expr-postinc` | expr.c | the increment of a value in memory keeps a copy of the old value | 11 |
 | `jump-gotoset` | jump.c | `if (c) { x = a; goto l; } x = b;` becomes `x = a; if (c) goto l; x = b;` | 8 |
-| `extendmem` | optabs.c, expr.c | a sign or zero extension may read memory directly; keeps a second load that cse would drop (`SetGraphDebug`) | 7 |
+| `extendmem` | optabs.c, expr.c | a sign or zero extension may read memory directly; keeps a second load that cse would drop (`SetGraphDebug`) | 11 |
 | `combine-extraction` | combine.c | `make_extraction` may refuse; keeps `(short_x & 0xFF00) >> 8` as `andi; sra` | 4 |
 | `loop-givbenefit` | loop.c | benefit of combined induction variables, so that `result[i] = *reg` in a loop stays indexed. Restricted to variables that can be replaced; the plain code of 2.8.1 breaks `_SpuIsInAllocateArea_` | 4 |
-| `jump-storeflag` | jump.c | `x = a; if (c) x = b;` with a zero becomes a flag calculation only if the other constant is a power of two | 3 |
+| `jump-storeflag` | jump.c | `x = a; if (c) x = b;` with a zero becomes a flag calculation only if the other constant is a power of two | 4 |
 | `reload-slotalign` | reload1.c | a spilled word takes a slot of 4 bytes, not of 8 | 3 |
 | `lreg-equivmove` | local-alloc.c | a value that is set once and used once is loaded at its use, for instance a stack argument (`getintr`, `dma_execute`) | 2 |
 | `mips-calladdr` | mips.md, mips.c, mips.h | the address of a call is an operand of its own, so a function pointer goes to `$v0` (`checkRECT`, `PutDispEnv`) | 2 |
-| `combine-splitdest` | combine.c | `find_split_point` splits the address of a store too (`_SsVmDoAllocate`) | 1 |
+| `combine-splitdest` | combine.c | `find_split_point` splits the address of a store too (`_SsVmDoAllocate`, `_SsVmKeyOnNow`) | 2 |
 | `fixup-singleset` | function.c | a test that could never be true in 2.7.2.3 for variables moved to the stack (`printf`) | 1 |
 | `global-prune` | global.c | `prune_preferences` checks conflicts in both directions (`_SsSndTempo`) | 1 |
 | `mips-blockmove` | mips.c | block moves keep the mark that the memory is part of a struct (`StCdInterrupt`) | 1 |
@@ -136,6 +136,9 @@ so keep a copy of the old `cc1`):
 GCC_WORK=/tmp/gccwork sh tools/build_gcc.sh 2.7.2
 LIB_CC1=tools/gcc-2.7.2/cc1 python3 tools/checkc.py src/lib/*/*.c
 ```
+
+`checkc.py` lists more functions than the table: it also counts those that only moved, because an
+earlier function of the file changed its size.
 
 ## 4. Assembly functions
 
@@ -179,10 +182,11 @@ Each is one line in the C file of its object, `BIOS_CALL(OpenEvent, BIOS_B0, 0x0
 
 ## 5. Object boundaries and names
 
-*Boundaries.* The text of each object is padded to 16 bytes, and the text of the libraries begins
-at an address that ends in 4. So an object starts after padding, at an address ending in 4. An
-object that fills its last 16 bytes leaves no padding, and then two objects of the SDK look like
-Some files therefore hold functions of more than one object or library:
+*Boundaries.* The text of each object is padded to 16 bytes, and the first object after the
+start-up code begins at an address that ends in 4. So every object starts at an address ending in
+4, mostly after padding. An object that fills its last 16 bytes leaves no padding, and then two
+objects of the SDK look like one. Some files therefore hold functions of more than one object or
+library:
 
 - `libspu/spunote2pitch` ends with `SsSeqCalledTbyT` and `_SsSndCrescendo` of libsnd.
 - `libspu/spusetreverbattr` ends with `SsUtSetReverbDepth` of libsnd.
@@ -402,8 +406,9 @@ and the DMA channels.
 
 The `cont*` objects handle control changes of a sequence, the `nrpnvab*` objects the NRPN
 attributes of a tone, `midi*` the other events, `snd*` the state of a sequence in each tick. The
-`vm_*` objects are the voice manager. `nrpnvab12` to `nrpnvab14` contain a bug of the library: the
-envelope of the tone is written back from a variable that was not or only partly set.
+`vm_*` objects are the voice manager. `nrpnvab10` and `nrpnvab12` to `nrpnvab14` contain a bug of
+the library: the envelope of the tone is written back from a variable that was not or only partly
+set.
 
 | object | functions |
 |---|---|

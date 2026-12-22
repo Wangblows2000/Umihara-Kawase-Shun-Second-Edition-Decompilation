@@ -48,7 +48,7 @@ short RankingCompareResult(short fieldA, short fieldB, RankingTime timeA, Rankin
 extern short gRankingOwnIndex;  /* row of the own result, -1 = none */
 extern short gRankingOwnField;  /* its field number */
 extern short gRankingColorPhase; /* 0-4, colors of the own row */
-extern short gRankingPlaces[];  /* [RANKING_SIZE] place shown in each row; the same for equal results */
+extern short gRankingPlaces[];  /* [RANKING_SIZE] place shown in each row; the same for equal times */
 
 /* packets: one array for each frame buffer */
 #define RANKING_SPRITE_MAX 0x100

@@ -926,6 +926,7 @@ void SquidSwarmUpdate(Object *o) {
     }
     if (gEnemyLoad == 0) {
         if (wave >= SQUID_WAVE_INDEPENDENT) {
+            /* the score of the swarm is 0 in gObjectDefs; its pullBonus of 2916 may be meant for it */
             PlayerAddScore(&gPlayer, o->def->score);
             gBossDefeated++;
             ObjectVanish(o);

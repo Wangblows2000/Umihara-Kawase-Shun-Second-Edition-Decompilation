@@ -644,7 +644,8 @@ void MenuBuildPracticeMain(short hiddenRows, u_short *dst) {
 }
 
 /* Lets the player choose a file on the memory card; the row CARD_LIST_DISPLAY switches between field number and
-   size. Shows a message when the card is inserted or removed; the first pass always counts as a change.
+   size. When the card is inserted or removed, a message tells what is wrong with it (none for a card that is
+   ready); the first pass always counts as a change.
    Result: row (CARD_LIST_*) or -1. */
 short MenuSelectCardFile(short entry) {
     short present;
@@ -831,7 +832,7 @@ short MenuSelectBufferReplay(short entry) {
         MenuDraw();
         shown = ReplayListGetRow(gBufferListCursor + gBufferListScroll);
         chosen = ReplayListGetRow(gBufferListCursor + gBufferListScroll);
-        if (((gPadPressed & PAD_CONFIRM) != 0) & (shown != REPLAY_LIST_LOST) & (chosen != REPLAY_LIST_EMPTY)) {
+        if (((gPadPressed & PAD_CONFIRM) != 0) & (shown != REPLAY_LIST_SEPARATOR) & (chosen != REPLAY_LIST_EMPTY)) {
             SoundPlaySe(SE_CONFIRM);
             return gBufferListCursor + gBufferListScroll;
         }
@@ -881,8 +882,8 @@ void MenuBuildBufferList(short hiddenRows, u_short *dst) {
         case REPLAY_LIST_EMPTY:
             MenuPutString(kTextBufferEmptyRow, cells);
             break;
-        case REPLAY_LIST_LOST:
-            MenuPutString(kTextBufferLostRow, cells);
+        case REPLAY_LIST_SEPARATOR:
+            MenuPutString(kTextBufferSeparatorRow, cells);
             break;
         default:
             info = ReplayListGetInfo(gBufferListScroll + i);

@@ -42,9 +42,9 @@ extern short gStageIndex; /* current stage, index of gStageDefs */
 
 /* state of the stage loop */
 extern short gStageFlags;
-#define STAGE_FLAG_FROZEN 0x0001  /* start scroll or pause: the player does not take input */
+#define STAGE_FLAG_FROZEN 0x0001  /* start scroll or pause: the arm of the player does not follow the line */
 #define STAGE_FLAG_QUIT 0x0080    /* left through the pause menu */
-#define STAGE_FLAG_LESSON 0x0100  /* lesson replay: no HUD, no score; START, PAD_CONFIRM or PAD_CANCEL ends it */
+#define STAGE_FLAG_LESSON 0x0100  /* lesson replay: no HUD, score, background, water; START, confirm, cancel end it */
 #define STAGE_FLAG_ENDING 0x0200  /* exit to the ending taken: no pause */
 #define STAGE_FLAG_CLOCK_STOPPED 0x0400
 #define STAGE_FLAG_PRACTICE 0x0800

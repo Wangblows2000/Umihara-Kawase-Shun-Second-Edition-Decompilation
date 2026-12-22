@@ -1,10 +1,10 @@
 #include "snd_int.h"
 
-extern long D_8007E804;      /* _spu_keystat */
-extern volatile long D_8007E82C;      /* _spu_RQvoice */
-extern volatile long D_8007E830;      /* _spu_RQmask */
-extern long D_8007E864;      /* _spu_env */
-extern volatile u_short D_800BB7B8[]; /* _spu_RQ */
+extern long _spu_keystat;      /* _spu_keystat */
+extern volatile long _spu_RQvoice;      /* _spu_RQvoice */
+extern volatile long _spu_RQmask;      /* _spu_RQmask */
+extern long _spu_env;      /* _spu_env */
+extern volatile u_short _spu_RQ[]; /* _spu_RQ */
 
 /* SpuSetKey */
 void SpuSetKey(long on_off, u_long voice_bit)
@@ -15,39 +15,39 @@ void SpuSetKey(long on_off, u_long voice_bit)
     hi = voice_bit >> 16;
     switch (on_off) {
     case 1:
-        if (D_8007E864 & 1) {
-            D_800BB7B8[0] = voice_bit;
-            D_800BB7B8[1] = hi;
-            D_8007E830 |= 1;
-            D_8007E82C |= voice_bit;
-            if (D_800BB7B8[2] & voice_bit) {
-                D_800BB7B8[2] &= ~voice_bit;
+        if (_spu_env & 1) {
+            _spu_RQ[0] = voice_bit;
+            _spu_RQ[1] = hi;
+            _spu_RQmask |= 1;
+            _spu_RQvoice |= voice_bit;
+            if (_spu_RQ[2] & voice_bit) {
+                _spu_RQ[2] &= ~voice_bit;
             }
-            if (D_800BB7B8[3] & hi) {
-                D_800BB7B8[3] &= ~hi;
+            if (_spu_RQ[3] & hi) {
+                _spu_RQ[3] &= ~hi;
             }
         } else {
-            D_8007E798->key_on[0] = voice_bit;
-            D_8007E798->key_on[1] = hi;
-            D_8007E804 |= voice_bit;
+            _spu_RXX->key_on[0] = voice_bit;
+            _spu_RXX->key_on[1] = hi;
+            _spu_keystat |= voice_bit;
         }
         break;
     case 0:
-        if (D_8007E864 & 1) {
-            D_800BB7B8[2] = voice_bit;
-            D_800BB7B8[3] = hi;
-            D_8007E830 |= 1;
-            D_8007E82C &= ~voice_bit;
-            if (D_800BB7B8[0] & voice_bit) {
-                D_800BB7B8[0] &= ~voice_bit;
+        if (_spu_env & 1) {
+            _spu_RQ[2] = voice_bit;
+            _spu_RQ[3] = hi;
+            _spu_RQmask |= 1;
+            _spu_RQvoice &= ~voice_bit;
+            if (_spu_RQ[0] & voice_bit) {
+                _spu_RQ[0] &= ~voice_bit;
             }
-            if (D_800BB7B8[1] & hi) {
-                D_800BB7B8[1] &= ~hi;
+            if (_spu_RQ[1] & hi) {
+                _spu_RQ[1] &= ~hi;
             }
         } else {
-            D_8007E798->key_off[0] = voice_bit;
-            D_8007E798->key_off[1] = hi;
-            D_8007E804 &= ~voice_bit;
+            _spu_RXX->key_off[0] = voice_bit;
+            _spu_RXX->key_off[1] = hi;
+            _spu_keystat &= ~voice_bit;
         }
         break;
     }

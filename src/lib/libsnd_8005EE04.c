@@ -1,7 +1,7 @@
 #include "snd_int.h"
 
-void func_800630A4(void);
-void func_800630B4(void);
+void _SsVmDamperOff(void);
+void _SsVmDamperOn(void);
 
 /* _SsContDamper */
 void _SsContDamper(sep_no, seq_no, data)
@@ -9,12 +9,12 @@ short sep_no;
 short seq_no;
 u_char data;
 {
-    SEQ_STRUCT *score = &D_800BB870[sep_no][seq_no];
+    SEQ_STRUCT *score = &_ss_score[sep_no][seq_no];
 
     if (data < 0x40) {
-        func_800630A4();
+        _SsVmDamperOff();
     } else {
-        func_800630B4();
+        _SsVmDamperOn();
     }
-    score->delta_value = func_8005DB84(sep_no, seq_no);
+    score->delta_value = _SsReadDeltaValue(sep_no, seq_no);
 }

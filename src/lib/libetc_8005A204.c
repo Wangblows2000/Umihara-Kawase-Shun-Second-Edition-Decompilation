@@ -2,8 +2,8 @@
 
 /* libetc pad.c: PadInit, PadRead, PadStop */
 
-extern int D_800BB7B0;
-extern u_long D_800BB7A0;
+extern int PadMode;
+extern u_long PadIdentifier_buf;
 
 extern int ResetCallback(void);                    /* ResetCallback */
 extern int PAD_init(int mode, u_long *buf);   /* PAD_init */
@@ -14,10 +14,10 @@ extern void StopPAD(void);                   /* StopPAD */
 /* PadInit */
 void PadInit(int mode)
 {
-    D_800BB7B0 = mode;
-    D_800BB7A0 = -1;
+    PadMode = mode;
+    PadIdentifier_buf = -1;
     ResetCallback();
-    PAD_init(0x20000001, &D_800BB7A0);
+    PAD_init(0x20000001, &PadIdentifier_buf);
     ChangeClearPad(0);
 }
 
@@ -25,7 +25,7 @@ void PadInit(int mode)
 u_long PadRead(int id)
 {
     PAD_dr();
-    return ~D_800BB7A0;
+    return ~PadIdentifier_buf;
 }
 
 /* PadStop */

@@ -99,6 +99,9 @@ def run_splat():
     cfg = cfg.replace("asm_path: asm", "asm_path: build/splat/asm")
     cfg = cfg.replace("  platform: psx", "  platform: psx\n  generate_asm_macros_files: False")
     cfg = cfg.replace("ld_script_path: slps_025.49.ld", "ld_script_path: build/splat/splat.ld")
+    # splat must not read symbol_addrs.txt: names() applies it afterwards
+    open(os.path.join(tmp, "no_symbols.txt"), "w").close()
+    cfg = cfg.replace("  basename:", "  symbol_addrs_path: build/splat/no_symbols.txt\n  basename:")
     cfg = re.sub(r"(undefined_\w+_auto_path): ", r"\1: build/splat/", cfg)
     cfgp = os.path.join(tmp, "cfg.yaml")
     open(cfgp, "w").write(cfg)

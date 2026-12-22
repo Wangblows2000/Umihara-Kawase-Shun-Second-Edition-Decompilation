@@ -1,26 +1,26 @@
 #include "snd_int.h"
 
-extern long D_8007E7CC; /* _spu_inTransfer */
+extern long _spu_inTransfer; /* _spu_inTransfer */
 
 /* _spu_setInTransfer */
 void _spu_setInTransfer(long mode)
 {
     if (mode == 1) {
-        D_8007E7CC = 0;
+        _spu_inTransfer = 0;
     } else {
-        D_8007E7CC = 1;
+        _spu_inTransfer = 1;
     }
 }
 
-extern long D_8007E7CC; /* _spu_inTransfer */
+extern long _spu_inTransfer; /* _spu_inTransfer */
 
 /* _spu_getInTransfer */
 long _spu_getInTransfer(void)
 {
-    return D_8007E7CC != 1;
+    return _spu_inTransfer != 1;
 }
 
-extern char D_800BC934; /* spuVmMaxVoice */
+extern char spuVmMaxVoice; /* spuVmMaxVoice */
 
 typedef struct {
     u_char tones;
@@ -39,21 +39,21 @@ typedef struct {
     u_short ps; /* 0x12 */
 } VabHdr;
 
-extern ProgAtr *D_800BC924; /* _svm_pg */
-extern VabHdr *D_800BC92C;  /* _svm_vh */
-long func_80066884(short vab_id, short prog);                  /* _SsVmVSetUp */
-u_char func_80066214(u_char *tones, u_char *vags);             /* _SsVmSelectToneAndVag */
-u_char func_80064504();                                        /* _SsVmAlloc */
-void func_80064774(void);                                      /* _SsVmDoAllocate */
-void func_80064B24(u_char voice);                              /* vmNoiseOn */
-u_short func_80064944(void);                                   /* note2pitch */
-void func_800651E4(u_char voice, u_short pitch);               /* vmPSetUp */
-long func_80064270(short seq_sep_no, short vab_id, short prog, u_short note); /* _SsVmKeyOff */
+extern ProgAtr *_svm_pg; /* _svm_pg */
+extern VabHdr *_svm_vh;  /* _svm_vh */
+long _SsVmVSetUp(short vab_id, short prog);                  /* _SsVmVSetUp */
+u_char _SsVmSelectToneAndVag(u_char *tones, u_char *vags);             /* _SsVmSelectToneAndVag */
+u_char _SsVmAlloc();                                        /* _SsVmAlloc */
+void _SsVmDoAllocate(void);                                      /* _SsVmDoAllocate */
+void vmNoiseOn(u_char voice);                              /* vmNoiseOn */
+u_short note2pitch(void);                                   /* note2pitch */
+void _SsVmKeyOnNow(u_char voice, u_short pitch);               /* vmPSetUp */
+long _SsVmKeyOff(short seq_sep_no, short vab_id, short prog, u_short note); /* _SsVmKeyOff */
 
 /* _SsVmKeyOn */
-long func_80063D54(short seq_sep_no, short vab_id, short prog, u_short note, u_short vol, u_short pan)
+long _SsVmKeyOn(short seq_sep_no, short vab_id, short prog, u_short note, u_short vol, u_short pan)
 {
-    SEQ_STRUCT *score = &D_800BB870[seq_sep_no & 0xFF][(seq_sep_no & 0xFF00) >> 8];
+    SEQ_STRUCT *score = &_ss_score[seq_sep_no & 0xFF][(seq_sep_no & 0xFF00) >> 8];
     u_char vags[128];
     u_char tones[128];
     u_char n;
@@ -61,66 +61,66 @@ long func_80063D54(short seq_sep_no, short vab_id, short prog, u_short note, u_s
     short voice;
     long mask = 0;
 
-    if (func_80066884(vab_id, prog) != 0) {
+    if (_SsVmVSetUp(vab_id, prog) != 0) {
         return -1;
     }
-    D_800BC940.seq_sep_no = seq_sep_no;
-    D_800BC940.unk2 = note;
-    D_800BC940.fine = 0;
+    _svm_cur.seq_sep_no = seq_sep_no;
+    _svm_cur.unk2 = note;
+    _svm_cur.fine = 0;
     if (seq_sep_no == 0x21) {
-        D_800BC940.vol = vol;
+        _svm_cur.vol = vol;
     } else {
-        D_800BC940.vol = vol * (short)score->vol[score->channel] / 127;
+        _svm_cur.vol = vol * (short)score->vol[score->channel] / 127;
     }
-    D_800BC940.pan = pan;
-    D_800BC940.mvol = D_800BC924[prog].mvol;
-    D_800BC940.mpan = D_800BC924[prog].mpan;
-    D_800BC940.unk0 = D_800BC924[prog].tones;
-    if (D_800BC940.prog >= D_800BC92C->ps) {
+    _svm_cur.pan = pan;
+    _svm_cur.mvol = _svm_pg[prog].mvol;
+    _svm_cur.mpan = _svm_pg[prog].mpan;
+    _svm_cur.unk0 = _svm_pg[prog].tones;
+    if (_svm_cur.prog >= _svm_vh->ps) {
         return -1;
     }
     if (vol == 0) {
-        mask = func_80064270(seq_sep_no, vab_id, prog, note);
+        mask = _SsVmKeyOff(seq_sep_no, vab_id, prog, note);
     } else {
-        n = func_80066214(tones, vags);
+        n = _SsVmSelectToneAndVag(tones, vags);
         for (i = 0; i < n; i++) {
             u_short idx;
 
-            D_800BC940.vag = vags[i];
-            D_800BC940.tone = tones[i];
-            idx = (char)D_800BC940.tone + D_800BC940.prog * 16;
-            D_800BC940.prior = D_800BC930[idx].prior;
-            D_800BC940.vag_vol = D_800BC930[idx].vol;
-            D_800BC940.vag_pan = D_800BC930[idx].pan;
-            D_800BC940.unk10 = D_800BC930[idx].center;
-            D_800BC940.unk11 = D_800BC930[idx].shift;
-            D_800BC940.mode = D_800BC930[idx].mode;
-            voice = func_80064504(0);
-            D_800BC940.voice = voice;
-            if (voice < D_800BC934) {
-                D_800BC110[voice].unk1D = 1;
-                D_800BC110[D_800BC940.voice].unk2 = 0;
-                D_800BC110[D_800BC940.voice].seq_sep_no = seq_sep_no;
-                D_800BC110[D_800BC940.voice].vab_id = D_800BC940.vab_id;
-                D_800BC110[D_800BC940.voice].prog = D_800BC940.prog;
-                D_800BC110[D_800BC940.voice].pg = prog;
+            _svm_cur.vag = vags[i];
+            _svm_cur.tone = tones[i];
+            idx = (char)_svm_cur.tone + _svm_cur.prog * 16;
+            _svm_cur.prior = _svm_tn[idx].prior;
+            _svm_cur.vag_vol = _svm_tn[idx].vol;
+            _svm_cur.vag_pan = _svm_tn[idx].pan;
+            _svm_cur.unk10 = _svm_tn[idx].center;
+            _svm_cur.unk11 = _svm_tn[idx].shift;
+            _svm_cur.mode = _svm_tn[idx].mode;
+            voice = _SsVmAlloc(0);
+            _svm_cur.voice = voice;
+            if (voice < spuVmMaxVoice) {
+                _svm_voice[voice].unk1D = 1;
+                _svm_voice[_svm_cur.voice].unk2 = 0;
+                _svm_voice[_svm_cur.voice].seq_sep_no = seq_sep_no;
+                _svm_voice[_svm_cur.voice].vab_id = _svm_cur.vab_id;
+                _svm_voice[_svm_cur.voice].prog = _svm_cur.prog;
+                _svm_voice[_svm_cur.voice].pg = prog;
                 if (seq_sep_no != 0x21) {
-                    D_800BC110[D_800BC940.voice].vol = vol;
-                    D_800BC110[D_800BC940.voice].channel = score->channel;
+                    _svm_voice[_svm_cur.voice].vol = vol;
+                    _svm_voice[_svm_cur.voice].channel = score->channel;
                 }
-                D_800BC110[D_800BC940.voice].pan = pan;
-                D_800BC110[D_800BC940.voice].unk36 = D_800BC940.vol;
-                D_800BC110[D_800BC940.voice].tone = (char)D_800BC940.tone;
-                D_800BC110[D_800BC940.voice].note = note;
-                D_800BC110[D_800BC940.voice].prior = D_800BC940.prior;
-                D_800BC110[D_800BC940.voice].unk0 = D_800BC940.vag;
-                func_80064774();
-                if (D_800BC940.vag == 0xFF) {
-                    func_80064B24(D_800BC940.voice);
+                _svm_voice[_svm_cur.voice].pan = pan;
+                _svm_voice[_svm_cur.voice].unk36 = _svm_cur.vol;
+                _svm_voice[_svm_cur.voice].tone = (char)_svm_cur.tone;
+                _svm_voice[_svm_cur.voice].note = note;
+                _svm_voice[_svm_cur.voice].prior = _svm_cur.prior;
+                _svm_voice[_svm_cur.voice].unk0 = _svm_cur.vag;
+                _SsVmDoAllocate();
+                if (_svm_cur.vag == 0xFF) {
+                    vmNoiseOn(_svm_cur.voice);
                 } else {
-                    func_800651E4(n, func_80064944());
+                    _SsVmKeyOnNow(n, note2pitch());
                 }
-                mask |= 1 << D_800BC940.voice;
+                mask |= 1 << _svm_cur.voice;
             } else {
                 mask = -1;
             }
@@ -129,26 +129,26 @@ long func_80063D54(short seq_sep_no, short vab_id, short prog, u_short note, u_s
     return mask;
 }
 
-extern char D_800BC934;         /* spuVmMaxVoice */
-extern unsigned int D_8007E9D8; /* _snd_vmask */
-void func_800650E4(u_char voice);
-void func_80065124(int);
+extern char spuVmMaxVoice;         /* spuVmMaxVoice */
+extern unsigned int _snd_vmask; /* _snd_vmask */
+void vmNoiseOff(u_char voice);
+void _SsVmKeyOffNow(int);
 
 /* _SsVmKeyOff */
-long func_80064270(short seq_sep_no, short vab_id, short prog, u_short note)
+long _SsVmKeyOff(short seq_sep_no, short vab_id, short prog, u_short note)
 {
     u_char i;
     long count = 0;
 
-    for (i = 0; i < D_800BC934; i++) {
-        if (!(D_8007E9D8 & (1 << i)) && D_800BC110[i].note == note && D_800BC110[i].pg == prog
-            && D_800BC110[i].seq_sep_no == seq_sep_no && D_800BC110[i].vab_id == vab_id) {
-            if (D_800BC110[i].unk0 == 0xFF) {
-                func_800650E4(i);
+    for (i = 0; i < spuVmMaxVoice; i++) {
+        if (!(_snd_vmask & (1 << i)) && _svm_voice[i].note == note && _svm_voice[i].pg == prog
+            && _svm_voice[i].seq_sep_no == seq_sep_no && _svm_voice[i].vab_id == vab_id) {
+            if (_svm_voice[i].unk0 == 0xFF) {
+                vmNoiseOff(i);
                 count++;
             } else {
-                D_800BC940.voice = i;
-                func_80065124(0);
+                _svm_cur.voice = i;
+                _SsVmKeyOffNow(0);
                 count++;
             }
         }
@@ -156,10 +156,10 @@ long func_80064270(short seq_sep_no, short vab_id, short prog, u_short note)
     return count;
 }
 
-long func_80063D54(short seq_sep_no, short vab_id, short prog, u_short note, u_short vol, u_short pan); /* _SsVmKeyOn */
+long _SsVmKeyOn(short seq_sep_no, short vab_id, short prog, u_short note, u_short vol, u_short pan); /* _SsVmKeyOn */
 
 /* SsVoKeyOn */
-void func_800643D0(short vab_id, short prog, u_short note, u_short pitch, int voll, int volr)
+void _SsVmSeKeyOn(short vab_id, short prog, u_short note, u_short pitch, int voll, int volr)
 {
     u_short vol, pan;
 
@@ -173,17 +173,17 @@ void func_800643D0(short vab_id, short prog, u_short note, u_short pitch, int vo
         pan = 127 - ((u_short)voll * 64) / (u_short)volr;
         vol = volr;
     }
-    func_80063D54(0x21, vab_id, prog, note, vol, pan);
+    _SsVmKeyOn(0x21, vab_id, prog, note, vol, pan);
 }
 
-long func_80064270(short seq_sep_no, short vab_id, short prog, u_short note); /* _SsVmKeyOff */
+long _SsVmKeyOff(short seq_sep_no, short vab_id, short prog, u_short note); /* _SsVmKeyOff */
 
 /* SsVoKeyOff */
-void func_800644BC(short vab_id, short prog, u_short note)
+void _SsVmSeKeyOff(short vab_id, short prog, u_short note)
 {
-    func_80064270(0x21, vab_id, prog, note);
+    _SsVmKeyOff(0x21, vab_id, prog, note);
 }
 
-void func_800644F0(void)
+void _SsVmKeyDummy(void)
 {
 }

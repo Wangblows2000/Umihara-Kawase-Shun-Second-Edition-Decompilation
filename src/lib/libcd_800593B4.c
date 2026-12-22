@@ -9,9 +9,9 @@ typedef struct {
     int unk8[6];
 } StHEAD;
 
-extern StHEAD *D_800B9338;  /* ring */
-extern u_long D_800B933C;   /* ring size */
-extern int D_800B9324;
+extern StHEAD *StRingAddr;  /* ring */
+extern u_long StRingSize;   /* ring size */
+extern int StRingIdx3;
 
 /* StFreeRing */
 int StFreeRing(u_long *base)
@@ -21,18 +21,18 @@ int StFreeRing(u_long *base)
     StHEAD *h;
     short *p;
 
-    idx = (base - (u_long *)&D_800B9338[D_800B933C]) / 504;
-    h = &D_800B9338[idx];
+    idx = (base - (u_long *)&StRingAddr[StRingSize]) / 504;
+    h = &StRingAddr[idx];
     n = h->n;
     if (h->status != 4)
         return 1;
     i = 0;
     if (n > 0) {
         do {
-            p = (short *)(D_800B9338 + (i + idx));
+            p = (short *)(StRingAddr + (i + idx));
             *p = 0;
         } while (++i < n);
     }
-    D_800B9324 = i + idx;
+    StRingIdx3 = i + idx;
     return 0;
 }

@@ -6,14 +6,14 @@ typedef struct {
     void *(*f[7])();
 } INTR_IFACE;
 
-extern INTR_IFACE *D_8007E708;      /* interrupt interface table */
-extern u_short D_8007D682;          /* in-callback flag */
-extern volatile u_short *D_8007E710; /* I_MASK */
-extern volatile u_short *D_8007E70C; /* I_STAT */
-extern volatile u_long *D_8007E714;  /* DPCR */
-extern int D_8007E718;               /* spurious interrupt counter */
-extern char D_80011480[];            /* "unexpected interrupt(%04x)\n" */
-extern char D_8001149C[];            /* "intr timeout(%04x:%04x)\n" */
+extern INTR_IFACE *intr_jtb;      /* interrupt interface table */
+extern u_short intrEnv_in_callback;          /* in-callback flag */
+extern volatile u_short *intr_I_MASK; /* I_MASK */
+extern volatile u_short *intr_I_STAT; /* I_STAT */
+extern volatile u_long *intr_DPCR;  /* DPCR */
+extern int intr_timeout_count;               /* spurious interrupt counter */
+extern char str_unexpected_interrupt[];            /* "unexpected interrupt(%04x)\n" */
+extern char str_intr_timeout[];            /* "intr timeout(%04x:%04x)\n" */
 
 typedef struct {
     u_short initialized;
@@ -26,7 +26,7 @@ typedef struct {
     int stack[1024];
 } INTR_ENV;
 
-extern INTR_ENV D_8007D680;          /* intrEnv */
+extern INTR_ENV intrEnv;          /* intrEnv */
 
 extern int printf(char *fmt, ...);  /* printf */
 extern void EnterCriticalSection(void);           /* EnterCriticalSection */
@@ -46,95 +46,95 @@ void memclr(int *p, int n);
 /* ResetCallback */
 int ResetCallback(void)
 {
-    return (int)D_8007E708->f[3]();
+    return (int)intr_jtb->f[3]();
 }
 
 /* InterruptCallback */
 void *InterruptCallback(int irq, void (*func)())
 {
-    return D_8007E708->f[2](irq, func);
+    return intr_jtb->f[2](irq, func);
 }
 
 /* DMACallback */
 void *DMACallback(int dma, void (*func)())
 {
-    return D_8007E708->f[1](dma, func);
+    return intr_jtb->f[1](dma, func);
 }
 
 /* VSyncCallback */
 void *VSyncCallback(void (*func)())
 {
-    return D_8007E708->f[5](4, func);
+    return intr_jtb->f[5](4, func);
 }
 
 /* VSyncCallbacks */
 void *VSyncCallbacks(int ch, void (*func)())
 {
-    return D_8007E708->f[5](ch, func);
+    return intr_jtb->f[5](ch, func);
 }
 
 /* StopCallback */
 int StopCallback(void)
 {
-    return (int)D_8007E708->f[4]();
+    return (int)intr_jtb->f[4]();
 }
 
 /* RestartCallback */
 int RestartCallback(void)
 {
-    return (int)D_8007E708->f[6]();
+    return (int)intr_jtb->f[6]();
 }
 
 /* CheckCallback */
 int CheckCallback(void)
 {
-    return D_8007D682;
+    return intrEnv_in_callback;
 }
 
 /* GetIntrMask */
 int GetIntrMask(void)
 {
-    return *D_8007E710;
+    return *intr_I_MASK;
 }
 
 /* SetIntrMask */
 int SetIntrMask(int mask)
 {
-    int old = *D_8007E710;
-    *D_8007E710 = mask;
+    int old = *intr_I_MASK;
+    *intr_I_MASK = mask;
     return old;
 }
 
 INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005A4D4", D_8001144C);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005A4D4", D_80011480);
+INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005A4D4", str_unexpected_interrupt);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005A4D4", D_8001149C);
+INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005A4D4", str_intr_timeout);
 
 /* startIntr */
 /* startIntr. The setjmp name matters: cc1 treats that call as returning twice
    and carries no equivalences past it.
    _96_remove gets the callback table as an argument it does not take: in the
-   target $a0 holds D_8007E708 at that call (without the argument the pointer
+   target $a0 holds intr_jtb at that call (without the argument the pointer
    is in $v1). That the original passed it is inferred from this. */
 extern int setjmp(int *buf) __asm__("setjmp");
 void *startIntr(void)
 {
-    if (D_8007D680.initialized != 0)
+    if (intrEnv.initialized != 0)
         return 0;
-    *D_8007E70C = *D_8007E710 = 0;
-    *D_8007E714 = 0x33333333;
-    memclr((int *)&D_8007D680, sizeof(D_8007D680) / 4);
-    if (setjmp(D_8007D680.buf))
+    *intr_I_STAT = *intr_I_MASK = 0;
+    *intr_DPCR = 0x33333333;
+    memclr((int *)&intrEnv, sizeof(intrEnv) / 4);
+    if (setjmp(intrEnv.buf))
         trapIntr();
-    D_8007D680.buf[1] = (int)&D_8007D680.stack[1004];
-    HookEntryInt(D_8007D680.buf);
-    D_8007D680.initialized = 1;
-    D_8007E708->f[5] = startIntrVSync();
-    D_8007E708->f[1] = startIntrDMA();
-    _96_remove(D_8007E708);
+    intrEnv.buf[1] = (int)&intrEnv.stack[1004];
+    HookEntryInt(intrEnv.buf);
+    intrEnv.initialized = 1;
+    intr_jtb->f[5] = startIntrVSync();
+    intr_jtb->f[1] = startIntrDMA();
+    _96_remove(intr_jtb);
     ExitCriticalSection();
-    return &D_8007D680;
+    return &intrEnv;
 }
 
 /* trapIntr */
@@ -146,51 +146,51 @@ void trapIntr(void)
     u_short mask;
     u_short stat;
 
-    if (D_8007D680.initialized == 0) {
-        printf(D_80011480, *D_8007E70C);
+    if (intrEnv.initialized == 0) {
+        printf(str_unexpected_interrupt, *intr_I_STAT);
         ReturnFromException();
     }
-    D_8007D680.in_callback = 1;
-    while ((mask = D_8007D680.enabled & *D_8007E70C & *D_8007E710) != 0) {
+    intrEnv.in_callback = 1;
+    while ((mask = intrEnv.enabled & *intr_I_STAT & *intr_I_MASK) != 0) {
         for (i = 0; mask && i < 11; i++, mask >>= 1) {
             if (mask & 1) {
-                *D_8007E70C = ~(1 << i);
-                if (D_8007D680.handlers[i])
-                    D_8007D680.handlers[i]();
+                *intr_I_STAT = ~(1 << i);
+                if (intrEnv.handlers[i])
+                    intrEnv.handlers[i]();
             }
         }
     }
-    stat = *D_8007E70C;
-    if (*D_8007E710 & stat) {
-        if (D_8007E718++ > 0x800) {
-            printf(D_8001149C, *D_8007E70C, *D_8007E710);
-            D_8007E718 = 0;
-            *D_8007E70C = 0;
+    stat = *intr_I_STAT;
+    if (*intr_I_MASK & stat) {
+        if (intr_timeout_count++ > 0x800) {
+            printf(str_intr_timeout, *intr_I_STAT, *intr_I_MASK);
+            intr_timeout_count = 0;
+            *intr_I_STAT = 0;
         }
     } else {
-        D_8007E718 = 0;
+        intr_timeout_count = 0;
     }
-    D_8007D682 = 0;
+    intrEnv_in_callback = 0;
     ReturnFromException();
 }
 
 /* setIntr */
 void *setIntr(int irq, void (*func)())
 {
-    void (*prev)() = D_8007D680.handlers[irq];
+    void (*prev)() = intrEnv.handlers[irq];
     int mask;
 
-    if (func != prev && D_8007D680.initialized != 0) {
-        mask = *D_8007E710;
-        *D_8007E710 = 0;
+    if (func != prev && intrEnv.initialized != 0) {
+        mask = *intr_I_MASK;
+        *intr_I_MASK = 0;
         if (func) {
-            D_8007D680.handlers[irq] = func;
+            intrEnv.handlers[irq] = func;
             mask |= 1 << irq;
-            D_8007D680.enabled |= 1 << irq;
+            intrEnv.enabled |= 1 << irq;
         } else {
-            D_8007D680.handlers[irq] = 0;
+            intrEnv.handlers[irq] = 0;
             mask &= ~(1 << irq);
-            D_8007D680.enabled &= ~(1 << irq);
+            intrEnv.enabled &= ~(1 << irq);
         }
         if (irq == 0) {
             ChangeClearPad(func == 0);
@@ -202,7 +202,7 @@ void *setIntr(int irq, void (*func)())
             ChangeClearRCnt(1, func == 0);
         if (irq == 6)
             ChangeClearRCnt(2, func == 0);
-        *D_8007E710 = mask;
+        *intr_I_MASK = mask;
     }
     return prev;
 }
@@ -211,30 +211,30 @@ void *setIntr(int irq, void (*func)())
 /* intrEnv fields: original addresses them off one base register, this cc1 folds to absolute %hi/%lo */
 void *stopIntr(void)
 {
-    if (D_8007D680.initialized == 0)
+    if (intrEnv.initialized == 0)
         return 0;
     EnterCriticalSection();
-    D_8007D680.saved_mask = *D_8007E710;
-    D_8007D680.saved_pcr = *D_8007E714;
-    *D_8007E70C = *D_8007E710 = 0;
-    *D_8007E714 &= 0x77777777;
+    intrEnv.saved_mask = *intr_I_MASK;
+    intrEnv.saved_pcr = *intr_DPCR;
+    *intr_I_STAT = *intr_I_MASK = 0;
+    *intr_DPCR &= 0x77777777;
     ResetEntryInt();
-    D_8007D680.initialized = 0;
-    return &D_8007D680;
+    intrEnv.initialized = 0;
+    return &intrEnv;
 }
 
 /* restartIntr */
 /* intrEnv fields: original addresses them off one base register, this cc1 folds to absolute %hi/%lo */
 void *restartIntr(void)
 {
-    if (D_8007D680.initialized != 0)
+    if (intrEnv.initialized != 0)
         return 0;
-    HookEntryInt(D_8007D680.buf);
-    D_8007D680.initialized = 1;
-    *D_8007E710 = D_8007D680.saved_mask;
-    *D_8007E714 = D_8007D680.saved_pcr;
+    HookEntryInt(intrEnv.buf);
+    intrEnv.initialized = 1;
+    *intr_I_MASK = intrEnv.saved_mask;
+    *intr_DPCR = intrEnv.saved_pcr;
     ExitCriticalSection();
-    return &D_8007D680;
+    return &intrEnv;
 }
 
 /* memclr */

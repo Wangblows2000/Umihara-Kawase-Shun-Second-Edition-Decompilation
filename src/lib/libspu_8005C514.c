@@ -1,6 +1,6 @@
 #include "snd_int.h"
 
-extern long D_8007E804; /* _spu_keystat */
+extern long _spu_keystat; /* _spu_keystat */
 
 /* SpuGetKeyStatus: `voice + ch` (not `voice[ch]`) computes ch*16 first; that also keeps the ch == -1 branch layout */
 long SpuGetKeyStatus(u_long voice_bit)
@@ -17,8 +17,8 @@ long SpuGetKeyStatus(u_long voice_bit)
     }
     if (ch == -1)
         return -1;
-    vol = (D_8007E798->voice + ch)->volumex;
-    if (D_8007E804 & (1 << ch)) {
+    vol = (_spu_RXX->voice + ch)->volumex;
+    if (_spu_keystat & (1 << ch)) {
         if (vol)
             return 1;
         else
@@ -41,9 +41,9 @@ void SpuSetKeyOnWithAttr(u_long *attr)
     SpuSetKey(1, attr[0]);
 }
 
-extern long D_8007E7D0; /* _spu_transferCallback */
-extern long D_8007E7CC; /* _spu_inTransfer */
-void _spu_write(u_char *addr, u_long size); /* _spu_write */
+extern long _spu_transferCallback; /* _spu_transferCallback */
+extern long _spu_inTransfer; /* _spu_inTransfer */
+void _spu_Fw(u_char *addr, u_long size); /* _spu_Fw */
 
 /* SpuWrite */
 u_long SpuWrite(u_char *addr, u_long size)
@@ -51,9 +51,9 @@ u_long SpuWrite(u_char *addr, u_long size)
     if (size > 0x7EFF0) {
         size = 0x7EFF0;
     }
-    _spu_write(addr, size);
-    if (D_8007E7D0 == 0) {
-        D_8007E7CC = 0;
+    _spu_Fw(addr, size);
+    if (_spu_transferCallback == 0) {
+        _spu_inTransfer = 0;
     }
     return size;
 }

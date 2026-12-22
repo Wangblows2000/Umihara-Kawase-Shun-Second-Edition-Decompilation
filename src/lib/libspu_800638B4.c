@@ -3,7 +3,7 @@
 /* _SpuGetAnyVoice */
 long _SpuGetAnyVoice(long word_idx1, long word_idx2)
 {
-    return ((((volatile u_short *)D_8007E798)[word_idx2] & 0xFF) << 16) | ((volatile u_short *)D_8007E798)[word_idx1];
+    return ((((volatile u_short *)_spu_RXX)[word_idx2] & 0xFF) << 16) | ((volatile u_short *)_spu_RXX)[word_idx1];
 }
 
 long _SpuSetAnyVoice(long on_off, long voice_bit, long addr1, long addr2);

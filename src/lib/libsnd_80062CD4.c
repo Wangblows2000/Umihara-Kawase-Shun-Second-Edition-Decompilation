@@ -1,6 +1,6 @@
 #include "snd_int.h"
 
-extern SpuReverbAttr D_800BC840;
+extern SpuReverbAttr _svm_rattr;
 void SpuSetReverbModeParam(SpuReverbAttr *attr);
 long SpuSetReverb(long on_off); /* SpuSetReverb */
 
@@ -17,25 +17,25 @@ short SsUtSetReverbType(short type)
         t = -type;
     }
     if ((u_short)t < 10) {
-        D_800BC840.mask = 1;
+        _svm_rattr.mask = 1;
         if (flag) {
-            D_800BC840.mode = (short)(t | 0x100);
+            _svm_rattr.mode = (short)(t | 0x100);
         } else {
-            D_800BC840.mode = t;
+            _svm_rattr.mode = t;
         }
         if (t == 0) {
             SpuSetReverb(0);
         }
-        SpuSetReverbModeParam(&D_800BC840);
+        SpuSetReverbModeParam(&_svm_rattr);
         return t;
     }
     return -1;
 }
 
-extern SpuReverbAttr D_800BC840;
+extern SpuReverbAttr _svm_rattr;
 
 /* SsUtGetReverbType */
 short SsUtGetReverbType(void)
 {
-    return D_800BC840.mode;
+    return _svm_rattr.mode;
 }

@@ -8,10 +8,10 @@ void _SsSetNrpnVabAttr1(short vab_id, short prog, short tone, VagAtr vagatr, sho
 {
     u_char mode;
 
-    func_80062014(vab_id, prog, tone, &vagatr);
+    SsUtGetVagAtr(vab_id, prog, tone, &vagatr);
     mode = data;
     vagatr.mode = mode;
-    func_80062ED4(vab_id, prog, tone, &vagatr);
+    SsUtSetVagAtr(vab_id, prog, tone, &vagatr);
     if (mode == 0) {
         SsUtReverbOff();
     } else if (mode == 4) {

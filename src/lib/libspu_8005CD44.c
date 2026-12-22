@@ -1,9 +1,9 @@
 #include "snd_int.h"
 
-extern u_short D_8007E888[]; /* _spu_ntable */
-extern u_short D_8007E8A0[]; /* _spu_ftable */
+extern u_short _spu_note_table[]; /* _spu_ntable */
+extern u_short _spu_fine_table[]; /* _spu_ftable */
 
-/* _spu_note2pitch: the table lookup in place (`idx = D_8007E888[idx]`) gives
+/* _spu_note2pitch: the table lookup in place (`idx = _spu_note_table[idx]`) gives
    idx the refs that put it ahead of q = ns / 12 in global-alloc (gccdbg g) */
 u_short _spu_note2pitch(short cen_hi, short cen_lo, short note_hi, short note_lo)
 {
@@ -20,8 +20,8 @@ u_short _spu_note2pitch(short cen_hi, short cen_lo, short note_hi, short note_lo
         idx += 12;
         octave = ns / 12 - 3;
     }
-    idx = D_8007E888[idx];
-    pitch = ((u_short)idx * D_8007E8A0[fine]) >> 16;
+    idx = _spu_note_table[idx];
+    pitch = ((u_short)idx * _spu_fine_table[fine]) >> 16;
     if (octave >= 0) {
         pitch = 0x3FFF;
     } else {
@@ -52,14 +52,14 @@ long _spu_pitch2note(short note, long fine, u_short pitch)
     }
     pitch = pitch << (15 - bit);
     for (i = 11; i >= 0; i--) {
-        if (pitch >= D_8007E888[i]) {
+        if (pitch >= _spu_note_table[i]) {
             n = i;
             break;
         }
     }
-    q = ((u_long)pitch << 15) / D_8007E888[n];
+    q = ((u_long)pitch << 15) / _spu_note_table[n];
     for (i = 127; i >= 0; i--) {
-        if (q >= D_8007E8A0[i]) {
+        if (q >= _spu_fine_table[i]) {
             f = i;
             break;
         }
@@ -71,74 +71,74 @@ long _spu_pitch2note(short note, long fine, u_short pitch)
 }
 
 /* SsSeqCalledTbyT */
-extern long D_800BB864;  /* _snd_ev_flag */
-extern long D_800BB868;  /* _snd_openflag */
-extern short D_800BC0F0; /* _snd_seq_s_max */
-extern short D_800BC0F2; /* _snd_seq_t_max */
-void func_800630C4(void);                    /* _SsVmFlush */
-void func_8005D464(short sep_no, short seq_no); /* _SsSndPlay */
-void func_8005D1B4(short sep_no, short seq_no); /* _SsSndCrescendo */
-void func_80061C74(short sep_no, short seq_no); /* _SsSndTempo */
-void func_8005D3C4(short sep_no, short seq_no); /* _SsSndPause */
-void func_8005DD34(short sep_no, short seq_no); /* _SsSndReplay */
-void func_80061454(short sep_no, short seq_no); /* _SsSndStop */
+extern long _snd_ev_flag;  /* _snd_ev_flag */
+extern long _snd_openflag;  /* _snd_openflag */
+extern short _snd_seq_s_max; /* _snd_seq_s_max */
+extern short _snd_seq_t_max; /* _snd_seq_t_max */
+void _SsVmFlush(void);                    /* _SsVmFlush */
+void _SsSndPlay(short sep_no, short seq_no); /* _SsSndPlay */
+void _SsSndCrescendo(short sep_no, short seq_no); /* _SsSndCrescendo */
+void _SsSndTempo(short sep_no, short seq_no); /* _SsSndTempo */
+void _SsSndPause(short sep_no, short seq_no); /* _SsSndPause */
+void _SsSndReplay(short sep_no, short seq_no); /* _SsSndReplay */
+void _SsSndStop(short sep_no, short seq_no); /* _SsSndStop */
 
 void SsSeqCalledTbyT(void)
 {
     int i, j;
 
-    if (D_800BB864 == 1) {
+    if (_snd_ev_flag == 1) {
         return;
     }
-    D_800BB864 = 1;
-    func_800630C4();
-    for (i = 0; i < D_800BC0F0; i++) {
-        if (D_800BB868 & (1 << i)) {
-            for (j = 0; j < D_800BC0F2; j++) {
-                if (D_800BB870[i][j].flags & 1) {
-                    func_8005D464(i, j);
-                    if (D_800BB870[i][j].flags & 0x10) {
-                        func_8005D1B4(i, j);
+    _snd_ev_flag = 1;
+    _SsVmFlush();
+    for (i = 0; i < _snd_seq_s_max; i++) {
+        if (_snd_openflag & (1 << i)) {
+            for (j = 0; j < _snd_seq_t_max; j++) {
+                if (_ss_score[i][j].flags & 1) {
+                    _SsSndPlay(i, j);
+                    if (_ss_score[i][j].flags & 0x10) {
+                        _SsSndCrescendo(i, j);
                     }
-                    if (D_800BB870[i][j].flags & 0x20) {
-                        func_8005D1B4(i, j);
+                    if (_ss_score[i][j].flags & 0x20) {
+                        _SsSndCrescendo(i, j);
                     }
-                    if (D_800BB870[i][j].flags & 0x40) {
-                        func_80061C74(i, j);
+                    if (_ss_score[i][j].flags & 0x40) {
+                        _SsSndTempo(i, j);
                     }
-                    if (D_800BB870[i][j].flags & 0x80) {
-                        func_80061C74(i, j);
+                    if (_ss_score[i][j].flags & 0x80) {
+                        _SsSndTempo(i, j);
                     }
                 }
-                if (D_800BB870[i][j].flags & 2) {
-                    func_8005D3C4(i, j);
+                if (_ss_score[i][j].flags & 2) {
+                    _SsSndPause(i, j);
                 }
-                if (D_800BB870[i][j].flags & 8) {
-                    func_8005DD34(i, j);
+                if (_ss_score[i][j].flags & 8) {
+                    _SsSndReplay(i, j);
                 }
-                if (D_800BB870[i][j].flags & 4) {
-                    func_80061454(i, j);
-                    D_800BB870[i][j].flags = 0;
+                if (_ss_score[i][j].flags & 4) {
+                    _SsSndStop(i, j);
+                    _ss_score[i][j].flags = 0;
                 }
             }
         }
     }
-    D_800BB864 = 0;
+    _snd_ev_flag = 0;
 }
 
 /* volume fade step (flags 0x10/0x20) */
-void func_80065B04(short seq_sep_no, u_short voll, u_short volr, short flag); /* _SsVmSetSeqVol */
+void _SsVmSetSeqVol(short seq_sep_no, u_short voll, u_short volr, short flag); /* _SsVmSetSeqVol */
 void _SsVmGetSeqVol(short seq_sep_no, short *voll, short *volr); /* _SsVmGetSeqVol */
 
-void func_8005D1B4(short sep_no, short seq_no)
+void _SsSndCrescendo(short sep_no, short seq_no)
 {
-    SEQ_STRUCT *score = &D_800BB870[sep_no][seq_no];
+    SEQ_STRUCT *score = &_ss_score[sep_no][seq_no];
     short voll, volr;
     long d, l, r;
 
     score->unkA0++;
     if (score->unk9C < score->unkA0) {
-        D_800BB870[sep_no][seq_no].flags &= ~0x10;
+        _ss_score[sep_no][seq_no].flags &= ~0x10;
     } else {
         d = score->unk48 * score->unkA0 / score->unk9C;
         d -= score->unk4A;
@@ -159,9 +159,9 @@ void func_8005D1B4(short sep_no, short seq_no)
             if (r < 0) {
                 r = 0;
             }
-            func_80065B04(sep_no | (seq_no << 8), l, r, 1);
+            _SsVmSetSeqVol(sep_no | (seq_no << 8), l, r, 1);
             if ((l == 0x7F && r == l) || (l == 0 && r == 0)) {
-                D_800BB870[sep_no][seq_no].flags &= ~0x10;
+                _ss_score[sep_no][seq_no].flags &= ~0x10;
             }
         }
     }

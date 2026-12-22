@@ -1,8 +1,8 @@
 #include "lib.h"
 
-extern char D_800111CC[]; /* "<NULL>" */
+extern char str_NULL[]; /* "<NULL>" */
 extern void putchar(char c); /* putchar */
-extern void func_80051210(void);   /* flush */
+extern void _putchar_flush(void);   /* flush */
 
 /* puts */
 void puts(char *s)
@@ -10,10 +10,10 @@ void puts(char *s)
     char c;
 
     if (s == 0)
-        s = D_800111CC;
+        s = str_NULL;
     while ((c = *s++) != 0)
         putchar(c);
-    func_80051210();
+    _putchar_flush();
 }
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libc_80057D04", D_800111CC);
+INCLUDE_RODATA("asm/nonmatchings/lib/libc_80057D04", str_NULL);

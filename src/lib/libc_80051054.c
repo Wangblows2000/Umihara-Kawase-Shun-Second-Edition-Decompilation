@@ -1,10 +1,10 @@
 #include "lib.h"
 
-extern u_char D_8006BD39[];
+extern u_char _ctype_tab1[];
 
 char toupper(char c)
 {
-    if (D_8006BD39[(u_char)c] & 2)
+    if (_ctype_tab1[(u_char)c] & 2)
         c -= 0x20;
     return c;
 }
@@ -12,7 +12,7 @@ char toupper(char c)
 /* tolower */
 char tolower(char c)
 {
-    if (D_8006BD39[(u_char)c] & 1)
+    if (_ctype_tab1[(u_char)c] & 1)
         c += 0x20;
     return c;
 }

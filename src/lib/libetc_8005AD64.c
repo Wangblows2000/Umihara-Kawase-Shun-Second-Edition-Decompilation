@@ -2,24 +2,24 @@
 
 /* libetc dma interrupt: startIntrDMA, trapIntrDMA, setIntrDMA, memclr */
 
-extern void (*D_8007E75C[8])(void); /* DMA callbacks */
-extern volatile u_long *D_8007E758; /* DICR */
-extern volatile u_long *D_8007E77C; /* DMA channel registers (MADR) */
-extern char D_800114BC[];           /* "DMA bus error: code=%08x\n" */
-extern char D_800114D8[];           /* "MADR[%d]=%08x\n" */
+extern void (*dma_callbacks[8])(void); /* DMA callbacks */
+extern volatile u_long *dma_DICR; /* DICR */
+extern volatile u_long *dma_MADR; /* DMA channel registers (MADR) */
+extern char str_dma_bus_error[];           /* "DMA bus error: code=%08x\n" */
+extern char str_dma_madr[];           /* "MADR[%d]=%08x\n" */
 
 extern int printf(char *fmt, ...);            /* printf */
 extern void *InterruptCallback(int irq, void (*func)()); /* InterruptCallback */
 
 void trapIntrDMA(void);
 void *setIntrDMA(int ch, void (*func)(void));
-void func_8005AFDC(int *p, int n);
+void memclr_dma(int *p, int n);
 
 /* startIntrDMA */
 void *startIntrDMA(void)
 {
-    func_8005AFDC((int *)D_8007E75C, 8);
-    *D_8007E758 = 0;
+    memclr_dma((int *)dma_callbacks, 8);
+    *dma_DICR = 0;
     InterruptCallback(3, trapIntrDMA);
     return setIntrDMA;
 }
@@ -30,25 +30,25 @@ void trapIntrDMA(void)
     int i;
     u_long mask;
 
-    while ((mask = (*D_8007E758 >> 24) & 0x7f) != 0) {
+    while ((mask = (*dma_DICR >> 24) & 0x7f) != 0) {
         for (i = 0; mask && i < 7; i++, mask >>= 1) {
             if (mask & 1) {
-                *D_8007E758 &= (1 << (i + 24)) | 0xffffff;
-                if (D_8007E75C[i])
-                    D_8007E75C[i]();
+                *dma_DICR &= (1 << (i + 24)) | 0xffffff;
+                if (dma_callbacks[i])
+                    dma_callbacks[i]();
             }
         }
     }
-    if ((*D_8007E758 & 0xff000000) == 0x80000000 || (*D_8007E758 & 0x8000)) {
-        printf(D_800114BC, *D_8007E758);
+    if ((*dma_DICR & 0xff000000) == 0x80000000 || (*dma_DICR & 0x8000)) {
+        printf(str_dma_bus_error, *dma_DICR);
         for (i = 0; i < 7; i++)
-            printf(D_800114D8, i, D_8007E77C[i * 4]);
+            printf(str_dma_madr, i, dma_MADR[i * 4]);
     }
 }
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005AD64", D_800114BC);
+INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005AD64", str_dma_bus_error);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005AD64", D_800114D8);
+INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005AD64", str_dma_madr);
 
 /* setIntrDMA */
 /* setIntrDMA: only delay slots differ: the original fills the first beq and
@@ -56,22 +56,22 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005AD64", D_800114D8);
    2.7.2 leaves the beq slot empty */
 void *setIntrDMA(int ch, void (*func)(void))
 {
-    void (*old)(void) = D_8007E75C[ch];
+    void (*old)(void) = dma_callbacks[ch];
 
     if (func == old)
         return old;
     if (func) {
-        D_8007E75C[ch] = func;
-        *D_8007E758 = (*D_8007E758 & 0xffffff) | 0x800000 | (1 << (ch + 16));
+        dma_callbacks[ch] = func;
+        *dma_DICR = (*dma_DICR & 0xffffff) | 0x800000 | (1 << (ch + 16));
     } else {
-        D_8007E75C[ch] = 0;
-        *D_8007E758 = ((*D_8007E758 & 0xffffff) | 0x800000) & ~(1 << (ch + 16));
+        dma_callbacks[ch] = 0;
+        *dma_DICR = ((*dma_DICR & 0xffffff) | 0x800000) & ~(1 << (ch + 16));
     }
     return old;
 }
 
 /* memclr */
-void func_8005AFDC(int *p, int n)
+void memclr_dma(int *p, int n)
 {
     int i = n - 1;
 

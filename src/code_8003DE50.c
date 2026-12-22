@@ -1,24 +1,24 @@
 #include "common.h"
-short D_8007F4D0;
-short D_8007F4D2;
-short D_8007F4D4;
-short D_8007F4D6;
-short func_8003E9E4(short idx);
-char *D_8007F510;
-char *D_8007F514;
-char *D_8007F518;
-char *D_8007F51C;
-char *D_8007F520;
-short D_8007F530;
-void func_8001164C(void);
-short D_8007F31C;
-short D_8007F33A;
-unsigned int D_8007F35C;
-short D_8007F364;
-void func_8003F80C(void);
-int D_8007F504;
-extern short D_8007F368;
-extern short D_8007F330;
+short gReplayInfo;
+short gReplayInfoLength;
+short gReplayInfoResult;
+short gReplayInfoBlocks;
+short ReplayGetIndex(short idx);
+char *gTvMovieRingBuffer;
+char *gTvMovieVlcBuffer0;
+char *gTvMovieVlcBuffer1;
+char *gTvMovieImageBuffer0;
+char *gTvMovieImageBuffer1;
+short gTvMovieLastVSync;
+void VSyncHandler(void);
+short gDisplayBufferIndex;
+short gFlipEnabled;
+unsigned int gPadRaw;
+short gDrawBufferIndex;
+void NameEntryDrawWithMovie(void);
+int gLogoMovieDone;
+extern short gStageIndex;
+extern short gStageRunFlags;
 
 typedef struct {
     unsigned short unk0;
@@ -27,9 +27,9 @@ typedef struct {
     unsigned short unk6;
 } SndEntry;
 
-extern SndEntry D_800B3190[];
-extern SndEntry *D_8006B608[];
-extern SndEntry *D_8006B618[];
+extern SndEntry gReplayLoadBuffer[];
+extern SndEntry *kDemoReplays[];
+extern SndEntry *kLessonReplays[];
 
 typedef struct {
     unsigned short id;
@@ -41,20 +41,20 @@ typedef struct {
     unsigned short width;
     unsigned short height;
 } StHEADER;
-unsigned short *D_8007F4DC;
-unsigned short D_8007F4E0;
-unsigned short D_8007F4D8;
-unsigned short D_8007F4E2;
-short D_8007F4E4;
-short D_8007F4E6;
-int D_8007F4E8;
-int D_8007F4EC;
-int D_8007F4F0;
-int D_8007F4F4;
-int D_8007F4F8;
-int D_8007F4FC;
-int D_8007F500;
-extern unsigned short D_800B5280[];
+unsigned short *gReplayData;
+unsigned short gReplayRepeatCount;
+unsigned short gReplayFirst;
+unsigned short gReplayPos;
+short gReplayRecordIndex;
+short gReplayState;
+int gLogoMovieRingBuffer;
+int gLogoMovieVlcBuffer0;
+int gLogoMovieVlcBuffer1;
+int gLogoMovieImageBuffer0;
+int gLogoMovieImageBuffer1;
+int gLogoMovieWidth;
+int gLogoMovieHeight;
+extern unsigned short gReplayRing[];
 
 /* PsyQ movie sample DECENV (MDEC streaming decode environment) */
 typedef struct {
@@ -68,41 +68,41 @@ typedef struct {
     int isdone;     /* 0x34 */
 } Stream;
 
-extern Stream D_800B7280;
+extern Stream gLogoMovieDecoder;
 
-int func_8003F24C(Stream *s);
-void func_8003F588(int arg0);
+int LogoMovieReadFrame(Stream *s);
+void LogoMovieStartRead(int arg0);
 
-/* Inline copies of func_8003ECCC / func_8003ED38 (the originals are inlined
+/* Inline copies of ReplayGetCount / ReplayRingAt (the originals are inlined
  * into earlier functions of this TU, so they must be visible before use). */
-static inline short inl_ListCount(void) {
-    unsigned short i = D_8007F4D8;
+static inline short ReplayGetCountInline(void) {
+    unsigned short i = gReplayFirst;
     int n = 0;
 
     for (;;) {
-        if (D_800B5280[i] == 0xFFFF) {
-            if (!(D_800B5280[i + 3] & 0x8000)) {
+        if (gReplayRing[i] == 0xFFFF) {
+            if (!(gReplayRing[i + 3] & 0x8000)) {
                 n++;
             }
             return n;
         }
-        i = D_800B5280[i];
+        i = gReplayRing[i];
         n++;
     }
 }
 
-static inline unsigned short inl_Get(short i) {
+static inline unsigned short ReplayRingGetInline(short i) {
     if (i >= 0x1000) {
         i -= 0x1000;
     }
-    return D_800B5280[i];
+    return gReplayRing[i];
 }
 
-static inline unsigned short inl_Next(unsigned short i) {
-    return D_800B5280[i];
+static inline unsigned short ReplayRingNextInline(unsigned short i) {
+    return gReplayRing[i];
 }
 
-static inline unsigned short *inl_ListEntry(short x) {
+static inline unsigned short *ReplayRingAtInline(short x) {
     int t;
 
     while ((unsigned short)x >= 0x1000) {
@@ -113,182 +113,182 @@ static inline unsigned short *inl_ListEntry(short x) {
             x += 0x1000;
         }
     }
-    return &D_800B5280[x];
+    return &gReplayRing[x];
 }
 
-void func_8003DE50(void) {
-    if (*inl_ListEntry(D_8007F4D8) != 0xFFFF) {
-        D_8007F4D8 = *inl_ListEntry(D_8007F4D8);
+void ReplayDropOldest(void) {
+    if (*ReplayRingAtInline(gReplayFirst) != 0xFFFF) {
+        gReplayFirst = *ReplayRingAtInline(gReplayFirst);
     }
 }
 
-short func_8003DBA4(void);
+short ReplayAddRecord(void);
 
-void func_8003DF18(short id) {
+void ReplayBegin(short id) {
     short d;
 
     if (id >= 0) {
         switch (id & 0xFF00) {
         case 0:
-            D_8007F4DC = (unsigned short *)D_8006B608[id & 0xFF];
-            D_8007F4E2 = 2;
-            D_8007F4E0 = 0;
+            gReplayData = (unsigned short *)kDemoReplays[id & 0xFF];
+            gReplayPos = 2;
+            gReplayRepeatCount = 0;
             break;
         case 0x2000:
-            D_8007F4DC = (unsigned short *)D_800B3190;
-            D_8007F4E2 = 2;
-            D_8007F4E0 = 0;
+            gReplayData = (unsigned short *)gReplayLoadBuffer;
+            gReplayPos = 2;
+            gReplayRepeatCount = 0;
             break;
         case 0x3000:
-            D_8007F4DC = (unsigned short *)D_8006B618[id & 0xFF];
-            D_8007F4E2 = 2;
-            D_8007F4E0 = 0;
+            gReplayData = (unsigned short *)kLessonReplays[id & 0xFF];
+            gReplayPos = 2;
+            gReplayRepeatCount = 0;
             break;
         }
         return;
     }
-    D_8007F4DC = D_800B5280;
-    if ((unsigned short)D_8007F4E6 & 0x8000) {
-        D_800B5280[0] = 0xFFFF;
-        D_800B5280[1] = 4;
-        D_8007F4D8 = 0;
-        D_8007F4E4 = 0;
-        D_8007F4E2 = 0;
-        D_8007F4E6 = 0;
-        D_800B5280[2] = 0;
-        D_800B5280[3] = 0x8000;
+    gReplayData = gReplayRing;
+    if ((unsigned short)gReplayState & 0x8000) {
+        gReplayRing[0] = 0xFFFF;
+        gReplayRing[1] = 4;
+        gReplayFirst = 0;
+        gReplayRecordIndex = 0;
+        gReplayPos = 0;
+        gReplayState = 0;
+        gReplayRing[2] = 0;
+        gReplayRing[3] = 0x8000;
     }
     for (;;) {
-        D_8007F4E4 = func_8003DBA4();
-        d = D_8007F4E4 - D_8007F4D8;
+        gReplayRecordIndex = ReplayAddRecord();
+        d = gReplayRecordIndex - gReplayFirst;
         if (d < 0) {
             d += 0x1000;
         }
         if (d < 0xFFA) {
             break;
         }
-        func_8003DE50();
+        ReplayDropOldest();
     }
-    D_8007F4E6 &= 0xBFFF;
-    *inl_ListEntry(D_8007F4E4) = 0xFFFF;
-    *inl_ListEntry(D_8007F4E4 + 1) = 6;
-    *inl_ListEntry(D_8007F4E4 + 2) = D_8007F368;
-    *inl_ListEntry(D_8007F4E4 + 3) = D_8007F330 & 1;
-    D_8007F4E0 = 0;
-    D_8007F4E2 = D_8007F4E4 + 4;
-    *inl_ListEntry(D_8007F4E2) = 0xFFFF;
-    *inl_ListEntry(D_8007F4E2 + 1) = 0xFFFF;
+    gReplayState &= 0xBFFF;
+    *ReplayRingAtInline(gReplayRecordIndex) = 0xFFFF;
+    *ReplayRingAtInline(gReplayRecordIndex + 1) = 6;
+    *ReplayRingAtInline(gReplayRecordIndex + 2) = gStageIndex;
+    *ReplayRingAtInline(gReplayRecordIndex + 3) = gStageRunFlags & 1;
+    gReplayRepeatCount = 0;
+    gReplayPos = gReplayRecordIndex + 4;
+    *ReplayRingAtInline(gReplayPos) = 0xFFFF;
+    *ReplayRingAtInline(gReplayPos + 1) = 0xFFFF;
 }
 
-void func_8003E274(void) {
+void ReplayAddSeparator(void) {
     short d;
 
-    if ((unsigned short)D_8007F4E6 & 0x8000) {
-        D_800B5280[0] = 0xFFFF;
-        D_800B5280[1] = 4;
-        D_8007F4D8 = 0;
-        D_8007F4E4 = 0;
-        D_8007F4E2 = 0;
-        D_8007F4E6 = 0;
-        D_800B5280[2] = 0;
-        D_800B5280[3] = 0x8000;
+    if ((unsigned short)gReplayState & 0x8000) {
+        gReplayRing[0] = 0xFFFF;
+        gReplayRing[1] = 4;
+        gReplayFirst = 0;
+        gReplayRecordIndex = 0;
+        gReplayPos = 0;
+        gReplayState = 0;
+        gReplayRing[2] = 0;
+        gReplayRing[3] = 0x8000;
     }
     for (;;) {
-        D_8007F4E4 = func_8003DBA4();
-        d = D_8007F4E4 - D_8007F4D8;
+        gReplayRecordIndex = ReplayAddRecord();
+        d = gReplayRecordIndex - gReplayFirst;
         if (d < 0) {
             d += 0x1000;
         }
         if (d < 0xFFA) {
             break;
         }
-        func_8003DE50();
+        ReplayDropOldest();
     }
-    *inl_ListEntry(D_8007F4E4) = 0xFFFF;
-    *inl_ListEntry(D_8007F4E4 + 1) = 4;
-    *inl_ListEntry(D_8007F4E4 + 2) = 0;
-    *inl_ListEntry(D_8007F4E4 + 3) = 0x4000;
+    *ReplayRingAtInline(gReplayRecordIndex) = 0xFFFF;
+    *ReplayRingAtInline(gReplayRecordIndex + 1) = 4;
+    *ReplayRingAtInline(gReplayRecordIndex + 2) = 0;
+    *ReplayRingAtInline(gReplayRecordIndex + 3) = 0x4000;
 }
 
-void func_8003E464(unsigned short a) {
+void ReplayEndRecording(unsigned short a) {
     short s;
     short d;
     short t;
 
-    if ((unsigned short)D_8007F4E6 & 0x8000) {
-        D_800B5280[0] = 0xFFFF;
-        D_800B5280[1] = 4;
-        D_800B5280[3] = 0x8000;
-        D_8007F4D8 = 0;
-        D_8007F4E4 = 0;
-        D_8007F4E2 = 0;
-        D_8007F4E6 = 0;
-        D_800B5280[2] = 0;
-        D_8007F4E6 = 0x4000;
+    if ((unsigned short)gReplayState & 0x8000) {
+        gReplayRing[0] = 0xFFFF;
+        gReplayRing[1] = 4;
+        gReplayRing[3] = 0x8000;
+        gReplayFirst = 0;
+        gReplayRecordIndex = 0;
+        gReplayPos = 0;
+        gReplayState = 0;
+        gReplayRing[2] = 0;
+        gReplayState = 0x4000;
         return;
     }
-    if ((unsigned short)D_8007F4E6 & 0x4000) {
+    if ((unsigned short)gReplayState & 0x4000) {
         return;
     }
-    D_8007F4E6 |= 0x4000;
-    *inl_ListEntry(D_8007F4E4 + 3) = (*inl_ListEntry(D_8007F4E4 + 3) & 0xFCFF) | ((a & 3) << 8);
-    s = D_8007F4E4;
-    t = s + *inl_ListEntry(s + 1);
+    gReplayState |= 0x4000;
+    *ReplayRingAtInline(gReplayRecordIndex + 3) = (*ReplayRingAtInline(gReplayRecordIndex + 3) & 0xFCFF) | ((a & 3) << 8);
+    s = gReplayRecordIndex;
+    t = s + *ReplayRingAtInline(s + 1);
     if ((unsigned short)t < 0x1000) {
         s = t;
     } else {
         s = t - 0x1000;
     }
     for (;;) {
-        d = s - D_8007F4D8;
+        d = s - gReplayFirst;
         if (d < 0) {
             d += 0x1000;
         }
         if (d < 0xFFA) {
             break;
         }
-        func_8003DE50();
+        ReplayDropOldest();
     }
 }
 
-void func_8003E63C(unsigned short v) {
+void ReplayRecordPad(unsigned short v) {
     short d;
 
-    if ((unsigned short)D_8007F4E6 & 0xC000) {
+    if ((unsigned short)gReplayState & 0xC000) {
         return;
     }
-    if (*inl_ListEntry(D_8007F4E2) == v) {
-        inl_ListEntry(D_8007F4E2 + 1); /* result unused in the original */
-        (*inl_ListEntry(D_8007F4E2 + 1))++;
+    if (*ReplayRingAtInline(gReplayPos) == v) {
+        ReplayRingAtInline(gReplayPos + 1); /* result unused in the original */
+        (*ReplayRingAtInline(gReplayPos + 1))++;
         return;
     }
-    if (*inl_ListEntry(D_8007F4E2) != 0xFFFF) {
-        d = D_8007F4E2;
-        D_8007F4E2 = d + 2;
-        if (D_8007F4E2 >= 0x1000) {
-            D_8007F4E2 = 0;
+    if (*ReplayRingAtInline(gReplayPos) != 0xFFFF) {
+        d = gReplayPos;
+        gReplayPos = d + 2;
+        if (gReplayPos >= 0x1000) {
+            gReplayPos = 0;
         }
-        if (D_8007F4E2 == D_8007F4D8) {
-            func_8003DE50();
-            if (D_8007F4E2 == D_8007F4D8) {
-                *inl_ListEntry(D_8007F4E4 + 1) = 4;
-                *inl_ListEntry(D_8007F4E4 + 3) = 0x8000;
-                D_8007F4E6 |= 0x8000;
+        if (gReplayPos == gReplayFirst) {
+            ReplayDropOldest();
+            if (gReplayPos == gReplayFirst) {
+                *ReplayRingAtInline(gReplayRecordIndex + 1) = 4;
+                *ReplayRingAtInline(gReplayRecordIndex + 3) = 0x8000;
+                gReplayState |= 0x8000;
                 return;
             }
         }
     }
-    *inl_ListEntry(D_8007F4E2) = v;
-    *inl_ListEntry(D_8007F4E2 + 1) = 0;
-    d = D_8007F4E2 - D_8007F4E4;
+    *ReplayRingAtInline(gReplayPos) = v;
+    *ReplayRingAtInline(gReplayPos + 1) = 0;
+    d = gReplayPos - gReplayRecordIndex;
     if (d < 0) {
         d += 0x1000;
     }
-    *inl_ListEntry(D_8007F4E4 + 1) = d + 2;
+    *ReplayRingAtInline(gReplayRecordIndex + 1) = d + 2;
 }
 
-short func_8003E9E4(short idx) {
-    short n = inl_ListCount();
+short ReplayGetIndex(short idx) {
+    short n = ReplayGetCountInline();
     unsigned short i;
     short k;
 
@@ -298,17 +298,17 @@ short func_8003E9E4(short idx) {
     } else {
         idx = 0;
     }
-    i = D_8007F4D8;
+    i = gReplayFirst;
     for (k = 0; k < idx; k++) {
-        if (D_800B5280[i] == 0xFFFF) {
+        if (gReplayRing[i] == 0xFFFF) {
             return -1;
         }
-        i = D_800B5280[i];
+        i = gReplayRing[i];
     }
     return i;
 }
 
-static inline short inl_Add(short a, short b) {
+static inline short ReplayRingAddInline(short a, short b) {
     short r;
 
     if (b >= 0) {
@@ -325,78 +325,78 @@ static inline short inl_Add(short a, short b) {
     return r;
 }
 
-short *func_8003EAD8(short a) {
-    short r = func_8003E9E4(a);
+short *ReplayGetInfo(short a) {
+    short r = ReplayGetIndex(a);
     short t;
     unsigned short v;
 
-    v = D_800B5280[inl_Add(r, 3)];
+    v = gReplayRing[ReplayRingAddInline(r, 3)];
     if (v & 0xC000) {
-        D_8007F4D0 = -1;
-        D_8007F4D6 = 0;
-        D_8007F4D2 = 0;
-        D_8007F4D4 = 0;
+        gReplayInfo = -1;
+        gReplayInfoBlocks = 0;
+        gReplayInfoLength = 0;
+        gReplayInfoResult = 0;
     } else {
-        D_8007F4D0 = D_800B5280[inl_Add(r, 2)];
+        gReplayInfo = gReplayRing[ReplayRingAddInline(r, 2)];
         t = r;
         t++;
         if (t >= 0x1000) {
             t -= 0x1000;
         }
-        D_8007F4D2 = D_800B5280[t];
-        D_8007F4D4 = (v >> 8) & 3;
-        D_8007F4D6 = (D_8007F4D2 + 0x2101) / 0x2000;
+        gReplayInfoLength = gReplayRing[t];
+        gReplayInfoResult = (v >> 8) & 3;
+        gReplayInfoBlocks = (gReplayInfoLength + 0x2101) / 0x2000;
     }
-    return &D_8007F4D0;
+    return &gReplayInfo;
 }
 
-void func_8003EBF0(void) {
-    D_800B5280[0] = 0xFFFF;
-    D_800B5280[1] = 4;
-    D_8007F4D8 = 0;
-    D_8007F4E4 = 0;
-    D_8007F4E2 = 0;
-    D_8007F4E6 = 0;
-    D_800B5280[2] = 0;
-    D_800B5280[3] = 0x8000;
+void ReplayInit(void) {
+    gReplayRing[0] = 0xFFFF;
+    gReplayRing[1] = 4;
+    gReplayFirst = 0;
+    gReplayRecordIndex = 0;
+    gReplayPos = 0;
+    gReplayState = 0;
+    gReplayRing[2] = 0;
+    gReplayRing[3] = 0x8000;
 }
 
-unsigned short func_8003EC28(void) {
-    unsigned short idx = D_8007F4E2;
+unsigned short ReplayReadPad(void) {
+    unsigned short idx = gReplayPos;
 
     if (idx >= 0x1000) {
         return 0xFFFF;
     }
-    if (idx >= D_8007F4DC[1]) {
+    if (idx >= gReplayData[1]) {
         return 0xFFFF;
     }
-    if (--D_8007F4E0 == 0xFFFF) {
-        D_8007F4E2 = idx + 2;
-        if (D_8007F4E2 >= 0x1000) {
+    if (--gReplayRepeatCount == 0xFFFF) {
+        gReplayPos = idx + 2;
+        if (gReplayPos >= 0x1000) {
             return 0;
         }
-        D_8007F4E0 = D_8007F4DC[D_8007F4E2 + 1];
+        gReplayRepeatCount = gReplayData[gReplayPos + 1];
     }
-    return D_8007F4DC[D_8007F4E2];
+    return gReplayData[gReplayPos];
 }
 
-short func_8003ECCC(void) {
-    unsigned short i = D_8007F4D8;
+short ReplayGetCount(void) {
+    unsigned short i = gReplayFirst;
     int n = 0;
 
     for (;;) {
-        if (D_800B5280[i] == 0xFFFF) {
-            if (!(D_800B5280[i + 3] & 0x8000)) {
+        if (gReplayRing[i] == 0xFFFF) {
+            if (!(gReplayRing[i + 3] & 0x8000)) {
                 n++;
             }
             return n;
         }
-        i = D_800B5280[i];
+        i = gReplayRing[i];
         n++;
     }
 }
 
-unsigned short *func_8003ED38(short x) {
+unsigned short *ReplayRingAt(short x) {
     int t;
 
     while ((unsigned short)x >= 0x1000) {
@@ -407,39 +407,39 @@ unsigned short *func_8003ED38(short x) {
             x += 0x1000;
         }
     }
-    return &D_800B5280[x];
+    return &gReplayRing[x];
 }
 
 
-void func_8003ED84(void) {
-    D_800B5280[0] = 0xFFFF;
-    D_800B5280[1] = 4;
-    D_8007F4D8 = 0;
-    D_8007F4E4 = 0;
-    D_8007F4E2 = 0;
-    D_8007F4E6 = 0;
-    D_800B5280[2] = 0;
-    D_800B5280[3] = 0x8000;
+void ReplayClear(void) {
+    gReplayRing[0] = 0xFFFF;
+    gReplayRing[1] = 4;
+    gReplayFirst = 0;
+    gReplayRecordIndex = 0;
+    gReplayPos = 0;
+    gReplayState = 0;
+    gReplayRing[2] = 0;
+    gReplayRing[3] = 0x8000;
 }
 
-void func_8003EDBC(int id) {
+void ReplayLoadStage(int id) {
     switch (id & 0xFF00) {
     case 0:
-        D_8007F368 = D_8006B608[id & 0xFF]->unk4;
-        D_8007F330 = D_8006B608[id & 0xFF]->unk6 & 0xF;
+        gStageIndex = kDemoReplays[id & 0xFF]->unk4;
+        gStageRunFlags = kDemoReplays[id & 0xFF]->unk6 & 0xF;
         break;
     case 0x2000:
-        D_8007F368 = D_800B3190[0].unk4;
-        D_8007F330 = D_800B3190[0].unk6 & 0xF;
+        gStageIndex = gReplayLoadBuffer[0].unk4;
+        gStageRunFlags = gReplayLoadBuffer[0].unk6 & 0xF;
         break;
     case 0x3000:
-        D_8007F368 = D_8006B618[id & 0xFF]->unk4;
-        D_8007F330 = D_8006B618[id & 0xFF]->unk6 & 0xF;
+        gStageIndex = kLessonReplays[id & 0xFF]->unk4;
+        gStageRunFlags = kLessonReplays[id & 0xFF]->unk6 & 0xF;
         break;
     }
 }
 
-short func_8003EE58(short a, short b) {
+short ReplayRingAdd(short a, short b) {
     short r;
 
     if (b >= 0) {
@@ -456,19 +456,19 @@ short func_8003EE58(short a, short b) {
     return r;
 }
 
-void func_8003F37C(Stream *s, short a1, short a2, short a3, short a4);
-void func_8003F3D4();
-void func_8003F444(Stream *s);
-void func_8003F4C8();
-void func_8003F13C(void);
-/* The pad word D_8007F35C is read with an absolute lui/lw here although the
+void LogoMovieInitDecoder(Stream *s, short a1, short a2, short a3, short a4);
+void LogoMovieInitStream();
+void LogoMovieDecodeVlc(Stream *s);
+void LogoMovieWaitFrame();
+void LogoMovieDecodeCallback(void);
+/* The pad word gPadRaw is read with an absolute lui/lw here although the
  * rest of this TU reaches it through $gp (the original assembler only saw
  * its definition later in the file). maspsx makes every access to a symbol
- * defined in the TU gp-relative, so name it as D_8007F358 + 4 (same address,
+ * defined in the TU gp-relative, so name it as gMapAttrsAbove + 4 (same address,
  * not defined here) to keep the absolute form. */
-extern unsigned int D_8007F358[2];
+extern unsigned int gMapAttrsAbove[2];
 
-int func_8003EEA4(void) {
+int LogoMoviePlay(void) {
     DISPENV disp;
     DRAWENV draw;
     int fp[6];
@@ -482,11 +482,11 @@ int func_8003EEA4(void) {
     short y;
     short i;
 
-    D_8007F4E8 = (int)buf0;
-    D_8007F4EC = (int)buf1;
-    D_8007F4F0 = (int)buf2;
-    D_8007F4F4 = (int)buf3;
-    D_8007F4F8 = (int)buf4;
+    gLogoMovieRingBuffer = (int)buf0;
+    gLogoMovieVlcBuffer0 = (int)buf1;
+    gLogoMovieVlcBuffer1 = (int)buf2;
+    gLogoMovieImageBuffer0 = (int)buf3;
+    gLogoMovieImageBuffer1 = (int)buf4;
     while (CdSearchFile(fp, "\\XING119.STR;1") == 0) {
     }
     rect.x = 0;
@@ -494,16 +494,16 @@ int func_8003EEA4(void) {
     rect.w = 320;
     rect.h = 480;
     ClearImage(&rect, 0, 0, 0);
-    func_8003F37C(&D_800B7280, 0x40, 0x14, 0x40, 0x104);
-    func_8003F3D4(fp, func_8003F13C);
-    func_8003F444(&D_800B7280);
-    s = &D_800B7280;
-    D_8007F504 = 0;
+    LogoMovieInitDecoder(&gLogoMovieDecoder, 0x40, 0x14, 0x40, 0x104);
+    LogoMovieInitStream(fp, LogoMovieDecodeCallback);
+    LogoMovieDecodeVlc(&gLogoMovieDecoder);
+    s = &gLogoMovieDecoder;
+    gLogoMovieDone = 0;
     do {
         DecDCTin(*(s->vlcbuf + s->vlcid), 2);
         DecDCTout(*(s->imgbuf + s->imgid), s->slice.w * s->slice.h / 2);
-        func_8003F444(s);
-        func_8003F4C8(s, 0);
+        LogoMovieDecodeVlc(s);
+        LogoMovieWaitFrame(s, 0);
         VSync(0);
         y = (s->rectid == 0);
         y *= 240;
@@ -513,44 +513,44 @@ int func_8003EEA4(void) {
         PutDispEnv(&disp);
         PutDrawEnv(&draw);
         SetDispMask(1);
-    } while (D_8007F504 != 1);
+    } while (gLogoMovieDone != 1);
     DecDCToutCallback(0);
     StUnSetRing();
     CdControlB(9, 0, 0);
-    if (D_8007F504 == 0) {
+    if (gLogoMovieDone == 0) {
         ResetGraph(0);
         VSync(10);
         return 0;
     }
     for (i = 0; i < 60; i++) {
         VSync(0);
-        if (D_8007F358[1] & 0x800) {
+        if (gMapAttrsAbove[1] & 0x800) {
             return 0;
         }
     }
     return 1;
 }
 
-void func_8003F13C(void) {
+void LogoMovieDecodeCallback(void) {
     RECT snap_rect;
     int id;
 
-    id = D_800B7280.imgid;
-    snap_rect = D_800B7280.slice;
-    D_800B7280.imgid = D_800B7280.imgid ? 0 : 1;
-    D_800B7280.slice.x += D_800B7280.slice.w;
-    if (D_800B7280.slice.x < D_800B7280.rect[D_800B7280.rectid].x + D_800B7280.rect[D_800B7280.rectid].w) {
-        DecDCTout(D_800B7280.imgbuf[D_800B7280.imgid], D_800B7280.slice.w * D_800B7280.slice.h / 2);
+    id = gLogoMovieDecoder.imgid;
+    snap_rect = gLogoMovieDecoder.slice;
+    gLogoMovieDecoder.imgid = gLogoMovieDecoder.imgid ? 0 : 1;
+    gLogoMovieDecoder.slice.x += gLogoMovieDecoder.slice.w;
+    if (gLogoMovieDecoder.slice.x < gLogoMovieDecoder.rect[gLogoMovieDecoder.rectid].x + gLogoMovieDecoder.rect[gLogoMovieDecoder.rectid].w) {
+        DecDCTout(gLogoMovieDecoder.imgbuf[gLogoMovieDecoder.imgid], gLogoMovieDecoder.slice.w * gLogoMovieDecoder.slice.h / 2);
     } else {
-        D_800B7280.isdone = 1;
-        D_800B7280.rectid = D_800B7280.rectid ? 0 : 1;
-        D_800B7280.slice.x = D_800B7280.rect[D_800B7280.rectid].x;
-        D_800B7280.slice.y = D_800B7280.rect[D_800B7280.rectid].y;
+        gLogoMovieDecoder.isdone = 1;
+        gLogoMovieDecoder.rectid = gLogoMovieDecoder.rectid ? 0 : 1;
+        gLogoMovieDecoder.slice.x = gLogoMovieDecoder.rect[gLogoMovieDecoder.rectid].x;
+        gLogoMovieDecoder.slice.y = gLogoMovieDecoder.rect[gLogoMovieDecoder.rectid].y;
     }
-    LoadImage(&snap_rect, D_800B7280.imgbuf[id]);
+    LoadImage(&snap_rect, gLogoMovieDecoder.imgbuf[id]);
 }
 
-int func_8003F24C(Stream *dec) {
+int LogoMovieReadFrame(Stream *dec) {
     int addr;
     StHEADER *sector;
     int cnt = 0x800000;
@@ -562,9 +562,9 @@ int func_8003F24C(Stream *dec) {
         }
     }
     if (sector->frameCount >= 0x2D) {
-        D_8007F504 = 1;
+        gLogoMovieDone = 1;
     }
-    if (D_8007F4FC != sector->width || D_8007F500 != sector->height) {
+    if (gLogoMovieWidth != sector->width || gLogoMovieHeight != sector->height) {
         rect.x = 0;
         rect.y = 8;
         rect.w = 320;
@@ -575,16 +575,16 @@ int func_8003F24C(Stream *dec) {
         rect.w = 320;
         rect.h = 224;
         ClearImage(&rect, 0xFF, 0xFF, 0xFF);
-        D_8007F4FC = sector->width;
-        D_8007F500 = sector->height;
+        gLogoMovieWidth = sector->width;
+        gLogoMovieHeight = sector->height;
     }
-    dec->rect[0].w = dec->rect[1].w = D_8007F4FC;
-    dec->rect[0].h = dec->rect[1].h = D_8007F500;
-    dec->slice.h = D_8007F500;
+    dec->rect[0].w = dec->rect[1].w = gLogoMovieWidth;
+    dec->rect[0].h = dec->rect[1].h = gLogoMovieHeight;
+    dec->slice.h = gLogoMovieHeight;
     return addr;
 }
 
-void func_8003F37C(Stream *s, short a1, short a2, short a3, short a4) {
+void LogoMovieInitDecoder(Stream *s, short a1, short a2, short a3, short a4) {
     s->vlcid = 0;
     s->imgid = 0;
     s->rect[0].x = a1;
@@ -595,28 +595,28 @@ void func_8003F37C(Stream *s, short a1, short a2, short a3, short a4) {
     s->slice.y = a2;
     s->slice.w = 0x10;
     s->isdone = 0;
-    s->vlcbuf[0] = D_8007F4EC;
-    s->vlcbuf[1] = D_8007F4F0;
-    s->imgbuf[0] = D_8007F4F4;
-    s->imgbuf[1] = D_8007F4F8;
+    s->vlcbuf[0] = gLogoMovieVlcBuffer0;
+    s->vlcbuf[1] = gLogoMovieVlcBuffer1;
+    s->imgbuf[0] = gLogoMovieImageBuffer0;
+    s->imgbuf[1] = gLogoMovieImageBuffer1;
     s->rect[1].y = a4;
 }
 
-void func_8003F3D4(int arg0, int arg1) {
-    D_8007F500 = 0;
-    D_8007F4FC = 0;
+void LogoMovieInitStream(int arg0, int arg1) {
+    gLogoMovieHeight = 0;
+    gLogoMovieWidth = 0;
     DecDCTReset(0);
     DecDCToutCallback(arg1);
-    StSetRing(D_8007F4E8, 0x20);
+    StSetRing(gLogoMovieRingBuffer, 0x20);
     StSetStream(0, 1, -1, 0, 0);
-    func_8003F588(arg0);
+    LogoMovieStartRead(arg0);
 }
 
-void func_8003F444(Stream *s) {
+void LogoMovieDecodeVlc(Stream *s) {
     int i = 0x800000;
     int r;
 
-    while ((r = func_8003F24C(s)) == 0) {
+    while ((r = LogoMovieReadFrame(s)) == 0) {
         if (--i == 0) {
             return;
         }
@@ -626,7 +626,7 @@ void func_8003F444(Stream *s) {
     StFreeRing(r);
 }
 
-void func_8003F4C8(Stream *dec) {
+void LogoMovieWaitFrame(Stream *dec) {
     volatile int cnt = 0x800000;
 
     while (dec->isdone == 0) {
@@ -641,57 +641,57 @@ void func_8003F4C8(Stream *dec) {
     dec->isdone = 0;
 }
 
-void func_8003F588(int arg0) {
+void LogoMovieStartRead(int arg0) {
     do {
         while (CdControl(2, arg0, 0) == 0) {
         }
     } while (CdRead2(0x1C0) == 0);
 }
 
-void func_8003F5D0(void) {
-    if (D_8007F33A) {
-        PutDispEnv(&D_8007FF68[D_8007F31C]);
-        D_8007F31C = !D_8007F31C;
-        PutDrawEnv(&D_8007FEB0[D_8007F31C]);
-        DrawOTag(&D_8007FC30[D_8007F364]);
-        func_8003F80C();
+void TvMovieVSyncCallback(void) {
+    if (gFlipEnabled) {
+        PutDispEnv(&gDispEnvs[gDisplayBufferIndex]);
+        gDisplayBufferIndex = !gDisplayBufferIndex;
+        PutDrawEnv(&gDrawEnvs[gDisplayBufferIndex]);
+        DrawOTag(&gOrderingTables[gDrawBufferIndex]);
+        NameEntryDrawWithMovie();
     }
-    D_8007F35C = PadRead(0);
-    if (D_8007F35C & 0x10) {
-        D_8007F35C |= 0x40;
+    gPadRaw = PadRead(0);
+    if (gPadRaw & 0x10) {
+        gPadRaw |= 0x40;
     }
-    if (D_8007F35C & 0x20) {
-        D_8007F35C |= 0x80;
+    if (gPadRaw & 0x20) {
+        gPadRaw |= 0x80;
     }
-    D_8007F35C &= ~0x30;
+    gPadRaw &= ~0x30;
 }
 
-void func_8003F6AC(void) {
+void NameEntryRunWithMovie(void) {
     char buf[0x13000];
 
-    D_8007F510 = buf;
-    D_8007F514 = buf + 0x10000;
-    D_8007F518 = buf + 0x11000;
-    D_8007F51C = buf + 0x12000;
-    D_8007F520 = buf + 0x12800;
-    D_8007F33A = 0;
-    D_8007F530 = 0;
-    VSyncCallback(func_8003F5D0);
-    SetDefDispEnv(&D_8007FF68[0], 0, 0, 0x140, 0xF0);
-    SetDefDispEnv(&D_8007FF68[1], 0, 0xF0, 0x140, 0xF0);
-    SetDefDrawEnv(&D_8007FEB0[0], 0, 8, 0x140, 0xE0);
-    SetDefDrawEnv(&D_8007FEB0[1], 0, 0xF8, 0x140, 0xE0);
-    D_8007F31C = 0;
-    D_8007F364 = 0;
-    D_8007FEB0[1].isbg = 0;
-    D_8007FEB0[0].isbg = 0;
-    ClearOTag(&D_8007FC30[0], 0x50);
-    ClearOTag(&D_8007FC30[1], 0x50);
-    D_8007F33A = 1;
-    while (func_8003F9C0()) {
+    gTvMovieRingBuffer = buf;
+    gTvMovieVlcBuffer0 = buf + 0x10000;
+    gTvMovieVlcBuffer1 = buf + 0x11000;
+    gTvMovieImageBuffer0 = buf + 0x12000;
+    gTvMovieImageBuffer1 = buf + 0x12800;
+    gFlipEnabled = 0;
+    gTvMovieLastVSync = 0;
+    VSyncCallback(TvMovieVSyncCallback);
+    SetDefDispEnv(&gDispEnvs[0], 0, 0, 0x140, 0xF0);
+    SetDefDispEnv(&gDispEnvs[1], 0, 0xF0, 0x140, 0xF0);
+    SetDefDrawEnv(&gDrawEnvs[0], 0, 8, 0x140, 0xE0);
+    SetDefDrawEnv(&gDrawEnvs[1], 0, 0xF8, 0x140, 0xE0);
+    gDisplayBufferIndex = 0;
+    gDrawBufferIndex = 0;
+    gDrawEnvs[1].isbg = 0;
+    gDrawEnvs[0].isbg = 0;
+    ClearOTag(&gOrderingTables[0], 0x50);
+    ClearOTag(&gOrderingTables[1], 0x50);
+    gFlipEnabled = 1;
+    while (TvMoviePlay()) {
     }
-    D_8007F33A = 0;
-    VSyncCallback(func_8001164C);
+    gFlipEnabled = 0;
+    VSyncCallback(VSyncHandler);
 }
 
 typedef struct {
@@ -720,31 +720,31 @@ typedef struct {
     int isdone;                /* 0x44 */
 } DECENV;
 
-extern SPRT D_800B72B8[];
-extern DR_MODE D_800B72E8[];
-extern DECENV D_800B7308;
+extern SPRT gTvMovieSprites[];
+extern DR_MODE gTvMovieDrawModes[];
+extern DECENV gTvMovieDecoder;
 unsigned short GetTPage();
 
 /* Draws the 16x64 strip of the slice the other movie player just finished
  * (D_800B7340 is its DECENV.rectid; `* 64` keeps the int-wide load). */
-void func_8003F80C(void) {
+void NameEntryDrawWithMovie(void) {
     short v = VSync(1);
 
-    if (D_8007F530 != v) {
-        D_8007F530 = v;
-        D_8007F364 = D_8007F364 == 0;
-        ClearOTag(&D_8007FC30[D_8007F364], 0x50);
-        SetSprt(&D_800B72B8[D_8007F364]);
-        SetShadeTex(&D_800B72B8[D_8007F364], 1);
-        D_800B72B8[D_8007F364].x0 = 0x34;
-        D_800B72B8[D_8007F364].y0 = 0x8A;
-        D_800B72B8[D_8007F364].w = 0x10;
-        D_800B72B8[D_8007F364].h = 0x40;
-        D_800B72B8[D_8007F364].u0 = 0;
-        D_800B72B8[D_8007F364].v0 = ((D_800B7308.rectid - 1) & 3) * 64;
-        SetDrawMode(&D_800B72E8[D_8007F364], 0, 0, GetTPage(2, 0, 0x200, 0x100), 0);
-        AddPrim(&D_8007FC30[D_8007F364], &D_800B72B8[D_8007F364]);
-        AddPrim(&D_8007FC30[D_8007F364], &D_800B72E8[D_8007F364]);
-        func_8004E178();
+    if (gTvMovieLastVSync != v) {
+        gTvMovieLastVSync = v;
+        gDrawBufferIndex = gDrawBufferIndex == 0;
+        ClearOTag(&gOrderingTables[gDrawBufferIndex], 0x50);
+        SetSprt(&gTvMovieSprites[gDrawBufferIndex]);
+        SetShadeTex(&gTvMovieSprites[gDrawBufferIndex], 1);
+        gTvMovieSprites[gDrawBufferIndex].x0 = 0x34;
+        gTvMovieSprites[gDrawBufferIndex].y0 = 0x8A;
+        gTvMovieSprites[gDrawBufferIndex].w = 0x10;
+        gTvMovieSprites[gDrawBufferIndex].h = 0x40;
+        gTvMovieSprites[gDrawBufferIndex].u0 = 0;
+        gTvMovieSprites[gDrawBufferIndex].v0 = ((gTvMovieDecoder.rectid - 1) & 3) * 64;
+        SetDrawMode(&gTvMovieDrawModes[gDrawBufferIndex], 0, 0, GetTPage(2, 0, 0x200, 0x100), 0);
+        AddPrim(&gOrderingTables[gDrawBufferIndex], &gTvMovieSprites[gDrawBufferIndex]);
+        AddPrim(&gOrderingTables[gDrawBufferIndex], &gTvMovieDrawModes[gDrawBufferIndex]);
+        RankingUpdateDuringMovie();
     }
 }

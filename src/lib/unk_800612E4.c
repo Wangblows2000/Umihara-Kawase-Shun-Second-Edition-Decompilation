@@ -11,12 +11,12 @@ typedef struct {
     u_long pad3;
 } RCNT_REG;
 
-extern volatile RCNT_REG *D_8007EE2C; /* _rcnt */
-extern volatile u_long *D_8007EE28;   /* interrupt mask register */
-extern long D_8007EE30[];             /* interrupt mask bits per counter */
+extern volatile RCNT_REG *rcnt_reg; /* _rcnt */
+extern volatile u_long *rcnt_intr_reg;   /* interrupt mask register */
+extern long rcnt_intr_mask[];             /* interrupt mask bits per counter */
 
 /* SetRCnt */
-long func_800612E4(u_long spec, u_short target, long mode)
+long SetRCnt(u_long spec, u_short target, long mode)
 {
     int i = spec & 0xFFFF;
     long c = 0x48;
@@ -24,8 +24,8 @@ long func_800612E4(u_long spec, u_short target, long mode)
     if (i > 2) {
         return 0;
     }
-    D_8007EE2C[i].mode = 0;
-    D_8007EE2C[i].target = target;
+    rcnt_reg[i].mode = 0;
+    rcnt_reg[i].target = target;
     if (i == 0 || i == 1) {
         if (mode & 0x10) {
             c = 0x49;
@@ -41,47 +41,47 @@ long func_800612E4(u_long spec, u_short target, long mode)
     if (mode & 0x1000) {
         c |= 0x10;
     }
-    D_8007EE2C[i].mode = c;
+    rcnt_reg[i].mode = c;
     return 1;
 }
 
 /* GetRCnt */
-long func_80061380(u_long spec)
+long GetRCnt(u_long spec)
 {
     int i = spec & 0xFFFF;
 
     if (i > 2) {
         return 0;
     }
-    return D_8007EE2C[i].count;
+    return rcnt_reg[i].count;
 }
 
 /* StartRCnt */
-long func_800613B8(u_long spec)
+long StartRCnt(u_long spec)
 {
     int i = spec & 0xFFFF;
 
-    D_8007EE28[1] |= D_8007EE30[i];
+    rcnt_intr_reg[1] |= rcnt_intr_mask[i];
     return i < 3;
 }
 
 /* StopRCnt */
-long func_800613E8(u_long spec)
+long StopRCnt(u_long spec)
 {
     int i = spec & 0xFFFF;
 
-    D_8007EE28[1] &= ~D_8007EE30[i];
+    rcnt_intr_reg[1] &= ~rcnt_intr_mask[i];
     return 1;
 }
 
 /* ResetRCnt */
-long func_8006141C(u_long spec)
+long ResetRCnt(u_long spec)
 {
     int i = spec & 0xFFFF;
 
     if (i > 2) {
         return 0;
     }
-    D_8007EE2C[i].count = 0;
+    rcnt_reg[i].count = 0;
     return 1;
 }

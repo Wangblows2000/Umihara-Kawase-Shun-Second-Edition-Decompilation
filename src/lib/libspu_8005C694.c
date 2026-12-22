@@ -1,8 +1,8 @@
 #include "lib.h"
 
-extern long D_8007E808; /* _spu_trans_mode */
-extern long D_8007E7CC; /* _spu_inTransfer */
-extern long D_8007E800; /* _spu_EVdma */
+extern long _spu_trans_mode; /* _spu_trans_mode */
+extern long _spu_inTransfer; /* _spu_inTransfer */
+extern long _spu_EVdma; /* _spu_EVdma */
 long TestEvent(long event); /* TestEvent */
 
 /* SpuIsTransferCompleted */
@@ -10,19 +10,19 @@ long SpuIsTransferCompleted(long flag)
 {
     long event;
 
-    if (D_8007E808 == 1 || D_8007E7CC == 1) {
+    if (_spu_trans_mode == 1 || _spu_inTransfer == 1) {
         return 1;
     }
-    event = TestEvent(D_8007E800);
+    event = TestEvent(_spu_EVdma);
     if (flag == 1) {
         if (event == 0) {
-            while (TestEvent(D_8007E800) == 0) {
+            while (TestEvent(_spu_EVdma) == 0) {
             }
         }
         event = 1;
-        D_8007E7CC = event;
+        _spu_inTransfer = event;
     } else if (event == 1) {
-        D_8007E7CC = event;
+        _spu_inTransfer = event;
     }
     return event;
 }

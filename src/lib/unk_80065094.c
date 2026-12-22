@@ -1,7 +1,7 @@
 #include "snd_int.h"
 
 /* SpuSetNoiseClock */
-long func_80065094(long n)
+long SpuSetNoiseClock(long n)
 {
     long clock;
 
@@ -11,6 +11,6 @@ long func_80065094(long n)
         clock = 0x3F;
     else
         clock = n;
-    D_8007E798->spucnt = (D_8007E798->spucnt & 0xC0FF) | ((clock & 0x3F) << 8);
+    _spu_RXX->spucnt = (_spu_RXX->spucnt & 0xC0FF) | ((clock & 0x3F) << 8);
     return clock;
 }

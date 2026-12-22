@@ -1,8 +1,8 @@
 #include "lib.h"
 
-extern short D_800BC8D8;
+extern short _svm_damper;
 
-void func_800630A4(void)
+void _SsVmDamperOff(void)
 {
-    D_800BC8D8 = 0;
+    _svm_damper = 0;
 }

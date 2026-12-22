@@ -1,11 +1,11 @@
 #include "snd_int.h"
 
-extern long D_8007E808; /* _spu_trans_mode */
-extern long D_8007E7B4; /* _spu_transMode */
-extern u_short D_8007E7B0; /* _spu_tsa */
-extern long D_8007E7D0; /* _spu_transferCallback */
-extern long D_8007E7CC; /* _spu_inTransfer */
-void _spu_write(u_char *addr, u_long size); /* _spu_write */
+extern long _spu_trans_mode; /* _spu_trans_mode */
+extern long _spu_transMode; /* _spu_transMode */
+extern u_short _spu_tsa; /* _spu_tsa */
+extern long _spu_transferCallback; /* _spu_transferCallback */
+extern long _spu_inTransfer; /* _spu_inTransfer */
+void _spu_Fw(u_char *addr, u_long size); /* _spu_Fw */
 long _spu_FsetRXXa(long mode, long addr); /* _spu_FsetRXXa */
 
 /* SpuSetTransferMode */
@@ -24,8 +24,8 @@ void SpuSetTransferMode(long mode)
         m = 0;
         break;
     }
-    D_8007E808 = mode;
-    D_8007E7B4 = m;
+    _spu_trans_mode = mode;
+    _spu_transMode = m;
 }
 
 /* SpuWritePartly */
@@ -36,11 +36,11 @@ u_long SpuWritePartly(u_char *addr, u_long size)
     if (size > 0x7EFF0) {
         size = 0x7EFF0;
     }
-    tsa = D_8007E7B0 << D_8007E7C0;
-    _spu_write(addr, size);
-    D_8007E7B0 = _spu_FsetRXXa(-1, tsa + size);
-    if (D_8007E7D0 == 0) {
-        D_8007E7CC = 0;
+    tsa = _spu_tsa << _spu_mem_mode_plus;
+    _spu_Fw(addr, size);
+    _spu_tsa = _spu_FsetRXXa(-1, tsa + size);
+    if (_spu_transferCallback == 0) {
+        _spu_inTransfer = 0;
     }
     return size;
 }

@@ -20,35 +20,35 @@ typedef struct {
     short w, h;
 } SPRT;
 
-extern short D_8006AA5C[];
-extern unsigned char D_800AAA28[][40];
-unsigned short D_8007F31E;
-extern char *D_8006AB90[];
-extern unsigned char D_8006ABA4[][2];
-extern int D_8006ABB0[];
-int D_8007F478;
-extern unsigned short D_8007F342;
-extern short D_8007F360;
-extern unsigned char D_8007F362;
-extern short D_8007F366;
-extern short D_8007F36A;
-extern unsigned short D_800AAA10[];
+extern short kMusicReverbDepths[];
+extern unsigned char gHudGlyphs[][40];
+unsigned short gFontClut;
+extern char *kXaFileNames[];
+extern unsigned char kXaChannels[][2];
+extern int kXaLengths[];
+int gXaEndPos;
+extern unsigned short gStageFlags;
+extern short gTimeLeftFrames;
+extern unsigned char gTimeLeftMinutes;
+extern short gTimeLeftSeconds;
+extern short gTimerBlinkCount;
+extern unsigned short gHudMessageText[];
 
-short D_8007F2D0;
-short D_8007F2D4[3];
-short D_8007F448;
-short D_8007F44A;
-short D_8007F460;
-int *D_8007F468;
-short D_8007F46C;
-short D_8007F46E;
-short D_8007F470;
-char *D_8007F474;
-extern int D_8006AA34[];
-extern int D_8006AA44[];
-extern short D_8006AA54[];
-extern char D_800AB0F0[];
-void *func_80037ECC(char *name, void *dest);
+short gMusicReverbDelay;
+short kMusicFadeTimes[3];
+short gHudMessageWidth;
+short gHudMessageTimer;
+short gHudMessageLength;
+int *gMusicData;
+short gMusicBusy;
+short gMusicVabId;
+short gMusicSeqId;
+char *gMusicSeqData;
+extern int kMusicVabNames[];
+extern int kMusicSeqNames[];
+extern short kMusicReverbTypes[];
+extern char gMusicBuffer[];
+void *FileLoad(char *name, void *dest);
 
 typedef struct {
     short left, right;
@@ -79,65 +79,65 @@ typedef struct {
 } SpuVoiceAttr;
 
 typedef struct {
-    short bank;  /* index into D_800AAC70 (SPU address table) */
+    short bank;  /* index into gSeSampleAddrs (SPU address table) */
     short prio;
     short note;
     short vol;
 } SeEntry;
 
-extern SeEntry D_8006AA78[];
-extern unsigned long D_800AAC70[];
-short D_8007F482;
-short D_8007F496;
-short D_8007F498[2];
-int D_8007F484;
-int D_8007F488;
-int D_8007F48C;
-extern char D_800107B8[];
-extern char D_800AACD0[];
-short D_8007F49C[2];
+extern SeEntry kSeTable[];
+extern unsigned long gSeSampleAddrs[];
+short gSeSampleCount;
+short gSeVoiceIndex;
+short gSeVoiceIds[2];
+int gSeSpuBase;
+int gSoundUnused;
+int gSeSpuSize;
+extern char kSeFileName[];
+extern char gSeqAttrTable[];
+short gSeVoicePriorities[2];
 
 typedef struct {
     char s[18];
 } McPrefix;
-extern unsigned char D_800B30F0[];
-extern unsigned char D_8006AE84[];
-int D_8007F47C;
-short D_8007F480;
-int D_8007F490;
-short D_8007F494;
-short D_8007F4A0;
-short D_8007F4A2;
-short D_8007F4A6;
-short D_8007F4A8;
-int D_8007F4AC;
-int D_8007F4B0;
-int D_8007F4B4;
-int D_8007F4B8;
-int D_8007F4BC;
-int D_8007F4C0;
-int D_8007F4C4;
-int D_8007F4C8;
-short D_8007F4CC;
+extern unsigned char gCardFileName[];
+extern unsigned char kAsciiToGameChar[];
+int gXaCurrentPos;
+short gXaPollTimer;
+int gXaStartPos;
+short gMusicIndex;
+short gCardInfoResult;
+short gCardState;
+short gCardFileCount;
+short gCardRequestPending;
+int gCardSwEventDone;
+int gCardSwEventError;
+int gCardSwEventTimeout;
+int gCardSwEventNew;
+int gCardHwEventDone;
+int gCardHwEventError;
+int gCardHwEventTimeout;
+int gCardHwEventNew;
+short gCardJustFormatted;
 
-void func_800396C8(unsigned char *p)
+void HudFormatTime(unsigned char *p)
 {
     short t;
 
-    p[0] = D_8007F362;
-    if (D_8007F36A < 30) {
+    p[0] = gTimeLeftMinutes;
+    if (gTimerBlinkCount < 30) {
         p[1] = 0xFF;
     } else {
         p[1] = 10;
     }
-    p[2] = D_8007F366 / 10;
-    p[3] = D_8007F366 % 10;
-    if (D_8007F36A < 30) {
+    p[2] = gTimeLeftSeconds / 10;
+    p[3] = gTimeLeftSeconds % 10;
+    if (gTimerBlinkCount < 30) {
         p[4] = 0xFF;
     } else {
         p[4] = 11;
     }
-    t = D_8007F360 * 100 / 60;
+    t = gTimeLeftFrames * 100 / 60;
     p[5] = t / 10;
     p[6] = t % 10;
 }
@@ -147,26 +147,26 @@ typedef struct {
     unsigned int code[2];
 } DR_MODE;
 
-extern DR_MODE D_800AAC58[];
-extern SPRT D_800AA4E8[];
-extern SPRT D_800AA510[];
-extern SPRT D_800AA6C8[];
-extern SPRT D_800AA4C0[];
-extern SPRT D_800AA498[];
-extern SPRT D_800AA830[][12];
-short D_8007F308;
-unsigned char D_8007F44C[4];
-unsigned char D_8007F450[8];
-unsigned char D_8007F458[8];
-extern unsigned char D_8006AA24[];
+extern DR_MODE gHudDrawModes[];
+extern SPRT gHudScoreLabelSprites[];
+extern SPRT gHudScoreSprites[];
+extern SPRT gHudTimeSprites[];
+extern SPRT gHudLivesSprites[];
+extern SPRT gHudFieldSprites[];
+extern SPRT gHudMessageSprites[][12];
+short gFontTPage;
+unsigned char gHudLivesCache[4];
+unsigned char gHudScoreCache[8];
+unsigned char gHudTimeCache[8];
+extern unsigned char kHudGlyphCodes[];
 typedef struct {
     short unk0;
     char pad2[0x26];
 } StageDef; /* 0x28 */
-extern StageDef D_800696D8[];
-extern short D_8007F368;
+extern StageDef gStageDefs[];
+extern short gStageIndex;
 
-static inline void func_80039800_sprt(SPRT *p, short x, short y, short w, short h, unsigned short u,
+static inline void HudInitSpriteInline(SPRT *p, short x, short y, short w, short h, unsigned short u,
                                       unsigned short v, short clut)
 {
     p->len = 4;
@@ -179,10 +179,10 @@ static inline void func_80039800_sprt(SPRT *p, short x, short y, short w, short 
     p->v0 = v;
     p->w = w;
     p->h = h;
-    p->clut = D_8007F31E + clut;
+    p->clut = gFontClut + clut;
 }
 
-static inline void func_80039800_glyph(unsigned char *dst, unsigned short c)
+static inline void HudReadGlyphInline(unsigned char *dst, unsigned short c)
 {
     RECT r;
     unsigned char buf[0x30];
@@ -204,7 +204,7 @@ static inline void func_80039800_glyph(unsigned char *dst, unsigned short c)
     }
 }
 
-static inline void func_80039800_num(short n)
+static inline void HudDrawFieldNumberInline(short n)
 {
     RECT r;
     char work[0xA0];
@@ -225,56 +225,56 @@ static inline void func_80039800_num(short n)
     r.y = 0x18;
     r.w = 0;
     r.h = 8;
-    func_800392E8(a, b, 4, work, &r);
+    HudUpdateGlyphs(a, b, 4, work, &r);
     DrawSync(0);
 }
 
-void func_80039800(void)
+void HudInit(void)
 {
     short i;
     short j;
 
     for (i = 0; i < 2; i++) {
-        SetDrawMode(&D_800AAC58[i], 0, 0, D_8007F308, 0);
-        func_80039800_sprt(&D_800AA4E8[i], 0x28, 0x40, 0x14, 8, 0xB0, 0, 3);
-        func_80039800_sprt(&D_800AA510[i], 0x3C, 0x40, 0x3C, 8, 0xC4, 0, 1);
-        func_80039800_sprt(&D_800AA6C8[i], 0xD2, 0x40, 0x46, 8, 0xB0, 8, 1);
-        func_80039800_sprt(&D_800AA4C0[i], 0xF0, 0x90, 0x28, 8, 0xB0, 0x18, 1);
-        func_80039800_sprt(&D_800AA498[i], 0xF0, 0x98, 0x28, 8, 0xD8, 0x18, 5);
+        SetDrawMode(&gHudDrawModes[i], 0, 0, gFontTPage, 0);
+        HudInitSpriteInline(&gHudScoreLabelSprites[i], 0x28, 0x40, 0x14, 8, 0xB0, 0, 3);
+        HudInitSpriteInline(&gHudScoreSprites[i], 0x3C, 0x40, 0x3C, 8, 0xC4, 0, 1);
+        HudInitSpriteInline(&gHudTimeSprites[i], 0xD2, 0x40, 0x46, 8, 0xB0, 8, 1);
+        HudInitSpriteInline(&gHudLivesSprites[i], 0xF0, 0x90, 0x28, 8, 0xB0, 0x18, 1);
+        HudInitSpriteInline(&gHudFieldSprites[i], 0xF0, 0x98, 0x28, 8, 0xD8, 0x18, 5);
         for (j = 0; j < 12; j++) {
-            (D_800AA830[i] + j)->len = 4;
-            (D_800AA830[i] + j)->code = 0x64;
-            (D_800AA830[i] + j)->w = 16;
-            (D_800AA830[i] + j)->h = 16;
-            SetShadeTex(&D_800AA830[i][j], 1);
-            SetSemiTrans(&D_800AA830[i][j], 0);
-            D_800AA830[i][j].y0 = 0x68;
+            (gHudMessageSprites[i] + j)->len = 4;
+            (gHudMessageSprites[i] + j)->code = 0x64;
+            (gHudMessageSprites[i] + j)->w = 16;
+            (gHudMessageSprites[i] + j)->h = 16;
+            SetShadeTex(&gHudMessageSprites[i][j], 1);
+            SetSemiTrans(&gHudMessageSprites[i][j], 0);
+            gHudMessageSprites[i][j].y0 = 0x68;
         }
     }
     for (i = 0; i < 8; i++) {
-        D_8007F450[i] = 0xFE;
+        gHudScoreCache[i] = 0xFE;
     }
     for (i = 0; i < 8; i++) {
-        D_8007F458[i] = 0xFE;
+        gHudTimeCache[i] = 0xFE;
     }
     for (i = 0; i < 4; i++) {
-        D_8007F44C[i] = 0xFE;
+        gHudLivesCache[i] = 0xFE;
     }
     for (i = 0; i < 14; i++) {
-        func_80039800_glyph(D_800AAA28[i], D_8006AA24[i]);
+        HudReadGlyphInline(gHudGlyphs[i], kHudGlyphCodes[i]);
     }
-    func_80039800_num(D_800696D8[D_8007F368].unk0);
-    D_8007F44A = 0;
+    HudDrawFieldNumberInline(gStageDefs[gStageIndex].unk0);
+    gHudMessageTimer = 0;
 }
 
-extern Player D_80081430;
-short D_8007F364;
-extern OTBUF D_8007FD68[];
-extern unsigned char D_800AA5D8[];
-extern unsigned char D_800AA6F0[];
-extern unsigned char D_800AA538[];
+extern Player gPlayer;
+short gDrawBufferIndex;
+extern OTBUF gHudOrderTable[];
+extern unsigned char gHudScorePixels[];
+extern unsigned char gHudTimePixels[];
+extern unsigned char gHudLivesPixels[];
 
-static inline void func_80039E00_lives(unsigned char *dst, short n)
+static inline void HudFormatLivesInline(unsigned char *dst, short n)
 {
     short i;
 
@@ -299,7 +299,7 @@ static inline void func_80039E00_lives(unsigned char *dst, short n)
     }
 }
 
-void func_80039E00(void)
+void HudDraw(void)
 {
     unsigned char score[8];
     unsigned char time[8];
@@ -309,47 +309,47 @@ void func_80039E00(void)
     short x;
     short c;
 
-    func_80039520(score, D_80081430.unk1A8);
-    func_800396C8(time);
-    func_80039E00_lives(lives, D_80081430.unk1AC);
+    FormatScoreDigits(score, gPlayer.unk1A8);
+    HudFormatTime(time);
+    HudFormatLivesInline(lives, gPlayer.unk1AC);
     r.x = 0x171;
     r.y = 0;
     r.w = 0;
     r.h = 8;
-    func_800392E8(D_8007F450, score, 6, D_800AA5D8, &r);
+    HudUpdateGlyphs(gHudScoreCache, score, 6, gHudScorePixels, &r);
     r.x = 0x16C;
     r.y = 8;
     r.w = 0;
     r.h = 8;
-    func_800392E8(D_8007F458, time, 7, D_800AA6F0, &r);
+    HudUpdateGlyphs(gHudTimeCache, time, 7, gHudTimePixels, &r);
     r.x = 0x16C;
     r.y = 0x18;
     r.w = 0;
     r.h = 8;
-    func_800392E8(D_8007F44C, lives, 4, D_800AA538, &r);
-    if (*(short *)&D_8007F362 == 0 && D_8007F366 < 30) {
-        D_800AA6C8[D_8007F364].clut = D_8007F31E + 2;
+    HudUpdateGlyphs(gHudLivesCache, lives, 4, gHudLivesPixels, &r);
+    if (*(short *)&gTimeLeftMinutes == 0 && gTimeLeftSeconds < 30) {
+        gHudTimeSprites[gDrawBufferIndex].clut = gFontClut + 2;
     } else {
-        D_800AA6C8[D_8007F364].clut = D_8007F31E + 3;
+        gHudTimeSprites[gDrawBufferIndex].clut = gFontClut + 3;
     }
-    if (D_8007F44A != 0) {
-        if ((D_8007F44A & 0x8020) != 0x8020) {
-            x = 0xA0 - D_8007F448 / 2;
-            for (i = 0; i < D_8007F460; i++) {
-                c = D_800AAA10[i];
+    if (gHudMessageTimer != 0) {
+        if ((gHudMessageTimer & 0x8020) != 0x8020) {
+            x = 0xA0 - gHudMessageWidth / 2;
+            for (i = 0; i < gHudMessageLength; i++) {
+                c = gHudMessageText[i];
                 if (c & 0xFF) {
                     if (c & 0x8000) {
-                        D_800AA830[D_8007F364][i].w = 16;
-                        D_800AA830[D_8007F364][i].u0 = (c & 0xF) * 16;
-                        D_800AA830[D_8007F364][i].v0 = (c & 0xF0) - 0x40;
+                        gHudMessageSprites[gDrawBufferIndex][i].w = 16;
+                        gHudMessageSprites[gDrawBufferIndex][i].u0 = (c & 0xF) * 16;
+                        gHudMessageSprites[gDrawBufferIndex][i].v0 = (c & 0xF0) - 0x40;
                     } else {
-                        D_800AA830[D_8007F364][i].w = 12;
-                        D_800AA830[D_8007F364][i].u0 = (c & 0xF) * 12;
-                        D_800AA830[D_8007F364][i].v0 = (c & 0xF0) - 0x80;
+                        gHudMessageSprites[gDrawBufferIndex][i].w = 12;
+                        gHudMessageSprites[gDrawBufferIndex][i].u0 = (c & 0xF) * 12;
+                        gHudMessageSprites[gDrawBufferIndex][i].v0 = (c & 0xF0) - 0x80;
                     }
-                    D_800AA830[D_8007F364][i].x0 = x;
-                    D_800AA830[D_8007F364][i].clut = D_8007F31E + ((unsigned short)(c & 0xF00) >> 8);
-                    AddPrim(&D_8007FD68[D_8007F364], &D_800AA830[D_8007F364][i]);
+                    gHudMessageSprites[gDrawBufferIndex][i].x0 = x;
+                    gHudMessageSprites[gDrawBufferIndex][i].clut = gFontClut + ((unsigned short)(c & 0xF00) >> 8);
+                    AddPrim(&gHudOrderTable[gDrawBufferIndex], &gHudMessageSprites[gDrawBufferIndex][i]);
                 }
                 if (c & 0x8000) {
                     x += 16;
@@ -358,19 +358,19 @@ void func_80039E00(void)
                 }
             }
         }
-        if (!(--D_8007F44A & 0x7FFF)) {
-            D_8007F44A = 0;
+        if (!(--gHudMessageTimer & 0x7FFF)) {
+            gHudMessageTimer = 0;
         }
     }
-    AddPrim(&D_8007FD68[D_8007F364], &D_800AA4E8[D_8007F364]);
-    AddPrim(&D_8007FD68[D_8007F364], &D_800AA510[D_8007F364]);
-    AddPrim(&D_8007FD68[D_8007F364], &D_800AA6C8[D_8007F364]);
-    AddPrim(&D_8007FD68[D_8007F364], &D_800AA4C0[D_8007F364]);
-    AddPrim(&D_8007FD68[D_8007F364], &D_800AA498[D_8007F364]);
-    AddPrim(&D_8007FD68[D_8007F364], &D_800AAC58[D_8007F364]);
+    AddPrim(&gHudOrderTable[gDrawBufferIndex], &gHudScoreLabelSprites[gDrawBufferIndex]);
+    AddPrim(&gHudOrderTable[gDrawBufferIndex], &gHudScoreSprites[gDrawBufferIndex]);
+    AddPrim(&gHudOrderTable[gDrawBufferIndex], &gHudTimeSprites[gDrawBufferIndex]);
+    AddPrim(&gHudOrderTable[gDrawBufferIndex], &gHudLivesSprites[gDrawBufferIndex]);
+    AddPrim(&gHudOrderTable[gDrawBufferIndex], &gHudFieldSprites[gDrawBufferIndex]);
+    AddPrim(&gHudOrderTable[gDrawBufferIndex], &gHudDrawModes[gDrawBufferIndex]);
 }
 
-void func_8003A348(unsigned char *dst, unsigned short c)
+void HudReadGlyph(unsigned char *dst, unsigned short c)
 {
     RECT r;
     unsigned char buf[0x30];
@@ -392,7 +392,7 @@ void func_8003A348(unsigned char *dst, unsigned short c)
     }
 }
 
-void func_8003A43C(SPRT *p, short x, short y, short w, short h, unsigned short u, unsigned short v, short clut)
+void HudInitSprite(SPRT *p, short x, short y, short w, short h, unsigned short u, unsigned short v, short clut)
 {
     p->len = 4;
     p->code = 0x64;
@@ -404,16 +404,16 @@ void func_8003A43C(SPRT *p, short x, short y, short w, short h, unsigned short u
     p->y0 = y;
     p->w = w;
     p->h = h;
-    p->clut = D_8007F31E + clut;
+    p->clut = gFontClut + clut;
 }
 
-void func_8003A4F8(short idx, unsigned char *dst, short stride)
+void HudCopyGlyph(short idx, unsigned char *dst, short stride)
 {
     unsigned char *src;
     short i;
 
     if (idx >= 0) {
-        src = D_800AAA28[idx];
+        src = gHudGlyphs[idx];
         for (i = 0; i < 8; i++) {
             dst[0] = src[0];
             dst[1] = src[1];
@@ -431,7 +431,7 @@ void func_8003A4F8(short idx, unsigned char *dst, short stride)
     }
 }
 
-void func_8003A5D8(unsigned char *dst, short n)
+void HudFormatLives(unsigned char *dst, short n)
 {
     short i;
 
@@ -456,7 +456,7 @@ void func_8003A5D8(unsigned char *dst, short n)
     }
 }
 
-void func_8003A6AC(short n)
+void HudDrawFieldNumber(short n)
 {
     RECT r;
     char work[0xA0];
@@ -477,15 +477,15 @@ void func_8003A6AC(short n)
     r.y = 0x18;
     r.h = 8;
     r.w = 0;
-    func_800392E8(a, b, 4, work, &r);
+    HudUpdateGlyphs(a, b, 4, work, &r);
     DrawSync(0);
 }
 
-void func_8003A78C(Player *p, short n)
+void PlayerAddLives(Player *p, short n)
 {
     short v;
 
-    func_8003AD78(0x13);
+    SoundPlaySe(0x13);
     v = n + p->unk1AC;
     if (v >= 100) {
         v = 99;
@@ -493,11 +493,11 @@ void func_8003A78C(Player *p, short n)
     p->unk1AC = v;
 }
 
-void func_8003A7EC(Player *p, short n)
+void PlayerAddScore(Player *p, short n)
 {
     int v;
 
-    if (!(D_8007F342 & 0x100)) {
+    if (!(gStageFlags & 0x100)) {
         v = n + p->unk1A8;
         if (v > 999999) {
             v = 999999;
@@ -506,7 +506,7 @@ void func_8003A7EC(Player *p, short n)
     }
 }
 
-void func_8003A83C(unsigned short *src, short n, short a2)
+void HudSetMessage(unsigned short *src, short n, short a2)
 {
     short i;
     short w;
@@ -518,32 +518,32 @@ void func_8003A83C(unsigned short *src, short n, short a2)
     }
     for (i = 0; i < n; i++) {
         c = src[i];
-        D_800AAA10[i] = c;
+        gHudMessageText[i] = c;
         if (c & 0x8000) {
             w += 16;
         } else {
             w += 12;
         }
     }
-    D_8007F460 = n;
-    D_8007F448 = w;
-    D_8007F44A = a2;
+    gHudMessageLength = n;
+    gHudMessageWidth = w;
+    gHudMessageTimer = a2;
 }
 
-INCLUDE_RODATA("asm/nonmatchings/code_800396C8", D_800107B8);
+INCLUDE_RODATA("asm/nonmatchings/code_800396C8", kSeFileName);
 
-void func_8003A8D4(void)
+void SoundInit(void)
 {
     unsigned char mix[4];
     int *p;
     int base;
     short i;
 
-    D_8007F468 = 0;
-    D_8007F2D0 = 0;
-    D_8007F494 = 0;
-    D_8007F46C = 0;
-    D_8007F488 = 0;
+    gMusicData = 0;
+    gMusicReverbDelay = 0;
+    gMusicIndex = 0;
+    gMusicBusy = 0;
+    gSoundUnused = 0;
     SsInit();
     mix[0] = mix[2] = 0x80;
     mix[1] = mix[3] = 0;
@@ -551,34 +551,34 @@ void func_8003A8D4(void)
     SsSetSerialAttr(0, 0, 1);
     SsSetSerialAttr(0, 1, 0);
     SsSetSerialVol(0, 0x64, 0x64);
-    p = func_80037ECC(D_800107B8, 0);
-    D_8007F482 = p[0] / 4 - 1;
-    if (D_8007F482 >= 25) {
-        func_80013AF8();
+    p = FileLoad(kSeFileName, 0);
+    gSeSampleCount = p[0] / 4 - 1;
+    if (gSeSampleCount >= 25) {
+        FatalError();
     }
     base = p[0];
-    D_8007F48C = p[D_8007F482] - base - D_8007F482 * 64 + 0x40;
-    D_8007F484 = SpuMalloc(D_8007F48C);
-    if (D_8007F484 == -1) {
-        func_80013AF8();
+    gSeSpuSize = p[gSeSampleCount] - base - gSeSampleCount * 64 + 0x40;
+    gSeSpuBase = SpuMalloc(gSeSpuSize);
+    if (gSeSpuBase == -1) {
+        FatalError();
     }
-    for (i = 0; i <= D_8007F482; i++) {
-        D_800AAC70[i] = D_8007F484 + p[i] - base - i * 64 + 0x40;
+    for (i = 0; i <= gSeSampleCount; i++) {
+        gSeSampleAddrs[i] = gSeSpuBase + p[i] - base - i * 64 + 0x40;
     }
-    for (i = 0; i < D_8007F482; i++) {
-        if ((int)(D_800AAC70[i + 1] - D_800AAC70[i]) > 0) {
-            SpuSetTransferStartAddr(D_800AAC70[i]);
-            SpuWrite((char *)p + p[i] + 0x40, D_800AAC70[i + 1] - D_800AAC70[i]);
+    for (i = 0; i < gSeSampleCount; i++) {
+        if ((int)(gSeSampleAddrs[i + 1] - gSeSampleAddrs[i]) > 0) {
+            SpuSetTransferStartAddr(gSeSampleAddrs[i]);
+            SpuWrite((char *)p + p[i] + 0x40, gSeSampleAddrs[i + 1] - gSeSampleAddrs[i]);
             SpuIsTransferCompleted(1);
         }
     }
-    func_80037EEC(p);
+    FileRelease(p);
     for (i = 0; i < 2; i++) {
-        D_8007F49C[i] = D_8007F498[i] = 0;
+        gSeVoicePriorities[i] = gSeVoiceIds[i] = 0;
     }
-    D_8007F496 = 0;
+    gSeVoiceIndex = 0;
     SsSetReservedVoice(0x16);
-    SsSetTableSize(D_800AACD0, 1, 1);
+    SsSetTableSize(gSeqAttrTable, 1, 1);
     SsSetTickMode(0x1000);
     SsStart();
     SsUtSetReverbType(0);
@@ -589,52 +589,52 @@ void func_8003A8D4(void)
     SsUtSetReverbDepth(0, 0);
 }
 
-void func_8003ABC8(short n)
+void MusicPlay(short n)
 {
     int *p;
     char *q;
 
-    if (D_8007F468 != 0) {
-        D_8007F46C = 1;
+    if (gMusicData != 0) {
+        gMusicBusy = 1;
         SsUtReverbOff();
         SsSetRVol(0, 0);
-        SsSeqStop(D_8007F470);
-        SsSeqClose(D_8007F470);
-        SsVabClose(D_8007F46E);
-        D_8007F468 = 0;
-        D_8007F2D0 = 0;
-        D_8007F46C = 0;
+        SsSeqStop(gMusicSeqId);
+        SsSeqClose(gMusicSeqId);
+        SsVabClose(gMusicVabId);
+        gMusicData = 0;
+        gMusicReverbDelay = 0;
+        gMusicBusy = 0;
     }
     if (n < 0) {
-        D_8007F494 = -1;
+        gMusicIndex = -1;
         return;
     }
-    p = func_80037ECC(D_8006AA44[n], D_800AB0F0);
-    D_8007F468 = p;
+    p = FileLoad(kMusicSeqNames[n], gMusicBuffer);
+    gMusicData = p;
     q = (char *)p + p[0];
-    D_8007F474 = (char *)p + p[1];
-    D_8007F46E = func_80037ADC(D_8006AA34[n], q);
-    D_8007F470 = SsSeqOpen(D_8007F474, D_8007F46E);
-    SsUtSetReverbType(D_8006AA54[n]);
+    gMusicSeqData = (char *)p + p[1];
+    gMusicVabId = SoundLoadVabBody(kMusicVabNames[n], q);
+    gMusicSeqId = SsSeqOpen(gMusicSeqData, gMusicVabId);
+    SsUtSetReverbType(kMusicReverbTypes[n]);
     SsUtSetReverbFeedback(0);
     SsUtSetReverbDelay(0);
-    if (D_8006AA54[n] != 0) {
-        D_8007F2D0 = 0x5A;
+    if (kMusicReverbTypes[n] != 0) {
+        gMusicReverbDelay = 0x5A;
         SsUtReverbOn();
     } else {
-        D_8007F2D0 = 0;
+        gMusicReverbDelay = 0;
         SsUtReverbOff();
     }
     SsSetRVol(0, 0);
     SsUtSetReverbDepth(0, 0);
     SsSetMVol(0x7F, 0x7F);
     SsSeqSetVol(0, 0x61, 0x61);
-    SsSeqPlay(D_8007F470, 1, 0);
-    D_8007F46C = 0;
-    D_8007F494 = n;
+    SsSeqPlay(gMusicSeqId, 1, 0);
+    gMusicBusy = 0;
+    gMusicIndex = n;
 }
 
-void func_8003AD78(short id)
+void SoundPlaySe(short id)
 {
     SpuVoiceAttr attr;
     short i;
@@ -643,72 +643,72 @@ void func_8003AD78(short id)
     short bi;
     short v;
 
-    if (D_8007F46C != 0) {
+    if (gMusicBusy != 0) {
         return;
     }
     if (id == 13) {
         for (i = 0; i < 2; i++) {
             v = i + 0x16;
-            if (D_8007F498[i] == 12) {
+            if (gSeVoiceIds[i] == 12) {
                 SpuSetKey(0, 1 << v);
             }
         }
         return;
     }
-    bank = D_8006AA78[id].bank;
+    bank = kSeTable[id].bank;
     if (bank <= 0) {
         return;
     }
-    if (bank >= D_8007F482) {
+    if (bank >= gSeSampleCount) {
         return;
     }
     for (i = 0; i < 2; i++) {
-        if (D_8007F498[D_8007F496] == id) {
+        if (gSeVoiceIds[gSeVoiceIndex] == id) {
             break;
         }
-        if (++D_8007F496 >= 2) {
-            D_8007F496 = 0;
+        if (++gSeVoiceIndex >= 2) {
+            gSeVoiceIndex = 0;
         }
     }
     if (i >= 2) {
         for (i = 0; i < 2; i++) {
-            if (SpuGetKeyStatus(1 << (short)(D_8007F496 + 0x16)) != 1) {
+            if (SpuGetKeyStatus(1 << (short)(gSeVoiceIndex + 0x16)) != 1) {
                 break;
             }
-            if (++D_8007F496 >= 2) {
-                D_8007F496 = 0;
+            if (++gSeVoiceIndex >= 2) {
+                gSeVoiceIndex = 0;
             }
         }
         if (i >= 2) {
             best = 0xFF;
             bi = 0;
             for (i = 0; i < 2; i++) {
-                if (D_8007F49C[D_8007F496] < best) {
-                    best = D_8007F49C[D_8007F496];
-                    bi = D_8007F496;
+                if (gSeVoicePriorities[gSeVoiceIndex] < best) {
+                    best = gSeVoicePriorities[gSeVoiceIndex];
+                    bi = gSeVoiceIndex;
                 }
-                if (++D_8007F496 >= 2) {
-                    D_8007F496 = 0;
+                if (++gSeVoiceIndex >= 2) {
+                    gSeVoiceIndex = 0;
                 }
             }
-            if (best > D_8006AA78[id].prio) {
+            if (best > kSeTable[id].prio) {
                 return;
             }
-            D_8007F496 = bi;
+            gSeVoiceIndex = bi;
         }
     }
-    D_8007F498[D_8007F496] = id;
-    D_8007F49C[D_8007F496] = D_8006AA78[id].prio;
-    attr.voice = 1 << (short)(D_8007F496 + 0x16);
+    gSeVoiceIds[gSeVoiceIndex] = id;
+    gSeVoicePriorities[gSeVoiceIndex] = kSeTable[id].prio;
+    attr.voice = 1 << (short)(gSeVoiceIndex + 0x16);
     attr.mask = 0;
-    attr.volume.left = attr.volume.right = D_8006AA78[id].vol;
+    attr.volume.left = attr.volume.right = kSeTable[id].vol;
     attr.volmode.left = attr.volmode.right = 0;
     attr.volumex.left = attr.volumex.right = 0;
     attr.pitch = 0x1000;
-    attr.note = D_8006AA78[id].note;
+    attr.note = kSeTable[id].note;
     attr.sample_note = 0x4000;
-    attr.addr = D_800AAC70[bank];
-    attr.loop_addr = D_800AAC70[bank];
+    attr.addr = gSeSampleAddrs[bank];
+    attr.loop_addr = gSeSampleAddrs[bank];
     attr.a_mode = 1;
     attr.s_mode = 1;
     attr.r_mode = 3;
@@ -722,7 +722,7 @@ void func_8003AD78(short id)
     SpuSetKeyOnWithAttr(&attr);
 }
 
-void func_8003B0D4(short n)
+void XaPlayTrack(short n)
 {
     unsigned char file[0x28];
     unsigned char param[8];
@@ -731,14 +731,14 @@ void func_8003B0D4(short n)
     CdControlB(8, 0, 0);
     if (n >= 0) {
         param[0] = 1;
-        param[1] = D_8006ABA4[n][0];
-        while (!CdSearchFile(file, D_8006AB90[n])) {
+        param[1] = kXaChannels[n][0];
+        while (!CdSearchFile(file, kXaFileNames[n])) {
         }
         pos = CdPosToInt(file);
-        D_8007F490 = pos;
-        D_8007F47C = pos;
-        D_8007F480 = 0;
-        D_8007F478 = pos + D_8006ABB0[n];
+        gXaStartPos = pos;
+        gXaCurrentPos = pos;
+        gXaPollTimer = 0;
+        gXaEndPos = pos + kXaLengths[n];
         while (!CdControlB(2, file, 0)) {
         }
         while (!CdControlB(0xD, param, 0)) {
@@ -748,34 +748,34 @@ void func_8003B0D4(short n)
     }
 }
 
-/* inlined copy of func_8003B488 (separate scope keeps &buf from being CSEd) */
-static inline void func_8003B488_inl(void)
+/* inlined copy of XaRestart (separate scope keeps &buf from being CSEd) */
+static inline void XaRestartInline(void)
 {
     char buf[8];
 
-    CdIntToPos(D_8007F490, buf);
+    CdIntToPos(gXaStartPos, buf);
     if (CdControl(0x1B, buf, 0) == 1) {
-        D_8007F47C = D_8007F490;
+        gXaCurrentPos = gXaStartPos;
     }
 }
 
-void func_8003B1D4(void)
+void XaUpdateLoop(void)
 {
     unsigned char res[8];
     int v;
     int pos;
 
-    if (D_8007F480 >= 0) {
-        if (++D_8007F480 >= 0x20) {
-            D_8007F480 = 0;
+    if (gXaPollTimer >= 0) {
+        if (++gXaPollTimer >= 0x20) {
+            gXaPollTimer = 0;
             v = CdSync(1, res);
-            if (v == 5 || (v == 2 && (D_8007F47C > D_8007F478 || D_8007F47C < D_8007F490))) {
-                func_8003B488_inl();
+            if (v == 5 || (v == 2 && (gXaCurrentPos > gXaEndPos || gXaCurrentPos < gXaStartPos))) {
+                XaRestartInline();
             } else if (v == 2) {
                 if (CdLastCom() == 0x11) {
                     pos = CdPosToInt(&res[5]);
                     if (pos > 0) {
-                        D_8007F47C = pos;
+                        gXaCurrentPos = pos;
                     }
                 }
                 CdControlF(0x11, 0);
@@ -784,7 +784,7 @@ void func_8003B1D4(void)
     }
 }
 
-void func_8003B2D0(void)
+void SoundStopAllSe(void)
 {
     short i;
     int m;
@@ -797,12 +797,12 @@ void func_8003B2D0(void)
     }
 }
 
-void func_8003B340(void)
+void MusicResetVolume(void)
 {
     SsSeqSetVol(0, 0x61, 0x61);
 }
 
-void func_8003B368(short a)
+void MusicSetPauseVolume(short a)
 {
     if (a) {
         SsSeqSetVol(0, 0x61, 0x61);
@@ -811,18 +811,18 @@ void func_8003B368(short a)
     }
 }
 
-void func_8003B3A4(void)
+void SoundTick(void)
 {
     SsSeqCalledTbyT();
-    if (D_8007F2D0 != 0) {
-        if (--D_8007F2D0 == 0) {
+    if (gMusicReverbDelay != 0) {
+        if (--gMusicReverbDelay == 0) {
             SsSetRVol(0x7F, 0x7F);
-            SsUtSetReverbDepth(D_8006AA5C[D_8007F494], D_8006AA5C[D_8007F494]);
+            SsUtSetReverbDepth(kMusicReverbDepths[gMusicIndex], kMusicReverbDepths[gMusicIndex]);
         }
     }
 }
 
-void func_8003B40C(short a)
+void MusicFadeOut(short a)
 {
     if (a < 0) {
         a = 0;
@@ -830,58 +830,58 @@ void func_8003B40C(short a)
     if (a >= 3) {
         a = 2;
     }
-    if (D_8007F494 >= 0) {
-        SsSeqSetCrescendo(D_8007F470, -0x78, D_8007F2D4[a]);
+    if (gMusicIndex >= 0) {
+        SsSeqSetCrescendo(gMusicSeqId, -0x78, kMusicFadeTimes[a]);
     }
 }
 
-void func_8003B478(void)
+void XaStopLoopCheck(void)
 {
-    D_8007F480 = -1;
+    gXaPollTimer = -1;
 }
 
-void func_8003B488(void)
+void XaRestart(void)
 {
     char buf[8];
 
-    CdIntToPos(D_8007F490, buf);
+    CdIntToPos(gXaStartPos, buf);
     if (CdControl(0x1B, buf, 0) == 1) {
-        D_8007F47C = D_8007F490;
+        gXaCurrentPos = gXaStartPos;
     }
 }
 
-void func_8003B4D4(void)
+void CardInit(void)
 {
-    D_8007F4AC = OpenEvent(0xF4000001, 4, 0x2000, 0);
-    D_8007F4B0 = OpenEvent(0xF4000001, 0x8000, 0x2000, 0);
-    D_8007F4B4 = OpenEvent(0xF4000001, 0x100, 0x2000, 0);
-    D_8007F4B8 = OpenEvent(0xF4000001, 0x2000, 0x2000, 0);
-    D_8007F4BC = OpenEvent(0xF0000011, 4, 0x2000, 0);
-    D_8007F4C0 = OpenEvent(0xF0000011, 0x8000, 0x2000, 0);
-    D_8007F4C4 = OpenEvent(0xF0000011, 0x100, 0x2000, 0);
-    D_8007F4C8 = OpenEvent(0xF0000011, 0x2000, 0x2000, 0);
+    gCardSwEventDone = OpenEvent(0xF4000001, 4, 0x2000, 0);
+    gCardSwEventError = OpenEvent(0xF4000001, 0x8000, 0x2000, 0);
+    gCardSwEventTimeout = OpenEvent(0xF4000001, 0x100, 0x2000, 0);
+    gCardSwEventNew = OpenEvent(0xF4000001, 0x2000, 0x2000, 0);
+    gCardHwEventDone = OpenEvent(0xF0000011, 4, 0x2000, 0);
+    gCardHwEventError = OpenEvent(0xF0000011, 0x8000, 0x2000, 0);
+    gCardHwEventTimeout = OpenEvent(0xF0000011, 0x100, 0x2000, 0);
+    gCardHwEventNew = OpenEvent(0xF0000011, 0x2000, 0x2000, 0);
     InitCARD(1);
     StartCARD();
     _bu_init();
-    EnableEvent(D_8007F4AC);
-    EnableEvent(D_8007F4B0);
-    EnableEvent(D_8007F4B4);
-    EnableEvent(D_8007F4B8);
-    EnableEvent(D_8007F4BC);
-    EnableEvent(D_8007F4C0);
-    EnableEvent(D_8007F4C4);
-    EnableEvent(D_8007F4C8);
-    D_8007F4A6 = 0;
-    D_8007F4A8 = 0;
-    D_8007F4A0 = 0;
-    D_8007F4A2 = 0;
-    D_8007F4CC = 0;
+    EnableEvent(gCardSwEventDone);
+    EnableEvent(gCardSwEventError);
+    EnableEvent(gCardSwEventTimeout);
+    EnableEvent(gCardSwEventNew);
+    EnableEvent(gCardHwEventDone);
+    EnableEvent(gCardHwEventError);
+    EnableEvent(gCardHwEventTimeout);
+    EnableEvent(gCardHwEventNew);
+    gCardFileCount = 0;
+    gCardRequestPending = 0;
+    gCardInfoResult = 0;
+    gCardState = 0;
+    gCardJustFormatted = 0;
 }
 
 /* Memory card file name prefix; also used by the save code (code_8003B900) */
-const char D_8001087C[] = "bu00:BISLPS-00643";
+const char kCardFilePrefix[] = "bu00:BISLPS-00643";
 
-unsigned char *func_8003B654(unsigned char *src, short port)
+unsigned char *CardMakeFileName(unsigned char *src, short port)
 {
     short i;
     short j;
@@ -889,57 +889,57 @@ unsigned char *func_8003B654(unsigned char *src, short port)
     int k;
     int mask;
 
-    *(McPrefix *)D_800B30F0 = *(McPrefix *)D_8001087C;
+    *(McPrefix *)gCardFileName = *(McPrefix *)kCardFilePrefix;
     for (i = 0; i < 8; i++) {
         c = src[i];
         if (c == 0) {
             break;
         }
         for (j = 0; j < 0x5F; j++) {
-            if (D_8006AE84[j] == c) {
+            if (kAsciiToGameChar[j] == c) {
                 j += 0x20;
                 goto found;
             }
         }
         j = 0;
     found:
-        D_800B30F0[0x11 + i] = j;
+        gCardFileName[0x11 + i] = j;
     }
     for (; i < 8; i++) {
-        D_800B30F0[0x11 + i] = 0;
+        gCardFileName[0x11 + i] = 0;
     }
     for (i = 7; i >= 0; i--) {
-        if (D_800B30F0[0x11 + i] != ' ') {
+        if (gCardFileName[0x11 + i] != ' ') {
             break;
         }
-        D_800B30F0[0x11 + i] = 0;
+        gCardFileName[0x11 + i] = 0;
     }
-    if (strcmp(D_800B30F0, D_8001087C) == 0) {
+    if (strcmp(gCardFileName, kCardFilePrefix) == 0) {
         return 0;
     }
     if ((unsigned short)(port + 1) >= 2) {
         mask = 0;
         for (k = 0; k < 6; k++) {
             mask <<= 1;
-            if (D_800B30F0[0x11 + k] == '*') {
-                D_800B30F0[0x11 + k] = 'a';
+            if (gCardFileName[0x11 + k] == '*') {
+                gCardFileName[0x11 + k] = 'a';
                 mask |= 1;
             }
-            if (D_800B30F0[0x11 + k] == '?') {
-                D_800B30F0[0x11 + k] = '>';
+            if (gCardFileName[0x11 + k] == '?') {
+                gCardFileName[0x11 + k] = '>';
                 mask |= 1;
             }
         }
         if (mask) {
             for (k = 0; k < 6; k++) {
-                if (D_800B30F0[0x11 + k] == 0) {
-                    D_800B30F0[0x11 + k] = ' ';
+                if (gCardFileName[0x11 + k] == 0) {
+                    gCardFileName[0x11 + k] = ' ';
                 }
             }
-            D_800B30F0[0x17] = '0' + ((mask >> 3) & 7);
-            D_800B30F0[0x18] = '0' + (mask & 7);
-            D_800B30F0[0x19] = 0;
+            gCardFileName[0x17] = '0' + ((mask >> 3) & 7);
+            gCardFileName[0x18] = '0' + (mask & 7);
+            gCardFileName[0x19] = 0;
         }
     }
-    return D_800B30F0;
+    return gCardFileName;
 }

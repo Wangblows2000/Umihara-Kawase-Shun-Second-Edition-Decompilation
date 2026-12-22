@@ -4,7 +4,7 @@
 .set MDEC_EOB, 0xFE00               # end of block
 .set MDEC_ESC, 0x7C1F               # escape: the next 16 bits are a raw code
 
-# Decoder state kept between calls (D_8006BF4C)
+# Decoder state kept between calls (vlc_state)
 .set VLC_SRC, 0x00
 .set VLC_DST, 0x04
 .set VLC_BITS, 0x08
@@ -18,7 +18,7 @@
 # int DecDCTvlcSize(int size): sets how many words one DecDCTvlc call may
 # decode (0 = no limit) and returns the old value (in halfwords)
 glabel DecDCTvlcSize
-    la      $t0, D_8006BF48
+    la      $t0, vlc_size
     addi    $at, $a0, -1
     blez    $at, .Lno_limit
      lw     $v0, 0($t0)
@@ -53,12 +53,12 @@ endlabel DecDCTvlcSize
 #   $t5 block: 0 = version 2, 1 Cr, 2 Cb, 3-6 Y
 #   $t6 end of this call  $t7, $t8, $t9 last DC of Cr, Cb, Y
 glabel DecDCTvlc
-    la      $t0, D_8006BF48
-    la      $a2, D_8006C778
-    la      $a3, D_8007C778
+    la      $t0, vlc_size
+    la      $a2, vlc_ac_table
+    la      $a3, vlc_ac_table_long
     bnez    $a0, .Lnew_frame
      lw     $t1, 0($t0)
-    la      $t0, D_8006BF4C
+    la      $t0, vlc_state
     lw      $a0, VLC_SRC($t0)
     lw      $a1, VLC_DST($t0)
     lw      $v0, VLC_BITS($t0)
@@ -98,7 +98,7 @@ glabel DecDCTvlc
     sll     $t1, $t1, 2
     addiu   $t1, $t1, 4
     add     $t1, $t1, $a1
-    la      $t0, D_8006BF70         # end of the output buffer
+    la      $t0, vlc_out_end         # end of the output buffer
     sw      $t1, 0($t0)
     addi    $a1, $a1, 2
 
@@ -238,7 +238,7 @@ glabel DecDCTvlc
 
 # Pads the output buffer with end-of-block codes
 .Lend_of_frame:
-    la      $t0, D_8006BF70
+    la      $t0, vlc_out_end
     lw      $t1, 0($t0)
     ori     $t0, $zero, MDEC_EOB
 .Lpad:
@@ -253,7 +253,7 @@ glabel DecDCTvlc
      add    $v0, $zero, $zero
 
 .Lsuspend:
-    la      $t0, D_8006BF4C
+    la      $t0, vlc_state
     sw      $a0, VLC_SRC($t0)
     sw      $a1, VLC_DST($t0)
     sw      $v0, VLC_BITS($t0)

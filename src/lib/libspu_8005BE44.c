@@ -8,21 +8,21 @@ typedef struct {
     long feedback;
 } SPU_REV_ATTR;
 
-extern u_short D_8007E834[]; /* _spu_voice_centerNote */
-extern long D_8007E80C;    /* _spu_rev_flag */
-extern long D_8007E810;    /* _spu_rev_reserve_wa */
-extern long D_8007E814;    /* _spu_rev_offsetaddr */
-extern SPU_REV_ATTR D_8007E81C; /* _spu_rev_attr.mode */
-extern long D_8007E9A8;    /* _spu_rev_startaddr */
-extern long D_8007E878;    /* _spu_AllocBlockNum */
-extern long D_8007E87C;    /* _spu_AllocLastNum */
-extern long D_8007E880;    /* _spu_memList */
-extern long D_8007E808;    /* _spu_trans_mode */
-extern long D_8007E7B4;    /* _spu_transMode */
-extern long D_8007E804;    /* _spu_keystat */
-extern long D_8007E830;
-extern long D_8007E82C;
-extern long D_8007E864;
+extern u_short _spu_voice_centerNote[]; /* _spu_voice_centerNote */
+extern long _spu_rev_flag;    /* _spu_rev_flag */
+extern long _spu_rev_reserve_wa;    /* _spu_rev_reserve_wa */
+extern long _spu_rev_offsetaddr;    /* _spu_rev_offsetaddr */
+extern SPU_REV_ATTR _spu_rev_attr; /* _spu_rev_attr.mode */
+extern long _spu_rev_startaddr;    /* _spu_rev_startaddr */
+extern long _spu_AllocBlockNum;    /* _spu_AllocBlockNum */
+extern long _spu_AllocLastNum;    /* _spu_AllocLastNum */
+extern long _spu_memList;    /* _spu_memList */
+extern long _spu_trans_mode;    /* _spu_trans_mode */
+extern long _spu_transMode;    /* _spu_transMode */
+extern long _spu_keystat;    /* _spu_keystat */
+extern long _spu_RQmask;
+extern long _spu_RQvoice;
+extern long _spu_env;
 int ResetCallback(void);   /* ResetCallback */
 void _spu_init(long mode); /* _spu_init */
 void _spu_FsetRXX(long idx, u_long val, long flag); /* _spu_FsetRXX */
@@ -37,32 +37,32 @@ void _SpuInit(long mode)
     _spu_init(mode);
     if (mode == 0) {
         for (i = 0; i < 24; i++) {
-            D_8007E834[i] = 0xC000;
+            _spu_voice_centerNote[i] = 0xC000;
         }
     }
     SpuStart();
-    D_8007E80C = 0;
-    D_8007E810 = 0;
-    D_8007E81C.mode = 0;
-    D_8007E81C.depth_left = 0;
-    D_8007E81C.depth_right = 0;
-    D_8007E81C.delay = 0;
-    D_8007E81C.feedback = 0;
-    D_8007E814 = D_8007E9A8;
-    _spu_FsetRXX(0xD1, D_8007E9A8, 0);
-    D_8007E878 = 0;
-    D_8007E87C = 0;
-    D_8007E880 = 0;
-    D_8007E808 = 0;
-    D_8007E7B4 = 0;
-    D_8007E804 = 0;
-    D_8007E830 = 0;
-    D_8007E82C = 0;
-    D_8007E864 = 0;
+    _spu_rev_flag = 0;
+    _spu_rev_reserve_wa = 0;
+    _spu_rev_attr.mode = 0;
+    _spu_rev_attr.depth_left = 0;
+    _spu_rev_attr.depth_right = 0;
+    _spu_rev_attr.delay = 0;
+    _spu_rev_attr.feedback = 0;
+    _spu_rev_offsetaddr = _spu_rev_startaddr;
+    _spu_FsetRXX(0xD1, _spu_rev_startaddr, 0);
+    _spu_AllocBlockNum = 0;
+    _spu_AllocLastNum = 0;
+    _spu_memList = 0;
+    _spu_trans_mode = 0;
+    _spu_transMode = 0;
+    _spu_keystat = 0;
+    _spu_RQmask = 0;
+    _spu_RQvoice = 0;
+    _spu_env = 0;
 }
 
-extern long D_8007E868;
-extern long D_8007E800; /* _spu_EVdma */
+extern long _spu_isCalled;
+extern long _spu_EVdma; /* _spu_EVdma */
 void EnterCriticalSection(void); /* EnterCriticalSection */
 void ExitCriticalSection(void); /* ExitCriticalSection */
 long OpenEvent(u_long desc, long spec, long mode, long (*func)()); /* OpenEvent */
@@ -73,12 +73,12 @@ void _spu_FiDMA(void); /* _spu_FiDMA */
 /* SpuStart */
 void SpuStart(void)
 {
-    if (D_8007E868 == 0) {
-        D_8007E868 = 1;
+    if (_spu_isCalled == 0) {
+        _spu_isCalled = 1;
         EnterCriticalSection();
         _SpuDataCallback(_spu_FiDMA);
-        D_8007E800 = OpenEvent(0xF0000009, 0x20, 0x2000, 0);
-        EnableEvent(D_8007E800);
+        _spu_EVdma = OpenEvent(0xF0000009, 0x20, 0x2000, 0);
+        EnableEvent(_spu_EVdma);
         ExitCriticalSection();
     }
 }

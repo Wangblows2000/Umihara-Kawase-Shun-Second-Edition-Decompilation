@@ -1,8 +1,8 @@
 # _ExitCard: overwrites three instructions of the kernel exception handler's
 # card code with nops
-glabel func_80051C64
+glabel _ExitCard
     .set at
-    sw      $ra, D_800B76D8         # no stack frame: $ra goes to a global
+    sw      $ra, _ExitCard_ra         # no stack frame: $ra goes to a global
     .set noat
     jal     EnterCriticalSection           # EnterCriticalSection
      nop
@@ -21,7 +21,7 @@ glabel func_80051C64
      nop
     jal     ExitCriticalSection           # ExitCriticalSection
      nop
-    lw      $ra, D_800B76D8
+    lw      $ra, _ExitCard_ra
     nop
     jr      $ra
      nop
@@ -30,4 +30,4 @@ glabel func_80051C64
     nop
     nop
 .Lexit_nops_end:
-endlabel func_80051C64
+endlabel _ExitCard

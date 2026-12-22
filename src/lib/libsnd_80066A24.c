@@ -1,22 +1,22 @@
 #include "snd_int.h"
 
 short _SsVabOpenHeadWithMode(u_char *addr, short vabid, long (*alloc)(), long sb);
-long func_80066A8C();
-
-/* SsVabOpenHead */
-short SsVabOpenHead(u_char *addr, short vabid, long sb)
-{
-    return _SsVabOpenHeadWithMode(addr, vabid, func_80066A8C, sb);
-}
+long _SsVabDummy();
 
 /* SsVabOpenHeadSticky */
 short SsVabOpenHeadSticky(u_char *addr, short vabid, long sb)
 {
-    return _SsVabOpenHeadWithMode(addr, vabid, func_80066A8C, sb);
+    return _SsVabOpenHeadWithMode(addr, vabid, _SsVabDummy, sb);
+}
+
+/* SsVabFakeHead */
+short SsVabFakeHead(u_char *addr, short vabid, long sb)
+{
+    return _SsVabOpenHeadWithMode(addr, vabid, _SsVabDummy, sb);
 }
 
 /* _SsVabDummy */
-long func_80066A8C(long a, long b)
+long _SsVabDummy(long a, long b)
 {
     return b;
 }
@@ -40,15 +40,15 @@ typedef struct {
     u_short vag_addr[2]; /* 0x0C SPU addresses of the VAGs, >> 3 */
 } SVM_PROG;
 
-extern u_char D_800BC960[];     /* _svm_vab_used */
-extern u_short D_800BC9B8;      /* _svm_vab_count */
-extern VabHdr *D_800BC898[];    /* _svm_vab_vh */
-extern long D_800BC938;
-extern short D_800BC922;        /* kMaxPrograms */
-extern SVM_PROG *D_800BC858[];  /* _svm_vab_pg */
-extern VagAtr *D_800BC8E0[];    /* _svm_vab_tn */
-extern long D_800BC9C0[];       /* _svm_vab_start */
-extern long D_800BC978[];       /* _svm_vab_total */
+extern u_char _svm_vab_used[];     /* _svm_vab_used */
+extern u_short _svm_vab_count;      /* _svm_vab_count */
+extern VabHdr *_svm_vab_vh[];    /* _svm_vab_vh */
+extern long _svm_vab_not_send_size;
+extern short kMaxPrograms;        /* kMaxPrograms */
+extern SVM_PROG *_svm_vab_pg[];  /* _svm_vab_pg */
+extern VagAtr *_svm_vab_tn[];    /* _svm_vab_tn */
+extern long _svm_vab_start[];       /* _svm_vab_start */
+extern long _svm_vab_total[];       /* _svm_vab_total */
 long _spu_getInTransfer(void);       /* _spu_getInTransfer */
 void _spu_setInTransfer(long mode);  /* _spu_setInTransfer */
 
@@ -76,16 +76,16 @@ short _SsVabOpenHeadWithMode(u_char *addr, short vabid, long (*alloc)(), long sb
     if (vabid < 16) {
         if (vabid == -1) {
             for (i = 0; i < 16; i++) {
-                if (D_800BC960[i] == 0) {
-                    D_800BC960[i] = 1;
-                    D_800BC9B8++;
+                if (_svm_vab_used[i] == 0) {
+                    _svm_vab_used[i] = 1;
+                    _svm_vab_count++;
                     vab_id = i;
                     break;
                 }
             }
-        } else if (D_800BC960[vabid] == 0) {
-            D_800BC960[vabid] = 1;
-            D_800BC9B8++;
+        } else if (_svm_vab_used[vabid] == 0) {
+            _svm_vab_used[vabid] = 1;
+            _svm_vab_count++;
             vab_id = vabid;
         }
     } else {
@@ -97,39 +97,39 @@ short _SsVabOpenHeadWithMode(u_char *addr, short vabid, long (*alloc)(), long sb
         return -1;
     }
     p = addr;
-    D_800BC898[vab_id] = (VabHdr *)p;
+    _svm_vab_vh[vab_id] = (VabHdr *)p;
     p += 0x20;
     hdr = (VabHdr *)addr;
-    D_800BC938 = 0;
+    _svm_vab_not_send_size = 0;
     form = hdr->form;
     if ((form >> 8) != 0x564142) {
-        D_800BC960[vab_id] = 0;
+        _svm_vab_used[vab_id] = 0;
         _spu_setInTransfer(0);
-        D_800BC9B8--;
+        _svm_vab_count--;
         return -1;
     }
     if ((form & 0xFF) == 'p' && hdr->ver >= 5) {
-        D_800BC922 = 128;
+        kMaxPrograms = 128;
     } else {
-        D_800BC922 = 64;
+        kMaxPrograms = 64;
     }
-    if (hdr->ps > D_800BC922) {
-        D_800BC960[vab_id] = 0;
+    if (hdr->ps > kMaxPrograms) {
+        _svm_vab_used[vab_id] = 0;
         _spu_setInTransfer(0);
-        D_800BC9B8--;
+        _svm_vab_count--;
         return -1;
     }
-    D_800BC858[vab_id] = (SVM_PROG *)p;
+    _svm_vab_pg[vab_id] = (SVM_PROG *)p;
     prog = (SVM_PROG *)p;
-    p += D_800BC922 * 16;
-    for (i = 0, n = 0; i < D_800BC922; i++) {
+    p += kMaxPrograms * 16;
+    for (i = 0, n = 0; i < kMaxPrograms; i++) {
         prog[i].reserved1 = n;
         if (prog[i].tones != 0) {
             n++;
         }
     }
     n = 0;
-    D_800BC8E0[vab_id] = (VagAtr *)p;
+    _svm_vab_tn[vab_id] = (VagAtr *)p;
     p += hdr->ps * 512;
     vag_size = (u_short *)p;
     vs = hdr->vs;
@@ -151,12 +151,12 @@ short _SsVabOpenHeadWithMode(u_char *addr, short vabid, long (*alloc)(), long sb
         return -1;
     }
     if (spu_addr + n > 0x80000) {
-        D_800BC960[vab_id] = 0;
+        _svm_vab_used[vab_id] = 0;
         _spu_setInTransfer(0);
-        D_800BC9B8--;
+        _svm_vab_count--;
         return -1;
     }
-    D_800BC9C0[vab_id] = spu_addr;
+    _svm_vab_start[vab_id] = spu_addr;
     n = 0;
     for (i = 0; i <= vs; i++) {
         n += vag_lens[i];
@@ -166,7 +166,7 @@ short _SsVabOpenHeadWithMode(u_char *addr, short vabid, long (*alloc)(), long sb
             prog[i / 2].vag_addr[1] = (spu_addr + n) >> 3;
         }
     }
-    D_800BC978[vab_id] = n;
-    D_800BC960[vab_id] = 2;
+    _svm_vab_total[vab_id] = n;
+    _svm_vab_used[vab_id] = 2;
     return vab_id;
 }

@@ -109,7 +109,8 @@ def main(argv):
         if g:
             table[int(g.group(2), 16)] = g.group(1)
     for old, new in ren.items():
-        table[addr[old]] = new
+        if not old.endswith("_abs"):  # alias of the same address
+            table[addr[old]] = new
     with open("symbol_addrs.txt", "w") as f:
         f.write("// Names of functions and variables (tools/rename.py, tools/asm_pack.py)\n")
         for a in sorted(table):

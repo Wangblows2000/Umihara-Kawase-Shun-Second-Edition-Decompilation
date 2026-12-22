@@ -14,11 +14,11 @@ typedef struct {
     u_short reg[32];
 } SPU_REV_PARAM;
 
-extern long D_8007E814;            /* _spu_rev_offsetaddr */
-extern SPU_REV_ATTR D_8007E81C;    /* _spu_rev_attr.mode */
-extern long D_8007E9A8[];          /* _spu_rev_startaddr */
-extern SPU_REV_PARAM D_8007EE48[]; /* _spu_rev_param */
-long func_8005E454(u_long addr);   /* _SpuIsInAllocateArea_ */
+extern long _spu_rev_offsetaddr;            /* _spu_rev_offsetaddr */
+extern SPU_REV_ATTR _spu_rev_attr;    /* _spu_rev_attr.mode */
+extern long _spu_rev_startaddr[];          /* _spu_rev_startaddr */
+extern SPU_REV_PARAM _spu_rev_param[]; /* _spu_rev_param */
+long _SpuIsInAllocateArea_(u_long addr);   /* _SpuIsInAllocateArea_ */
 void _spu_setReverbAttr(SPU_REV_PARAM *param); /* _spu_setReverbAttr */
 long SpuClearReverbWorkArea(u_long rev_mode);      /* SpuClearReverbWorkArea */
 void _spu_FsetRXX(long idx, u_long val, long flag); /* _spu_FsetRXX */
@@ -58,39 +58,39 @@ long SpuSetReverbModeParam(SpuReverbAttr *attr)
             mode &= ~0x100;
             clear = 1;
         }
-        if (mode >= 10 || func_8005E454(D_8007E9A8[mode])) {
+        if (mode >= 10 || _SpuIsInAllocateArea_(_spu_rev_startaddr[mode])) {
             return -1;
         }
         fMode = 1;
-        D_8007E81C.mode = mode;
-        D_8007E814 = D_8007E9A8[D_8007E81C.mode];
-        _spu_memcpy(&rev, &D_8007EE48[D_8007E81C.mode], sizeof(SPU_REV_PARAM));
-        switch (D_8007E81C.mode) {
+        _spu_rev_attr.mode = mode;
+        _spu_rev_offsetaddr = _spu_rev_startaddr[_spu_rev_attr.mode];
+        _spu_memcpy(&rev, &_spu_rev_param[_spu_rev_attr.mode], sizeof(SPU_REV_PARAM));
+        switch (_spu_rev_attr.mode) {
         case 7:
-            D_8007E81C.feedback = 0x7F;
-            D_8007E81C.delay = 0x7F;
+            _spu_rev_attr.feedback = 0x7F;
+            _spu_rev_attr.delay = 0x7F;
             break;
         case 8:
-            D_8007E81C.feedback = 0;
-            D_8007E81C.delay = 0x7F;
+            _spu_rev_attr.feedback = 0;
+            _spu_rev_attr.delay = 0x7F;
             break;
         default:
-            D_8007E81C.feedback = 0;
-            D_8007E81C.delay = 0;
+            _spu_rev_attr.feedback = 0;
+            _spu_rev_attr.delay = 0;
             break;
         }
     }
     if (all || (mask & 8)) {
-        if (D_8007E81C.mode < 9) {
-            if (D_8007E81C.mode >= 7) {
+        if (_spu_rev_attr.mode < 9) {
+            if (_spu_rev_attr.mode >= 7) {
             fDelay = 1;
             if (!fMode) {
-                _spu_memcpy(&rev, &D_8007EE48[D_8007E81C.mode], sizeof(SPU_REV_PARAM));
+                _spu_memcpy(&rev, &_spu_rev_param[_spu_rev_attr.mode], sizeof(SPU_REV_PARAM));
                 rev.mask = 0x0C011C00;
             }
             d = attr->delay * 0x2000 / 127;
             t = attr->delay * 0x1000 / 127;
-            D_8007E81C.delay = attr->delay;
+            _spu_rev_attr.delay = attr->delay;
             rev.reg[10] = d - rev.reg[0];
             rev.reg[11] = t - rev.reg[1];
             rev.reg[12] = rev.reg[13] + t;
@@ -101,54 +101,54 @@ long SpuSetReverbModeParam(SpuReverbAttr *attr)
         }
     }
     if (all || (mask & 0x10)) {
-        if (D_8007E81C.mode < 9) {
-            if (D_8007E81C.mode >= 7) {
+        if (_spu_rev_attr.mode < 9) {
+            if (_spu_rev_attr.mode >= 7) {
             fFeedback = 1;
             if (!fMode) {
                 if (!fDelay) {
-                    _spu_memcpy(&rev, &D_8007EE48[D_8007E81C.mode], sizeof(SPU_REV_PARAM));
+                    _spu_memcpy(&rev, &_spu_rev_param[_spu_rev_attr.mode], sizeof(SPU_REV_PARAM));
                     rev.mask = 0x80;
                 } else {
                     rev.mask |= 0x80;
                 }
             }
             fb = attr->feedback * 0x8100 / 127;
-            D_8007E81C.feedback = attr->feedback;
+            _spu_rev_attr.feedback = attr->feedback;
             rev.reg[7] = fb;
             }
         }
     }
     if (fMode) {
-        rev_on = (D_8007E798->spucnt >> 7) & 1;
+        rev_on = (_spu_RXX->spucnt >> 7) & 1;
         if (rev_on) {
-            D_8007E798->spucnt &= ~0x80;
+            _spu_RXX->spucnt &= ~0x80;
         }
     } else {
         if (all || (mask & 2)) {
-            D_8007E798->rvolL = attr->depth.left;
-            D_8007E81C.depth_left = attr->depth.left;
+            _spu_RXX->rvolL = attr->depth.left;
+            _spu_rev_attr.depth_left = attr->depth.left;
         }
         if (all || (mask & 4)) {
-            D_8007E798->rvolR = attr->depth.right;
-            D_8007E81C.depth_right = attr->depth.right;
+            _spu_RXX->rvolR = attr->depth.right;
+            _spu_rev_attr.depth_right = attr->depth.right;
         }
         goto set;
     }
-    D_8007E798->rvolL = 0;
-    D_8007E798->rvolR = 0;
-    D_8007E81C.depth_left = 0;
-    D_8007E81C.depth_right = 0;
+    _spu_RXX->rvolL = 0;
+    _spu_RXX->rvolR = 0;
+    _spu_rev_attr.depth_left = 0;
+    _spu_rev_attr.depth_right = 0;
 set:
     if (fMode || fDelay || fFeedback) {
         _spu_setReverbAttr(&rev);
     }
     if (clear) {
-        SpuClearReverbWorkArea(D_8007E81C.mode);
+        SpuClearReverbWorkArea(_spu_rev_attr.mode);
     }
     if (fMode) {
-        _spu_FsetRXX(0xD1, D_8007E814, 0);
+        _spu_FsetRXX(0xD1, _spu_rev_offsetaddr, 0);
         if (rev_on) {
-            D_8007E798->spucnt |= 0x80;
+            _spu_RXX->spucnt |= 0x80;
         }
     }
     return 0;

@@ -5,9 +5,9 @@ void _SsSetNrpnVabAttr7(short vab_id, short prog, short tone, VagAtr vagatr, sho
 {
     ADSR adsr;
 
-    func_80062014(vab_id, prog, tone, &vagatr);
-    func_8005F644(vagatr.adsr1, vagatr.adsr2, &adsr);
+    SsUtGetVagAtr(vab_id, prog, tone, &vagatr);
+    _SsUtResolveADSR(vagatr.adsr1, vagatr.adsr2, &adsr);
     adsr.sl = data;
-    func_8005F6A0(&adsr, &vagatr.adsr1, &vagatr.adsr2);
-    func_80062ED4(vab_id, prog, tone, &vagatr);
+    _SsUtBuildADSR(&adsr, &vagatr.adsr1, &vagatr.adsr2);
+    SsUtSetVagAtr(vab_id, prog, tone, &vagatr);
 }

@@ -1,4 +1,4 @@
-# Kernel memory card patches (libcard patch.obj). $ra is kept in D_800B76C8:
+# Kernel memory card patches (libcard patch.obj). $ra is kept in _patch_card_ra:
 # none of these routines has a stack frame.
 #
 # _copy_memcard_patch puts card_resident at 0xDF80 in kernel RAM. _patch_card
@@ -10,9 +10,9 @@
 .set KSEG1, 0xA0000000              # uncached mirror
 
 # _patch_card_b0: clears one instruction of the kernel's card driver
-glabel func_80051A44
+glabel _patch_card_b0
     .set at
-    sw      $ra, D_800B76C8
+    sw      $ra, _patch_card_ra
     .set noat
     bios_jal BIOS_B0, 0x57          # GetB0Table
     li      $t2, 9                  # not used
@@ -21,15 +21,15 @@ glabel func_80051A44
     addi    $v1, $v0, 0x1988
     jal     FlushCache           # FlushCache
      sw     $zero, 0($v1)
-    lw      $ra, D_800B76C8
+    lw      $ra, _patch_card_ra
     nop
     jr      $ra
      nop
-endlabel func_80051A44
+endlabel _patch_card_b0
 
 # Resident part 1 (runs at 0xDF80): start the SIO transfer with $v0 | 0x12 in
 # the control register ($v1 = SIO base), then wait a little
-glabel func_80051A88
+glabel _card_resident1
     lhu     $t7, 0xA($v1)
     lui     $t0, 0
     or      $t8, $t7, $v0
@@ -42,11 +42,11 @@ glabel func_80051A88
      nop
     jr      $ra
      nop
-endlabel func_80051A88
+endlabel _card_resident1
 
 # Resident part 2 (runs at 0xDFAC): with the card interrupt (bit 7) enabled in
 # I_MASK, wait until /ACK is high again, then resume the kernel routine
-glabel func_80051AB4
+glabel _card_resident2
     lw      $v0, 0x1074($v1)        # I_MASK
     nop
     andi    $v0, $v0, 0x80
@@ -65,10 +65,10 @@ glabel func_80051AB4
 .Lcard_done:
     jr      $ra
      nop
-endlabel func_80051AB4
+endlabel _card_resident2
 
 # The two hooks that are copied over kernel code, 5 instructions each
-glabel func_80051AF8
+glabel _card_hooks
 card_hook1:
     lui     $v0, %hi(KSEG1 + CARD_RESIDENT + 0x2C)
     addiu   $v0, $v0, %lo(KSEG1 + CARD_RESIDENT + 0x2C)
@@ -80,15 +80,15 @@ card_hook2:
     addiu   $t0, $t0, %lo(KSEG1 + CARD_RESIDENT)
     jalr    $t0
      nop
-endlabel func_80051AF8
+endlabel _card_hooks
     nop
 
 # _patch_card: writes card_hook1 into the kernel exception handler's card
 # code. The target address is rebuilt from the lui/addiu pair that the kernel
 # keeps at handler + 0x70; the address after the hook is saved for part 2.
-glabel func_80051B20
+glabel _patch_card
     .set at
-    sw      $ra, D_800B76C8
+    sw      $ra, _patch_card_ra
     .set noat
     jal     EnterCriticalSection           # EnterCriticalSection
      nop
@@ -116,16 +116,16 @@ glabel func_80051B20
     lui     $at, %hi(CARD_RESUME)
     jal     FlushCache           # FlushCache
      sw     $v0, %lo(CARD_RESUME)($at)
-    lw      $ra, D_800B76C8
+    lw      $ra, _patch_card_ra
     nop
     jr      $ra
      nop
-endlabel func_80051B20
+endlabel _patch_card
 
 # _patch_card2: writes card_hook2 into the kernel's pad/card driver
-glabel func_80051BB4
+glabel _patch_card2
     .set at
-    sw      $ra, D_800B76C8
+    sw      $ra, _patch_card_ra
     .set noat
     jal     EnterCriticalSection           # EnterCriticalSection
      nop
@@ -134,7 +134,7 @@ glabel func_80051BB4
     nop
     lw      $v1, 0x9C8($v0)
     la      $t2, card_hook2
-    la      $t1, func_80051B20
+    la      $t1, _patch_card
 .Lcopy_hook2:
     lw      $t0, 0($t2)
     nop
@@ -144,17 +144,17 @@ glabel func_80051BB4
      addiu  $v0, $v0, 4
     jal     FlushCache           # FlushCache
      nop
-    lw      $ra, D_800B76C8
+    lw      $ra, _patch_card_ra
     nop
     jr      $ra
      nop
-endlabel func_80051BB4
+endlabel _patch_card2
 
 # _copy_memcard_patch: copies both resident parts to kernel RAM
-glabel func_80051C24
+glabel _copy_memcard_patch
     ori     $v0, $zero, CARD_RESIDENT
-    la      $t2, func_80051A88
-    la      $t1, func_80051AF8
+    la      $t2, _card_resident1
+    la      $t1, _card_hooks
 .Lcopy_resident:
     lw      $v1, 0($t2)
     nop
@@ -164,4 +164,4 @@ glabel func_80051C24
      addiu  $v0, $v0, 4
     jr      $ra
      nop
-endlabel func_80051C24
+endlabel _copy_memcard_patch

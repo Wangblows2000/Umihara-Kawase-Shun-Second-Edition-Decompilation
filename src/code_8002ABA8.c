@@ -47,82 +47,82 @@ typedef struct {
     unsigned short clut;
 } SprDef;
 
-short D_8007F3FC;
-short D_8007F364;           /* current buffer index */
-extern Quad D_800A4C80[];
-extern SprDef D_80080390[];
-extern short D_800A4060[];  /* camera x */
-extern short D_800A40E8[];  /* camera y */
-extern short D_800A4070[];
-extern short D_800A40F8[];
+short gPerchPointCount;
+short gDrawBufferIndex;           /* current buffer index */
+extern Quad gPerchPoints[];
+extern SprDef gSpriteDefs[];
+extern short gDoorLayerScrollX[];  /* camera x */
+extern short gDoorLayerScrollY[];  /* camera y */
+extern short gCameraCenterX[];
+extern short gCameraCenterY[];
 
-void *func_80023B98(void *ot, short x, short y, short flags, SprDef *d);
+void *SpriteDraw(void *ot, short x, short y, short flags, SprDef *d);
 void SetShadeTex(void *p, int abe);
-void *func_80024468(void *ot, short x, short y, short flags, SprDef *d, short ang, short sc);
-void func_8003AD78(short id);
-void func_8003A7EC(void *p, short a);
-int func_80022D34(int dx, int dy);
+void *SpriteDrawRotatedScaled(void *ot, short x, short y, short flags, SprDef *d, short ang, short sc);
+void SoundPlaySe(short id);
+void PlayerAddScore(void *p, short a);
+int MathAtan2(int dx, int dy);
 
-extern short D_8006A0D8[];  /* sine table */
-extern char D_80081430[];   /* player */
-extern short D_8007F41C;    /* water level */
+extern short kSinTable[];  /* sine table */
+extern char gPlayer[];   /* player */
+extern short gWaterLevel;    /* water level */
 
-int func_8001AD60(Obj *o);
-void func_80027640(Obj *o);
-short func_80027504(Obj *o);
-short func_80027548(Obj *o);
+int CollideMove16x32(Obj *o);
+void ObjectKill(Obj *o);
+short ObjectFallAndMove(Obj *o);
+short ObjectMoveAndLand(Obj *o);
 
 /* ordering-table slot of the current buffer; as an inline helper the
  * symbol+slot offset stays unfolded (lui/addiu sym; addiu pri*4) */
-static inline unsigned int *getot(short pri) {
-    return &D_8007FC30[D_8007F364].ot[pri];
+static inline unsigned int *OtSlotCurrent(short pri) {
+    return &gOrderingTables[gDrawBufferIndex].ot[pri];
 }
 
-int func_80027884(void);
-void func_8002AE64(Obj *o, short mode);
+int ObjectRandom(void);
+void TadpoleUpdateCommon(Obj *o, short mode);
 
-extern short D_8007F3F4;
-short D_8007F388;           /* map width */
-unsigned char *D_8007F310;  /* collision map */
-unsigned char *D_8007F318;
+extern short gBossDefeated;
+short gMapWidth;           /* map width */
+unsigned char *gMapShapes;  /* collision map */
+unsigned char *gMapAttrs;
 
-void func_8002ABA8(Obj *o) {
+void DropFishUpdateStunnedUnused(Obj *o) {
     o->unk2E = 0;
     o->unk32 = 0;
-    func_80026F34(o);
+    ObjectUpdateStunned(o);
 }
 
-void func_8002ABCC(void) {
+void PerchResetPoints(void) {
     short i;
 
-    D_8007F3FC = 3;
+    gPerchPointCount = 3;
     for (i = 0; i < 3; i++) {
-        D_800A4C80[i].a = 0;
-        D_800A4C80[i].b = 0;
-        D_800A4C80[i].c = -12;
-        D_800A4C80[i].d = 0;
+        gPerchPoints[i].a = 0;
+        gPerchPoints[i].b = 0;
+        gPerchPoints[i].c = -12;
+        gPerchPoints[i].d = 0;
     }
 }
 
-short func_8002AC20(short a, short b, short c, short d) {
-    if (D_8007F3FC >= 0x20) {
+short PerchAddPoint(short a, short b, short c, short d) {
+    if (gPerchPointCount >= 0x20) {
         return 1;
     }
-    D_800A4C80[D_8007F3FC].a = a;
-    D_800A4C80[D_8007F3FC].b = b;
-    D_800A4C80[D_8007F3FC].c = c;
-    D_800A4C80[D_8007F3FC].d = d;
-    D_8007F3FC++;
-    return D_8007F3FC - 1;
+    gPerchPoints[gPerchPointCount].a = a;
+    gPerchPoints[gPerchPointCount].b = b;
+    gPerchPoints[gPerchPointCount].c = c;
+    gPerchPoints[gPerchPointCount].d = d;
+    gPerchPointCount++;
+    return gPerchPointCount - 1;
 }
 
-void func_8002AC70(Obj *o) {
-    o->unk30 = (func_80027884() & 0x1FF) - 0x100;
-    o->unk2E = (func_80027884() & 0x3F) + 0x5A;
+void BirdStartFlapping(Obj *o) {
+    o->unk30 = (ObjectRandom() & 0x1FF) - 0x100;
+    o->unk2E = (ObjectRandom() & 0x3F) + 0x5A;
     o->unk2C = (o->unk2C & ~7) | 1;
 }
 
-void func_8002ACC0(Obj *o) {
+void BirdStepDepthToZero(Obj *o) {
     int v = o->unk32;
 
     if (v != 0) {
@@ -135,17 +135,17 @@ void func_8002ACC0(Obj *o) {
     }
 }
 
-void func_8002ACF0(Obj *o) {
+void TadpoleDraw(Obj *o) {
     SprDef *p;
     short x, y;
     unsigned char *prim;
     short v;
     int cy;
 
-    p = &D_80080390[o->unk28->unk2];
-    x = ((o->unk4 >> 8) - D_800A4070[0]) * 60 / 64 + 0xA0;
-    y = ((o->unk8 >> 8) - (cy = D_800A40F8[0] - 16)) * 60 / 64 + 0x62;
-    prim = func_80023B98(getot(32), x, y, o->unk0, &p[(o->unk1C >> 8) + 1]);
+    p = &gSpriteDefs[o->unk28->unk2];
+    x = ((o->unk4 >> 8) - gCameraCenterX[0]) * 60 / 64 + 0xA0;
+    y = ((o->unk8 >> 8) - (cy = gCameraCenterY[0] - 16)) * 60 / 64 + 0x62;
+    prim = SpriteDraw(OtSlotCurrent(32), x, y, o->unk0, &p[(o->unk1C >> 8) + 1]);
     if (prim != 0 && (o->unk2C & 7) == 2) {
         v = o->unk30 - 0x20;
         if (v < 0) {
@@ -158,25 +158,25 @@ void func_8002ACF0(Obj *o) {
     }
 }
 
-INCLUDE_RODATA("asm/nonmatchings/code_8002ABA8", D_80010634);
+INCLUDE_RODATA("asm/nonmatchings/code_8002ABA8", kLadderTilePattern);
 
-extern u16 D_80069474[];
-extern u16 D_80069480[];
-extern short D_8006948C[];
-void *func_80026200(int x, int y, int id, int flags);
+extern u16 kTadpoleSpitFrames[];
+extern u16 kTadpoleChargeSpeed[];
+extern short kTadpoleLastPhase[];
+void *ObjectSpawnChild(int x, int y, int id, int flags);
 
-/* same as func_8002F830 (code_8002F20C), inlined here */
-static inline int func_8002AE64_wall(Obj *o, short dx) {
-    int x; short col; short idx; x = o->unk4 >> 11; if (o->unk0 & 1) col = x - dx; else col = x + dx; if ((u16)col < (u16)D_8007F388) { idx = col + ((o->unk8 >> 11) + 8) * D_8007F388; for (col = 0; col < 8; col++) { if (D_8007F310[idx]) break; idx -= (u16)D_8007F388; } if (col < 8) goto found; } return 1; found: return 0;
+/* same as ObjectNoGroundAhead (code_8002F20C), inlined here */
+static inline int ObjectNoGroundAheadInline(Obj *o, short dx) {
+    int x; short col; short idx; x = o->unk4 >> 11; if (o->unk0 & 1) col = x - dx; else col = x + dx; if ((u16)col < (u16)gMapWidth) { idx = col + ((o->unk8 >> 11) + 8) * gMapWidth; for (col = 0; col < 8; col++) { if (gMapShapes[idx]) break; idx -= (u16)gMapWidth; } if (col < 8) goto found; } return 1; found: return 0;
 }
 
-void func_8002AE64(Obj *o, short mode) {
+void TadpoleUpdateCommon(Obj *o, short mode) {
     char *pl;
     u16 flags;
     int vy;
     u16 v;
 
-    pl = D_80081430;
+    pl = gPlayer;
     flags = o->unk0;
     vy = o->unk10;
     switch (o->unk2C & 0xF) {
@@ -197,7 +197,7 @@ void func_8002AE64(Obj *o, short mode) {
             if (o->unk2E == 0 && ++o->unk30 >= 4 && (o->unk2C & 0xF0)) {
                 o->unk0 ^= 2;
                 o->unk2C = (o->unk2C & 0xFFF0) | 2;
-                o->unk2E = D_80069474[(o->unk2C >> 4) & 0xF];
+                o->unk2E = kTadpoleSpitFrames[(o->unk2C >> 4) & 0xF];
                 break;
             }
             if (++o->unk2E >= 0x1E) {
@@ -229,8 +229,8 @@ void func_8002AE64(Obj *o, short mode) {
             break;
         }
         if ((o->unk2E & 0x1F) == 0) {
-            if (func_80026200(o->unk4, o->unk8, o->unk22 + 1, (o->unk0 ^ 1) & 1)) {
-                func_8003AD78(0x1D);
+            if (ObjectSpawnChild(o->unk4, o->unk8, o->unk22 + 1, (o->unk0 ^ 1) & 1)) {
+                SoundPlaySe(0x1D);
             }
         }
         o->unk1C = (o->unk2E & 8) ? 0x900 : 0xA00;
@@ -275,9 +275,9 @@ void func_8002AE64(Obj *o, short mode) {
         }
         break;
     case 5:
-        { int s; v = D_80069480[(unsigned char)o->unk2C >> 4]; if (o->unk0 & 1) s = -(short)v; else s = (short)v; o->unkC = s; }
-        if (func_8002AE64_wall(o, 4)) {
-            if ((o->unk2C & 0xF0) >= D_8006948C[mode]) {
+        { int s; v = kTadpoleChargeSpeed[(unsigned char)o->unk2C >> 4]; if (o->unk0 & 1) s = -(short)v; else s = (short)v; o->unkC = s; }
+        if (ObjectNoGroundAheadInline(o, 4)) {
+            if ((o->unk2C & 0xF0) >= kTadpoleLastPhase[mode]) {
                 o->unk2C = (o->unk2C & 0xFFF0) | 7;
                 o->unk2E = 0x1E;
             } else {
@@ -285,7 +285,7 @@ void func_8002AE64(Obj *o, short mode) {
                 o->unk2E = 0x78;
             }
         }
-        o->unk1C += (short)D_80069480[(unsigned char)o->unk2C >> 4] >> 3;
+        o->unk1C += (short)kTadpoleChargeSpeed[(unsigned char)o->unk2C >> 4] >> 3;
         if (o->unk1C >= 0x600) {
             o->unk1C &= 0xFF;
         }
@@ -306,9 +306,9 @@ void func_8002AE64(Obj *o, short mode) {
             if (--o->unk2E == 0) {
                 o->unkC = (o->unk0 & 1) ? -0x200 : 0x200;
                 o->unk10 = -0x800;
-                func_8003A7EC(pl, o->unk28->unk2A);
+                PlayerAddScore(pl, o->unk28->unk2A);
                 o->unk2E = 6;
-                D_8007F3F4++;
+                gBossDefeated++;
             }
             o->unk1C = 0x600;
         } else if (o->unk2E != 0) {
@@ -319,15 +319,15 @@ void func_8002AE64(Obj *o, short mode) {
         }
         break;
     }
-    func_80027504(o);
+    ObjectFallAndMove(o);
     if ((o->unk0 & 2) && !(flags & 2) && vy >= 0x200) {
-        func_8003AD78(0x1F);
+        SoundPlaySe(0x1F);
     }
 }
 
-void func_80027900(Obj *o, int y, int a);
+void ObjectSplashAtWater(Obj *o, int y, int a);
 
-void func_8002B50C(Obj *o) {
+void FrogUpdate(Obj *o) {
     int y;
     int vy;
     int d;
@@ -360,7 +360,7 @@ void func_8002B50C(Obj *o) {
             }
         } else {
             o->unk1C = 0;
-            if ((o->unk8 >> 8) >= D_8007F41C) {
+            if ((o->unk8 >> 8) >= gWaterLevel) {
                 o->unk2C = -0x7FE0;
             } else if (o->unk0 & 2) {
                 if (--o->unk2C >= -0x7FF0) {
@@ -373,14 +373,14 @@ void func_8002B50C(Obj *o) {
         }
     } else {
         if (++o->unk30 > 0x708) {
-            func_80027640(o);
+            ObjectKill(o);
             return;
         }
         y = o->unk8;
         vy = o->unk10;
         if (!(o->unk0 & 2)) {
-            if ((y >> 8) >= D_8007F41C) {
-                d = y - (D_8007F41C << 8) - 0x1800;
+            if ((y >> 8) >= gWaterLevel) {
+                d = y - (gWaterLevel << 8) - 0x1800;
                 if (d >= 0x800) {
                     d = 0x800;
                 }
@@ -396,7 +396,7 @@ void func_8002B50C(Obj *o) {
                 }
                 if (vy >= 0) {
                     if (o->unk10 < 0) {
-                        if (o->unkC == 0 || (u16)func_80027884() < 0x3000) {
+                        if (o->unkC == 0 || (u16)ObjectRandom() < 0x3000) {
                             o->unk0 ^= 1;
                         }
                         o->unkC = (o->unk0 & 1) ? -0x200 : 0x200;
@@ -404,7 +404,7 @@ void func_8002B50C(Obj *o) {
                     }
                 }
                 if (vy < 0) {
-                    if (o->unk10 >= 0 && (u16)func_80027884() < 0x6000) {
+                    if (o->unk10 >= 0 && (u16)ObjectRandom() < 0x6000) {
                         o->unk10 = -0x480;
                     }
                 }
@@ -427,8 +427,8 @@ void func_8002B50C(Obj *o) {
                 } else {
                     o->unk1C = 0x900;
                 }
-                if (func_80027548(o)) {
-                    func_80027640(o);
+                if (ObjectMoveAndLand(o)) {
+                    ObjectKill(o);
                     return;
                 }
             } else {
@@ -439,13 +439,13 @@ void func_8002B50C(Obj *o) {
                 if (o->unk10 >= 0x100) {
                     o->unk1C = 0x800;
                 }
-                if (func_80027504(o)) {
-                    func_80027640(o);
+                if (ObjectFallAndMove(o)) {
+                    ObjectKill(o);
                     return;
                 }
             }
             if (o->unk10 > 0x200) {
-                func_80027900(o, y, 2);
+                ObjectSplashAtWater(o, y, 2);
             }
             return;
         }
@@ -455,14 +455,14 @@ void func_8002B50C(Obj *o) {
             d = o->unk2C & 0x1F;
             if (d >= 0x10) {
                 if (d == 0x1F) {
-                    func_8003AD78(0x1E);
+                    SoundPlaySe(0x1E);
                 }
                 o->unk1C = (o->unk2C & 4) ? 0x400 : 0x500;
             } else {
                 o->unk1C = 0x300;
             }
         } else {
-            r = func_80027884();
+            r = ObjectRandom();
             t = ((u16)r >= 0x4000) ? 0x10 : 0x60;
             o->unk2C = t;
             if ((r & 0xFF) < 0x40) {
@@ -473,8 +473,8 @@ void func_8002B50C(Obj *o) {
             o->unk1C = 0x600;
         }
     }
-    if (func_80027504(o)) {
-        func_80027640(o);
+    if (ObjectFallAndMove(o)) {
+        ObjectKill(o);
     }
 }
 
@@ -491,9 +491,9 @@ typedef struct {
     short v[24];
 } Pat24;
 
-extern Pat24 D_80010634;
-extern short D_8007F3F0;
-extern short D_800A4140[][0x200];
+extern Pat24 kLadderTilePattern;
+extern short gSpritePacketPos;
+extern short gSpritePackets[][0x200];
 void SetSprt(void *p);
 void SetSemiTrans(void *p, int abr);
 unsigned short GetClut(int x, int y);
@@ -501,7 +501,7 @@ void AddPrim(void *ot, void *p);
 unsigned short GetTPage(int tp, int abr, int x, int y);
 void SetDrawMode(void *p, int dfe, int dtd, int tpage, void *tw);
 
-void func_8002B994(Obj *o) {
+void ExitLadderDraw(Obj *o) {
     short cols[8];
     Pat24 tbl;
     short idx, n, y8;
@@ -511,13 +511,13 @@ void func_8002B994(Obj *o) {
     short x;
     SPRT *s;
 
-    tbl = D_80010634;
-    idx = (o->unk8 >> 11) * D_8007F388 + (o->unk4 >> 11) - 1;
+    tbl = kLadderTilePattern;
+    idx = (o->unk8 >> 11) * gMapWidth + (o->unk4 >> 11) - 1;
     n = o->unk2C >> 3;
     if (n != 0) {
         n++;
     }
-    x = ((o->unk4 >> 8) - D_800A4070[0]) * 60 / 64 + 0x96;
+    x = ((o->unk4 >> 8) - gCameraCenterX[0]) * 60 / 64 + 0x96;
     y8 = o->unk8 >> 8;
     if ((u16)(x + 0x20) >= 0x160) {
         return;
@@ -525,7 +525,7 @@ void func_8002B994(Obj *o) {
     i = 0;
     while (n != 0) {
         start = i;
-        for (k = 0; k < 8 && i < n; k++, i++, idx += D_8007F388) {
+        for (k = 0; k < 8 && i < n; k++, i++, idx += gMapWidth) {
             cols[k] = 2;
             if (i == n - 1) {
                 cols[k] = 3;
@@ -534,10 +534,10 @@ void func_8002B994(Obj *o) {
                 cols[k] = 1;
             }
             cols[k] |= (i & 1) << 2;
-            if (D_8007F310[idx - D_8007F388]) {
+            if (gMapShapes[idx - gMapWidth]) {
                 cols[k] |= 8;
             }
-            if (D_8007F310[idx]) {
+            if (gMapShapes[idx]) {
                 cols[k] = 0;
             }
         }
@@ -574,18 +574,18 @@ void func_8002B994(Obj *o) {
                     bl--;
                 }
             }
-            sy = (y8 - D_800A40F8[0]) * 60 / 64 + (short)((start + j) * 15 / 2 + 0x70);
+            sy = (y8 - gCameraCenterY[0]) * 60 / 64 + (short)((start + j) * 15 / 2 + 0x70);
             if (bl != 0) {
                 h = (bl * 15 + 1) / 2;
                 if (sy + h >= 0 && sy < 0xE0) {
-                    if ((unsigned)(D_8007F3F0 + 10) <= 0x200) {
+                    if ((unsigned)(gSpritePacketPos + 10) <= 0x200) {
                         {
-                            int p = (int)&D_800A4140[0][D_8007F3F0];
-                            s = (SPRT *)(int)D_8007F364;
+                            int p = (int)&gSpritePackets[0][gSpritePacketPos];
+                            s = (SPRT *)(int)gDrawBufferIndex;
                             s = (SPRT *)((int)s << 10);
                             s = (SPRT *)((int)s + p);
                         }
-                        D_8007F3F0 = D_8007F3F0 + 10;
+                        gSpritePacketPos = gSpritePacketPos + 10;
                         SetSprt(s);
                         SetShadeTex(s, 1);
                         SetSemiTrans(s, 0);
@@ -596,7 +596,7 @@ void func_8002B994(Obj *o) {
                         s->u0 = 0x66;
                         s->v0 = best * 15 / 2;
                         s->clut = GetClut(0xB0, 0x1E2);
-                        AddPrim(&D_8007FC30[D_8007F364].ot[32], s);
+                        AddPrim(&gOrderingTables[gDrawBufferIndex].ot[32], s);
                     }
                 }
             }
@@ -609,44 +609,44 @@ void func_8002B994(Obj *o) {
         }
     }
     {
-        if ((unsigned)(D_8007F3F0 + 6) <= 0x200) {
+        if ((unsigned)(gSpritePacketPos + 6) <= 0x200) {
             {
-                int p = (int)&D_800A4140[0][D_8007F3F0];
-                s = (SPRT *)(int)D_8007F364;
+                int p = (int)&gSpritePackets[0][gSpritePacketPos];
+                s = (SPRT *)(int)gDrawBufferIndex;
                 s = (SPRT *)((int)s << 10);
                 s = (SPRT *)((int)s + p);
             }
-            D_8007F3F0 = D_8007F3F0 + 6;
+            gSpritePacketPos = gSpritePacketPos + 6;
             SetDrawMode(s, 0, 0, GetTPage(0, 0, 0x240, 0), 0);
-            AddPrim(&D_8007FC30[D_8007F364].ot[32], s);
+            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[32], s);
         }
     }
 }
 
-Obj *func_80026428(int x, int y, short type);
+Obj *ObjectSpawnInPuff(int x, int y, short type);
 
-void func_8002C014(Obj *o) {
+void ExitLadderUpdate(Obj *o) {
     short t;
     short idx;
 
-    if (D_8007F3F4 != 0 && o->unk2C < o->unk30) {
+    if (gBossDefeated != 0 && o->unk2C < o->unk30) {
         o->unk2C++;
         if ((o->unk2C & 7) == 7) {
             t = o->unk2C >> 3;
-            idx = ((o->unk8 >> 11) + t) * D_8007F388 + (o->unk4 >> 11) - 1;
-            if (D_8007F310[idx] == 0 && D_8007F310[idx + 1] == 0) {
-                D_8007F318[idx] = 1;
-                D_8007F318[idx + 1] = 0;
-                func_80026428(o->unk4, o->unk8 + ((t + 1) << 11), 0);
+            idx = ((o->unk8 >> 11) + t) * gMapWidth + (o->unk4 >> 11) - 1;
+            if (gMapShapes[idx] == 0 && gMapShapes[idx + 1] == 0) {
+                gMapAttrs[idx] = 1;
+                gMapAttrs[idx + 1] = 0;
+                ObjectSpawnInPuff(o->unk4, o->unk8 + ((t + 1) << 11), 0);
             }
         }
     }
 }
 
 
-extern short D_80069490[];  /* animation script: (state, frames) pairs */
-extern short D_8007F3F6;
-void *func_80026200(int x, int y, int id, int flags);
+extern short kLeggedBarrelScript[];  /* animation script: (state, frames) pairs */
+extern short gEnemyLoad;
+void *ObjectSpawnChild(int x, int y, int id, int flags);
 
 /* the walk-cycle tail is duplicated in every state of the original
  * (only the final unk1C store is cross-jumped), so it is a macro */
@@ -695,7 +695,7 @@ void *func_80026200(int x, int y, int id, int flags);
         }                                                   \
     }
 
-void func_8002C0F8(Obj *o) {
+void LeggedBarrelRunScript(Obj *o) {
     short st;
     short i;
     int lim;
@@ -708,9 +708,9 @@ void func_8002C0F8(Obj *o) {
     i = o->unk2C;
     if (o->unk2E > 0 && --o->unk2E == 0) {
         o->unk2C = (i += 2);
-        o->unk2E = D_80069490[i + 1];
+        o->unk2E = kLeggedBarrelScript[i + 1];
     }
-    st = D_80069490[i];
+    st = kLeggedBarrelScript[i];
     if (st < 4 || st == 15) {
         if (o->unk0 & 2) {
             FRICTION(o, 0x40);
@@ -731,7 +731,7 @@ void func_8002C0F8(Obj *o) {
                 }
                 break;
             case 15:
-                if (D_8007F3F6 != 0 && o->unk2E < 4) {
+                if (gEnemyLoad != 0 && o->unk2E < 4) {
                     o->unk2E = 4;
                 }
                 /* fallthrough */
@@ -753,8 +753,8 @@ void func_8002C0F8(Obj *o) {
                     o->unk1C = (o->unk1C & 0xFF) | 0x100;
                 }
                 if ((o->unk2E & 0x1F) == 0x10) {
-                    if (func_80026200(o->unk4, o->unk8, 9, 0)) {
-                        func_8003AD78(0x1B);
+                    if (ObjectSpawnChild(o->unk4, o->unk8, 9, 0)) {
+                        SoundPlaySe(0x1B);
                     }
                 }
                 break;
@@ -856,18 +856,18 @@ void func_8002C0F8(Obj *o) {
     }
 }
 
-extern Obj D_800A4940[];    /* object pool, 16 used here */
-extern unsigned short D_8008144A[];
-extern short D_800A4D80[];
-extern short D_8007F3F6;
-short D_8007F30A;
-short D_8007F30C;
+extern Obj gObjects[];    /* object pool, 16 used here */
+extern unsigned short gPlayerGroundType[];
+extern short gSquidTurnHistory[];
+extern short gEnemyLoad;
+short gMapPixelWidth;
+short gMapPixelHeight;
 /* (short x, short y); no prototype in scope here: the target's calls pass the
  * ints without the sign extension a prototype would give */
-int func_8001D0F8();
-void func_800275F8(Obj *o);
+int MapTestBox4();
+void ObjectVanish(Obj *o);
 
-void func_8002CC0C(Obj *o) {
+void SquidSwarmUpdate(Obj *o) {
     Obj *p;
     Obj *e;
     Obj *q;
@@ -879,7 +879,7 @@ void func_8002CC0C(Obj *o) {
     kind = o->unk2C & 0xF000;
     switch (kind) {
     case -0x1000:
-        if (D_8008144A[0] == 5 || D_8008144A[0] == 6) {
+        if (gPlayerGroundType[0] == 5 || gPlayerGroundType[0] == 6) {
             o->unk2C &= 0xFFF;
         }
         return;
@@ -893,22 +893,22 @@ void func_8002CC0C(Obj *o) {
     if ((o->unk2C & 0xFFF) < 6) {
         if (--o->unk2E == 0) {
             o->unk2E = 0x14;
-            p = func_80026428(o->unk4, o->unk8, (o->unk22 + 1) | 0x8000);
+            p = ObjectSpawnInPuff(o->unk4, o->unk8, (o->unk22 + 1) | 0x8000);
             if (p != 0) {
-                func_8003AD78(0x1C);
+                SoundPlaySe(0x1C);
                 switch (kind) {
                 case 0:
                 case 0x1000:
                     if ((o->unk2C & 0xFFF) == 0) {
-                        D_800A4D80[0] = p->unk2E;
-                        o->unk30 = p - D_800A4940;
+                        gSquidTurnHistory[0] = p->unk2E;
+                        o->unk30 = p - gObjects;
                     } else {
-                        p->unk2E = D_800A4D80[0];
+                        p->unk2E = gSquidTurnHistory[0];
                     }
                     break;
                 case 0x2000:
                     p->unk2E += 0xE0 + (o->unk2C & 0xFFF) * 0xC0;
-                    o->unk30 = o - D_800A4940;
+                    o->unk30 = o - gObjects;
                     break;
                 }
                 p->unk2C = (kind | 1) | (o->unk2C << 8);
@@ -924,14 +924,14 @@ void func_8002CC0C(Obj *o) {
     if (o->unk30 < 0) {
         return;
     }
-    p = &D_800A4940[o->unk30];
+    p = &gObjects[o->unk30];
     if (p != o) {
         if (!(((short)p->unk0 & 0x8000) && ((p->unk22 == 6 && p->unk32 != 0) || p->unk22 == o->unk22 + 1)
               && (p->unk2C & 0xFF00) == kind && p->unk24 == 0)) {
             best = 0x1000;
             q = p;
             for (i = 0; i < 16; i++) {
-                e = &D_800A4940[i];
+                e = &gObjects[i];
                 if (((short)e->unk0 & 0x8000) && ((e->unk22 == 6 && e->unk32 != 0) || e->unk22 == o->unk22 + 1)
                     && (e->unk2C & 0xF000) == kind && e->unk24 == 0 && (e->unk2C & 0xF00) < best) {
                     best = e->unk2C & 0xF00;
@@ -940,24 +940,24 @@ void func_8002CC0C(Obj *o) {
             }
             if (best < 0x1000) {
                 q->unk2C &= 0xF0FF;
-                o->unk30 = q - D_800A4940;
+                o->unk30 = q - gObjects;
             }
         } else if ((o->unk2C & 0xFFF) >= 6) {
             x = p->unk4 >> 8;
-            if (x >= 8 && x < D_8007F30A - 8) {
+            if (x >= 8 && x < gMapPixelWidth - 8) {
                 y = p->unk8 >> 8;
-                if (y >= 8 && y < D_8007F30C - 8 && !func_8001D0F8(x, y)) {
+                if (y >= 8 && y < gMapPixelHeight - 8 && !MapTestBox4(x, y)) {
                     o->unk4 = p->unk4;
                     o->unk8 = p->unk8;
                 }
             }
         }
     }
-    if (D_8007F3F6 == 0) {
+    if (gEnemyLoad == 0) {
         if (kind >= 0x2000) {
-            func_8003A7EC(D_80081430, o->unk28->unk2A);
-            D_8007F3F4++;
-            func_800275F8(o);
+            PlayerAddScore(gPlayer, o->unk28->unk2A);
+            gBossDefeated++;
+            ObjectVanish(o);
         } else {
             o->unk2E = 0xF0;
             o->unk30 = -1;
@@ -966,42 +966,42 @@ void func_8002CC0C(Obj *o) {
     }
 }
 
-extern unsigned short D_800814B0;
-void func_80024E18(Obj *o, short a, short b);
-void *func_80024864(void *ot, short x, short y, short flags, SprDef *d, short a, short sc);
+extern unsigned short gPlayerCatchProgress;
+void ObjectDrawStunStars(Obj *o, short a, short b);
+void *SpriteDrawPinched(void *ot, short x, short y, short flags, SprDef *d, short a, short sc);
 
 /* `pri` must be a variable: its REG_EQUIV constant is rematerialised
  * (li 0x20; sll; sra) in the join block, folded in the fallthrough one. */
-void func_8002D104(Obj *o) {
+void SquidDraw(Obj *o) {
     SprDef *p;
     short x, y;
     int cy;
     short pri;
 
     pri = 0x20;
-    p = &D_80080390[o->unk28->unk2];
-    x = ((o->unk4 >> 8) - D_800A4070[0]) * 60 / 64 + 0xA0;
-    y = ((o->unk8 >> 8) - (cy = D_800A40F8[0] - 16)) * 60 / 64 + 0x62;
+    p = &gSpriteDefs[o->unk28->unk2];
+    x = ((o->unk4 >> 8) - gCameraCenterX[0]) * 60 / 64 + 0xA0;
+    y = ((o->unk8 >> 8) - (cy = gCameraCenterY[0] - 16)) * 60 / 64 + 0x62;
     if (o->unk24 != 0 && o->unk28->unk38 != 1) {
         if (o->unk28->unk38 != 0) {
-            func_80024E18(o, o->unk28->unk38, o->unk24);
+            ObjectDrawStunStars(o, o->unk28->unk38, o->unk24);
         }
         if ((unsigned short)o->unk24 >= 0x40 || (o->unk24 & 8)) {
             if (o->unk24 != -0x20) {
-                func_80024468(&D_8007FC30[D_8007F364].ot[pri], x, y, o->unk0, p, 0, 0xC00);
+                SpriteDrawRotatedScaled(&gOrderingTables[gDrawBufferIndex].ot[pri], x, y, o->unk0, p, 0, 0xC00);
             } else {
-                func_80024864(&D_8007FC30[D_8007F364].ot[33], x, y, o->unk0, p, (short)D_800814B0 >> 5, 0xC00);
+                SpriteDrawPinched(&gOrderingTables[gDrawBufferIndex].ot[33], x, y, o->unk0, p, (short)gPlayerCatchProgress >> 5, 0xC00);
             }
         }
     } else {
-        func_80024468(&D_8007FC30[D_8007F364].ot[pri], x, y, o->unk0, &p[(o->unk1C >> 8) + 1], func_80022D34(o->unkC, o->unk10), 0xC00);
+        SpriteDrawRotatedScaled(&gOrderingTables[gDrawBufferIndex].ot[pri], x, y, o->unk0, &p[(o->unk1C >> 8) + 1], MathAtan2(o->unkC, o->unk10), 0xC00);
     }
 }
 
-extern short D_80069658[];
-short func_80023580(int vx, int vy);
+extern short kSquidSwimFrames[];
+short MathLength2D(int vx, int vy);
 
-void func_8002D354(Obj *o) {
+void SquidUpdate(Obj *o) {
     short kind;
     short sp;
     short c;
@@ -1018,10 +1018,10 @@ void func_8002D354(Obj *o) {
             switch (kind) {
             case 0:
                 if (o->unk2C & 0xF00) {
-                    o->unk32 = D_800A4D80[o->unk2C & 0x3F];
+                    o->unk32 = gSquidTurnHistory[o->unk2C & 0x3F];
                 } else {
-                    pl = (Obj *)D_80081430;
-                    D_800A4D80[o->unk2C & 0x3F] = o->unk32 = func_80022D34(
+                    pl = (Obj *)gPlayer;
+                    gSquidTurnHistory[o->unk2C & 0x3F] = o->unk32 = MathAtan2(
                         (pl->unk4 - o->unk4) >> 8,
                         (pl->unk8 - o->unk8) >> 8);
                 }
@@ -1033,10 +1033,10 @@ void func_8002D354(Obj *o) {
                 break;
             case 0x1000:
                 if (o->unk2C & 0xF00) {
-                    o->unk32 = D_800A4D80[o->unk2C & 0x3F];
+                    o->unk32 = gSquidTurnHistory[o->unk2C & 0x3F];
                 } else {
-                    pl = (Obj *)D_80081430;
-                    D_800A4D80[o->unk2C & 0x3F] = o->unk32 = ((o->unk2E - func_80022D34(
+                    pl = (Obj *)gPlayer;
+                    gSquidTurnHistory[o->unk2C & 0x3F] = o->unk32 = ((o->unk2E - MathAtan2(
                         (pl->unk4 - o->unk4) >> 8,
                         (pl->unk8 - o->unk8) >> 8)) & 0x200) ? 8 : -8;
                 }
@@ -1047,8 +1047,8 @@ void func_8002D354(Obj *o) {
                 }
                 break;
             case 0x2000:
-                pl = (Obj *)D_80081430;
-                o->unk32 = ((o->unk2E - func_80022D34(
+                pl = (Obj *)gPlayer;
+                o->unk32 = ((o->unk2E - MathAtan2(
                     (pl->unk4 - o->unk4) >> 8,
                     (pl->unk8 - o->unk8) >> 8)) & 0x200) ? 8 : -8;
                 break;
@@ -1064,12 +1064,12 @@ void func_8002D354(Obj *o) {
             o->unk10 = o->unk10 * 15 / 16;
         } else {
             if (o->unk30 < 0x8E) {
-                func_8003AD78(0x20);
+                SoundPlaySe(0x20);
             }
-            o->unk1C = D_80069658[(o->unk30 - 0x80) * 18 / 1024];
+            o->unk1C = kSquidSwimFrames[(o->unk30 - 0x80) * 18 / 1024];
             if (o->unk30 < 0x1C0) {
-                c = D_8006A0D8[o->unk2E & 0x3FF] * 5 / 8;
-                s = D_8006A0D8[(o->unk2E - 0x100) & 0x3FF] * 5 / 8;
+                c = kSinTable[o->unk2E & 0x3FF] * 5 / 8;
+                s = kSinTable[(o->unk2E - 0x100) & 0x3FF] * 5 / 8;
                 o->unkC = c - (o->unkC - c) / 16;
                 o->unk10 = s - (o->unk10 - s) / 16;
                 switch (kind) {
@@ -1092,12 +1092,12 @@ void func_8002D354(Obj *o) {
                     break;
                 }
             } else {
-                sp = func_80023580(o->unkC, o->unk10) - 2;
+                sp = MathLength2D(o->unkC, o->unk10) - 2;
                 if (sp < 0) {
                     sp = 0;
                 }
-                c = D_8006A0D8[o->unk2E & 0x3FF] * sp / 1024;
-                s = D_8006A0D8[(o->unk2E - 0x100) & 0x3FF] * sp / 1024;
+                c = kSinTable[o->unk2E & 0x3FF] * sp / 1024;
+                s = kSinTable[(o->unk2E - 0x100) & 0x3FF] * sp / 1024;
                 o->unkC += (c - o->unkC) / 16;
                 o->unk10 += (s - o->unk10) / 16;
                 switch (kind) {
@@ -1125,34 +1125,34 @@ void func_8002D354(Obj *o) {
         o->unk8 += o->unk10;
         break;
     }
-    if (func_8001D0F8(o->unk4 >> 8, o->unk8 >> 8)) {
+    if (MapTestBox4(o->unk4 >> 8, o->unk8 >> 8)) {
         o->unk0 |= 0x1000;
     } else {
         o->unk0 &= ~0x1000;
     }
 }
 
-void func_8002D9EC(Obj *o) {
+void DoorBoardsDraw(Obj *o) {
     SprDef *p;
     short x, y;
 
-    p = &D_80080390[o->unk28->unk2];
-    x = (o->unk4 >> 8) * 56 / 64 - D_800A4060[0] + 0xA0;
-    y = (o->unk8 >> 8) * 56 / 64 - D_800A40E8[0] + 0x70;
-    func_80023B98(getot(29), x, y, o->unk0, &p[(o->unk1C >> 8) + 1]);
+    p = &gSpriteDefs[o->unk28->unk2];
+    x = (o->unk4 >> 8) * 56 / 64 - gDoorLayerScrollX[0] + 0xA0;
+    y = (o->unk8 >> 8) * 56 / 64 - gDoorLayerScrollY[0] + 0x70;
+    SpriteDraw(OtSlotCurrent(29), x, y, o->unk0, &p[(o->unk1C >> 8) + 1]);
 }
 
-void func_8002DAD8(Obj *o) {
+void PufferfishDraw(Obj *o) {
     SprDef *p;
     short x, y;
     unsigned char *prim;
     short v;
     int cy;
 
-    p = &D_80080390[o->unk28->unk2];
-    x = ((o->unk4 >> 8) - D_800A4070[0]) * 60 / 64 + 0xA0;
-    y = ((o->unk8 >> 8) - (cy = D_800A40F8[0] - 16)) * 60 / 64 + 0x62;
-    prim = func_80024468(getot(32), x, y, o->unk0, &p[(o->unk1C >> 8) + 1], o->unk2E, o->unk30);
+    p = &gSpriteDefs[o->unk28->unk2];
+    x = ((o->unk4 >> 8) - gCameraCenterX[0]) * 60 / 64 + 0xA0;
+    y = ((o->unk8 >> 8) - (cy = gCameraCenterY[0] - 16)) * 60 / 64 + 0x62;
+    prim = SpriteDrawRotatedScaled(OtSlotCurrent(32), x, y, o->unk0, &p[(o->unk1C >> 8) + 1], o->unk2E, o->unk30);
     v = 16 - (unsigned char)((unsigned short)o->unk2C >> 4);
     SetShadeTex(prim, 0);
     prim[4] = v - 0x80;
@@ -1171,11 +1171,11 @@ typedef struct {
     short unkB6[8];
 } Rope;
 
-extern short D_8007F350;
-short func_8001D814(short x, short y);
-void func_80026FB8(Obj *o, Rope *r);
+extern short gStageFrameCount;
+short MapTestPoint(short x, short y);
+void ObjectMoveHookedNoPull(Obj *o, Rope *r);
 
-void func_8002DC24(Obj *o, Rope *r) {
+void PufferfishUpdateHooked(Obj *o, Rope *r) {
     int s;
     short *q;
 
@@ -1183,7 +1183,7 @@ void func_8002DC24(Obj *o, Rope *r) {
     if (o->unk1C >= 0x600) {
         o->unk1C &= 0xFF;
     }
-    o->unk2E = D_8006A0D8[(D_8007F350 << 3) & 0x3F8] / 16;
+    o->unk2E = kSinTable[(gStageFrameCount << 3) & 0x3F8] / 16;
     s = r->unk98 - r->unk9A;
     if (r->unk0 & 2) {
         s >>= 2;
@@ -1199,11 +1199,11 @@ void func_8002DC24(Obj *o, Rope *r) {
     if (o->unk30 >= 0x1800) {
         o->unk30 = 0x1800;
     }
-    s = D_8006A0D8[(D_8007F350 << 3) & 0x3F8] / 16;
-    if (func_8001D814(o->unk4 >> 8, (o->unk8 >> 8) - 0x30)) {
+    s = kSinTable[(gStageFrameCount << 3) & 0x3F8] / 16;
+    if (MapTestPoint(o->unk4 >> 8, (o->unk8 >> 8) - 0x30)) {
         s += 16;
     }
-    if (func_8001D814(o->unk4 >> 8, (o->unk8 >> 8) + 0x30)) {
+    if (MapTestPoint(o->unk4 >> 8, (o->unk8 >> 8) + 0x30)) {
         s -= 16;
     }
     if (o->unk10 >= s) {
@@ -1228,16 +1228,16 @@ void func_8002DC24(Obj *o, Rope *r) {
             o->unkC = 0;
         }
     }
-    func_80026FB8(o, r);
+    ObjectMoveHookedNoPull(o, r);
     q = r->unkA4 != 1 ? r->unkB6 : r->unkA6;
-    o->unk32 = func_80022D34(q[0] - q[8], q[1] - q[9]);
+    o->unk32 = MathAtan2(q[0] - q[8], q[1] - q[9]);
     o->unk2C |= 0x4000;
 }
 
-short func_8002DE8C(Obj *o) {
+short PufferfishTakeHit(Obj *o) {
     short a;
 
-    func_8003AD78(0x22);
+    SoundPlaySe(0x22);
     if ((o->unk2C & 0x3F0) == 0) {
         return 0;
     }
@@ -1245,19 +1245,19 @@ short func_8002DE8C(Obj *o) {
     if ((o->unk2C & 0x3F0) != 0) {
         return 0;
     }
-    func_8003A7EC(D_80081430, o->unk28->unk2A);
+    PlayerAddScore(gPlayer, o->unk28->unk2A);
     o->unk32 = 0xB4;
-    D_8007F3F4++;
+    gBossDefeated++;
     o->unk2C |= 0xF;
-    a = func_80022D34(o->unkC, o->unk10);
-    o->unkC = D_8006A0D8[a & 0x3FF] * 2;
-    o->unk10 = D_8006A0D8[(a - 0x100) & 0x3FF] * 2;
-    func_8003AD78(0x21);
+    a = MathAtan2(o->unkC, o->unk10);
+    o->unkC = kSinTable[a & 0x3FF] * 2;
+    o->unk10 = kSinTable[(a - 0x100) & 0x3FF] * 2;
+    SoundPlaySe(0x21);
     o->unk0 |= 0x3000;
     return 1;
 }
 
-void func_8002DF84(Obj *o) {
+void PufferfishUpdateReleased(Obj *o) {
     short f;
     int r;
     short s;
@@ -1265,9 +1265,9 @@ void func_8002DF84(Obj *o) {
     if (o->unk2C & 0x4000) {
         s = o->unk30 >> 3;
         if (s >= 0x220) {
-            o->unkC = D_8006A0D8[o->unk32 & 0x3FF] * s >> 8;
-            o->unk10 = D_8006A0D8[(o->unk32 - 0x100) & 0x3FF] * s >> 8;
-            func_8003AD78(0x21);
+            o->unkC = kSinTable[o->unk32 & 0x3FF] * s >> 8;
+            o->unk10 = kSinTable[(o->unk32 - 0x100) & 0x3FF] * s >> 8;
+            SoundPlaySe(0x21);
             o->unk32 = 0xB4;
             o->unk2C = (o->unk2C & 0xBFF0) | 4;
         } else {
@@ -1288,13 +1288,13 @@ void func_8002DF84(Obj *o) {
     }
     o->unkC = o->unkC * 127 / 128;
     o->unk10 = o->unk10 * 127 / 128;
-    r = func_8001AD60(o);
+    r = CollideMove16x32(o);
     if (r & 1) {
-        func_80027640(o);
+        ObjectKill(o);
         return;
     }
     f = 0;
-    if ((o->unk8 < -0x1000 && o->unk10 < 0) || ((D_8007F41C << 8) < o->unk8 && o->unk10 > 0)) {
+    if ((o->unk8 < -0x1000 && o->unk10 < 0) || ((gWaterLevel << 8) < o->unk8 && o->unk10 > 0)) {
         f = 1;
         o->unk10 = -o->unk10;
     } else if (r & 0xC000) {
@@ -1313,13 +1313,13 @@ void func_8002DF84(Obj *o) {
                 o->unk0 &= ~1;
             }
         }
-        if (func_8002DE8C(o)) {
+        if (PufferfishTakeHit(o)) {
             o->unk24 = 0;
         }
     }
 }
 
-int func_8001D720(Obj *o);
+int ObjectMoveBox16x32(Obj *o);
 
 #define TOWARD(v, t, d)                                     \
     if ((v) >= (t)) {                                       \
@@ -1378,15 +1378,15 @@ int func_8001D720(Obj *o);
     }
 
 #define BOB(o, s)                                           \
-    s = D_8006A0D8[(D_8007F350 << 3) & 0x3F8] / 16;         \
-    if (func_8001D814((o)->unk4 >> 8, ((o)->unk8 >> 8) - 0x30)) { \
+    s = kSinTable[(gStageFrameCount << 3) & 0x3F8] / 16;         \
+    if (MapTestPoint((o)->unk4 >> 8, ((o)->unk8 >> 8) - 0x30)) { \
         s += 16;                                            \
     }                                                       \
-    if (func_8001D814((o)->unk4 >> 8, ((o)->unk8 >> 8) + 0x30)) { \
+    if (MapTestPoint((o)->unk4 >> 8, ((o)->unk8 >> 8) + 0x30)) { \
         s -= 16;                                            \
     }
 
-int func_8002E224(Obj *o) {
+int PufferfishUpdateStates(Obj *o) {
     int s;
     int r;
     int v;
@@ -1397,8 +1397,8 @@ int func_8002E224(Obj *o) {
 
     if ((o->unk2C & 0xF) == 0xF) {
         o->unk2E = a = o->unk2E + 0x40;
-        o->unkC -= D_8006A0D8[a & 0x3FF] >> 4;
-        o->unk10 -= D_8006A0D8[(a - 0x100) & 0x3FF] >> 4;
+        o->unkC -= kSinTable[a & 0x3FF] >> 4;
+        o->unk10 -= kSinTable[(a - 0x100) & 0x3FF] >> 4;
         o->unk30 = o->unk30 * 63 / 64;
         if (o->unk30 <= 0x100) {
             o->unk30 = 0x100;
@@ -1425,7 +1425,7 @@ int func_8002E224(Obj *o) {
             s = -0x80;
         }
         TOWARD(o->unkC, s, 16);
-        r = func_8001D720(o);
+        r = ObjectMoveBox16x32(o);
         if (r & 1) {
             return 1;
         }
@@ -1433,11 +1433,11 @@ int func_8002E224(Obj *o) {
             o->unkC = 0;
         }
         if (o->unk0 & 1) {
-            if (func_8001D814((o->unk4 >> 8) - 0x40, o->unk8 >> 8)) {
+            if (MapTestPoint((o->unk4 >> 8) - 0x40, o->unk8 >> 8)) {
                 r |= 0x2000;
             }
         } else {
-            if (func_8001D814((o->unk4 >> 8) + 0x40, o->unk8 >> 8)) {
+            if (MapTestPoint((o->unk4 >> 8) + 0x40, o->unk8 >> 8)) {
                 r |= 0x1000;
             }
         }
@@ -1451,7 +1451,7 @@ int func_8002E224(Obj *o) {
             o->unk32 = 0;
             o->unk0 ^= 1;
         } else {
-            r = func_80027884();
+            r = ObjectRandom();
             o->unk32 = 0x3C;
             o->unk2C = (o->unk2C & 0xDFF0) | (w = (r & 0x2000) | 1);
         }
@@ -1477,7 +1477,7 @@ int func_8002E224(Obj *o) {
                 o->unk10 = s;
             }
         }
-        if (func_8001D720(o) & 1) {
+        if (ObjectMoveBox16x32(o) & 1) {
             return 1;
         }
         if (--o->unk32 < 0) {
@@ -1498,7 +1498,7 @@ int func_8002E224(Obj *o) {
         }
         TOWARD(o->unk10, s, 4);
         TOWARD0(o->unkC, 8);
-        r = func_8001D720(o);
+        r = ObjectMoveBox16x32(o);
         if (r & 1) {
             return 1;
         }
@@ -1506,11 +1506,11 @@ int func_8002E224(Obj *o) {
             o->unkC = 0;
         }
         if (o->unk2C & 0x2000) {
-            if ((D_8007F41C << 8) < o->unk8 || func_8001D814(o->unk4 >> 8, (o->unk8 >> 8) + 0x30) || (r & 0x8000)) {
+            if ((gWaterLevel << 8) < o->unk8 || MapTestPoint(o->unk4 >> 8, (o->unk8 >> 8) + 0x30) || (r & 0x8000)) {
                 o->unk2C &= ~0x2000;
             }
         } else {
-            if (o->unk8 < -0x1000 || func_8001D814(o->unk4 >> 8, (o->unk8 >> 8) - 0x30) || (r & 0x4000)) {
+            if (o->unk8 < -0x1000 || MapTestPoint(o->unk4 >> 8, (o->unk8 >> 8) - 0x30) || (r & 0x4000)) {
                 o->unk2C |= 0x2000;
             }
         }
@@ -1528,8 +1528,8 @@ int func_8002E224(Obj *o) {
             TURN0(o, 6);
             SCALE1000(o);
         } else {
-            pl = (Obj *)D_80081430;
-            a = func_80022D34((pl->unk4 - o->unk4) >> 8, (pl->unk8 - o->unk8) >> 8);
+            pl = (Obj *)gPlayer;
+            a = MathAtan2((pl->unk4 - o->unk4) >> 8, (pl->unk8 - o->unk8) >> 8);
             if (o->unk32 == 0x3C) {
                 int f = ((short)o->unk0 & 0xFFFE) | ((unsigned short)a >> 9 & 1);
                 o->unk0 = f;
@@ -1552,7 +1552,7 @@ int func_8002E224(Obj *o) {
         BOB(o, s);
         TOWARD(o->unk10, s, 16);
         TOWARD0(o->unkC, 8);
-        if (func_8001D720(o) & 1) {
+        if (ObjectMoveBox16x32(o) & 1) {
             return 1;
         }
         if (--o->unk32 != 0) {
@@ -1561,8 +1561,8 @@ int func_8002E224(Obj *o) {
         o->unk32 = 0xF0;
         o->unk2C++;
         a = o->unk2E + ((o->unk0 & 1) ? -0x100 : 0x100);
-        o->unkC = D_8006A0D8[a & 0x3FF] * 2;
-        o->unk10 = D_8006A0D8[(a - 0x100) & 0x3FF] * 2;
+        o->unkC = kSinTable[a & 0x3FF] * 2;
+        o->unk10 = kSinTable[(a - 0x100) & 0x3FF] * 2;
         break;
     case 5:
         o->unk1C += 0x80;
@@ -1578,12 +1578,12 @@ int func_8002E224(Obj *o) {
             o->unkC = o->unkC * 7 / 8;
             o->unk10 = o->unk10 * 7 / 8;
         }
-        r = func_8001AD60(o);
+        r = CollideMove16x32(o);
         if (r & 1) {
             return 1;
         }
         a = 0;
-        if ((o->unk8 < -0x1000 && o->unk10 < 0) || ((D_8007F41C << 8) < o->unk8 && o->unk10 > 0)) {
+        if ((o->unk8 < -0x1000 && o->unk10 < 0) || ((gWaterLevel << 8) < o->unk8 && o->unk10 > 0)) {
             a = 1;
             o->unk10 = -o->unk10;
         } else if (r & 0xC000) {
@@ -1597,7 +1597,7 @@ int func_8002E224(Obj *o) {
         if (a) {
             if (o->unk32 > 0x3C) {
                 o->unk32 = 0x3C;
-                if (func_8002DE8C(o)) {
+                if (PufferfishTakeHit(o)) {
                     return 0;
                 }
             }
@@ -1612,25 +1612,25 @@ int func_8002E224(Obj *o) {
     return 0;
 }
 
-int func_8002F11C(Obj *o, short a1) {
+int TadpoleInit(Obj *o, short a1) {
     if (a1 == 0) {
-        func_80026A04((short)(o->unk22 + 1));
+        ObjectDefMarkNeeded((short)(o->unk22 + 1));
         o->unk2E = 0x5A;
         o->unk8 -= 0x4000;
     }
     return 0;
 }
 
-void func_8002F174(Obj *o) {
-    func_8002AE64(o, 0);
+void TadpoleUpdateSingle(Obj *o) {
+    TadpoleUpdateCommon(o, 0);
 }
 
-void func_8002F194(Obj *o) {
-    func_8002AE64(o, 1);
+void TadpoleUpdatePair(Obj *o) {
+    TadpoleUpdateCommon(o, 1);
 }
 
-int func_8002F1B4(Obj *o) {
-    short v = (func_80027884() & 0xFF) + 0x10;
+int FrogInit(Obj *o) {
+    short v = (ObjectRandom() & 0xFF) + 0x10;
     int r;
 
     if (o->unk0 & 1) {

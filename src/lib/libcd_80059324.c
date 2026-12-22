@@ -1,13 +1,13 @@
 #include "lib.h"
 
-extern int D_800B9328;
-extern void (*D_800BB788)(void);
-extern int D_800B9300;
-extern int D_800B9310;
-extern int D_800B9308;
-extern short D_800B92FC;
-extern int D_800B92F8;
-extern void (*D_800BB78C)(void);
+extern int StEmu_Addr;
+extern void (*StFunc1)(void);
+extern int StRgb24;
+extern int StCurChannel;
+extern int StCHANNEL;
+extern short Stsector_offset;
+extern int Stframe_no;
+extern void (*StFunc2)(void);
 
 extern void StSetMask(u_long mask, u_long start, u_long end); /* StSetMask */
 
@@ -15,12 +15,12 @@ extern void StSetMask(u_long mask, u_long start, u_long end); /* StSetMask */
 void StSetStream(u_long mode, u_long start_frame, u_long end_frame, void (*func1)(void), void (*func2)(void))
 {
     StSetMask(1, start_frame, end_frame);
-    D_800B9328 = 0;
-    D_800BB788 = func1;
-    D_800B9300 = mode & 1;
-    D_800B9310 = 0;
-    D_800B9308 = 0;
-    D_800B92FC = 0;
-    D_800B92F8 = 0;
-    D_800BB78C = func2;
+    StEmu_Addr = 0;
+    StFunc1 = func1;
+    StRgb24 = mode & 1;
+    StCurChannel = 0;
+    StCHANNEL = 0;
+    Stsector_offset = 0;
+    Stframe_no = 0;
+    StFunc2 = func2;
 }

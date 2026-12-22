@@ -12,31 +12,31 @@ typedef struct {
     u_long reserved2;
 } ProgAtr;
 
-short func_80061F04(short vab_id, short prog, ProgAtr *atr); /* SsUtGetProgAtr */
-extern void (*D_800BB814[])(short vab_id, short prog, short tone, VagAtr vagatr, u_short fn, int data); /* _SsNrpnVabAttrTbl */
+short SsUtGetProgAtr(short vab_id, short prog, ProgAtr *atr); /* SsUtGetProgAtr */
+extern void (*_SsFCALL_ccentry[])(short vab_id, short prog, short tone, VagAtr vagatr, u_short fn, int data); /* _SsNrpnVabAttrTbl */
 
 /* _SsContDataEntry */
 void _SsContDataEntry(short sep_no, short seq_no, u_char control)
 {
-    SEQ_STRUCT *score = &D_800BB870[sep_no][seq_no];
+    SEQ_STRUCT *score = &_ss_score[sep_no][seq_no];
     u_char ch = score->channel;
     ProgAtr progAtr;
     VagAtr vagAtr;
     int i;
     int below_center;
 
-    func_80061F04(score->vab_id, score->programs[ch], &progAtr);
+    SsUtGetProgAtr(score->vab_id, score->programs[ch], &progAtr);
     if (score->unk1C == 1 && score->unk15 == 0) {
         score->unk1D = control;
         score->unk1C = 0;
         score->unk15 = 1;
-        score->delta_value = func_8005DB84(sep_no, seq_no);
+        score->delta_value = _SsReadDeltaValue(sep_no, seq_no);
         return;
     }
     if (score->unk1E == 2) {
         if (score->unk19 == 0) {
             for (i = 0; i < progAtr.tones; i++) {
-                func_80062014(score->vab_id, score->programs[ch], i, &vagAtr);
+                SsUtGetVagAtr(score->vab_id, score->programs[ch], i, &vagAtr);
                 below_center = 0;
                 if (control < 64)
                     below_center = 1;
@@ -76,22 +76,22 @@ void _SsContDataEntry(short sep_no, short seq_no, u_char control)
                     break;
                 }
                 }
-                func_80062ED4(score->vab_id, score->programs[ch], i, &vagAtr);
+                SsUtSetVagAtr(score->vab_id, score->programs[ch], i, &vagAtr);
             }
         }
-        score->delta_value = func_8005DB84(sep_no, seq_no);
+        score->delta_value = _SsReadDeltaValue(sep_no, seq_no);
         score->unk1E = 0;
         return;
     }
     if (score->unk1F == 2) {
         if (score->unk1B == 16) {
-            D_800BB814[score->unk1A](score->vab_id, score->programs[ch], 0, vagAtr, score->unk1A, control);
+            _SsFCALL_ccentry[score->unk1A](score->vab_id, score->programs[ch], 0, vagAtr, score->unk1A, control);
         } else {
-            D_800BB814[score->unk1A](score->vab_id, score->programs[ch], score->unk1B, vagAtr, score->unk1A, control);
+            _SsFCALL_ccentry[score->unk1A](score->vab_id, score->programs[ch], score->unk1B, vagAtr, score->unk1A, control);
         }
-        score->delta_value = func_8005DB84(sep_no, seq_no);
+        score->delta_value = _SsReadDeltaValue(sep_no, seq_no);
         score->unk1F = 0;
         return;
     }
-    score->delta_value = func_8005DB84(sep_no, seq_no);
+    score->delta_value = _SsReadDeltaValue(sep_no, seq_no);
 }

@@ -8,10 +8,10 @@ typedef char *va_list;
 #define __va_rounded_size(TYPE) (((sizeof(TYPE) + sizeof(int) - 1) / sizeof(int)) * sizeof(int))
 #define va_arg(AP, TYPE) (AP += __va_rounded_size(TYPE), *((TYPE *)(AP - __va_rounded_size(TYPE))))
 
-extern char D_8006BD39[]; /* _ctype_ + 1 */
+extern char _ctype_tab1[]; /* _ctype_ + 1 */
 
 #define _N 0x04
-#define isdigit(c) (D_8006BD39[(unsigned char)(c)] & _N)
+#define isdigit(c) (_ctype_tab1[(unsigned char)(c)] & _N)
 #define isascii(c) ((unsigned)(c) <= 0x7f)
 
 /* space for %c and %[diouxX] */
@@ -65,7 +65,7 @@ int prnt(fd, fmt0, argp)
     digs = "0123456789abcdef";
     for (cnt = 0;; ++fmt) {
         if (!(ch = *fmt)) {
-            func_80051210();
+            _putchar_flush();
             return (cnt);
         }
         if (ch != '%') {
@@ -282,7 +282,7 @@ pforw:
             cnt += width > realsz ? width : realsz;
             break;
         case '\0': /* "%?" prints ?, except for NUL */
-            func_80051210();
+            _putchar_flush();
             return (cnt);
         default:
             PUTC((char)*fmt);

@@ -1,3 +1,3 @@
 #include "lib.h"
 
-HANDWRITTEN_ASM(func_80051C64);
+HANDWRITTEN_ASM(_ExitCard);

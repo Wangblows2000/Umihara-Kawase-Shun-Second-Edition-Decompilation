@@ -31,34 +31,34 @@ typedef struct {
     short unk0, unk2, unk4;
 } ObjParam;
 
-extern ObjParam D_8006937C[];
-extern ObjParam D_80069384[];
-extern Spark D_800A4C80[];
-short D_8007F3FC;
+extern ObjParam kShooterParams[];
+extern ObjParam kShooterParamsUnused[];
+extern Spark gPerchPoints[];
+short gPerchPointCount;
 
-short func_80027504(Obj *o);
-short func_8002726C(Obj *o, int a, int b, int c);
-int func_8001AD60(Obj *o);
-int func_80027884(Obj *o);
-u32 func_8001D7A0(Obj *o);
-void func_80027184(Obj *o);
-void func_80027640(Obj *o);
-void func_80027840(Obj *o);
-void func_80026A04(short a);
-void func_80026F34(Obj *o);
-void func_80026F74(Obj *o, int b);
-void func_80027D48(Obj *o, ObjParam *p);
-void func_80027F24(Obj *o, short a, short b, short c, short d);
+short ObjectFallAndMove(Obj *o);
+short ObjectWalkTurnAtEdge(Obj *o, int a, int b, int c);
+int CollideMove16x32(Obj *o);
+int ObjectRandom(Obj *o);
+u32 ObjectMoveBox4(Obj *o);
+void ObjectApplyFloorFriction(Obj *o);
+void ObjectKill(Obj *o);
+void ObjectFacePlayer(Obj *o);
+void ObjectDefMarkNeeded(short a);
+void ObjectUpdateStunned(Obj *o);
+void ObjectUpdateHooked(Obj *o, int b);
+void ShooterFishUpdateCommon(Obj *o, ObjParam *p);
+void BucketUpdateSpawn(Obj *o, short a, short b, short c, short d);
 
-void func_8002A068(Obj *o) {
+void BackpackUpdate(Obj *o) {
     o->unk1C = 0;
-    func_80027184(o);
-    if (func_80027504(o)) {
-        func_80027640(o);
+    ObjectApplyFloorFriction(o);
+    if (ObjectFallAndMove(o)) {
+        ObjectKill(o);
     }
 }
 
-int func_8002A0AC(Obj *o, short arg) {
+int WalkFishInit(Obj *o, short arg) {
     int r;
 
     switch (arg) {
@@ -71,18 +71,18 @@ int func_8002A0AC(Obj *o, short arg) {
         o->unk2C = 1;
         o->vy = 0x800;
         o->y -= 0x800;
-        r = func_8001AD60(o);
+        r = CollideMove16x32(o);
         o->vy = 0;
         if (r & 1) {
             return 1;
         }
-        func_80027840(o);
+        ObjectFacePlayer(o);
         return 0;
     case 2:
         o->unk2C = 3;
         o->vy = -0x800;
         o->y -= 0x1000;
-        o->vx = (func_80027884(o) & 0x3FF) - 0x200;
+        o->vx = (ObjectRandom(o) & 0x3FF) - 0x200;
         if (o->vx < 0) {
             o->flags |= 1;
         } else {
@@ -93,10 +93,10 @@ int func_8002A0AC(Obj *o, short arg) {
     return 0;
 }
 
-void func_8002A1B8(Obj *o) {
+void WalkFishUpdate(Obj *o) {
     u16 old = o->flags;
 
-    if (func_8002726C(o, 0xF0, 0x30, 0x600) == 0) {
+    if (ObjectWalkTurnAtEdge(o, 0xF0, 0x30, 0x600) == 0) {
         if (!((o->flags ^ old) & 1)) {
             return;
         }
@@ -107,14 +107,14 @@ void func_8002A1B8(Obj *o) {
             return;
         }
     }
-    func_80027640(o);
+    ObjectKill(o);
 }
 
-int func_8002A240(Obj *o, short arg) {
+int ShooterFishInit(Obj *o, short arg) {
     int r;
 
     if (arg == 0) {
-        func_80026A04(o->unk22 + 1);
+        ObjectDefMarkNeeded(o->unk22 + 1);
     }
     switch (arg) {
     case 0:
@@ -126,18 +126,18 @@ int func_8002A240(Obj *o, short arg) {
         o->unk2C = 1;
         o->vy = 0x800;
         o->y -= 0x800;
-        r = func_8001AD60(o);
+        r = CollideMove16x32(o);
         o->vy = 0;
         if (r & 1) {
             return 1;
         }
-        func_80027840(o);
+        ObjectFacePlayer(o);
         return 0;
     case 2:
         o->unk2C = 3;
         o->vy = -0x800;
         o->y -= 0x1000;
-        o->vx = (func_80027884(o) & 0x3FF) - 0x200;
+        o->vx = (ObjectRandom(o) & 0x3FF) - 0x200;
         if (o->vx < 0) {
             o->flags |= 1;
         } else {
@@ -148,11 +148,11 @@ int func_8002A240(Obj *o, short arg) {
     return 0;
 }
 
-void func_8002A370(Obj *o) {
-    ObjParam *p = D_8006937C;
+void ShooterFishUpdate(Obj *o) {
+    ObjParam *p = kShooterParams;
     short d;
 
-    func_80027D48(o, p);
+    ShooterFishUpdateCommon(o, p);
     if (o->unk2E < 0) {
         if (o->flags & 2) {
             if (o->unk2E < p->unk4 + 0x28) {
@@ -175,7 +175,7 @@ void func_8002A370(Obj *o) {
     }
 }
 
-int func_8002A41C(Obj *o, short arg) {
+int PelletInit(Obj *o, short arg) {
     if (arg == 2) {
         o->vy = -0xC0;
         o->y -= 0x2000;
@@ -190,7 +190,7 @@ int func_8002A41C(Obj *o, short arg) {
     return 0;
 }
 
-void func_8002A47C(Obj *o) {
+void PelletUpdate(Obj *o) {
     u32 r;
 
     o->unk1C += 0x60;
@@ -201,7 +201,7 @@ void func_8002A47C(Obj *o) {
     if (o->vy > 0x400) {
         o->vy = 0x400;
     }
-    r = func_8001D7A0(o);
+    r = ObjectMoveBox4(o);
     if (r & 0x3001) {
         goto kill;
     }
@@ -220,34 +220,34 @@ void func_8002A47C(Obj *o) {
         return;
     }
 kill:
-    func_80027640(o);
+    ObjectKill(o);
 }
 
-int func_8002A58C(Obj *o, short arg) {
+int BucketInit(Obj *o, short arg) {
     if (arg == 0) {
         o->y -= 0x800;
-        func_80026A04(o->unk22 + 1);
+        ObjectDefMarkNeeded(o->unk22 + 1);
     }
     return 0;
 }
 
-void func_8002A5D0(Obj *o, int b) {
-    func_80026F74(o, b);
+void SmallFishBucketUpdateHooked(Obj *o, int b) {
+    ObjectUpdateHooked(o, b);
     o->unk2C++;
-    func_80027F24(o, 0xF0, 3, 0x14, 0);
+    BucketUpdateSpawn(o, 0xF0, 3, 0x14, 0);
 }
 
-void func_8002A618(Obj *o) {
+void SmallFishBucketUpdate(Obj *o) {
     o->unk2C++;
-    func_80027184(o);
-    if (func_80027504(o)) {
-        func_80027640(o);
+    ObjectApplyFloorFriction(o);
+    if (ObjectFallAndMove(o)) {
+        ObjectKill(o);
     } else {
-        func_80027F24(o, 0xF0, 3, 0x14, 0);
+        BucketUpdateSpawn(o, 0xF0, 3, 0x14, 0);
     }
 }
 
-int func_8002A684(Obj *o) {
+int SmallFishInit(Obj *o) {
     o->unk2C = 2;
     o->unk2E = 0;
     o->vy = -0x600;
@@ -259,28 +259,28 @@ int func_8002A684(Obj *o) {
     return 0;
 }
 
-void func_8002A6BC(Obj *o) {
+void SmallFishUpdateStunned(Obj *o) {
     o->unk2E = 0;
-    func_80026F34(o);
+    ObjectUpdateStunned(o);
 }
 
-void func_8002A6DC(Obj *o, int b) {
-    func_80026F74(o, b);
+void FlyingFishBucketUpdateHooked(Obj *o, int b) {
+    ObjectUpdateHooked(o, b);
     o->unk2C++;
-    func_80027F24(o, 0x12C, 3, 8, 1);
+    BucketUpdateSpawn(o, 0x12C, 3, 8, 1);
 }
 
-void func_8002A728(Obj *o) {
+void FlyingFishBucketUpdate(Obj *o) {
     o->unk2C++;
-    func_80027184(o);
-    if (func_80027504(o)) {
-        func_80027640(o);
+    ObjectApplyFloorFriction(o);
+    if (ObjectFallAndMove(o)) {
+        ObjectKill(o);
     } else {
-        func_80027F24(o, 0x12C, 3, 8, 1);
+        BucketUpdateSpawn(o, 0x12C, 3, 8, 1);
     }
 }
 
-int func_8002A798(Obj *o) {
+int FlyingFishInit(Obj *o) {
     o->vy = -0x600;
     if (o->flags & 1) {
         o->vx = -0x180;
@@ -290,11 +290,11 @@ int func_8002A798(Obj *o) {
     return 0;
 }
 
-int func_8002A7C4(Obj *o, short arg) {
+int SnailInit(Obj *o, short arg) {
     if (arg == 0) {
         o->unk2C |= 0x80;
     } else {
-        func_80027840(o);
+        ObjectFacePlayer(o);
     }
     o->y += 0x200;
     o->unk2C |= 0x10;
@@ -302,9 +302,9 @@ int func_8002A7C4(Obj *o, short arg) {
     return 0;
 }
 
-void func_8002A83C(Obj *o) {
+void SnailUpdateStunned(Obj *o) {
     if (o->unk24) {
-        func_80026F34(o);
+        ObjectUpdateStunned(o);
     } else {
         o->unk1C = 0;
         o->unk30 = 0;
@@ -312,23 +312,23 @@ void func_8002A83C(Obj *o) {
     }
 }
 
-void func_8002A888(Obj *o, int b) {
-    func_80026F74(o, b);
+void PiranhaBucketUpdateHooked(Obj *o, int b) {
+    ObjectUpdateHooked(o, b);
     o->unk2C++;
-    func_80027F24(o, 0xB4, 1, 0x10, 0);
+    BucketUpdateSpawn(o, 0xB4, 1, 0x10, 0);
 }
 
-void func_8002A8D0(Obj *o) {
+void PiranhaBucketUpdate(Obj *o) {
     o->unk2C++;
-    func_80027184(o);
-    if (func_80027504(o)) {
-        func_80027640(o);
+    ObjectApplyFloorFriction(o);
+    if (ObjectFallAndMove(o)) {
+        ObjectKill(o);
     } else {
-        func_80027F24(o, 0xB4, 1, 0x10, 0);
+        BucketUpdateSpawn(o, 0xB4, 1, 0x10, 0);
     }
 }
 
-int func_8002A93C(Obj *o, short arg) {
+int PiranhaInit(Obj *o, short arg) {
     int r;
 
     switch (arg) {
@@ -341,12 +341,12 @@ int func_8002A93C(Obj *o, short arg) {
         o->unk2C = 2;
         o->vy = 0x800;
         o->y -= 0x800;
-        r = func_8001AD60(o);
+        r = CollideMove16x32(o);
         o->vy = 0;
         if (r & 1) {
             return 1;
         }
-        func_80027840(o);
+        ObjectFacePlayer(o);
         return 0;
     case 2:
         o->unk30 = -0x4B;
@@ -363,10 +363,10 @@ int func_8002A93C(Obj *o, short arg) {
     return 0;
 }
 
-void func_8002AA30(Obj *o) {
-    ObjParam *p = D_80069384;
+void ShooterFishUpdateUnused(Obj *o) {
+    ObjParam *p = kShooterParamsUnused;
 
-    func_80027D48(o, p);
+    ShooterFishUpdateCommon(o, p);
     if (o->unk2E < 0) {
         if (o->flags & 2) {
             o->unk1C = 0x600;
@@ -382,30 +382,30 @@ void func_8002AA30(Obj *o) {
     }
 }
 
-void func_8002AAD0(Obj *o) {
+void DropFishUpdateStunned(Obj *o) {
     o->unk2E = 0;
     o->unk32 = 0;
-    func_80026F34(o);
+    ObjectUpdateStunned(o);
 }
 
-static inline void spark(int x, int y, int a, int b) {
-    if (D_8007F3FC < 0x20) {
-        D_800A4C80[D_8007F3FC].x = x;
-        D_800A4C80[D_8007F3FC].y = y;
-        D_800A4C80[D_8007F3FC].unk4 = a;
-        D_800A4C80[D_8007F3FC].unk6 = b;
-        D_8007F3FC++;
+static inline void PerchAddPointVoidInline(int x, int y, int a, int b) {
+    if (gPerchPointCount < 0x20) {
+        gPerchPoints[gPerchPointCount].x = x;
+        gPerchPoints[gPerchPointCount].y = y;
+        gPerchPoints[gPerchPointCount].unk4 = a;
+        gPerchPoints[gPerchPointCount].unk6 = b;
+        gPerchPointCount++;
     }
 }
 
-int func_8002AAF4(Obj *o) {
+int PerchInitNear(Obj *o) {
     o->y -= 0x600;
-    spark(o->x >> 8, o->y >> 8, 0, 0);
+    PerchAddPointVoidInline(o->x >> 8, o->y >> 8, 0, 0);
     return 1;
 }
 
-int func_8002AB4C(Obj *o) {
+int PerchInitFar(Obj *o) {
     o->y -= 0x600;
-    spark(o->x >> 8, o->y >> 8, -0x20, 0);
+    PerchAddPointVoidInline(o->x >> 8, o->y >> 8, -0x20, 0);
     return 1;
 }

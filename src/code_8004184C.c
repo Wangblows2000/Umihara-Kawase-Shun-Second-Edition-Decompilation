@@ -33,30 +33,30 @@ typedef struct {
     char name[16];
 } CdlFILE;
 
-extern DECENV D_800B7308;
-extern short D_8007F5EA;
+extern DECENV gTvMovieDecoder;
+extern short gNameEntryDone;
 
-short D_8007F33A;
-RECT D_8007F508;
-unsigned long *D_8007F510;
-unsigned long *D_8007F514;
-unsigned long *D_8007F518;
-unsigned short *D_8007F51C;
-unsigned short *D_8007F520;
-int D_8007F524;
-int D_8007F528;
-int D_8007F52C;
-short D_8007F538;
-short D_8007F53C;
-short D_8007F54C;
-short D_8007F54E;
-short D_8007F552;
-short D_8007F556;
-short D_8007F558;
-char *D_8007F568;
-unsigned char *D_8007F57C;
-extern RECT D_8006B6A0[];
-extern short D_800B7570[5];
+short gFlipEnabled;
+RECT gTvMovieSliceRect;
+unsigned long *gTvMovieRingBuffer;
+unsigned long *gTvMovieVlcBuffer0;
+unsigned long *gTvMovieVlcBuffer1;
+unsigned short *gTvMovieImageBuffer0;
+unsigned short *gTvMovieImageBuffer1;
+int gTvMovieWidth;
+int gTvMovieHeight;
+int gTvMovieDone;
+short gTitleScrollY;
+short gTitleMenuCursor;
+short gTitleState;
+short gTitleUnused;
+short gTitleTimer;
+short gTitleSlideOffset;
+short gTitleCursorTimer;
+char *gPanelDigitBitmaps;
+unsigned char *gPanelPictures;
+extern RECT kPanelTextureSlots[];
+extern short gPanelSlotFields[5];
 
 typedef struct {
     short unk0;
@@ -67,25 +67,25 @@ typedef struct {
     unsigned char b17;
     unsigned char pad18[0x10];
 } StageInfo; /* 0x28 */
-extern StageInfo D_800696D8[];
+extern StageInfo gStageDefs[];
 
-void func_80041C38();
-void func_80044608(void);
-short func_80044794(short mode, void (*cb)(void));
+void PanelUploadTexture();
+void PracticeDrawFrame(void);
+short MenuRunMode(short mode, void (*cb)(void));
 
-int D_8007F320;
-int D_8007F354;
-int D_8007F35C;
-int D_8007F570;
-short D_8007F58A;
-short D_8007F590;
-short D_8007F2E4;
-short D_8007F364;
-char **D_8007F574;
-char *D_8007F584;
-char **D_8007F58C;
-char *D_8007F594;
-short func_80041A14(void);
+int gPadPressed;
+int gPadHeld;
+int gPadRaw;
+int gPadHeldCopy;
+short gPracticeField;
+short gPracticeOpenMenu;
+short gPracticeTransition;
+short gDrawBufferIndex;
+char **gPracticeSprites;
+char *gPanelTimData;
+char **gPracticeDrawModes;
+char *gPracticePanels;
+short PracticeSelectUpdate(void);
 
 typedef struct {
     unsigned int tag;
@@ -96,32 +96,32 @@ typedef struct {
     short w, h;
 } SPRT; /* 0x14 */
 
-SPRT **D_8007F548;
-short D_8007F554;
-short D_8007F31E;
-void func_8004F90C(SPRT *p, short x, short y, int u, int v, short clut, int w, int h);
+SPRT **gTitleSprites;
+short gTitleSpriteCount;
+short gFontClut;
+void SpriteInit(SPRT *p, short x, short y, int u, int v, short clut, int w, int h);
 
-void func_8003FB5C(void);
-void func_8003FC78(DECENV *dec, int x, int y, int step);
-void func_8003FD04(CdlLOC *loc, void (*cb)(void));
-void func_8003FD74(DECENV *dec);
-void func_8003FDF8(DECENV *dec, int mode);
-unsigned long *func_8003FEBC(DECENV *dec);
-void func_8003FF80(CdlLOC *loc);
-int func_8004024C();
+void TvMovieDecodeCallback(void);
+void TvMovieInitDecoder(DECENV *dec, int x, int y, int step);
+void TvMovieInitStream(CdlLOC *loc, void (*cb)(void));
+void TvMovieDecodeVlc(DECENV *dec);
+void TvMovieWaitFrame(DECENV *dec, int mode);
+unsigned long *TvMovieReadFrame(DECENV *dec);
+void TvMovieStartRead(CdlLOC *loc);
+int TitleDraw();
 
 /* file-scope consts: emitted at the start of this TU's .rodata, before the
- * jump table of func_80041A14 (used by func_80044294 / func_80044404) */
+ * jump table of PracticeSelectUpdate (used by PracticeResetPanels / PracticeLoadGraphics) */
 typedef struct {
     short v[5][3];
 } MenuPos;
-const MenuPos D_800108FC = {
+const MenuPos kPanelMaterials = {
     { { 0x100, 0x200, 0x10 }, { 0x100, 0x200, 0xC }, { 0x100, 0x200, 0xC },
       { 0x100, 0x200, 0xC }, { 0, 0, 0 } }
 };
-const char D_8001091C[] = "\\RENSYUU.BIN;1";
+const char kPracticeFileName[] = "\\RENSYUU.BIN;1";
 
-short func_8004184C(short arg) {
+short PracticeSelectRun(short arg) {
     char a[0x180];
     char b[0x180];
     char *pa[2];
@@ -135,11 +135,11 @@ short func_8004184C(short arg) {
 
     SetDispMask(0);
     DrawSync(0);
-    SetDefDispEnv(&D_8007FF68[0], 0, 0, 0x140, 0xF0);
-    SetDefDispEnv(&D_8007FF68[1], 0, 0xF0, 0x140, 0xF0);
-    draw = &D_8007FEB0[0];
+    SetDefDispEnv(&gDispEnvs[0], 0, 0, 0x140, 0xF0);
+    SetDefDispEnv(&gDispEnvs[1], 0, 0xF0, 0x140, 0xF0);
+    draw = &gDrawEnvs[0];
     SetDefDrawEnv(draw, 0, 8, 0x140, 0xE0);
-    draw2 = &D_8007FEB0[1];
+    draw2 = &gDrawEnvs[1];
     SetDefDrawEnv(draw2, 0, 0xF8, 0x140, 0xE0);
     draw->r0 = 0;
     draw->g0 = 100;
@@ -147,63 +147,63 @@ short func_8004184C(short arg) {
     draw2->r0 = 0;
     draw2->g0 = 100;
     draw2->b0 = 0x80;
-    D_8007FEB0[1].isbg = 0;
-    D_8007FEB0[0].isbg = 0;
-    ClearOTag(&D_8007FC30[0], 0x50);
-    ClearOTag(&D_8007FC30[1], 0x50);
+    gDrawEnvs[1].isbg = 0;
+    gDrawEnvs[0].isbg = 0;
+    ClearOTag(&gOrderingTables[0], 0x50);
+    ClearOTag(&gOrderingTables[1], 0x50);
     pa[0] = a;
     pa[1] = b;
-    D_8007F58C = pa;
+    gPracticeDrawModes = pa;
     pc[0] = c;
     pc[1] = d;
-    D_8007F574 = pc;
-    D_8007F594 = e;
-    D_8007F364 = 0;
-    func_80044294();
-    func_80044404();
-    D_8007F2E4 = 0;
+    gPracticeSprites = pc;
+    gPracticePanels = e;
+    gDrawBufferIndex = 0;
+    PracticeResetPanels();
+    PracticeLoadGraphics();
+    gPracticeTransition = 0;
     if (arg == 0) {
-        D_8007F590 = 0;
-        func_8004469C();
+        gPracticeOpenMenu = 0;
+        PracticeResetPath();
     } else {
-        D_8007F590 = 1;
+        gPracticeOpenMenu = 1;
     }
     SetDispMask(1);
-    D_8007F2E4 = 0;
-    while ((ret = func_80041A14()) == -2);
+    gPracticeTransition = 0;
+    while ((ret = PracticeSelectUpdate()) == -2);
     DrawSync(0);
-    func_80023690(D_8007F568);
-    func_80023690(D_8007F584);
+    DataUnpackFree(gPanelDigitBitmaps);
+    DataUnpackFree(gPanelTimData);
     return ret;
 }
 
-short func_80041A14(void) {
+short PracticeSelectUpdate(void) {
     short ret;
     int t;
 
-    func_80044608();
-    D_8007F570 = D_8007F35C;
-    D_8007F320 = D_8007F35C & ~D_8007F354;
-    D_8007F354 = D_8007F35C;
-    if (D_8007F320) {
-        func_80043344((short)D_8007F320);
+    PracticeDrawFrame();
+    gPadHeldCopy = gPadRaw;
+    gPadPressed = gPadRaw & ~gPadHeld;
+    gPadHeld = gPadRaw;
+    if (gPadPressed) {
+        PracticeMoveSelection((short)gPadPressed);
     }
-    t = D_8007F320 & 0x880;
-    if ((t != 0) | (D_8007F590 != 0)) {
+    t = gPadPressed & 0x880;
+    if ((t != 0) | (gPracticeOpenMenu != 0)) {
         if (t) {
-            func_8003AD78(0x14);
+            SoundPlaySe(0x14);
         }
-        ret = func_80044794(3, func_80044608);
-        D_8007F590 = 0;
+        ret = MenuRunMode(3, PracticeDrawFrame);
+        gPracticeOpenMenu = 0;
         switch (ret) {
         case -1:
         case 0:
             break;
         case 1:
-            return D_8007F58A;
+            return gPracticeField;
         case 2:
-            func_80044294();
-            func_8004469C();
+            PracticeResetPanels();
+            PracticeResetPath();
             break;
         case 3:
             break;
@@ -211,29 +211,29 @@ short func_80041A14(void) {
             return -1;
         }
     }
-    if (D_8007F320 & 0x40) {
+    if (gPadPressed & 0x40) {
         return -1;
     }
     return -2;
 }
 
-/* loop-invariant constants (-1, -2, &D_800696D8[id]) get hoisted out of the
+/* loop-invariant constants (-1, -2, &gStageDefs[id]) get hoisted out of the
  * second loop by our build; the original keeps them inside */
-int func_80041B24(short id) {
+int PanelGetTextureSlot(short id) {
     short i;
 
     for (i = 0; i != 5; i++) {
-        if (D_800B7570[i] == id) {
+        if (gPanelSlotFields[i] == id) {
             return i;
         }
     }
     for (i = 0; i != 5; i++) {
-        if (D_800B7570[i] == -1) {
-            D_800B7570[i] = id;
+        if (gPanelSlotFields[i] == -1) {
+            gPanelSlotFields[i] = id;
             if (id != -2) {
-                func_80041C38(i, D_800696D8[id].unk2, D_800696D8[id].unk0);
+                PanelUploadTexture(i, gStageDefs[id].unk2, gStageDefs[id].unk0);
             } else {
-                func_80041C38(i, 4, -2);
+                PanelUploadTexture(i, 4, -2);
             }
             return i;
         }
@@ -241,7 +241,7 @@ int func_80041B24(short id) {
     return 0;
 }
 
-void func_80041C38(idx, n, num)
+void PanelUploadTexture(idx, n, num)
 short idx;
 short n;
 short num;
@@ -253,29 +253,29 @@ short num;
     short i;
     short q;
 
-    src = D_8007F57C + n * 0x1900;
+    src = gPanelPictures + n * 0x1900;
     for (i = 0; i != 0x1900; i++) {
         buf[i] = *src++;
     }
     if (num != -2) {
         if (num < 10) {
-            func_80044710(&buf[0x5BC], D_8007F568 + num * 0x90);
+            PanelDrawDigit(&buf[0x5BC], gPanelDigitBitmaps + num * 0x90);
         } else {
             q = num / 10;
-            func_80044710(&buf[0x5AE], D_8007F568 + q * 0x90);
+            PanelDrawDigit(&buf[0x5AE], gPanelDigitBitmaps + q * 0x90);
             q = num % 10;
-            func_80044710(&buf[0x5CA], D_8007F568 + q * 0x90);
+            PanelDrawDigit(&buf[0x5CA], gPanelDigitBitmaps + q * 0x90);
         }
     }
-    rect.x = D_8006B6A0[idx].x + D_8006B6A0[idx].w / 2;
-    rect.y = D_8006B6A0[idx].y + D_8006B6A0[idx].h;
+    rect.x = kPanelTextureSlots[idx].x + kPanelTextureSlots[idx].w / 2;
+    rect.y = kPanelTextureSlots[idx].y + kPanelTextureSlots[idx].h;
     rect.w = 40;
     rect.h = 80;
     LoadImage(&rect, buf);
     DrawSync(0);
-    rect.x = D_8006B6A0[idx].x + D_8006B6A0[idx].w / 2 + 40;
-    src = D_8007F57C + n * 0x1900;
-    rect.y = D_8006B6A0[idx].y + D_8006B6A0[idx].h;
+    rect.x = kPanelTextureSlots[idx].x + kPanelTextureSlots[idx].w / 2 + 40;
+    src = gPanelPictures + n * 0x1900;
+    rect.y = kPanelTextureSlots[idx].y + kPanelTextureSlots[idx].h;
     rect.w = 40;
     rect.h = 80;
     LoadImage(&rect, src);
@@ -313,26 +313,26 @@ typedef struct {
     short phase;
     short padA0E;
 } Panel; /* 0xA10 */
-extern short D_8006A0D8[];
-void func_80043074(SVEC3 a, SVEC3 b, SVEC3 c, SVEC3 d, QUAD4 *p);
-void func_80042CDC(SVEC3 a, SVEC3 b, SVEC3 c, SVEC3 d, SVEC3 n, Pos10 l, QUAD4 *p);
+extern short kSinTable[];
+void PanelProjectQuad(SVEC3 a, SVEC3 b, SVEC3 c, SVEC3 d, QUAD4 *p);
+void PanelProjectLitQuad(SVEC3 a, SVEC3 b, SVEC3 c, SVEC3 d, SVEC3 n, Pos10 l, QUAD4 *p);
 void SetPolyFT4(void *);
 void SetShadeTex(void *, int);
 unsigned short GetClut(int, int);
 unsigned short GetTPage(int, int, int, int);
 void AddPrim(void *, void *);
 
-extern SVEC3 D_8007F2E8[];
-extern SVEC3 D_8007F2F0[];
+extern SVEC3 kPanelExitOffsetX[];
+extern SVEC3 kPanelExitOffsetY[];
 void *memset(void *, int, int);
-void func_80042610(Panel *o, int x, int y, int z, short size);
-extern short D_800B7370[];
-short D_8007F56C;
-short D_8007F588;
+void PanelDrawRotating(Panel *o, int x, int y, int z, short size);
+extern short gPracticePath[];
+short gPracticeLeftField;
+short gPracticePathPos;
 
-#define PN ((Panel *)D_8007F594)
+#define PN ((Panel *)gPracticePanels)
 
-void func_80041E4C(id)
+void PracticeDrawFieldTree(id)
 short id;
 {
     SVEC3 xs;
@@ -344,53 +344,53 @@ short id;
     short s;
     short m;
 
-    xs = D_8007F2E8[0];
-    ys = D_8007F2F0[0];
+    xs = kPanelExitOffsetX[0];
+    ys = kPanelExitOffsetY[0];
     memset(&zs, 0, 6);
     sz = -60;
     x2 = y2 = z2 = 0;
-    switch (D_8007F2E4 & 0xF000) {
+    switch (gPracticeTransition & 0xF000) {
     case 0x1000:
         x1 = -100;
-        y1 = (D_8007F2E4 & 0xFF) * 150 / 32;
+        y1 = (gPracticeTransition & 0xFF) * 150 / 32;
         z1 = 200;
         x2 = -100;
-        y2 = (D_8007F2E4 & 0xFF) * 200 / 32 - 200;
+        y2 = (gPracticeTransition & 0xFF) * 200 / 32 - 200;
         z2 = 200;
         break;
     case 0x2000:
-        x1 = (D_8007F2E4 & 0xFF) * 120 / 32 - 100;
-        y1 = (D_8007F2E4 & 0xFF) * 75 / 32;
+        x1 = (gPracticeTransition & 0xFF) * 120 / 32 - 100;
+        y1 = (gPracticeTransition & 0xFF) * 75 / 32;
         z1 = 200;
         x2 = -100;
-        y2 = (D_8007F2E4 & 0xFF) * 200 / 32 - 200;
+        y2 = (gPracticeTransition & 0xFF) * 200 / 32 - 200;
         z2 = 200;
         break;
     case 0x4000:
-        x1 = -((D_8007F2E4 & 0xFF) * 120) / 32 - 100;
-        y1 = (D_8007F2E4 & 0xFF) * 75 / 32;
+        x1 = -((gPracticeTransition & 0xFF) * 120) / 32 - 100;
+        y1 = (gPracticeTransition & 0xFF) * 75 / 32;
         z1 = 200;
         x2 = -100;
-        y2 = (D_8007F2E4 & 0xFF) * 200 / 32 - 200;
+        y2 = (gPracticeTransition & 0xFF) * 200 / 32 - 200;
         z2 = 200;
         break;
     case 0x8000:
         x1 = -100;
-        y1 = -((D_8007F2E4 & 0xFF) * 200) / 32;
+        y1 = -((gPracticeTransition & 0xFF) * 200) / 32;
         z1 = 200;
-        if ((D_8007F2E4 & 0xF00) == 0x400) {
-            x2 = (D_8007F2E4 & 0xFF) * 120 / 32 - 220;
-            y2 = -((D_8007F2E4 & 0xFF) * 75) / 32 + 75;
+        if ((gPracticeTransition & 0xF00) == 0x400) {
+            x2 = (gPracticeTransition & 0xFF) * 120 / 32 - 220;
+            y2 = -((gPracticeTransition & 0xFF) * 75) / 32 + 75;
             z2 = 200;
         }
-        if ((D_8007F2E4 & 0xF00) == 0x100) {
+        if ((gPracticeTransition & 0xF00) == 0x100) {
             x2 = -100;
-            y2 = -((D_8007F2E4 & 0xFF) * 150) / 32 + 150;
+            y2 = -((gPracticeTransition & 0xFF) * 150) / 32 + 150;
             z2 = 200;
         }
-        if ((D_8007F2E4 & 0xF00) == 0x200) {
-            x2 = -((D_8007F2E4 & 0xFF) * 120) / 32 + 20;
-            y2 = -((D_8007F2E4 & 0xFF) * 75) / 32 + 75;
+        if ((gPracticeTransition & 0xF00) == 0x200) {
+            x2 = -((gPracticeTransition & 0xFF) * 120) / 32 + 20;
+            y2 = -((gPracticeTransition & 0xFF) * 75) / 32 + 75;
             z2 = 200;
         }
         break;
@@ -400,51 +400,51 @@ short id;
         z1 = 200;
         break;
     }
-    s = D_8006A0D8[PN[0].phase] / 24;
+    s = kSinTable[PN[0].phase] / 24;
     PN[0].phase = (PN[0].phase + 1) & 0x3FF;
     PN[0].ang = (PN[0].ang + s) & 0x3FF;
-    PN[0].pos.idx = func_80041B24(id);
-    func_80042610(&PN[0], x1, y1, z1, sz * (D_8007F2E4 & 0xFF) / 32 + 80);
-    if (D_8007F2E4 & 0xFF) {
-        s = D_8006A0D8[PN[4].phase] / 24;
+    PN[0].pos.idx = PanelGetTextureSlot(id);
+    PanelDrawRotating(&PN[0], x1, y1, z1, sz * (gPracticeTransition & 0xFF) / 32 + 80);
+    if (gPracticeTransition & 0xFF) {
+        s = kSinTable[PN[4].phase] / 24;
         PN[4].phase = (PN[4].phase + 1) & 0x3FF;
         PN[4].ang = (PN[4].ang + s) & 0x3FF;
-        if ((D_8007F2E4 & 0xF000) == 0x8000) {
-            PN[4].pos.idx = func_80041B24(D_8007F56C);
+        if ((gPracticeTransition & 0xF000) == 0x8000) {
+            PN[4].pos.idx = PanelGetTextureSlot(gPracticeLeftField);
         } else {
-            PN[4].pos.idx = func_80041B24(D_800B7370[(D_8007F588 - 1) & 0xFF]);
+            PN[4].pos.idx = PanelGetTextureSlot(gPracticePath[(gPracticePathPos - 1) & 0xFF]);
         }
-        func_80042610(&PN[4], x2, y2, z2, sz + (short)((D_8007F2E4 & 0xFF) * 60 / 32 + 80));
-        D_8007F2E4--;
+        PanelDrawRotating(&PN[4], x2, y2, z2, sz + (short)((gPracticeTransition & 0xFF) * 60 / 32 + 80));
+        gPracticeTransition--;
         return;
     }
-    D_8007F2E4 = 0;
-    D_800B7570[PN[4].pos.idx] = -1;
+    gPracticeTransition = 0;
+    gPanelSlotFields[PN[4].pos.idx] = -1;
     m = -1;
-    if ((D_800696D8[id].b9 != -1) & (((D_800696D8[id].b17 & 2) != 0))) {
-        s = D_8006A0D8[PN[1].phase] / 24;
+    if ((gStageDefs[id].b9 != -1) & (((gStageDefs[id].b17 & 2) != 0))) {
+        s = kSinTable[PN[1].phase] / 24;
         PN[1].phase = (PN[1].phase + 1) & 0x3FF;
         PN[1].ang = (PN[1].ang + s) & 0x3FF;
-        PN[1].pos.idx = func_80041B24(D_800696D8[id].b9);
-        func_80042610(&PN[1], (short)(xs.x - 100), ys.x, (short)(zs.x + 200), sz + 80);
+        PN[1].pos.idx = PanelGetTextureSlot(gStageDefs[id].b9);
+        PanelDrawRotating(&PN[1], (short)(xs.x - 100), ys.x, (short)(zs.x + 200), sz + 80);
     }
-    if ((D_800696D8[id].b8 != m) && (D_800696D8[id].b17 & 1)) {
-        s = D_8006A0D8[PN[2].phase] / 24;
+    if ((gStageDefs[id].b8 != m) && (gStageDefs[id].b17 & 1)) {
+        s = kSinTable[PN[2].phase] / 24;
         PN[2].phase = (PN[2].phase + 1) & 0x3FF;
         PN[2].ang = (PN[2].ang + s) & 0x3FF;
-        PN[2].pos.idx = func_80041B24(D_800696D8[id].b8);
-        func_80042610(&PN[2], (short)(xs.y - 100), ys.y, (short)(zs.y + 200), sz + 80);
+        PN[2].pos.idx = PanelGetTextureSlot(gStageDefs[id].b8);
+        PanelDrawRotating(&PN[2], (short)(xs.y - 100), ys.y, (short)(zs.y + 200), sz + 80);
     }
-    if ((D_800696D8[id].b10 != -1) & ((D_800696D8[id].b17 & 4) != 0)) {
-        s = D_8006A0D8[PN[3].phase] / 24;
+    if ((gStageDefs[id].b10 != -1) & ((gStageDefs[id].b17 & 4) != 0)) {
+        s = kSinTable[PN[3].phase] / 24;
         PN[3].phase = (PN[3].phase + 1) & 0x3FF;
         PN[3].ang = (PN[3].ang + s) & 0x3FF;
-        PN[3].pos.idx = func_80041B24(D_800696D8[id].b10);
-        func_80042610(&PN[3], (short)(xs.z - 100), ys.z, (short)(zs.z + 200), sz + 80);
+        PN[3].pos.idx = PanelGetTextureSlot(gStageDefs[id].b10);
+        PanelDrawRotating(&PN[3], (short)(xs.z - 100), ys.z, (short)(zs.z + 200), sz + 80);
     }
 }
 
-void func_80042610(Panel *o, int x, int y, int z, short size) {
+void PanelDrawRotating(Panel *o, int x, int y, int z, short size) {
     SVEC3 va, vb, vc, vd;
     SVEC3 n;
     QUAD4 q;
@@ -458,11 +458,11 @@ void func_80042610(Panel *o, int x, int y, int z, short size) {
     short t, h;
     int d;
 
-    n.x = -D_8006A0D8[o->ang];
+    n.x = -kSinTable[o->ang];
     n.y = 0;
-    n.z = -D_8006A0D8[(o->ang + 0x100) & 0x3FF];
-    dx = D_8006A0D8[(o->ang + 0x100) & 0x3FF] * size / 1024;
-    dz = D_8006A0D8[o->ang] * size / 2048;
+    n.z = -kSinTable[(o->ang + 0x100) & 0x3FF];
+    dx = kSinTable[(o->ang + 0x100) & 0x3FF] * size / 1024;
+    dz = kSinTable[o->ang] * size / 2048;
     va.x = vc.x = x - dx;
     va.y = vb.y = y - size;
     va.z = vc.z = z - dz;
@@ -472,14 +472,14 @@ void func_80042610(Panel *o, int x, int y, int z, short size) {
     bx = va.x;
     by = va.y;
     bz = va.z;
-    func_80043074(va, vb, vc, vd, &q);
+    PanelProjectQuad(va, vb, vc, vd, &q);
     flag = 0;
     if ((q.x1 - q.x0) * (q.y3 - q.y0) - (q.x3 - q.x0) * (q.y1 - q.y0) < 0) {
         flag = -1;
     }
     for (i = 0; i != 4; i++) {
         for (j = 0; j != 4; j++) {
-            p = &o->poly[D_8007F364][0][i * 4 + j];
+            p = &o->poly[gDrawBufferIndex][0][i * 4 + j];
             va.x = vc.x = bx + dx * (j << 1) / 4;
             va.y = vb.y = by + size * (i << 1) / 4;
             va.z = vc.z = bz + dz * (j << 1) / 4;
@@ -487,17 +487,17 @@ void func_80042610(Panel *o, int x, int y, int z, short size) {
             vb.z = vd.z = bz + dz * (j * 2 + 2) / 4;
             vc.y = vd.y = by + size * ((i + 1) << 1) / 4;
             SetPolyFT4(p);
-            p->tpage = GetTPage(1, 0, D_8006B6A0[o->pos.idx].x, D_8006B6A0[o->pos.idx].y);
+            p->tpage = GetTPage(1, 0, kPanelTextureSlots[o->pos.idx].x, kPanelTextureSlots[o->pos.idx].y);
             SetShadeTex(p, 0);
-            func_80042CDC(va, vb, vc, vd, n, o->pos, p);
-            t = D_8006A0D8[o->ang] / 512;
+            PanelProjectLitQuad(va, vb, vc, vd, n, o->pos, p);
+            t = kSinTable[o->ang] / 512;
             if (flag) {
-                u = D_8006B6A0[o->pos.idx].w + 0x50;
+                u = kPanelTextureSlots[o->pos.idx].w + 0x50;
                 t = -t;
             } else {
-                u = D_8006B6A0[o->pos.idx].w;
+                u = kPanelTextureSlots[o->pos.idx].w;
             }
-            w = D_8006B6A0[o->pos.idx].h;
+            w = kPanelTextureSlots[o->pos.idx].h;
             p->u0 = u + j * 20;
             p->v0 = w + i * 20;
             p->u1 = u + (j + 1) * 20 - 1;
@@ -506,7 +506,7 @@ void func_80042610(Panel *o, int x, int y, int z, short size) {
             p->v2 = w + (i + 1) * 20 - 1;
             p->u3 = u + (j + 1) * 20 - 1;
             p->v3 = w + (i + 1) * 20 - 1;
-            p2 = &o->poly[D_8007F364][1][i * 4 + j];
+            p2 = &o->poly[gDrawBufferIndex][1][i * 4 + j];
             *p2 = *p;
             h = t / 2;
             d = t - h;
@@ -519,8 +519,8 @@ void func_80042610(Panel *o, int x, int y, int z, short size) {
             p2->x2 -= h;
             p2->x3 -= h;
             p2->clut = GetClut(0x300, 0x1FF);
-            AddPrim(&D_8007FC30[D_8007F364].ot[2], p);
-            AddPrim(&D_8007FC30[D_8007F364].ot[1], p2);
+            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[2], p);
+            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[1], p2);
         }
     }
 }

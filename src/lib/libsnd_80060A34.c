@@ -103,7 +103,7 @@ void SpuSetCommonAttr(SpuCommonAttr *attr)
                 vol_l = attr->mvol.left;
             }
         }
-        D_8007E798->mvolL = (vol_l & 0x7FFF) | vmode;
+        _spu_RXX->mvolL = (vol_l & 0x7FFF) | vmode;
     }
     if (all || (mask & 2)) {
         if (all || (mask & 8)) {
@@ -151,46 +151,46 @@ void SpuSetCommonAttr(SpuCommonAttr *attr)
                 vol_r = attr->mvol.right;
             }
         }
-        D_8007E798->mvolR = (vol_r & 0x7FFF) | vmode;
+        _spu_RXX->mvolR = (vol_r & 0x7FFF) | vmode;
     }
     if (all || (mask & 0x40)) {
-        D_8007E798->cd_volL = attr->cd.volume.left;
+        _spu_RXX->cd_volL = attr->cd.volume.left;
     }
     if (all || (mask & 0x80)) {
-        D_8007E798->cd_volR = attr->cd.volume.right;
+        _spu_RXX->cd_volR = attr->cd.volume.right;
     }
     if (all || (mask & 0x400)) {
-        D_8007E798->ex_volL = attr->ext.volume.left;
+        _spu_RXX->ex_volL = attr->ext.volume.left;
     }
     if (all || (mask & 0x800)) {
-        D_8007E798->ex_volR = attr->ext.volume.right;
+        _spu_RXX->ex_volR = attr->ext.volume.right;
     }
     if (all || (mask & 0x100)) {
         if (attr->cd.reverb == 0) {
-            D_8007E798->spucnt &= ~4;
+            _spu_RXX->spucnt &= ~4;
         } else {
-            D_8007E798->spucnt |= 4;
+            _spu_RXX->spucnt |= 4;
         }
     }
     if (all || (mask & 0x200)) {
         if (attr->cd.mix == 0) {
-            D_8007E798->spucnt &= ~1;
+            _spu_RXX->spucnt &= ~1;
         } else {
-            D_8007E798->spucnt |= 1;
+            _spu_RXX->spucnt |= 1;
         }
     }
     if (all || (mask & 0x1000)) {
         if (attr->ext.reverb == 0) {
-            D_8007E798->spucnt &= ~8;
+            _spu_RXX->spucnt &= ~8;
         } else {
-            D_8007E798->spucnt |= 8;
+            _spu_RXX->spucnt |= 8;
         }
     }
     if (all || (mask & 0x2000)) {
         if (attr->ext.mix == 0) {
-            D_8007E798->spucnt &= ~2;
+            _spu_RXX->spucnt &= ~2;
         } else {
-            D_8007E798->spucnt |= 2;
+            _spu_RXX->spucnt |= 2;
         }
     }
 }

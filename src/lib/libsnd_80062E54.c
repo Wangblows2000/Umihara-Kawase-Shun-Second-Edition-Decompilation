@@ -1,12 +1,12 @@
 #include "snd_int.h"
 
-extern SpuReverbAttr D_800BC840;
+extern SpuReverbAttr _svm_rattr;
 void SpuSetReverbModeParam(SpuReverbAttr *attr);
 
 /* SsUtSetReverbFeedback */
 void SsUtSetReverbFeedback(short feedback)
 {
-    D_800BC840.mask = 0x10;
-    D_800BC840.feedback = feedback;
-    SpuSetReverbModeParam(&D_800BC840);
+    _svm_rattr.mask = 0x10;
+    _svm_rattr.feedback = feedback;
+    SpuSetReverbModeParam(&_svm_rattr);
 }

@@ -8,16 +8,16 @@ void SpuInit(void)
     _SpuInit(0);
 }
 
-extern long D_8007E9A8[]; /* _spu_rev_startaddr */
-extern long D_8007E7C0;   /* _spu_mem_mode_plus */
-extern long D_8007E7B4;   /* _spu_transMode */
-extern void (*volatile D_8007E7D0)(void); /* _spu_transferCallback */
-extern long D_8007E800;   /* _spu_EVdma */
-extern u_char D_8007EA08[]; /* _spu_zerobuf */
+extern long _spu_rev_startaddr[]; /* _spu_rev_startaddr */
+extern long _spu_mem_mode_plus;   /* _spu_mem_mode_plus */
+extern long _spu_transMode;   /* _spu_transMode */
+extern void (*volatile _spu_transferCallback)(void); /* _spu_transferCallback */
+extern long _spu_EVdma;   /* _spu_EVdma */
+extern u_char _spu_zerobuf[]; /* _spu_zerobuf */
 
-long func_8005E454(u_long addr); /* _SpuIsInAllocateArea_ */
+long _SpuIsInAllocateArea_(u_long addr); /* _SpuIsInAllocateArea_ */
 long _spu_t();           /* _spu_t */
-void func_8005E3C4(long ev);
+void WaitEvent(long ev);
 
 /* SpuClearReverbWorkArea */
 long SpuClearReverbWorkArea(u_long rev_mode)
@@ -28,25 +28,25 @@ long SpuClearReverbWorkArea(u_long rev_mode)
     long more;
     u_long size, addr, n;
 
-    if (rev_mode >= 10 || func_8005E454(D_8007E9A8[rev_mode])) {
+    if (rev_mode >= 10 || _SpuIsInAllocateArea_(_spu_rev_startaddr[rev_mode])) {
         return -1;
     }
     if (rev_mode == 0) {
-        size = 0x10 << D_8007E7C0;
-        addr = 0xFFF0 << D_8007E7C0;
+        size = 0x10 << _spu_mem_mode_plus;
+        addr = 0xFFF0 << _spu_mem_mode_plus;
     } else {
-        size = (0x10000 - D_8007E9A8[rev_mode]) << D_8007E7C0;
-        addr = D_8007E9A8[rev_mode] << D_8007E7C0;
+        size = (0x10000 - _spu_rev_startaddr[rev_mode]) << _spu_mem_mode_plus;
+        addr = _spu_rev_startaddr[rev_mode] << _spu_mem_mode_plus;
     }
-    trans_mode = D_8007E7B4;
+    trans_mode = _spu_transMode;
     if (trans_mode == 1) {
-        D_8007E7B4 = 0;
+        _spu_transMode = 0;
         mode_fix = 1;
     }
     more = 1;
-    if (D_8007E7D0) {
-        cb = D_8007E7D0;
-        D_8007E7D0 = 0;
+    if (_spu_transferCallback) {
+        cb = _spu_transferCallback;
+        _spu_transferCallback = 0;
     }
     do {
         n = 0x400;
@@ -56,16 +56,16 @@ long SpuClearReverbWorkArea(u_long rev_mode)
         }
         _spu_t(2, addr);
         _spu_t(1);
-        _spu_t(3, D_8007EA08, n);
-        func_8005E3C4(D_8007E800);
+        _spu_t(3, _spu_zerobuf, n);
+        WaitEvent(_spu_EVdma);
         size -= 0x400;
         addr += 0x400;
     } while (more);
     if (mode_fix) {
-        D_8007E7B4 = trans_mode;
+        _spu_transMode = trans_mode;
     }
     if (cb) {
-        D_8007E7D0 = cb;
+        _spu_transferCallback = cb;
     }
     return 0;
 }

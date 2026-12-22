@@ -50,7 +50,7 @@ as:    mips-linux-gnu-as ... -O2 -G0      <- -O2, not the game's -O1
 | CdIntToPos | libcd | MATCH | MATCH | MATCH |
 | SpuSetTransferMode | libspu | MATCH | DIFF (`jr ra` slot) | DIFF |
 | SpuSetKeyOnWithAttr | libspu | MATCH | DIFF | MATCH (tested with as -O2) |
-| SsVabOpenHead | libsnd | MATCH | MATCH | DIFF (prologue scheduling) |
+| SsVabOpenHeadSticky | libsnd | MATCH | MATCH | DIFF (prologue scheduling) |
 | SsSeqClose | libsnd | MATCH | MATCH | DIFF (epilogue) |
 | ResetCallback | libetc intr.c | MATCH | MATCH | DIFF (epilogue) |
 | PadRead | libetc | MATCH | MATCH | MATCH |
@@ -58,7 +58,7 @@ as:    mips-linux-gnu-as ... -O2 -G0      <- -O2, not the game's -O1
 
 What rules out the other setups:
 - **GCC 2.8.1** schedules `sw $ra` and the epilogue differently and lays out
-  if/else differently (SetSemiTrans, SsVabOpenHead, ResetCallback, SsSeqClose,
+  if/else differently (SetSemiTrans, SsVabOpenHeadSticky, ResetCallback, SsSeqClose,
   bcopy).
 - **Assembler delay-slot filling**: 2.7.2 emits the final `j $31` (and some
   other branches) in `.set reorder` mode. The original ASPSX then moves the
@@ -107,8 +107,8 @@ void SetSemiTrans(void *p, int abe) { if (abe) ((P_TAG *)p)->code |= 2; else ((P
 void SetPolyFT4(POLY_FT4 *p) { setlen(p, 9); setcode(p, 0x2c); }
 
 int DrawSync(int mode)
-{ if (GPU_debug_level >= 2) GPU_printf("DrawSync(%d)...\n", mode);   /* D_8007CFCA, D_8007CFC4 */
-  return (*gpu_iface->sync)(mode); }                                 /* D_8007CFC0, slot +0x3C */
+{ if (GPU_debug_level >= 2) GPU_printf("DrawSync(%d)...\n", mode);   /* GEnv_debug, GPU_printf */
+  return (*gpu_iface->sync)(mode); }                                 /* gpu_jtb, slot +0x3C */
 
 CdlLOC *CdIntToPos(int i, CdlLOC *p)
 { int min, sec, sector;
@@ -117,19 +117,19 @@ CdlLOC *CdIntToPos(int i, CdlLOC *p)
 
 void SpuSetTransferMode(long mode)
 { long m; switch (mode) { case 0: m = 0; break; case 1: m = 1; break; default: m = 0; break; }
-  _spu_trans_mode = mode; _spu_transMode = m; }                      /* D_8007E808, D_8007E7B4 */
+  _spu_trans_mode = mode; _spu_transMode = m; }                      /* _spu_trans_mode, _spu_transMode */
 
 void SpuSetKeyOnWithAttr(SpuVoiceAttr *a) { SpuSetVoiceAttr(a); SpuSetKey(1, a->voice); }
-short SsVabOpenHead(u_char *addr, short vabid, long sb)             /* 3rd arg is passed through */
+short SsVabOpenHeadSticky(u_char *addr, short vabid, long sb)             /* 3rd arg is passed through */
 { return _SsVabOpenHeadWithMode(addr, vabid, _SsVabDummy, sb); }
 void SsSeqClose(short seq) { _SsSndClose(seq); }
-int ResetCallback(void) { return intr_iface->f[3](); }               /* D_8007E708 */
-u_long PadRead(int id) { PAD_dr(); return ~pad_buf; }                /* D_800BB7A0 */
+int ResetCallback(void) { return intr_iface->f[3](); }               /* intr_jtb */
+u_long PadRead(int id) { PAD_dr(); return ~pad_buf; }                /* PadIdentifier_buf */
 char *bcopy(char *s, char *d, int n) { char *r; if (s == 0) return 0; r = s;
   while (n > 0) { *d++ = *s++; n--; } return r; }
 char *memset(char *s, int c, int n) { char *r; if (s == 0 || n <= 0) return 0; r = s;
   for (; n > 0; n--) *s++ = c; return r; }
-char toupper(char c) { if (_ctype_[(u_char)c] & 2) c -= 0x20; return c; }  /* table D_8006BD39 */
+char toupper(char c) { if (_ctype_[(u_char)c] & 2) c -= 0x20; return c; }  /* table _ctype_tab1 */
 ```
 
 Note: `funcs.txt` sizes include the nop padding after an object's last
@@ -150,15 +150,15 @@ Hand-written. The sources are in `src/lib/asm/`; plain kernel call stubs are
   words (0x00007350, 0x00450000). splat emitted it as `dlabel`.
   The stub at 0x8005E3C4 (B(0x0A), WaitEvent?) was mis-split: splat merged
   it with the following C function `_SpuIsInAllocateArea`. Since round 7 the
-  .s holds only the 16-byte stub, and func_8005E3D4 is C in
+  .s holds only the 16-byte stub, and _SpuIsInAllocateArea is C in
   src/lib/libspu_8005E3C4.c. funcs.txt and asm_templates.txt are updated too.
 - **syscall**: EnterCriticalSection / ExitCriticalSection (`li a0,1/2; syscall`).
 - **SN startup**: `__SN_ENTRY_POINT` (clears bss, sets `$sp`/`$gp`, InitHeap,
   main), and `__main` (`jr ra`; also compiles from `void __main(void){}`).
 - **libapi pad/card BIOS patchers**: `ChangeClearPad` (B(5B) stub plus a
-  hidden entry at 0x80051594), `func_800515A0`, `func_800518F4`/`func_80051908`
+  hidden entry at 0x80051594), `_get_pad_active`, `EnablePAD`/`DisablePAD`
   (jump through a saved pointer), `_patch_pad`, `_remove_ChgclrPAD`,
-  `_patch_card_b0` + `func_80051A88/80051AB4/80051AF8` (code copied into BIOS
+  `_patch_card_b0` + `_card_resident1/80051AB4/80051AF8` (code copied into BIOS
   RAM, `lui $t0,0`, t7-t9, `jr $v0`), `_patch_card`, `_patch_card2`,
   `_copy_memcard_patch`, `_ExitCard`. These save `$ra` to a global, call BIOS
   with `jalr $t2`, use `addi`. They are not compiled code.
@@ -203,40 +203,40 @@ asm = hand-written, C = compiled.
 | 80050484-80050494 | libapi | stub | 1 | rename |
 | 80050494-800504A4 | libapi | stub | 1 | erase |
 | 800504A4-80050744 | libapi | C | 2 | firstfile, _firstfile_hook |
-| 80050744-80050754 | libapi | stub | 1 | _firstfile |
+| 80050744-80050754 | libapi | stub | 1 | firstfile2 |
 | 80050754-80050794 | libc | C | 1 | **bcopy** |
 | 80050794-80050834 | libc | C | 2 | **memset**, strcmp |
 | 80050834-80050884 | libc | C | 1 | strcpy |
 | 80050884-800509B4 | libc | C | 3 | strncmp, strncpy, printf |
 | 800509B4-80051054 | libc | C | 1 | prnt |
 | 80051054-800510C4 | libc | C | 2 | **toupper**, tolower |
-| 800510C4-800513B4 | libc | C | 5 | memchr, putchar, func_80051210, func_8005124C, strlen |
+| 800510C4-800513B4 | libc | C | 5 | memchr, putchar, _putchar_flush, _putchar_nobuf, strlen |
 | 800513B4-800513F4 | libc | C+stub | 3 | malloc, free, _card_info |
 | 800513F4-80051404 | libcard | stub | 1 | _card_load |
 | 80051404-80051444 | libcard | C | 1 | _card_clear |
 | 80051444-80051454 | libcard | stub | 1 | _card_write |
 | 80051454-80051464 | libcard | stub | 1 | _new_card |
-| 80051464-80051894 | libapi | C+asm | 15 | InitCARD, StartCARD, StopCARD, EnterCriticalSection, ExitCriticalSection, ChangeClearPad, func_800515A0, PAD_init, InitPAD, StartPAD, StopPAD, _patch_pad_intr, _remove_pad_intr, func_800517E8, func_80051850 |
+| 80051464-80051894 | libapi | C+asm | 15 | InitCARD, StartCARD, StopCARD, EnterCriticalSection, ExitCriticalSection, ChangeClearPad, _get_pad_active, PAD_init, InitPAD, StartPAD, StopPAD, _patch_pad_intr, _remove_pad_intr, _pad_intr_handler, _pad_intr_check |
 | 80051894-800518A4 | libapi | stub | 1 | InitPAD2 |
 | 800518A4-800518B4 | libapi | stub | 1 | StartPAD2 |
 | 800518B4-800518C4 | libapi | stub | 1 | StopPAD2 |
 | 800518C4-800518D4 | libapi | stub | 1 | PAD_init2 |
 | 800518D4-800518E4 | libapi | stub | 1 | SysEnqIntRP |
 | 800518E4-800518F4 | libapi | stub | 1 | SysDeqIntRP |
-| 800518F4-80051994 | ? | asm | 3 | func_800518F4, func_80051908, _patch_pad |
+| 800518F4-80051994 | ? | asm | 3 | EnablePAD, DisablePAD, _patch_pad |
 | 80051994-800519A4 | libapi | stub | 1 | FlushCache |
 | 800519A4-80051A14 | libapi | asm | 1 | _remove_ChgclrPAD |
 | 80051A14-80051A24 | libcard | stub | 1 | InitCARD2 |
 | 80051A24-80051A34 | libcard | stub | 1 | StartCARD2 |
 | 80051A34-80051A44 | libcard | stub | 1 | StopCARD2 |
-| 80051A44-80051B20 | ? | asm | 4 | _patch_card_b0, func_80051A88, func_80051AB4, func_80051AF8 |
+| 80051A44-80051B20 | ? | asm | 4 | _patch_card_b0, _card_resident1, _card_resident2, _card_hooks |
 | 80051B20-80051C64 | libcard | asm | 3 | _patch_card, _patch_card2, _copy_memcard_patch |
 | 80051C64-80051CE4 | libcard | asm | 1 | _ExitCard |
 | 80051CE4-800520A4 | libcard | C | 1 | _card_format |
 | 800520A4-800520E4 | libc | C+stub | 2 | bzero, _card_read |
 | 800520E4-800520F4 | libcard | stub | 1 | _card_status |
 | 800520F4-80052774 | libpress | C | 16 | DecDCTReset, DecDCTGetEnv, DecDCTPutEnv, DecDCTin, DecDCTout, DecDCTinSync, DecDCToutSync, DecDCTinCallback, DecDCToutCallback, MDEC_reset, MDEC_in, MDEC_out, MDEC_in_sync, MDEC_out_sync, MDEC_status, timeout |
-| 80052774-80055A24 | libgpu | C | 58 | DecDCTvlcSize, DecDCTvlc, ResetGraph, SetGraphDebug, SetGraphQueue, GetGraphDebug, DrawSyncCallback, SetDispMask, **DrawSync**, checkRECT, ClearImage, ClearImage2, LoadImage, StoreImage, MoveImage, ClearOTag, ClearOTagR, DrawPrim, DrawOTag, PutDrawEnv, DrawOTagEnv, GetDrawEnv, PutDispEnv, GetDispEnv, GetODE, SetDrawArea, SetDrawOffset, SetDrawEnv2, SetDrawEnv, get_mode, get_cs, get_ce, get_ofs, get_tw, _status, _otc, _clr, _dws, _drs, _ctl, _getctl, _cwb, _cwc, _param, _addque, _addque2, _exeque, _reset, _sync, set_alarm, get_alarm, _version, LoadImage2, StoreImage2, MoveImage2, DrawOTag2, func_800559D4, memset2 |
+| 80052774-80055A24 | libgpu | C | 58 | DecDCTvlcSize, DecDCTvlc, ResetGraph, SetGraphDebug, SetGraphQueue, GetGraphDebug, DrawSyncCallback, SetDispMask, **DrawSync**, checkRECT, ClearImage, ClearImage2, LoadImage, StoreImage, MoveImage, ClearOTag, ClearOTagR, DrawPrim, DrawOTag, PutDrawEnv, DrawOTagEnv, GetDrawEnv, PutDispEnv, GetDispEnv, GetODE, SetDrawArea, SetDrawOffset, SetDrawEnv2, SetDrawEnv, get_mode, get_cs, get_ce, get_ofs, get_tw, _status, _otc, _clr, _dws, _drs, _ctl, _getctl, _cwb, _cwc, _param, _addque, _addque2, _exeque, _reset, _sync, set_alarm, get_alarm, _version, LoadImage2, StoreImage2, MoveImage2, DrawOTag2, _image2_callback, memset2 |
 | 80055A24-80055A34 | libgpu | stub | 1 | GPU_cw |
 | 80055A34-80055A74 | libc | C | 1 | memcpy |
 | 80055A74-80055B34 | libgpu | C | 1 | SetDefDrawEnv |
@@ -254,13 +254,13 @@ asm = hand-written, C = compiled.
 | 80055D34-80055D54 | libgpu | C | 1 | SetTile |
 | 80055D54-80055DF4 | libgpu | C | 1 | SetDrawMode |
 | 80055DF4-80055E24 | libcd | C | 1 | StSetRing |
-| 80055E24-80055F74 | libcd | C | 5 | CdInit, CdReset, _cbsync, _cbready, _cbread |
+| 80055E24-80055F74 | libcd | C | 5 | CdInit, cdinit_reset, def_cbsync, def_cbready, def_cbread |
 | 80055F74-80055F84 | libapi | stub | 1 | DeliverEvent |
 | 80055F84-80056594 | libcd | C | 21 | CdStatus, CdMode, CdLastCom, CdLastPos, CdReset2, CdFlush, CdSetDebug, CdComstr, CdIntstr, CdSync, CdReady, CdSyncCallback, CdReadyCallback, CdControl, CdControlF, CdControlB, CdMix, CdGetSector, CdGetSector2, CdDataCallback, CdDataSync |
 | 80056594-80057D04 | libcd | C | 14 | getintr, CD_sync, CD_ready, CD_cw, CD_vol, CD_flush, CD_initvol, CD_initintr, CD_init, CD_datasync, CD_getsector, CD_getsector2, CD_set_test_parmnum, callback |
 | 80057D04-80057D64 | libc | C | 1 | puts |
 | 80057D64-800586D4 | libcd | C | 6 | CdSearchFile, _cmp, CD_newmedia, CD_searchdir, CD_cachefile, cd_read |
-| 800586D4-800590A4 | libcd | C | 9 | func_800586D4, cb_read, cb_data, cd_read_retry, func_80058C34, CdRead, CdReadSync, CdReadCallback, func_80059088 |
+| 800586D4-800590A4 | libcd | C | 9 | cb_pause, cb_read, cb_data, cd_read_retry, CdReadBreak, CdRead, CdReadSync, CdReadCallback, CdReadMode |
 | 800590A4-80059154 | libcd | C | 2 | CdRead2, StCdInterrupt |
 | 80059154-80059324 | libcd | C | 4 | StClearRing, StUnSetRing, data_ready_callback, StGetBackloc |
 | 80059324-800593B4 | libcd | C | 1 | StSetStream |
@@ -280,7 +280,7 @@ asm = hand-written, C = compiled.
 | 8005AD64-8005B004 | libetc | C | 4 | startIntrDMA, trapIntrDMA, setIntrDMA, memclr_dma |
 | 8005B004-8005B034 | libetc | C | 2 | SetVideoMode, GetVideoMode |
 | 8005B034-8005B304 | libspu | C | 1 | SpuMalloc |
-| 8005B304-8005BE44 | libspu | C | 14 | _spu_init, _spu_writeByIO, _spu_FiDMA, _spu_r_, _spu_t, _spu_write, _spu_read, _spu_FsetRXX, _spu_FsetRXXa, _spu_FgetRXXa, _spu_FsetPCR, _spu_FsetDelayW, _spu_FsetDelayR, _spu_Fw1ts |
+| 8005B304-8005BE44 | libspu | C | 14 | _spu_init, _spu_writeByIO, _spu_FiDMA, _spu_Fr_, _spu_t, _spu_Fw, _spu_Fr, _spu_FsetRXX, _spu_FsetRXXa, _spu_FgetRXXa, _spu_FsetPCR, _spu_FsetDelayW, _spu_FsetDelayR, _spu_Fw1ts |
 | 8005BE44-8005BFA4 | libspu | C | 2 | _SpuInit, SpuStart |
 | 8005BFA4-8005BFD4 | libspu | C | 1 | _SpuDataCallback |
 | 8005BFD4-8005C354 | libspu | C | 2 | _spu_gcSPU, SpuFree |
@@ -289,14 +289,14 @@ asm = hand-written, C = compiled.
 | 8005C634-8005C694 | libspu | C | 1 | SpuSetTransferStartAddr |
 | 8005C694-8005C744 | libspu | C | 1 | SpuIsTransferCompleted |
 | 8005C744-8005CD44 | libspu | C | 1 | SpuSetVoiceAttr |
-| 8005CD44-8005D3C4 | libspu | C | 4 | _spu_note2pitch, _spu_pitch2note, SsSeqCalledTbyT, func_8005D1B4 |
-| 8005D3C4-8005D464 | ? | C | 1 | func_8005D3C4 |
-| 8005D464-8005D494 | ? | C | 1 | func_8005D464 |
-| 8005D494-8005DB84 | ? | C | 3 | func_8005D494, func_8005D590, func_8005D7D4 |
+| 8005CD44-8005D3C4 | libspu | C | 4 | _spu_note2pitch, _spu_pitch2note, SsSeqCalledTbyT, _SsSndCrescendo |
+| 8005D3C4-8005D464 | ? | C | 1 | _SsSndPause |
+| 8005D464-8005D494 | ? | C | 1 | _SsSndPlay |
+| 8005D494-8005DB84 | ? | C | 3 | _SsSeqPlay, _SsSeqGetEof, _SsGetSeqData |
 | 8005DB84-8005DC34 | libsnd | C | 1 | _SsGetSeqData |
-| 8005DC34-8005DD34 | ? | C | 1 | func_8005DC34 |
-| 8005DD34-8005DF64 | libsnd | C | 4 | func_8005DD34, _SsSndClose, **SsSeqClose**, SsSepClose |
-| 8005DF64-8005E124 | libsnd | C | 3 | SsSepSetCrescendo, SsSeqSetCrescendo, func_8005E080 |
+| 8005DC34-8005DD34 | ? | C | 1 | _SsSndNextSep |
+| 8005DD34-8005DF64 | libsnd | C | 4 | _SsSndReplay, _SsSndClose, **SsSeqClose**, SsSepClose |
+| 8005DF64-8005E124 | libsnd | C | 3 | _SsSndSetCrescendo, SsSeqSetCrescendo, SsSepSetCrescendo |
 | 8005E124-8005E204 | libsnd | C | 2 | _SsInit, SsInit |
 | 8005E204-8005E3C4 | libspu | C | 2 | SpuInit, SpuClearReverbWorkArea |
 | 8005E3C4-8005E4E4 | libspu | C | 2 | _SpuIsInAllocateArea, _SpuIsInAllocateArea_ |
@@ -340,14 +340,14 @@ asm = hand-written, C = compiled.
 | 80060E74-80060F54 | libsnd | C | 2 | SsSetMVol, SsSetRVol |
 | 80060F54-80060FD4 | libspu | C | 1 | SpuSetReverbDepth |
 | 80060FD4-800612E4 | libsnd | C | 5 | _SsStart, SsStart, SsStart2, _SsTrapIntrVSync, _SsSeqCalledTbyT_vsync |
-| 800612E4-80061454 | ? | C | 5 | func_800612E4, func_80061380, func_800613B8, func_800613E8, func_8006141C |
+| 800612E4-80061454 | ? | C | 5 | SetRCnt, GetRCnt, StartRCnt, StopRCnt, ResetRCnt |
 | 80061454-80061634 | libsnd | C | 3 | _SsSndStop, SsSeqStop, SsSepStop |
 | 80061634-80061744 | libsnd | C | 1 | SsSetSerialVol |
 | 80061744-80061964 | libsnd | C | 1 | SsSetTableSize |
 | 80061964-80061AB4 | libsnd | C | 1 | SsSetTickMode |
-| 80061AB4-80061C74 | libsnd | C | 4 | SsSepSetVol, SsSeqSetVol, func_80061BAC, SsSepGetVol |
-| 80061C74-80061E94 | ? | C | 1 | func_80061C74 |
-| 80061E94-80062014 | libsnd | C | 2 | _SsSndCrescendo, func_80061F04 |
+| 80061AB4-80061C74 | libsnd | C | 4 | _SsSndSetVol, SsSeqSetVol, SsSepSetVol, SsSeqGetVol |
+| 80061C74-80061E94 | ? | C | 1 | _SsSndTempo |
+| 80061E94-80062014 | libsnd | C | 2 | _SsSndCrescendo, SsUtGetProgAtr |
 | 80062014-80062254 | libsnd | C | 1 | SsUtGetVagAtr |
 | 80062254-80062294 | libsnd | C | 1 | SsUtSetReverbDelay |
 | 80062294-80062774 | libspu | C | 1 | SpuSetReverbModeParam |
@@ -356,8 +356,8 @@ asm = hand-written, C = compiled.
 | 80062D84-80062E54 | libspu | C | 1 | SpuSetReverb |
 | 80062E54-80062E94 | libsnd | C | 1 | SsUtSetReverbFeedback |
 | 80062E94-800630A4 | libsnd | C | 3 | SsUtReverbOff, SsUtReverbOn, SsUtSetVagAtr |
-| 800630A4-800630B4 | ? | C | 1 | func_800630A4 |
-| 800630B4-80063594 | ? | C | 2 | func_800630B4, _SsVmFlush |
+| 800630A4-800630B4 | ? | C | 1 | _SsVmDamperOff |
+| 800630B4-80063594 | ? | C | 2 | _SsVmDamperOn, _SsVmFlush |
 | 80063594-800635C4 | libspu | C | 1 | SpuSetNoiseVoice |
 | 800635C4-80063884 | libspu | C | 1 | _SpuSetAnyVoice |
 | 80063884-800638B4 | libspu | C | 1 | SpuGetNoiseVoice |
@@ -365,17 +365,17 @@ asm = hand-written, C = compiled.
 | 80063914-80063944 | libspu | C | 1 | SpuGetReverbVoice |
 | 80063944-80063964 | libspu | C | 1 | SpuGetVoiceEnvelope |
 | 80063964-80063D14 | libsnd | C | 2 | _SsVmInit, _SsVmInitMalloc |
-| 80063D14-80064504 | libsnd | C | 7 | _spu_setInTransfer, _spu_getInTransfer, _SsVmKeyOn, _SsVmKeyOff, SsVoKeyOn, SsVoKeyOff, func_800644F0 |
-| 80064504-80064944 | ? | C | 2 | func_80064504, func_80064774 |
-| 80064944-80064B24 | ? | C | 3 | func_80064944, func_80064990, func_800649F8 |
-| 80064B24-80065094 | ? | C | 1 | func_80064B24 |
-| 80065094-800650E4 | ? | C | 1 | func_80065094 |
-| 800650E4-80065124 | ? | C | 1 | func_800650E4 |
-| 80065124-800656B4 | ? | C | 2 | func_80065124, func_800651E4 |
-| 800656B4-80065984 | ? | C | 2 | func_800656B4, _SsVmPitchBend |
-| 80065984-800662E4 | ? | C | 10 | func_80065984, func_800659F4, func_80065A44, func_80065AB4, _SsVmSetSeqVol, _SsVmGetSeqVol, func_800660D4, func_8006611C, func_80066164, func_80066214 |
-| 800662E4-80066A24 | libsnd | C | 4 | func_800662E4, _SsVmVSetUp, SsSetReservedVoice, SsVabClose |
-| 80066A24-80066E84 | libsnd | C | 4 | **SsVabOpenHead**, SsVabOpenHeadSticky, _SsVabDummy, _SsVabOpenHeadWithMode |
+| 80063D14-80064504 | libsnd | C | 7 | _spu_setInTransfer, _spu_getInTransfer, _SsVmKeyOn, _SsVmKeyOff, SsVoKeyOn, SsVoKeyOff, _SsVmKeyDummy |
+| 80064504-80064944 | ? | C | 2 | _SsVmAlloc, _SsVmDoAllocate |
+| 80064944-80064B24 | ? | C | 3 | note2pitch, note2pitch2, SsPitchFromNote |
+| 80064B24-80065094 | ? | C | 1 | vmNoiseOn |
+| 80065094-800650E4 | ? | C | 1 | SpuSetNoiseClock |
+| 800650E4-80065124 | ? | C | 1 | vmNoiseOff |
+| 80065124-800656B4 | ? | C | 2 | _SsVmKeyOffNow, _SsVmKeyOnNow |
+| 800656B4-80065984 | ? | C | 2 | _SsVmPBVoice, _SsVmPitchBend |
+| 80065984-800662E4 | ? | C | 10 | _SsVmSetProgVol, _SsVmGetProgVol, _SsVmSetProgPan, _SsVmGetProgPan, _SsVmSetSeqVol, _SsVmGetSeqVol, _SsVmGetSeqLVol, _SsVmGetSeqRVol, _SsVmSeqKeyOff, _SsVmSelectToneAndVag |
+| 800662E4-80066A24 | libsnd | C | 4 | _SsVmSetVol, _SsVmVSetUp, SsSetReservedVoice, SsVabClose |
+| 80066A24-80066E84 | libsnd | C | 4 | **SsVabOpenHeadSticky**, SsVabFakeHead, _SsVabDummy, _SsVabOpenHeadWithMode |
 | 80066E84-80067014 | libsnd | C | 1 | SsVabTransBodyPartly |
 | 80067014-800670D4 | libspu | C | 2 | **SpuSetTransferMode**, SpuWritePartly |
 | 800670D4-80067104 | libsnd | C | 1 | SsVabTransCompleted |
@@ -459,17 +459,17 @@ Three more GCC 2.8 backports are applied (tools/patches/gcc-2.7.2.3-*.patch):
 - combine-extraction: 2.8.1 make_extraction (plus null checks in callers); keeps `(short_x & 0xFF00) >> 8` as andi+sra.
 - extendmem: 2.8.1 lets a zero/sign-extend read straight from memory (optabs.c emit_unop_insn, expr.c NOP_EXPR without copy_to_reg). Needed by SetGraphDebug, no regressions.
 - reload-slotalign: 2.8.1 gives reload spill slots natural (4-byte) alignment when inherent size equals total size. Needed by _SsContDataEntry, no regressions.
-- reorg-spillregs: 2.8.1 reorg treats unused spill registers as dead at labels (reload1.c used_spill_regs, toplev.c max_label_num_after_reload). Needed by func_800651E4, no regressions.
-- jump-gotoset: the 2.8.1 jump.c rewrite of `if (c) { x = a; goto l; } x = b;` into `x = a; if (c) goto l; x = b;`, exactly as in 2.8.1 (every jump pass). Matches func_80055FC0, func_8005DB84, CD_init, strlen (strlen) and func_80065094. _sync and SpuGetKeyStatus only needed their natural source forms back: `return (busy && n == 0) ? 1 : n;` and the full `if (keystat) { if (vol) return 1; else return 3; } else { if (vol) return 2; else return 0; }`. (A variant that ran the rewrite only after loop optimization kept the old sources but lost CD_init.)
+- reorg-spillregs: 2.8.1 reorg treats unused spill registers as dead at labels (reload1.c used_spill_regs, toplev.c max_label_num_after_reload). Needed by _SsVmKeyOnNow, no regressions.
+- jump-gotoset: the 2.8.1 jump.c rewrite of `if (c) { x = a; goto l; } x = b;` into `x = a; if (c) goto l; x = b;`, exactly as in 2.8.1 (every jump pass). Matches CdReset, _SsReadDeltaValue, CD_init, strlen (strlen) and SpuSetNoiseClock. _sync and SpuGetKeyStatus only needed their natural source forms back: `return (busy && n == 0) ? 1 : n;` and the full `if (keystat) { if (vol) return 1; else return 3; } else { if (vol) return 2; else return 0; }`. (A variant that ran the rewrite only after loop optimization kept the old sources but lost CD_init.)
 - jump-storeflag: 2.8.1 store-flag condition for `x = a; if (c) x = b;` with one constant zero: the other constant must be a power of two when branches are cheap (STORE_FLAG_VALUE 1). No regressions; CD_cw 45 -> 36, and CD_init needs it (with jump-gotoset).
 - mips-calladdr: 2.8.1 call patterns `(call (mem (match_operand "call_insn_operand" "ri")))` instead of a `"m"` operand (mips.md, mips.c call_insn_operand, PREDICATE_CODES). With the address as an operand, local-alloc gets a v0 suggestion for a function-pointer pseudo that dies in a `call_value` (qty_phys_sugg), so `lw $v0,fp; ...; jalr $v0` instead of $v1. Matches checkRECT, PutDispEnv drops 59 -> 18, no regressions.
-- loop-givbenefit: 2.8.1 combine_givs benefit rule (a DEST_REG giv set once and used by the giv it is combined with counts once), narrowed to givs that are also `replaceable`. CdSync-style `for (i...) result[i] = *reg;` loops then stay indexed (`addu v1,a0,s0` each pass) instead of becoming a pointer. Plain 2.8.1 broke func_8005E454: its DEST_REG giv is used again later in the loop, so it is not replaceable, and the target still reduces it. No regressions; getintr 24 -> 15, CD_cw 36 -> 15, _card_format 111 -> 49.
-- global-prune: 2.8.1 prune_preferences tests conflicts in both directions (`CONFLICTP (a, b) || CONFLICTP (b, a)`; 2.7.2's conflict matrix is one-sided). Matches func_80061C74 (sep copy in a2, offset in t0), no regressions.
-- lreg-equivmove: 2.8.1 local-alloc.c update_equiv_regs (with contains_replace_regs, the static reg_equiv_replacement and the memref_referenced_p REG case). A set-once pseudo with a REG_EQUIV note that is used once outside a loop has its init insn moved down to the use, so a stack argument is loaded where it is used (func_80059ECC: `lw $v0,0x40($sp)` at the end, no $s5). No regressions; getintr 15 -> 8 aligned (one `andi 0xFF` short), func_80059ECC 84 -> 73.
+- loop-givbenefit: 2.8.1 combine_givs benefit rule (a DEST_REG giv set once and used by the giv it is combined with counts once), narrowed to givs that are also `replaceable`. CdSync-style `for (i...) result[i] = *reg;` loops then stay indexed (`addu v1,a0,s0` each pass) instead of becoming a pointer. Plain 2.8.1 broke _SpuIsInAllocateArea_: its DEST_REG giv is used again later in the loop, so it is not replaceable, and the target still reduces it. No regressions; getintr 24 -> 15, CD_cw 36 -> 15, _card_format 111 -> 49.
+- global-prune: 2.8.1 prune_preferences tests conflicts in both directions (`CONFLICTP (a, b) || CONFLICTP (b, a)`; 2.7.2's conflict matrix is one-sided). Matches _SsSndTempo (sep copy in a2, offset in t0), no regressions.
+- lreg-equivmove: 2.8.1 local-alloc.c update_equiv_regs (with contains_replace_regs, the static reg_equiv_replacement and the memref_referenced_p REG case). A set-once pseudo with a REG_EQUIV note that is used once outside a loop has its init insn moved down to the use, so a stack argument is loaded where it is used (dma_execute: `lw $v0,0x40($sp)` at the end, no $s5). No regressions; getintr 15 -> 8 aligned (one `andi 0xFF` short), dma_execute 84 -> 73.
 - fixup-singleset: 2.8.1 function.c fixup_var_refs_1 tests `single_set (insn)`; 2.7.2.3 passes the pattern, so the test always fails. Needed by printf (printf), no regressions.
-- combine-splitdest: 2.8.1 combine.c find_split_point also tries to split SET_DEST. Needed by func_80064774, no regressions.
-- mips-blockmove: 2.8.1 mips.c expand_block_move / block_move_loop build the BLK MEMs with change_address, which keeps MEM_IN_STRUCT_P. func_80059584 15 -> 3 aligned, no regressions.
-Found by compiling every remaining lib draft with stock 2.8.1 (`LIB_CC1=tools/gcc-2.8.1/cc1`) and listing the target insns that only 2.8.1 matches (round 8). After these two, the 2.8.1-only matches left are register ties (func_800662E4 t1/t2) or come from drafts whose source shape is still wrong (printf). _SpuSetAnyVoice matched later with stock patches once its RQ symbol was fixed (see DECOMP_GUIDE).
+- combine-splitdest: 2.8.1 combine.c find_split_point also tries to split SET_DEST. Needed by _SsVmDoAllocate, no regressions.
+- mips-blockmove: 2.8.1 mips.c expand_block_move / block_move_loop build the BLK MEMs with change_address, which keeps MEM_IN_STRUCT_P. StCdInterrupt 15 -> 3 aligned, no regressions.
+Found by compiling every remaining lib draft with stock 2.8.1 (`LIB_CC1=tools/gcc-2.8.1/cc1`) and listing the target insns that only 2.8.1 matches (round 8). After these two, the 2.8.1-only matches left are register ties (_SsVmSetVol t1/t2) or come from drafts whose source shape is still wrong (printf). _SpuSetAnyVoice matched later with stock patches once its RQ symbol was fixed (see DECOMP_GUIDE).
 All 307 matched lib functions need the first four patches. Leaving out any one patch
 breaks 13-21 of them, so SN's cc1psx for this SDK evidently carried these changes.
 Experiment with another cc1 through the LIB_CC1 env variable (read by tools/buildcfg.py).
@@ -502,10 +502,10 @@ functions, one object from 0x80051A44 to 0x80051C64).
 - nextfile (libapi_80050474): nextfile — B0:0x43 stub
 - rename (libapi_80050484): rename — B0:0x44 stub
 - erase (libapi_80050494): erase — B0:0x45 stub
-- _firstfile (libapi_80050744): _firstfile — B0:0x42 stub
+- firstfile2 (libapi_80050744): firstfile2 — B0:0x42 stub
 - EnterCriticalSection (libapi_80051464): EnterCriticalSection — li a0,1; syscall wrapper
 - ExitCriticalSection (libapi_80051464): ExitCriticalSection — li a0,2; syscall wrapper
-- ChangeClearPad (libapi_80051464): ChangeClearPad — B0:0x5B stub, plus a second entry at 0x80051594 that stores a0 to D_8006BDE8
+- ChangeClearPad (libapi_80051464): ChangeClearPad — B0:0x5B stub, plus a second entry at 0x80051594 that stores a0 to _pad_active
 - InitPAD2 (libapi_80051894): InitPAD2 — B0:0x12 stub
 - StartPAD2 (libapi_800518A4): StartPAD2 — B0:0x13 stub
 - StopPAD2 (libapi_800518B4): StopPAD2 — B0:0x14 stub
@@ -513,7 +513,7 @@ functions, one object from 0x80051A44 to 0x80051C64).
 - SysEnqIntRP (libapi_800518D4): SysEnqIntRP — C0:0x02 stub
 - SysDeqIntRP (libapi_800518E4): SysDeqIntRP — C0:0x03 stub
 - FlushCache (libapi_80051994): FlushCache — A0:0x44 stub
-- func_800519A4 (libapi_800519A4): _remove_ChgclrPAD — BIOS patcher: saves ra in a global, B0:0x57 (GetB0Table) through jalr t2, addi, clears 9 kernel words
+- _remove_ChgclrPAD (libapi_800519A4): _remove_ChgclrPAD — BIOS patcher: saves ra in a global, B0:0x57 (GetB0Table) through jalr t2, addi, clears 9 kernel words
 - DeliverEvent (libapi_80055F74): DeliverEvent — B0:0x07 stub
 - ResetEntryInt (libapi_8005ABA4): ResetEntryInt — B0:0x18 stub
 - HookEntryInt (libapi_8005ABB4): HookEntryInt — B0:0x19 stub
@@ -529,7 +529,7 @@ functions, one object from 0x80051A44 to 0x80051C64).
 - InitCARD2 (libcard_80051A14): InitCARD2 — B0:0x4A stub
 - StartCARD2 (libcard_80051A24): StartCARD2 — B0:0x4B stub
 - StopCARD2 (libcard_80051A34): StopCARD2 — B0:0x4C stub
-- func_80051C64 (libcard_80051C64): _ExitCard — BIOS patcher: saves ra in a global, B0:0x56 (GetC0Table) through jalr t2, copies code words from its own text into the kernel
+- _ExitCard (libcard_80051C64): _ExitCard — BIOS patcher: saves ra in a global, B0:0x56 (GetC0Table) through jalr t2, copies code words from its own text into the kernel
 - _card_status (libcard_800520E4): _card_status — B0:0x5C stub
 - PAD_dr (libetc_8005A2A4): PAD_dr — B0:0x16 stub
 - ChangeClearRCnt (libetc_8005A2B4): ChangeClearRCnt — C0:0x0A stub
@@ -537,7 +537,7 @@ functions, one object from 0x80051A44 to 0x80051C64).
 - DecDCTvlcSize (libgpu_80052774): DecDCTvlcSize — uses at as a temp and trapping addi, no compiler conventions
 - DecDCTvlc (libgpu_80052774): DecDCTvlc — hand-optimised decoder: at as a temp, trapping add/addi/sub, shared state block, jumps into the loop middle (not GCC output as section 3 says)
 - GPU_cw (libgpu_80055A24): GPU_cw — A0:0x49 stub
-- func_8005E3C4 (libspu_8005E3C4): WaitEvent — B0:0x0A stub
-- func_800518F4 (unk_800518F4): pad hook trampoline — jumps through a saved kernel pointer (jtbl_800B76B0) in t1
-- func_80051908 (unk_800518F4): pad hook trampoline — jumps through a saved kernel pointer (jtbl_800B76B4) in t1
-- func_8005191C (unk_800518F4): _patch_pad — BIOS patcher: saves ra in a global, B0:0x57 (GetB0Table) through jalr t2, addi, clears 11 kernel words
+- WaitEvent (libspu_8005E3C4): WaitEvent — B0:0x0A stub
+- EnablePAD (unk_800518F4): pad hook trampoline — jumps through a saved kernel pointer (_enable_pad_entry) in t1
+- DisablePAD (unk_800518F4): pad hook trampoline — jumps through a saved kernel pointer (_disable_pad_entry) in t1
+- _patch_pad (unk_800518F4): _patch_pad — BIOS patcher: saves ra in a global, B0:0x57 (GetB0Table) through jalr t2, addi, clears 11 kernel words

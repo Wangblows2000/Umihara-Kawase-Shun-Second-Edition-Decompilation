@@ -8,26 +8,26 @@ typedef struct {
     /* 0x8 */ unsigned char unk8[8];
 } Unk800B5190; /* 0x10 */
 
-extern Unk800B5190 D_800B5190[];
-extern short D_800B3170[];
-extern unsigned char D_8006AE84[];
+extern Unk800B5190 gCardFiles[];
+extern short gCardFileEscaped[];
+extern unsigned char kAsciiToGameChar[];
 
-short D_8007F4A0;
-short D_8007F4A2;
-short D_8007F4A4;
-short D_8007F4A6;
-short D_8007F4A8;
-int D_8007F4AC;
-int D_8007F4B0;
-int D_8007F4B4;
-int D_8007F4B8;
-int D_8007F4BC;
-int D_8007F4C0;
-int D_8007F4C4;
-int D_8007F4C8;
-short D_8007F4CC;
+short gCardInfoResult;
+short gCardState;
+short gCardUsedBlocks;
+short gCardFileCount;
+short gCardRequestPending;
+int gCardSwEventDone;
+int gCardSwEventError;
+int gCardSwEventTimeout;
+int gCardSwEventNew;
+int gCardHwEventDone;
+int gCardHwEventError;
+int gCardHwEventTimeout;
+int gCardHwEventNew;
+short gCardJustFormatted;
 
-int func_8003C124(void);
+int CardCheckAndRead(void);
 
 typedef struct {
     /* 0x00 */ unsigned char unk0, unk1, unk2, unk3, unk4, unk5;
@@ -59,17 +59,17 @@ typedef struct {
     /* 0x54C */ int sum;
 } SaveData; /* 0x550 */
 
-extern StageInfo D_800696D8[];
-extern Entry12 D_800B3130[];
-extern char D_8001087C[];
-extern unsigned char D_8006ACC4[]; /* 0x100-byte memory card file header */
+extern StageInfo gStageDefs[];
+extern Entry12 gRanking[];
+extern char kCardFilePrefix[];
+extern unsigned char gSystemCardHeader[]; /* 0x100-byte memory card file header */
 int write();
 
-int func_8003BCC4(void);
+int CardCheck(void);
 int open();
 int read();
 int close();
-int func_8003B654();
+int CardMakeFileName();
 int TestEvent();
 int erase();
 int _card_info();
@@ -78,63 +78,63 @@ int _card_format();
 int _card_info();
 int _card_load();
 int _card_clear();
-void func_8003B900();
+void CardReadDirectory();
 
-static inline void cardA_reset(void)
+static inline void CardClearSwEventsInline(void)
 {
-    TestEvent(D_8007F4AC);
-    TestEvent(D_8007F4B0);
-    TestEvent(D_8007F4B4);
-    TestEvent(D_8007F4B8);
+    TestEvent(gCardSwEventDone);
+    TestEvent(gCardSwEventError);
+    TestEvent(gCardSwEventTimeout);
+    TestEvent(gCardSwEventNew);
 }
 
-static inline short cardA_wait(void)
+static inline short CardWaitSwEventInline(void)
 {
     short r;
 
     do {
-        if (TestEvent(D_8007F4AC) == 1) {
-            if (!D_8007F4CC) {
+        if (TestEvent(gCardSwEventDone) == 1) {
+            if (!gCardJustFormatted) {
                 r = 0;
                 continue;
             }
-        } else if (TestEvent(D_8007F4B0) == 1) {
+        } else if (TestEvent(gCardSwEventError) == 1) {
             r = 1;
             continue;
-        } else if (TestEvent(D_8007F4B4) == 1) {
+        } else if (TestEvent(gCardSwEventTimeout) == 1) {
             r = 2;
             continue;
-        } else if (TestEvent(D_8007F4B8) != 1) {
+        } else if (TestEvent(gCardSwEventNew) != 1) {
             r = -1;
             continue;
         }
-        D_8007F4CC = 0;
+        gCardJustFormatted = 0;
         r = 3;
     } while (r < 0);
     return r;
 }
 
-static inline void cardB_reset(void)
+static inline void CardClearHwEventsInline(void)
 {
-    TestEvent(D_8007F4BC);
-    TestEvent(D_8007F4C0);
-    TestEvent(D_8007F4C4);
-    TestEvent(D_8007F4C8);
+    TestEvent(gCardHwEventDone);
+    TestEvent(gCardHwEventError);
+    TestEvent(gCardHwEventTimeout);
+    TestEvent(gCardHwEventNew);
 }
 
-static inline int cardB_wait(void)
+static inline int CardWaitHwEventInline(void)
 {
     for (;;) {
-        if (TestEvent(D_8007F4BC) == 1) {
+        if (TestEvent(gCardHwEventDone) == 1) {
             return 0;
         }
-        if (TestEvent(D_8007F4C0) == 1) {
+        if (TestEvent(gCardHwEventError) == 1) {
             return 1;
         }
-        if (TestEvent(D_8007F4C4) == 1) {
+        if (TestEvent(gCardHwEventTimeout) == 1) {
             return 2;
         }
-        if (TestEvent(D_8007F4C8) == 1) {
+        if (TestEvent(gCardHwEventNew) == 1) {
             return 3;
         }
     }
@@ -157,22 +157,22 @@ typedef struct {
     char pad[0x78];
 } CardHdr;
 
-char D_8007F2DC[8];
+char kCardWildcard[8];
 struct DIRENTRY *firstfile(char *name, struct DIRENTRY *d);
 struct DIRENTRY *nextfile(struct DIRENTRY *d);
 int strncmp(char *a, char *b, int n);
 int strcmp(char *a, char *b);
 int lseek();
 
-static inline unsigned char card_char(unsigned char c)
+static inline unsigned char CardAsciiToGameInline(unsigned char c)
 {
     if ((unsigned char)(c - 0x20) >= 0x5F) {
         return 0;
     }
-    return D_8006AE84[c - 0x20];
+    return kAsciiToGameChar[c - 0x20];
 }
 
-void func_8003B900(void)
+void CardReadDirectory(void)
 {
     struct DIRENTRY de;
     CardHdr hdr;
@@ -187,7 +187,7 @@ void func_8003B900(void)
 
     blocks = 0;
     n = 0;
-    if (firstfile(D_8007F2DC, &de) == &de) {
+    if (firstfile(kCardWildcard, &de) == &de) {
         do {
             blocks += (de.size + 0x1FFF) / 0x2000;
             if (strncmp(de.name, "BISLPS-00643", 12) == 0 && strcmp(de.name, "BISLPS-00643") != 0) {
@@ -196,13 +196,13 @@ void func_8003B900(void)
                     if (c < 0x20) {
                         break;
                     }
-                    D_800B5190[n].unk8[i] = card_char(c);
+                    gCardFiles[n].unk8[i] = CardAsciiToGameInline(c);
                 }
                 for (; i < 8; i++) {
-                    D_800B5190[n].unk8[i] = 0;
+                    gCardFiles[n].unk8[i] = 0;
                 }
-                D_800B5190[n].unk2 = de.size;
-                D_800B5190[n].unk6 = (de.size + 0x1FFF) / 0x2000;
+                gCardFiles[n].unk2 = de.size;
+                gCardFiles[n].unk6 = (de.size + 0x1FFF) / 0x2000;
                 if (n >= 15) {
                     break;
                 }
@@ -211,19 +211,19 @@ void func_8003B900(void)
         } while (nextfile(&de) == &de);
     }
     for (i = 0; i < n; i++) {
-        D_800B5190[i].unk0 = 0;
-        D_800B5190[i].unk4 = 0;
-        fd = open(func_8003B654(D_800B5190[i].unk8, -1), 1);
+        gCardFiles[i].unk0 = 0;
+        gCardFiles[i].unk4 = 0;
+        fd = open(CardMakeFileName(gCardFiles[i].unk8, -1), 1);
         if (fd != -1) {
             if (lseek(fd, 0x100, 0) != -1 && read(fd, &hdr, 0x80) == 0x80) {
-                D_800B5190[i].unk0 = hdr.unk4;
-                D_800B5190[i].unk4 = (hdr.unk6 >> 8) & 3;
-                D_800B3170[i] = hdr.unk6 & 0x400;
+                gCardFiles[i].unk0 = hdr.unk4;
+                gCardFiles[i].unk4 = (hdr.unk6 >> 8) & 3;
+                gCardFileEscaped[i] = hdr.unk6 & 0x400;
             }
             close(fd);
         }
-        if (D_800B3170[i] != 0) {
-            q = D_800B5190[i].unk8;
+        if (gCardFileEscaped[i] != 0) {
+            q = gCardFiles[i].unk8;
             if ((unsigned char)(q[6] - 0x10) < 8 && (c = q[7]) >= 0x10 && c < 0x18) {
                 mask = ((q[6] - 0x10) << 3) + (c - 0x10);
                 for (j = 0; j < 6; j++) {
@@ -241,38 +241,38 @@ void func_8003B900(void)
             }
         }
     }
-    D_8007F4A4 = blocks;
-    D_8007F4A6 = n;
+    gCardUsedBlocks = blocks;
+    gCardFileCount = n;
 }
 
-int func_8003BCC4(void)
+int CardCheck(void)
 {
     short r;
     short first;
 
-    cardA_reset();
+    CardClearSwEventsInline();
     _card_info(0);
-    r = cardA_wait();
-    D_8007F4A0 = r;
-    cardB_reset();
+    r = CardWaitSwEventInline();
+    gCardInfoResult = r;
+    CardClearHwEventsInline();
     _card_clear(0);
-    cardB_wait();
-    cardA_reset();
+    CardWaitHwEventInline();
+    CardClearSwEventsInline();
     _card_load(0);
-    r = cardA_wait();
+    r = CardWaitSwEventInline();
     first = r;
     if (first == 0) {
         return 0;
     }
-    cardA_reset();
+    CardClearSwEventsInline();
     _card_info(0);
-    r = cardA_wait();
-    cardB_reset();
+    r = CardWaitSwEventInline();
+    CardClearHwEventsInline();
     _card_clear(0);
-    cardB_wait();
-    cardA_reset();
+    CardWaitHwEventInline();
+    CardClearSwEventsInline();
     _card_load(0);
-    r = cardA_wait();
+    r = CardWaitSwEventInline();
     if (r != first) {
         return -1;
     }
@@ -287,36 +287,36 @@ int func_8003BCC4(void)
     }
 }
 
-int func_8003C124(void)
+int CardCheckAndRead(void)
 {
     short r;
     short first;
 
-    cardA_reset();
+    CardClearSwEventsInline();
     _card_info(0);
-    r = cardA_wait();
-    D_8007F4A0 = r;
-    cardB_reset();
+    r = CardWaitSwEventInline();
+    gCardInfoResult = r;
+    CardClearHwEventsInline();
     _card_clear(0);
-    cardB_wait();
-    cardA_reset();
+    CardWaitHwEventInline();
+    CardClearSwEventsInline();
     _card_load(0);
-    r = cardA_wait();
-    D_8007F4A6 = 0;
+    r = CardWaitSwEventInline();
+    gCardFileCount = 0;
     first = r;
     if (first == 0) {
-        func_8003B900();
+        CardReadDirectory();
         return 0;
     }
-    cardA_reset();
+    CardClearSwEventsInline();
     _card_info(0);
-    r = cardA_wait();
-    cardB_reset();
+    r = CardWaitSwEventInline();
+    CardClearHwEventsInline();
     _card_clear(0);
-    cardB_wait();
-    cardA_reset();
+    CardWaitHwEventInline();
+    CardClearSwEventsInline();
     _card_load(0);
-    r = cardA_wait();
+    r = CardWaitSwEventInline();
     if (r != first) {
         return -1;
     }
@@ -331,81 +331,81 @@ switch (r) {
     }
 }
 
-short func_8003C590(void)
+short CardPoll(void)
 {
     short r;
 
-    if (!D_8007F4A8) {
-        TestEvent(D_8007F4AC);
-        TestEvent(D_8007F4B0);
-        TestEvent(D_8007F4B4);
-        TestEvent(D_8007F4B8);
+    if (!gCardRequestPending) {
+        TestEvent(gCardSwEventDone);
+        TestEvent(gCardSwEventError);
+        TestEvent(gCardSwEventTimeout);
+        TestEvent(gCardSwEventNew);
         _card_info(0);
-        D_8007F4A8 = 1;
+        gCardRequestPending = 1;
     }
-    if (TestEvent(D_8007F4AC) == 1) {
-        if (!D_8007F4CC) {
+    if (TestEvent(gCardSwEventDone) == 1) {
+        if (!gCardJustFormatted) {
             r = 0;
             goto end;
         }
-    } else if (TestEvent(D_8007F4B0) == 1) {
+    } else if (TestEvent(gCardSwEventError) == 1) {
         r = 1;
         goto end;
-    } else if (TestEvent(D_8007F4B4) == 1) {
+    } else if (TestEvent(gCardSwEventTimeout) == 1) {
         r = 2;
         goto end;
-    } else if (TestEvent(D_8007F4B8) != 1) {
+    } else if (TestEvent(gCardSwEventNew) != 1) {
         r = -1;
         goto end;
     }
-    D_8007F4CC = 0;
+    gCardJustFormatted = 0;
     r = 3;
 end:
     if (r >= 0) {
-        D_8007F4A8 = 0;
-        if (r != D_8007F4A0) {
-            D_8007F4A0 = r;
+        gCardRequestPending = 0;
+        if (r != gCardInfoResult) {
+            gCardInfoResult = r;
             do {
-                D_8007F4A2 = func_8003C124();
-            } while (D_8007F4A2 < 0);
+                gCardState = CardCheckAndRead();
+            } while (gCardState < 0);
         }
     }
-    return D_8007F4A2;
+    return gCardState;
 }
 
-int func_8003C6A4(void)
+int CardFormat(void)
 {
     short r;
     int t;
 
-    if (D_8007F4A8) {
+    if (gCardRequestPending) {
         do {
-            if (TestEvent(D_8007F4AC) == 1) {
-                if (!D_8007F4CC) {
+            if (TestEvent(gCardSwEventDone) == 1) {
+                if (!gCardJustFormatted) {
                     r = 0;
                     continue;
                 }
-            } else if (TestEvent(D_8007F4B0) == 1) {
+            } else if (TestEvent(gCardSwEventError) == 1) {
                 r = 1;
                 continue;
-            } else if (TestEvent(D_8007F4B4) == 1) {
+            } else if (TestEvent(gCardSwEventTimeout) == 1) {
                 r = 2;
                 continue;
-            } else if (TestEvent(D_8007F4B8) != 1) {
+            } else if (TestEvent(gCardSwEventNew) != 1) {
                 r = -1;
                 continue;
             }
-            D_8007F4CC = 0;
+            gCardJustFormatted = 0;
             r = 3;
         } while (r < 0);
     }
-    D_8007F4A8 = 0;
+    gCardRequestPending = 0;
     do {
-        D_8007F4A2 = func_8003C124();
-    } while (D_8007F4A2 < 0);
-    if (D_8007F4A2 == 4) {
+        gCardState = CardCheckAndRead();
+    } while (gCardState < 0);
+    if (gCardState == 4) {
         t = _card_format(0);
-        D_8007F4CC = 1;
+        gCardJustFormatted = 1;
         t = t != 1;
     } else {
         t = -1;
@@ -418,24 +418,24 @@ int func_8003C6A4(void)
  * the file is always closed. The one-trip do/while (0) is inferred from the
  * register allocation: size, flag, i and the title index get the target
  * registers only with one more loop level around this code. */
-extern char D_800B3110[];
-extern unsigned char D_8006ADC4[][2];
+extern char gCardNewFileName[];
+extern unsigned char kAsciiToSjis[][2];
 int strcpy();
 int rename();
 
-static inline unsigned char card_ord(unsigned char c)
+static inline unsigned char CardGameToAsciiInline(unsigned char c)
 {
     short i;
 
     for (i = 0; i < 0x5F; i++) {
-        if (D_8006AE84[i] == c) {
+        if (kAsciiToGameChar[i] == c) {
             return i + 0x20;
         }
     }
     return 0;
 }
 
-short func_8003C790(unsigned char *name, short slot)
+short CardRenameReplay(unsigned char *name, short slot)
 {
     unsigned char buf[0x100];
     short ret;
@@ -453,23 +453,23 @@ short func_8003C790(unsigned char *name, short slot)
     int j;
     int k;
 
-    if (slot >= D_8007F4A6) {
+    if (slot >= gCardFileCount) {
         return 1;
     }
-    p = func_8003B654(name, 1);
+    p = CardMakeFileName(name, 1);
     if (p == 0) {
         return 1;
     }
-    strcpy(D_800B3110, p);
-    p = func_8003B654(D_800B5190[slot].unk8, D_800B3170[slot]);
+    strcpy(gCardNewFileName, p);
+    p = CardMakeFileName(gCardFiles[slot].unk8, gCardFileEscaped[slot]);
     if (p == 0) {
         return 1;
     }
-    ret = rename(p, D_800B3110) != 1;
+    ret = rename(p, gCardNewFileName) != 1;
     if (ret) {
         return ret;
     }
-    fd = open(D_800B3110, 3);
+    fd = open(gCardNewFileName, 3);
     if (fd == -1) {
         return 1;
     }
@@ -479,16 +479,16 @@ short func_8003C790(unsigned char *name, short slot)
             break;
         }
         for (i = 0; i < 8; i++) {
-            c = card_ord(name[i]);
+            c = CardGameToAsciiInline(name[i]);
             if (c < 0x20) {
                 break;
             }
-            buf[0x24 + i * 2] = D_8006ADC4[c - 0x20][0];
-            buf[0x25 + i * 2] = D_8006ADC4[c - 0x20][1];
+            buf[0x24 + i * 2] = kAsciiToSjis[c - 0x20][0];
+            buf[0x25 + i * 2] = kAsciiToSjis[c - 0x20][1];
         }
         for (; i < 8; i++) {
-            buf[0x24 + i * 2] = D_8006ADC4[0][0];
-            buf[0x25 + i * 2] = D_8006ADC4[0][1];
+            buf[0x24 + i * 2] = kAsciiToSjis[0][0];
+            buf[0x25 + i * 2] = kAsciiToSjis[0][1];
         }
         if (lseek(fd, 0, 0) == -1) {
             break;
@@ -547,25 +547,25 @@ short func_8003C790(unsigned char *name, short slot)
     return ret;
 }
 
-extern unsigned char D_8006ABC4[];
-extern unsigned char D_8006ADC4[][2];
-extern u16 D_800B5280[];
-short *func_8003EAD8(short);
-short func_8003E9E4(short);
+extern unsigned char gReplayCardHeader[];
+extern unsigned char kAsciiToSjis[][2];
+extern u16 gReplayRing[];
+short *ReplayGetInfo(short);
+short ReplayGetIndex(short);
 
-static inline unsigned char card_ord2(unsigned char c)
+static inline unsigned char CardGameToAsciiInline2(unsigned char c)
 {
     short i;
 
     for (i = 0; i < 0x5F; i++) {
-        if (D_8006AE84[i] == c) {
+        if (kAsciiToGameChar[i] == c) {
             return i + 0x20;
         }
     }
     return 0;
 }
 
-short func_8003CB48(unsigned char *name, short slot)
+short CardSaveReplay(unsigned char *name, short slot)
 {
     u16 buf[0x100];
     short r;
@@ -584,20 +584,20 @@ short func_8003CB48(unsigned char *name, short slot)
     u16 sum;
     short err;
 
-    if (D_8007F4A8) {
-        cardA_wait();
+    if (gCardRequestPending) {
+        CardWaitSwEventInline();
     }
     do {
-        r = func_8003BCC4();
+        r = CardCheck();
     } while (r < 0);
     if (r != 0) {
         return -1;
     }
-    p = (char *)func_8003B654(name, 1);
+    p = (char *)CardMakeFileName(name, 1);
     if (p == 0) {
         return -1;
     }
-    size = func_8003EAD8(slot)[1] * 2 + 2;
+    size = ReplayGetInfo(slot)[1] * 2 + 2;
     blocks = (size + 0x20FF) >> 13;
     fd = open(p, 2);
     fd0 = fd;
@@ -613,21 +613,21 @@ short func_8003CB48(unsigned char *name, short slot)
         }
     }
     for (i = 0; i < 8; i++) {
-        c = card_ord2(name[i]);
+        c = CardGameToAsciiInline2(name[i]);
         if (c < 0x20) {
             break;
         }
-        D_8006ABC4[0x24 + i * 2] = D_8006ADC4[c - 0x20][0];
-        D_8006ABC4[0x25 + i * 2] = D_8006ADC4[c - 0x20][1];
+        gReplayCardHeader[0x24 + i * 2] = kAsciiToSjis[c - 0x20][0];
+        gReplayCardHeader[0x25 + i * 2] = kAsciiToSjis[c - 0x20][1];
     }
     for (; i < 8; i++) {
-        D_8006ABC4[0x24 + i * 2] = D_8006ADC4[0][0];
-        D_8006ABC4[0x25 + i * 2] = D_8006ADC4[0][1];
+        gReplayCardHeader[0x24 + i * 2] = kAsciiToSjis[0][0];
+        gReplayCardHeader[0x25 + i * 2] = kAsciiToSjis[0][1];
     }
     sum = 0;
     err = 1;
-    k = func_8003E9E4(slot);
-    if (write(fd, D_8006ABC4, 0x100) == 0x100) {
+    k = ReplayGetIndex(slot);
+    if (write(fd, gReplayCardHeader, 0x100) == 0x100) {
         for (off = 0; off < size; off += n) {
             n = size - off;
             if (n > 0x200) {
@@ -636,7 +636,7 @@ short func_8003CB48(unsigned char *name, short slot)
             for (j = 0; j < (int)(n / 2); j++) {
                 idx = off + j * 2;
                 if (idx != 0) {
-                    buf[j] = D_800B5280[k];
+                    buf[j] = gReplayRing[k];
                     if (idx == 6) {
                         buf[j] |= 0x400;
                     }
@@ -681,15 +681,15 @@ short func_8003CB48(unsigned char *name, short slot)
  *   target although no branch is left between them, which is what a removed
  *   `if` with a dead store leaves behind. The exact wording is not known.
  * - `for (i = sum = 0; ...)`: the first test is against r, known 0. */
-extern short D_800B3190[];
+extern short gReplayLoadBuffer[];
 int lseek();
 
-static inline Unk800B5190 *card_entry(short i)
+static inline Unk800B5190 *CardGetFileEntryInline(short i)
 {
-    return &D_800B5190[i];
+    return &gCardFiles[i];
 }
 
-short func_8003CF88(short slot)
+short CardLoadReplay(short slot)
 {
     short r;
     short n;
@@ -701,29 +701,29 @@ short func_8003CF88(short slot)
     int p;
     int fd;
 
-    if (D_8007F4A8) {
+    if (gCardRequestPending) {
         do {
-            if (TestEvent(D_8007F4AC) == 1) {
-                if (!D_8007F4CC) {
+            if (TestEvent(gCardSwEventDone) == 1) {
+                if (!gCardJustFormatted) {
                     r = 0;
                     continue;
                 }
-            } else if (TestEvent(D_8007F4B0) == 1) {
+            } else if (TestEvent(gCardSwEventError) == 1) {
                 r = 1;
                 continue;
-            } else if (TestEvent(D_8007F4B4) == 1) {
+            } else if (TestEvent(gCardSwEventTimeout) == 1) {
                 r = 2;
                 continue;
-            } else if (TestEvent(D_8007F4B8) != 1) {
+            } else if (TestEvent(gCardSwEventNew) != 1) {
                 r = -1;
                 continue;
             }
-            D_8007F4CC = 0;
+            gCardJustFormatted = 0;
             r = 3;
         } while (r < 0);
     }
     do {
-        r = func_8003BCC4();
+        r = CardCheck();
     } while (r < 0);
     if (r == 1) {
         return 1;
@@ -734,7 +734,7 @@ short func_8003CF88(short slot)
     if (r != 0) {
         return -1;
     }
-    if (slot >= D_8007F4A6 || !(p = func_8003B654(card_entry(slot)->unk8, D_800B3170[slot]))) {
+    if (slot >= gCardFileCount || !(p = CardMakeFileName(CardGetFileEntryInline(slot)->unk8, gCardFileEscaped[slot]))) {
         return -1;
     }
     fd = open(p, 1);
@@ -742,8 +742,8 @@ short func_8003CF88(short slot)
     if (fd == -1) {
         return 3;
     }
-    if (lseek(fd, 0x100, 0) != -1 && read(fd, D_800B3190, 0x80) == 0x80) {
-        n = D_800B3190[1] * 2 + 2;
+    if (lseek(fd, 0x100, 0) != -1 && read(fd, gReplayLoadBuffer, 0x80) == 0x80) {
+        n = gReplayLoadBuffer[1] * 2 + 2;
         size = n;
         if (size <= 0) {
             len = 0;
@@ -751,14 +751,14 @@ short func_8003CF88(short slot)
         if (n > 0 && n <= 0x2000) {
             if (size > 0x80) {
                 len = (size - 1) & 0xFFFF80;
-                if (read(fd, &D_800B3190[0x40], len) != len) {
+                if (read(fd, &gReplayLoadBuffer[0x40], len) != len) {
                     goto close;
                 }
             }
             for (i = sum = 0; i < size / 2 - 1; i++) {
-                sum += D_800B3190[i];
+                sum += gReplayLoadBuffer[i];
             }
-            err = (D_800B3190[i] != sum) ? 4 : 0;
+            err = (gReplayLoadBuffer[i] != sum) ? 4 : 0;
         }
     }
 close:
@@ -768,7 +768,7 @@ close:
     return err ? 4 : 0;
 }
 
-short func_8003D238(void)
+short CardSaveSystem(void)
 {
     SaveData save;
     short r;
@@ -780,24 +780,24 @@ short func_8003D238(void)
     short err;
 
     do {
-        r = func_8003BCC4();
+        r = CardCheck();
     } while (r < 0);
     if (r != 0) {
         return -1;
     }
     for (i = 0; i < 0x40; i++) {
-        save.stage[i].unk0[0] = D_800696D8[i].unk14[0];
-        save.stage[i].unk0[1] = D_800696D8[i].unk14[1];
-        save.stage[i].unk0[2] = D_800696D8[i].unk14[2];
-        save.stage[i].unk0[3] = D_800696D8[i].unk14[3];
-        save.stage[i].unk4 = D_800696D8[i].unk18;
-        save.stage[i].unk8 = D_800696D8[i].unk1C;
+        save.stage[i].unk0[0] = gStageDefs[i].unk14[0];
+        save.stage[i].unk0[1] = gStageDefs[i].unk14[1];
+        save.stage[i].unk0[2] = gStageDefs[i].unk14[2];
+        save.stage[i].unk0[3] = gStageDefs[i].unk14[3];
+        save.stage[i].unk4 = gStageDefs[i].unk18;
+        save.stage[i].unk8 = gStageDefs[i].unk1C;
         save.stage[i].unkC = 0;
         save.stage[i].unkE = 0;
         save.stage[i].unk10 = 0;
     }
     for (i = 0; i < 5; i++) {
-        save.rec[i] = D_800B3130[i];
+        save.rec[i] = gRanking[i];
     }
     for (i = 0; i < 4; i++) {
         save.unk53C[i] = 0;
@@ -808,22 +808,22 @@ short func_8003D238(void)
         sum += w[i];
     }
     save.sum = sum;
-    D_8006ACC4[3] = 1;
-    fd = open(D_8001087C, 2);
+    gSystemCardHeader[3] = 1;
+    fd = open(kCardFilePrefix, 2);
     fd0 = fd;
     if (fd == -1) {
-        fd = open(D_8001087C, 0x10200);
+        fd = open(kCardFilePrefix, 0x10200);
         if (fd == fd0) {
             return 1;
         }
         close(fd);
-        fd = open(D_8001087C, 2);
+        fd = open(kCardFilePrefix, 2);
         if (fd == fd0) {
             return -1;
         }
     }
     err = 1;
-    if (write(fd, D_8006ACC4, 0x100) == 0x100) {
+    if (write(fd, gSystemCardHeader, 0x100) == 0x100) {
         if (write(fd, &save, 0x580) != 0x580) {
             err = 1;
         } else {
@@ -839,7 +839,7 @@ short func_8003D238(void)
     return 0;
 }
 
-short func_8003D4D8(void)
+short CardLoadSystem(void)
 {
     SaveData save;
     unsigned char hdr[0x100];
@@ -851,7 +851,7 @@ short func_8003D4D8(void)
     int *w;
 
     do {
-        r = func_8003BCC4();
+        r = CardCheck();
     } while (r < 0);
     if (r == 1) {
         return 1;
@@ -862,7 +862,7 @@ short func_8003D4D8(void)
     if (r != 0) {
         return -1;
     }
-    fd = open(D_8001087C, 1);
+    fd = open(kCardFilePrefix, 1);
     if (fd == -1) {
         return 3;
     }
@@ -889,55 +889,55 @@ short func_8003D4D8(void)
         return 4;
     }
     for (i = 0; i < 0x40; i++) {
-        D_800696D8[i].unk14[0] = save.stage[i].unk0[0];
-        D_800696D8[i].unk14[1] = save.stage[i].unk0[1];
-        D_800696D8[i].unk14[2] = save.stage[i].unk0[2];
-        D_800696D8[i].unk14[3] = save.stage[i].unk0[3];
-        D_800696D8[i].unk18 = save.stage[i].unk4;
-        D_800696D8[i].unk1C = save.stage[i].unk8;
+        gStageDefs[i].unk14[0] = save.stage[i].unk0[0];
+        gStageDefs[i].unk14[1] = save.stage[i].unk0[1];
+        gStageDefs[i].unk14[2] = save.stage[i].unk0[2];
+        gStageDefs[i].unk14[3] = save.stage[i].unk0[3];
+        gStageDefs[i].unk18 = save.stage[i].unk4;
+        gStageDefs[i].unk1C = save.stage[i].unk8;
     }
     for (i = 0; i < 5; i++) {
-        D_800B3130[i] = save.rec[i];
+        gRanking[i] = save.rec[i];
     }
     return 0;
 }
 
-short func_8003D720(void)
+short CardGetFileCount(void)
 {
-    return D_8007F4A6;
+    return gCardFileCount;
 }
 
-Unk800B5190 *func_8003D72C(short i)
+Unk800B5190 *CardGetFileEntry(short i)
 {
-    if (i < 0 || i >= D_8007F4A6) {
+    if (i < 0 || i >= gCardFileCount) {
         return 0;
     }
-    return &D_800B5190[i];
+    return &gCardFiles[i];
 }
 
-short func_8003D768(void)
+short CardRefresh(void)
 {
-    D_8007F4A8 = 0;
+    gCardRequestPending = 0;
     do {
-        D_8007F4A2 = func_8003C124();
-    } while (D_8007F4A2 < 0);
-    return D_8007F4A2;
+        gCardState = CardCheckAndRead();
+    } while (gCardState < 0);
+    return gCardState;
 }
 
-short func_8003D7A0(void)
+short CardGetFreeBlocks(void)
 {
-    if (!D_8007F4A2) {
-        return 15 - D_8007F4A4;
+    if (!gCardState) {
+        return 15 - gCardUsedBlocks;
     }
     return -1;
 }
 
-int func_8003D7D0(short i)
+int CardDeleteReplay(short i)
 {
     int r;
 
-    if (i < D_8007F4A6) {
-        r = func_8003B654(D_800B5190[i].unk8, D_800B3170[i]);
+    if (i < gCardFileCount) {
+        r = CardMakeFileName(gCardFiles[i].unk8, gCardFileEscaped[i]);
         if (r) {
             return erase(r) != 1;
         }
@@ -945,134 +945,134 @@ int func_8003D7D0(short i)
     return 1;
 }
 
-short func_8003D844(void)
+short CardTestSwEvent(void)
 {
-    if (TestEvent(D_8007F4AC) == 1) {
-        if (!D_8007F4CC) {
+    if (TestEvent(gCardSwEventDone) == 1) {
+        if (!gCardJustFormatted) {
             return 0;
         }
-    } else if (TestEvent(D_8007F4B0) == 1) {
+    } else if (TestEvent(gCardSwEventError) == 1) {
         return 1;
-    } else if (TestEvent(D_8007F4B4) == 1) {
+    } else if (TestEvent(gCardSwEventTimeout) == 1) {
         return 2;
-    } else if (TestEvent(D_8007F4B8) != 1) {
+    } else if (TestEvent(gCardSwEventNew) != 1) {
         return -1;
     }
-    D_8007F4CC = 0;
+    gCardJustFormatted = 0;
     return 3;
 }
 
-short func_8003D8D0(void)
+short CardWaitSwEvent(void)
 {
     short r;
 
     do {
-        if (TestEvent(D_8007F4AC) == 1) {
-            if (!D_8007F4CC) {
+        if (TestEvent(gCardSwEventDone) == 1) {
+            if (!gCardJustFormatted) {
                 r = 0;
                 continue;
             }
-        } else if (TestEvent(D_8007F4B0) == 1) {
+        } else if (TestEvent(gCardSwEventError) == 1) {
             r = 1;
             continue;
-        } else if (TestEvent(D_8007F4B4) == 1) {
+        } else if (TestEvent(gCardSwEventTimeout) == 1) {
             r = 2;
             continue;
-        } else if (TestEvent(D_8007F4B8) != 1) {
+        } else if (TestEvent(gCardSwEventNew) != 1) {
             r = -1;
             continue;
         }
-        D_8007F4CC = 0;
+        gCardJustFormatted = 0;
         r = 3;
     } while (r < 0);
     return r;
 }
 
-void func_8003D970(void)
+void CardClearSwEvents(void)
 {
-    TestEvent(D_8007F4AC);
-    TestEvent(D_8007F4B0);
-    TestEvent(D_8007F4B4);
-    TestEvent(D_8007F4B8);
+    TestEvent(gCardSwEventDone);
+    TestEvent(gCardSwEventError);
+    TestEvent(gCardSwEventTimeout);
+    TestEvent(gCardSwEventNew);
 }
 
-int func_8003D9B8(void)
+int CardWaitHwEvent(void)
 {
     for (;;) {
-        if (TestEvent(D_8007F4BC) == 1) {
+        if (TestEvent(gCardHwEventDone) == 1) {
             return 0;
         }
-        if (TestEvent(D_8007F4C0) == 1) {
+        if (TestEvent(gCardHwEventError) == 1) {
             return 1;
         }
-        if (TestEvent(D_8007F4C4) == 1) {
+        if (TestEvent(gCardHwEventTimeout) == 1) {
             return 2;
         }
-        if (TestEvent(D_8007F4C8) == 1) {
+        if (TestEvent(gCardHwEventNew) == 1) {
             return 3;
         }
     }
 }
 
-void func_8003DA28(void)
+void CardClearHwEvents(void)
 {
-    TestEvent(D_8007F4BC);
-    TestEvent(D_8007F4C0);
-    TestEvent(D_8007F4C4);
-    TestEvent(D_8007F4C8);
+    TestEvent(gCardHwEventDone);
+    TestEvent(gCardHwEventError);
+    TestEvent(gCardHwEventTimeout);
+    TestEvent(gCardHwEventNew);
 }
 
-unsigned char func_8003DA70(unsigned char c)
+unsigned char CardGameToAscii(unsigned char c)
 {
     short i;
 
     for (i = 0; i < 0x5F; i++) {
-        if (D_8006AE84[i] == c) {
+        if (kAsciiToGameChar[i] == c) {
             return i + 0x20;
         }
     }
     return 0;
 }
 
-unsigned char func_8003DAC8(unsigned char c)
+unsigned char CardAsciiToGame(unsigned char c)
 {
     if ((unsigned char)(c - 0x20) >= 0x5F) {
         return 0;
     }
-    return D_8006AE84[c - 0x20];
+    return kAsciiToGameChar[c - 0x20];
 }
 
-void func_8003DB00(void)
+void CardWaitPending(void)
 {
     short r;
 
-    if (D_8007F4A8) {
+    if (gCardRequestPending) {
         do {
-            if (TestEvent(D_8007F4AC) == 1) {
-                if (!D_8007F4CC) {
+            if (TestEvent(gCardSwEventDone) == 1) {
+                if (!gCardJustFormatted) {
                     r = 0;
                     continue;
                 }
-            } else if (TestEvent(D_8007F4B0) == 1) {
+            } else if (TestEvent(gCardSwEventError) == 1) {
                 r = 1;
                 continue;
-            } else if (TestEvent(D_8007F4B4) == 1) {
+            } else if (TestEvent(gCardSwEventTimeout) == 1) {
                 r = 2;
                 continue;
-            } else if (TestEvent(D_8007F4B8) != 1) {
+            } else if (TestEvent(gCardSwEventNew) != 1) {
                 r = -1;
                 continue;
             }
-            D_8007F4CC = 0;
+            gCardJustFormatted = 0;
             r = 3;
         } while (r < 0);
     }
 }
 
-extern u16 D_800B5280[]; /* 0x1000-entry ring buffer */
-extern short D_8007F368;
-extern u16 D_8007F330;
-u16 D_8007F4D8;
+extern u16 gReplayRing[]; /* 0x1000-entry ring buffer */
+extern short gStageIndex;
+extern u16 gStageRunFlags;
+u16 gReplayFirst;
 
 /* ring-buffer element with index wrapped into 0..0xFFF; a statement
  * expression gives each use its own short temp (an inline function or a
@@ -1086,16 +1086,16 @@ u16 D_8007F4D8;
             t += 0x1000;                            \
         }                                           \
     }                                               \
-    &D_800B5280[t];                                 \
+    &gReplayRing[t];                                 \
 }))
 
-short func_8003DBA4(void)
+short ReplayAddRecord(void)
 {
-    u16 idx = D_8007F4D8;
+    u16 idx = gReplayFirst;
     u16 old;
 
     for (;;) {
-        if (D_800B5280[idx] == 0xFFFF) {
+        if (gReplayRing[idx] == 0xFFFF) {
             if (RB(idx + 3) & 0x8000) {
                 return idx;
             }
@@ -1106,8 +1106,8 @@ short func_8003DBA4(void)
             RB(old) = idx;
             RB(idx) = 0xFFFF;
             RB(idx + 1) = 6;
-            RB(idx + 2) = D_8007F368;
-            RB(idx + 3) = D_8007F330 & 1;
+            RB(idx + 2) = gStageIndex;
+            RB(idx + 3) = gStageRunFlags & 1;
             return idx;
         }
         idx = RB(idx);

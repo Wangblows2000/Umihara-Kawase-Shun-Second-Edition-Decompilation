@@ -1,39 +1,39 @@
 #include "lib.h"
 
-extern void (*D_800BCB10[])();
+extern void (*DS_cbsync[])();
 
 /* DsSyncCallback */
-void *func_80067104(void (*func)())
+void *DsSyncCallback(void (*func)())
 {
-    void (*old)() = D_800BCB10[0];
-    D_800BCB10[0] = func;
+    void (*old)() = DS_cbsync[0];
+    DS_cbsync[0] = func;
     return old;
 }
 
-extern void (*D_800BCB14[])();
+extern void (*DS_cbready[])();
 
 /* DsReadyCallback */
-void *func_80067118(void (*func)())
+void *DsReadyCallback(void (*func)())
 {
-    void (*old)() = D_800BCB14[0];
-    D_800BCB14[0] = func;
+    void (*old)() = DS_cbready[0];
+    DS_cbready[0] = func;
     return old;
 }
 
-extern void (*D_800BCB18[])();
+extern void (*DS_cbstart[])();
 
 /* DsStartReadySystemCallback */
-void *func_8006712C(void (*func)())
+void *DsStartCallback(void (*func)())
 {
-    void (*old)() = D_800BCB18[0];
-    D_800BCB18[0] = func;
+    void (*old)() = DS_cbstart[0];
+    DS_cbstart[0] = func;
     return old;
 }
 
 void *DMACallback(int dma, void (*func)());
 
 /* DsDataCallback */
-void func_80067140(void (*func)())
+void DsDataCallback(void (*func)())
 {
     DMACallback(3, func);
 }

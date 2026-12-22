@@ -11,8 +11,8 @@ typedef struct {
     u_char track;
 } CdlLOC;
 
-extern CdlCB D_8007D128; /* CdRead callback */
-extern int D_8007D12C;   /* CdRead mode flags */
+extern CdlCB CD_cbread; /* CdRead callback */
+extern int CD_read_mode;   /* CdRead mode flags */
 
 /* cdread.c static state */
 typedef struct {
@@ -31,7 +31,7 @@ typedef struct {
     void *old_data;   /* 0x30 */
     u_char *result;   /* 0x34 */
 } CD_READ;
-extern volatile CD_READ D_8007D4F8;
+extern volatile CD_READ CD_read;
 
 extern CdlCB CdSyncCallback(CdlCB func);              /* CdSyncCallback */
 extern CdlCB CdReadyCallback(CdlCB func);              /* CdReadyCallback */
@@ -47,163 +47,163 @@ extern int VSync(int mode);                  /* VSync */
 extern void puts(char *s);                   /* puts */
 extern int CdReady(int mode, u_char *result);  /* CdSync */
 extern int CdControlB(u_char com, u_char *param, u_char *result); /* CdControlB */
-extern char D_800113E4[];
-extern char D_800113FC[];
-void func_80058708(u_char intr, u_char *result);
-void func_8005897C(void);
-int func_80058A4C(int retry);
+extern char str_CdRead_shell_open[];
+extern char str_CdRead_retry[];
+void cb_read(u_char intr, u_char *result);
+void cb_data(void);
+int cd_read_retry(int retry);
 
 /* cb_read: sync callback of CdRead */
-inline void func_800586D4(void)
+inline void cb_pause(void)
 {
-    CdSyncCallback(D_8007D4F8.old_sync);
-    D_8007D4F8.done = 0;
+    CdSyncCallback(CD_read.old_sync);
+    CD_read.done = 0;
 }
 
 
 extern int CdGetSector(void *madr, int size);  /* CdGetSector */
 extern int CdGetSector2(void *madr, int size);  /* CdGetSector2 */
 extern int CdDataSync(int mode);              /* CdDataSync */
-extern char D_800113CC[];
+extern char str_CdRead_sector_error[];
 
 /* cb_read: ready callback of CdRead */
-void func_80058708(u_char intr, u_char *result)
+void cb_read(u_char intr, u_char *result)
 {
     u_long header[3];
 
-    D_8007D4F8.result = result;
+    CD_read.result = result;
     if (intr == 1) {
-        if (D_8007D4F8.rcnt > 0) {
-            if (D_8007D4F8.size == 0x200) {
-                if (D_8007D12C & 1) {
+        if (CD_read.rcnt > 0) {
+            if (CD_read.size == 0x200) {
+                if (CD_read_mode & 1) {
                     CdDataCallback(0);
                     CdGetSector2(header, 3);
                     CdDataSync(0);
-                    CdDataCallback(func_8005897C);
+                    CdDataCallback(cb_data);
                 } else {
                     CdGetSector(header, 3);
                 }
-                if (CdPosToInt((CdlLOC *)header) != D_8007D4F8.pos) {
-                    puts(D_800113CC);
-                    D_8007D4F8.rcnt = -1;
+                if (CdPosToInt((CdlLOC *)header) != CD_read.pos) {
+                    puts(str_CdRead_sector_error);
+                    CD_read.rcnt = -1;
                 }
             }
-            if (D_8007D12C & 1) {
-                CdGetSector2(D_8007D4F8.buf, D_8007D4F8.size);
+            if (CD_read_mode & 1) {
+                CdGetSector2(CD_read.buf, CD_read.size);
             } else {
-                CdGetSector(D_8007D4F8.buf, D_8007D4F8.size);
-                D_8007D4F8.buf += D_8007D4F8.size;
-                D_8007D4F8.rcnt -= 1;
-                D_8007D4F8.pos += 1;
+                CdGetSector(CD_read.buf, CD_read.size);
+                CD_read.buf += CD_read.size;
+                CD_read.rcnt -= 1;
+                CD_read.pos += 1;
             }
         }
     } else {
-        D_8007D4F8.rcnt = -1;
+        CD_read.rcnt = -1;
     }
-    D_8007D4F8.ctime = VSync(-1);
-    if (D_8007D4F8.rcnt < 0) {
-        func_80058A4C(1);
+    CD_read.ctime = VSync(-1);
+    if (CD_read.rcnt < 0) {
+        cd_read_retry(1);
     }
-    if (VSync(-1) > D_8007D4F8.stime + 1200) {
-        D_8007D4F8.rcnt = -1;
+    if (VSync(-1) > CD_read.stime + 1200) {
+        CD_read.rcnt = -1;
     }
-    if (D_8007D4F8.rcnt == 0 || VSync(-1) > D_8007D4F8.stime + 1200) {
-        CdReadyCallback(D_8007D4F8.old_ready);
-        if (D_8007D12C & 1) {
-            CdDataCallback(D_8007D4F8.old_data);
+    if (CD_read.rcnt == 0 || VSync(-1) > CD_read.stime + 1200) {
+        CdReadyCallback(CD_read.old_ready);
+        if (CD_read_mode & 1) {
+            CdDataCallback(CD_read.old_data);
         }
-        CdSyncCallback((CdlCB)func_800586D4);
+        CdSyncCallback((CdlCB)cb_pause);
         CdControlF(9, 0);
-        D_8007D4F8.done = 1;
-        if (D_8007D128) {
-            D_8007D128(D_8007D4F8.rcnt == 0 ? 2 : 5, result);
+        CD_read.done = 1;
+        if (CD_cbread) {
+            CD_cbread(CD_read.rcnt == 0 ? 2 : 5, result);
         }
     }
 }
 
 /* cb_data: data-ready callback of CdRead */
-void func_8005897C(void)
+void cb_data(void)
 {
-    D_8007D4F8.buf += D_8007D4F8.size;
-    D_8007D4F8.rcnt -= 1;
-    D_8007D4F8.pos += 1;
-    if (D_8007D4F8.rcnt == 0) {
-        CdReadyCallback(D_8007D4F8.old_ready);
-        if (D_8007D12C & 1) {
-            CdDataCallback(D_8007D4F8.old_data);
+    CD_read.buf += CD_read.size;
+    CD_read.rcnt -= 1;
+    CD_read.pos += 1;
+    if (CD_read.rcnt == 0) {
+        CdReadyCallback(CD_read.old_ready);
+        if (CD_read_mode & 1) {
+            CdDataCallback(CD_read.old_data);
         }
-        CdSyncCallback((CdlCB)func_800586D4);
+        CdSyncCallback((CdlCB)cb_pause);
         CdControlF(9, 0);
-        D_8007D4F8.done = 1;
-        if (D_8007D128) {
-            D_8007D128(2, D_8007D4F8.result);
+        CD_read.done = 1;
+        if (CD_cbread) {
+            CD_cbread(2, CD_read.result);
         }
     }
 }
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_800586D4", D_800113CC);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_800586D4", str_CdRead_sector_error);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_800586D4", D_800113E4);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_800586D4", str_CdRead_shell_open);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_800586D4", D_800113FC);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_800586D4", str_CdRead_retry);
 
-int func_80058A4C(int retry)
+int cd_read_retry(int retry)
 {
     u_char param[4];
     u_char mode;
 
     CdSyncCallback(0);
     CdReadyCallback(0);
-    if (D_8007D12C & 1) {
+    if (CD_read_mode & 1) {
         CdDataCallback(0);
     }
     if (CdStatus() & 0x10) {
         if ((VSync(-1) & 0x3F) == 0) {
-            puts(D_800113E4);
+            puts(str_CdRead_shell_open);
         }
         CdControlF(1, 0);
-        D_8007D4F8.stime = VSync(-1);
-        D_8007D4F8.rcnt = -1;
-        return D_8007D4F8.rcnt;
+        CD_read.stime = VSync(-1);
+        CD_read.rcnt = -1;
+        return CD_read.rcnt;
     }
     if (retry) {
-        puts(D_800113FC);
+        puts(str_CdRead_retry);
         CdControl(9, 0, 0);
         if (CdControl(2, (u_char *)CdLastPos(), 0) == 0) {
-            return D_8007D4F8.rcnt = -1;
+            return CD_read.rcnt = -1;
         }
     }
     CdFlush();
-    mode = D_8007D4F8.mode;
+    mode = CD_read.mode;
     param[0] = mode;
     if (mode != CdMode() || retry) {
         if (CdControl(0xE, param, 0) == 0) {
-            return D_8007D4F8.rcnt = -1;
+            return CD_read.rcnt = -1;
         }
     }
-    D_8007D4F8.pos = CdPosToInt(CdLastPos());
-    CdReadyCallback((CdlCB)func_80058708);
-    if (D_8007D12C & 1) {
-        CdDataCallback(func_8005897C);
+    CD_read.pos = CdPosToInt(CdLastPos());
+    CdReadyCallback((CdlCB)cb_read);
+    if (CD_read_mode & 1) {
+        CdDataCallback(cb_data);
     }
-    D_8007D4F8.buf = D_8007D4F8.addr;
+    CD_read.buf = CD_read.addr;
     CdControlF(6, 0);
-    D_8007D4F8.rcnt = D_8007D4F8.nsec;
-    D_8007D4F8.ctime = VSync(-1);
-    return D_8007D4F8.rcnt;
+    CD_read.rcnt = CD_read.nsec;
+    CD_read.ctime = VSync(-1);
+    return CD_read.rcnt;
 }
 
 static inline int cd_read_wait(void)
 {
     int t;
 
-    if (!D_8007D4F8.done) {
+    if (!CD_read.done) {
         return 1;
     }
     t = VSync(-1);
-    while (D_8007D4F8.done) {
+    while (CD_read.done) {
         if ((u_int)(VSync(-1) - t) > 120) {
-            func_800586D4();
+            cb_pause();
             return -1;
         }
     }
@@ -211,20 +211,20 @@ static inline int cd_read_wait(void)
 }
 
 /* CdReadBreak?; only diff is the toolchain gap: ASPSX leaves the volatile done store after the jal noreorder block out of the j slot, GNU as -O2 fills it (as in CdRead) */
-void func_80058C34(void)
+void CdReadBreak(void)
 {
-    if (D_8007D12C & 1) {
+    if (CD_read_mode & 1) {
         CdDataSync(0);
     }
-    D_8007D4F8.rcnt = 0;
+    CD_read.rcnt = 0;
     if (cd_read_wait()) {
-        CdReadyCallback(D_8007D4F8.old_ready);
-        if (D_8007D12C & 1) {
-            CdDataCallback(D_8007D4F8.old_data);
+        CdReadyCallback(CD_read.old_ready);
+        if (CD_read_mode & 1) {
+            CdDataCallback(CD_read.old_data);
         }
-        CdSyncCallback((CdlCB)func_800586D4);
+        CdSyncCallback((CdlCB)cb_pause);
         CdControlF(9, 0);
-        D_8007D4F8.done = 1;
+        CD_read.done = 1;
         cd_read_wait();
     }
 }
@@ -234,40 +234,40 @@ int CdRead(int sectors, u_long *buf, int mode)
 {
     int t;
 
-    if (D_8007D4F8.done) {
+    if (CD_read.done) {
         t = VSync(-1);
-        while (D_8007D4F8.done) {
+        while (CD_read.done) {
             if ((u_int)(VSync(-1) - t) > 120) {
-                func_800586D4();
+                cb_pause();
                 break;
             }
         }
     }
-    D_8007D4F8.mode = mode;
-    switch (D_8007D4F8.mode & 0x30) {
+    CD_read.mode = mode;
+    switch (CD_read.mode & 0x30) {
     case 0:
-        D_8007D4F8.size = 0x200;
+        CD_read.size = 0x200;
         break;
     case 0x20:
-        D_8007D4F8.size = 0x249;
+        CD_read.size = 0x249;
         break;
     default:
-        D_8007D4F8.size = 0x246;
+        CD_read.size = 0x246;
         break;
     }
-    D_8007D4F8.mode |= 0x20;
-    D_8007D4F8.addr = buf;
-    D_8007D4F8.nsec = sectors;
-    D_8007D4F8.old_sync = CdSyncCallback(0);
-    D_8007D4F8.old_ready = CdReadyCallback(0);
-    if (D_8007D12C & 1) {
-        D_8007D4F8.old_data = CdDataCallback(0);
+    CD_read.mode |= 0x20;
+    CD_read.addr = buf;
+    CD_read.nsec = sectors;
+    CD_read.old_sync = CdSyncCallback(0);
+    CD_read.old_ready = CdReadyCallback(0);
+    if (CD_read_mode & 1) {
+        CD_read.old_data = CdDataCallback(0);
     }
-    D_8007D4F8.stime = VSync(-1);
+    CD_read.stime = VSync(-1);
     if (CdStatus() & 0xE0) {
         CdControlB(9, 0, 0);
     }
-    return func_80058A4C(0) > 0;
+    return cd_read_retry(0) > 0;
 }
 
 int CdReadSync(int mode, u_char *result)
@@ -275,17 +275,17 @@ int CdReadSync(int mode, u_char *result)
     int ret;
 
     while (1) {
-        if (VSync(-1) > D_8007D4F8.stime + 1200) {
+        if (VSync(-1) > CD_read.stime + 1200) {
             ret = -1;
-        } else if (D_8007D4F8.rcnt < 0 || VSync(-1) > D_8007D4F8.ctime + 60) {
-            func_80058A4C(1);
-            ret = D_8007D4F8.nsec;
+        } else if (CD_read.rcnt < 0 || VSync(-1) > CD_read.ctime + 60) {
+            cd_read_retry(1);
+            ret = CD_read.nsec;
         } else {
-            ret = D_8007D4F8.rcnt;
+            ret = CD_read.rcnt;
         }
-        if (mode || !((D_8007D4F8.done && ret == 0) || ret > 0)) {
+        if (mode || !((CD_read.done && ret == 0) || ret > 0)) {
             CdReady(1, result);
-            if (D_8007D4F8.done && ret == 0)
+            if (CD_read.done && ret == 0)
                 ret = 1;
             return ret;
         }
@@ -295,15 +295,15 @@ int CdReadSync(int mode, u_char *result)
 /* CdReadCallback */
 CdlCB CdReadCallback(CdlCB func)
 {
-    CdlCB old = D_8007D128;
-    D_8007D128 = func;
+    CdlCB old = CD_cbread;
+    CD_cbread = func;
     return old;
 }
 
 /* CdReadMode? */
-int func_80059088(int mode)
+int CdReadMode(int mode)
 {
-    int old = D_8007D12C;
-    D_8007D12C = mode;
+    int old = CD_read_mode;
+    CD_read_mode = mode;
     return old;
 }

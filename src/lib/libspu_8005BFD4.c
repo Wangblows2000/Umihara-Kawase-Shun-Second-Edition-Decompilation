@@ -9,65 +9,65 @@ void _spu_gcSPU(void)
     u_long addr, size;
 
     i = 0;
-    while (i <= D_8007E87C) {
-        if (D_8007E880[i].addr & 0x80000000) {
+    while (i <= _spu_AllocLastNum) {
+        if (_spu_memList[i].addr & 0x80000000) {
             j = i + 1;
             while (1) {
-                if (D_8007E880[j].addr != 0x2FFFFFFF) {
+                if (_spu_memList[j].addr != 0x2FFFFFFF) {
                     break;
                 }
                 j++;
             }
-            if ((D_8007E880[j].addr & 0x80000000)
-                && (D_8007E880[j].addr & 0x0FFFFFFF) == (D_8007E880[i].addr & 0x0FFFFFFF) + D_8007E880[i].size) {
-                D_8007E880[j].addr = 0x2FFFFFFF;
-                D_8007E880[i].size += D_8007E880[j].size;
+            if ((_spu_memList[j].addr & 0x80000000)
+                && (_spu_memList[j].addr & 0x0FFFFFFF) == (_spu_memList[i].addr & 0x0FFFFFFF) + _spu_memList[i].size) {
+                _spu_memList[j].addr = 0x2FFFFFFF;
+                _spu_memList[i].size += _spu_memList[j].size;
                 continue;
             }
         }
         i++;
     }
-    for (i = 0; i <= D_8007E87C; i++) {
-        if (D_8007E880[i].size == 0) {
-            D_8007E880[i].addr = 0x2FFFFFFF;
+    for (i = 0; i <= _spu_AllocLastNum; i++) {
+        if (_spu_memList[i].size == 0) {
+            _spu_memList[i].addr = 0x2FFFFFFF;
         }
     }
-    for (i = 0; i <= D_8007E87C; i++) {
-        if (D_8007E880[i].addr & 0x40000000) {
+    for (i = 0; i <= _spu_AllocLastNum; i++) {
+        if (_spu_memList[i].addr & 0x40000000) {
             break;
         }
-        for (j = i + 1; j <= D_8007E87C; j++) {
-            if (D_8007E880[j].addr & 0x40000000) {
+        for (j = i + 1; j <= _spu_AllocLastNum; j++) {
+            if (_spu_memList[j].addr & 0x40000000) {
                 break;
             }
-            if ((D_8007E880[j].addr & 0x0FFFFFFF) < (D_8007E880[i].addr & 0x0FFFFFFF)) {
-                addr = D_8007E880[i].addr;
-                size = D_8007E880[i].size;
-                D_8007E880[i].addr = D_8007E880[j].addr;
-                D_8007E880[i].size = D_8007E880[j].size;
-                D_8007E880[j].addr = addr;
-                D_8007E880[j].size = size;
+            if ((_spu_memList[j].addr & 0x0FFFFFFF) < (_spu_memList[i].addr & 0x0FFFFFFF)) {
+                addr = _spu_memList[i].addr;
+                size = _spu_memList[i].size;
+                _spu_memList[i].addr = _spu_memList[j].addr;
+                _spu_memList[i].size = _spu_memList[j].size;
+                _spu_memList[j].addr = addr;
+                _spu_memList[j].size = size;
             }
         }
     }
-    for (i = 0; i <= D_8007E87C; i++) {
-        if (D_8007E880[i].addr & 0x40000000) {
+    for (i = 0; i <= _spu_AllocLastNum; i++) {
+        if (_spu_memList[i].addr & 0x40000000) {
             break;
         }
-        if (D_8007E880[i].addr == 0x2FFFFFFF) {
-            D_8007E880[i].addr = D_8007E880[D_8007E87C].addr;
-            D_8007E880[i].size = D_8007E880[D_8007E87C].size;
-            D_8007E87C = i;
+        if (_spu_memList[i].addr == 0x2FFFFFFF) {
+            _spu_memList[i].addr = _spu_memList[_spu_AllocLastNum].addr;
+            _spu_memList[i].size = _spu_memList[_spu_AllocLastNum].size;
+            _spu_AllocLastNum = i;
             break;
         }
     }
-    for (i = D_8007E87C - 1; i >= 0; i--) {
-        if (!(D_8007E880[i].addr & 0x80000000)) {
+    for (i = _spu_AllocLastNum - 1; i >= 0; i--) {
+        if (!(_spu_memList[i].addr & 0x80000000)) {
             break;
         }
-        D_8007E880[i].addr = (D_8007E880[i].addr & 0x0FFFFFFF) | 0x40000000;
-        D_8007E880[i].size += D_8007E880[D_8007E87C].size;
-        D_8007E87C = i;
+        _spu_memList[i].addr = (_spu_memList[i].addr & 0x0FFFFFFF) | 0x40000000;
+        _spu_memList[i].size += _spu_memList[_spu_AllocLastNum].size;
+        _spu_AllocLastNum = i;
     }
 }
 
@@ -76,16 +76,16 @@ void SpuFree(u_long addr)
 {
     long i = 0;
 
-    if (D_8007E878 > 0) {
+    if (_spu_AllocBlockNum > 0) {
         do {
-            if (D_8007E880[i].addr & 0x40000000)
+            if (_spu_memList[i].addr & 0x40000000)
                 goto end;
-            if (D_8007E880[i].addr == addr) {
-                D_8007E880[i].addr = addr | 0x80000000;
+            if (_spu_memList[i].addr == addr) {
+                _spu_memList[i].addr = addr | 0x80000000;
                 goto end;
             }
             i++;
-        } while (i < D_8007E878);
+        } while (i < _spu_AllocBlockNum);
     }
 end:
     _spu_gcSPU();

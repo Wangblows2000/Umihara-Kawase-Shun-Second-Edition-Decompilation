@@ -1,30 +1,30 @@
 #include "snd_int.h"
 
 /* _SsVmInit */
-extern short D_800BC8D8;      /* _svm_rr_add */
-extern char D_800BCA08[];     /* SPU malloc table */
-extern short D_800BC670[];    /* _svm_sreg_buf */
-extern u_char D_800BC650[];   /* _svm_sreg_dirty */
-extern u_short D_800BC9B8;
-extern u_char D_800BC960[];   /* _svm_vab_used */
-extern char D_800BC934;       /* spuVmMaxVoice */
-extern SpuReverbAttr D_800BC840; /* _svm_rattr */
-extern short D_800BC100;
-extern short D_800BC102;
-extern short D_800BC838;
-extern short D_800BC104;
-extern short D_800BC106;
-extern short D_800BC108;
-extern short D_800BC10A;
-extern char D_800BC970;
-extern short D_800BC920;
-extern long D_800BC938;
-extern short D_800BC922;
+extern short _svm_damper;      /* _svm_rr_add */
+extern char _svm_malloc_table[];     /* SPU malloc table */
+extern short _svm_sreg_buf[];    /* _svm_sreg_buf */
+extern u_char _svm_sreg_dirty[];   /* _svm_sreg_dirty */
+extern u_short _svm_vab_count;
+extern u_char _svm_vab_used[];   /* _svm_vab_used */
+extern char spuVmMaxVoice;       /* spuVmMaxVoice */
+extern SpuReverbAttr _svm_rattr; /* _svm_rattr */
+extern short _svm_okon1;
+extern short _svm_okon2;
+extern short _svm_okof1;
+extern short _svm_orev1;
+extern short _svm_orev2;
+extern short _svm_onos1;
+extern short _svm_onos2;
+extern char _svm_auto_kof_mode;
+extern short _svm_stereo_mono;
+extern long _svm_vab_not_send_size;
+extern short kMaxPrograms;
 void _spu_setInTransfer(long flag);             /* _spu_setInTransfer */
-long func_80063CB4(long num, char *top);   /* SpuInitMalloc */
+long SpuInitMalloc(long num, char *top);   /* SpuInitMalloc */
 void SpuSetVoiceAttr(SpuVoiceAttr *attr);    /* SpuSetVoiceAttr */
-void func_80065124(long flag);
-void func_800630C4(void);                  /* _SsVmFlush */
+void _SsVmKeyOffNow(long flag);
+void _SsVmFlush(void);                  /* _SsVmFlush */
 
 void _SsVmInit(char voice_count)
 {
@@ -33,23 +33,23 @@ void _SsVmInit(char voice_count)
     SpuVoiceAttr attr;
 
     _spu_setInTransfer(0);
-    D_800BC8D8 = 0;
-    func_80063CB4(32, D_800BCA08);
+    _svm_damper = 0;
+    SpuInitMalloc(32, _svm_malloc_table);
     for (i = 0; i < 0xC0; i++) {
-        D_800BC670[i] = 0;
+        _svm_sreg_buf[i] = 0;
     }
     for (i = 0; i < 24; i++) {
-        D_800BC650[i] = 0;
+        _svm_sreg_dirty[i] = 0;
     }
-    D_800BC9B8 = 0;
+    _svm_vab_count = 0;
     for (i = 0; i < 16; i++) {
-        D_800BC960[i] = 0;
+        _svm_vab_used[i] = 0;
     }
     n = voice_count;
     if (n < 0 || n >= 24) {
-        D_800BC934 = 24;
+        spuVmMaxVoice = 24;
     } else {
-        D_800BC934 = n;
+        spuVmMaxVoice = n;
     }
     attr.mask = 0x60093;
     attr.pitch = 0x1000;
@@ -58,62 +58,62 @@ void _SsVmInit(char voice_count)
     attr.volume.right = 0;
     attr.adsr1 = 0x80FF;
     attr.adsr2 = 0x4000;
-    for (i = 0; i < D_800BC934; i++) {
-        D_800BC110[i].unk2 = 24;
-        D_800BC110[i].unk0 = 0xFF;
-        D_800BC110[i].unk1D = 0;
-        D_800BC110[i].unk4 = 0;
-        D_800BC110[i].unk6 = 0;
-        D_800BC110[i].seq_sep_no = -1;
-        D_800BC110[i].prog = 0;
-        D_800BC110[i].pg = 0;
-        D_800BC110[i].tone = 0xFF;
-        D_800BC110[i].vol = 0;
-        D_800BC110[i].channel = 0;
-        D_800BC110[i].pan = 64;
-        D_800BC110[i].unk36 = 0;
-        D_800BC110[i].unk1E = 0;
-        D_800BC110[i].unk20 = 0;
-        D_800BC110[i].unk22 = 0;
-        D_800BC110[i].unk24 = 0;
-        D_800BC110[i].unk2A = 0;
-        D_800BC110[i].unk2C = 0;
-        D_800BC110[i].unk2E = 0;
-        D_800BC110[i].unk30 = 0;
-        D_800BC110[i].unk32 = 0;
-        D_800BC110[i].unk26 = 0;
+    for (i = 0; i < spuVmMaxVoice; i++) {
+        _svm_voice[i].unk2 = 24;
+        _svm_voice[i].unk0 = 0xFF;
+        _svm_voice[i].unk1D = 0;
+        _svm_voice[i].unk4 = 0;
+        _svm_voice[i].unk6 = 0;
+        _svm_voice[i].seq_sep_no = -1;
+        _svm_voice[i].prog = 0;
+        _svm_voice[i].pg = 0;
+        _svm_voice[i].tone = 0xFF;
+        _svm_voice[i].vol = 0;
+        _svm_voice[i].channel = 0;
+        _svm_voice[i].pan = 64;
+        _svm_voice[i].unk36 = 0;
+        _svm_voice[i].unk1E = 0;
+        _svm_voice[i].unk20 = 0;
+        _svm_voice[i].unk22 = 0;
+        _svm_voice[i].unk24 = 0;
+        _svm_voice[i].unk2A = 0;
+        _svm_voice[i].unk2C = 0;
+        _svm_voice[i].unk2E = 0;
+        _svm_voice[i].unk30 = 0;
+        _svm_voice[i].unk32 = 0;
+        _svm_voice[i].unk26 = 0;
         attr.voice = 1 << i;
         SpuSetVoiceAttr(&attr);
-        D_800BC940.voice = i;
-        func_80065124(1);
+        _svm_cur.voice = i;
+        _SsVmKeyOffNow(1);
     }
-    D_800BC840.mask = 0;
-    D_800BC840.depth.left = 0x3FFF;
-    D_800BC840.depth.right = 0x3FFF;
-    D_800BC840.mode = 0;
-    D_800BC100 = 0;
-    D_800BC102 = 0;
-    D_800BC838 = 0;
-    D_800BC104 = 0;
-    D_800BC106 = 0;
-    D_800BC108 = 0;
-    D_800BC10A = 0;
-    D_800BC970 = 0;
-    D_800BC920 = 0;
-    D_800BC938 = 0;
-    D_800BC922 = 0x80;
-    func_800630C4();
+    _svm_rattr.mask = 0;
+    _svm_rattr.depth.left = 0x3FFF;
+    _svm_rattr.depth.right = 0x3FFF;
+    _svm_rattr.mode = 0;
+    _svm_okon1 = 0;
+    _svm_okon2 = 0;
+    _svm_okof1 = 0;
+    _svm_orev1 = 0;
+    _svm_orev2 = 0;
+    _svm_onos1 = 0;
+    _svm_onos2 = 0;
+    _svm_auto_kof_mode = 0;
+    _svm_stereo_mono = 0;
+    _svm_vab_not_send_size = 0;
+    kMaxPrograms = 0x80;
+    _SsVmFlush();
 }
 
 /* SpuInitMalloc */
-long func_80063CB4(long num, char *top)
+long SpuInitMalloc(long num, char *top)
 {
     if (num > 0) {
         ((SPU_MALLOC *)top)->addr = 0x40001010;
-        D_8007E880 = (SPU_MALLOC *)top;
-        D_8007E87C = 0;
-        D_8007E878 = num;
-        ((SPU_MALLOC *)top)->size = (0x10000 << D_8007E7C0) - 0x1010;
+        _spu_memList = (SPU_MALLOC *)top;
+        _spu_AllocLastNum = 0;
+        _spu_AllocBlockNum = num;
+        ((SPU_MALLOC *)top)->size = (0x10000 << _spu_mem_mode_plus) - 0x1010;
         return num;
     }
     return 0;

@@ -1,358 +1,358 @@
 #include "common.h"
 
-short D_8007F5A6;
-short D_8007F5B2;
-int D_8007F320;
-short D_8007F5AA;
-short D_8007F5AC;
-short D_8007F598;
-short D_8007F59A;
-extern char D_800B75B0[];
+short gMenuDialog;
+short gMenuDialogClosed;
+int gPadPressed;
+short gMenuMainSlide;
+short gMenuSubSlide;
+short gMenuMainWindow;
+short gMenuSubWindow;
+extern char gNameEntryText[];
 
-short func_8003C590(void);
-short func_8003D768(void);
-short func_8003D7D0(short);
-short func_8003C790(void *, short);
-short func_8003ECCC(void);
-short *func_8003EAD8(short);
-void func_8004CF64(void);
-void func_8004D044(void);
+short CardPoll(void);
+short CardRefresh(void);
+short CardDeleteReplay(short);
+short CardRenameReplay(void *, short);
+short ReplayGetCount(void);
+short *ReplayGetInfo(short);
+void DialogShowReplayFailed(void);
+void DialogShowDeleteFailed(void);
 
-void func_8004CBF4(void) {
-    D_8007F5A6 = 3;
-    D_8007F5B2 = 7;
-    func_8004C8F4();
+void DialogShowNoCard(void) {
+    gMenuDialog = 3;
+    gMenuDialogClosed = 7;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-    } while (!(D_8007F320 & 0xC0));
-    func_8004C958(7);
+        MenuBeginFrame();
+        MenuDraw();
+    } while (!(gPadPressed & 0xC0));
+    DialogClose(7);
 }
 
-void func_8004CC50(void) {
-    D_8007F5A6 = 4;
-    D_8007F5B2 = 7;
-    func_8004C8F4();
+void DialogShowCardBroken(void) {
+    gMenuDialog = 4;
+    gMenuDialogClosed = 7;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-    } while (!(D_8007F320 & 0xC0));
-    func_8004C958(7);
+        MenuBeginFrame();
+        MenuDraw();
+    } while (!(gPadPressed & 0xC0));
+    DialogClose(7);
 }
 
-void func_8004CCAC(void) {
-    D_8007F5A6 = 5;
-    D_8007F5B2 = 8;
-    func_8004C8F4();
+void DialogShowCardFull(void) {
+    gMenuDialog = 5;
+    gMenuDialogClosed = 8;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-    } while (!(D_8007F320 & 0xC0));
-    func_8004C958(8);
+        MenuBeginFrame();
+        MenuDraw();
+    } while (!(gPadPressed & 0xC0));
+    DialogClose(8);
 }
 
-int func_8004CD08(void) {
-    D_8007F5A6 = 6;
-    D_8007F5B2 = 8;
-    func_8004C8F4();
+int DialogConfirmFormat(void) {
+    gMenuDialog = 6;
+    gMenuDialogClosed = 8;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-        if (D_8007F320 & 0x80) {
-            func_8003AD78(0x14);
-            func_8004C958(8);
+        MenuBeginFrame();
+        MenuDraw();
+        if (gPadPressed & 0x80) {
+            SoundPlaySe(0x14);
+            DialogClose(8);
             return 0;
         }
-    } while (!(D_8007F320 & 0x40));
-    func_8004C958(8);
+    } while (!(gPadPressed & 0x40));
+    DialogClose(8);
     return -1;
 }
 
-void func_8004CD88(void) {
-    D_8007F5A6 = 7;
-    D_8007F5B2 = 7;
-    func_8004C8F4();
+void DialogShowFormatDone(void) {
+    gMenuDialog = 7;
+    gMenuDialogClosed = 7;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-    } while (!(D_8007F320 & 0xC0));
-    func_8004C958(7);
+        MenuBeginFrame();
+        MenuDraw();
+    } while (!(gPadPressed & 0xC0));
+    DialogClose(7);
 }
 
-void func_8004CDE0(void) {
-    D_8007F5A6 = 8;
-    D_8007F5B2 = 7;
-    func_8004C8F4();
+void DialogShowFormatFailed(void) {
+    gMenuDialog = 8;
+    gMenuDialogClosed = 7;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-    } while (!(D_8007F320 & 0xC0));
-    func_8004C958(8);
+        MenuBeginFrame();
+        MenuDraw();
+    } while (!(gPadPressed & 0xC0));
+    DialogClose(8);
 }
 
-void func_8004CE3C(void) {
-    D_8007F5A6 = 0x18;
-    D_8007F5B2 = 8;
-    func_8004C8F4();
+void DialogShowCardUnformatted(void) {
+    gMenuDialog = 0x18;
+    gMenuDialogClosed = 8;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-    } while (!(D_8007F320 & 0xC0));
-    func_8004C958(8);
+        MenuBeginFrame();
+        MenuDraw();
+    } while (!(gPadPressed & 0xC0));
+    DialogClose(8);
 }
 
-/* a0 is not used; the only caller (func_80044794) passes 0 and sign-extends
+/* a0 is not used; the only caller (MenuRunMode) passes 0 and sign-extends
  * the result to short. */
-short func_8004CE98(int a0) {
-    D_8007F5A6 = 9;
-    D_8007F5B2 = 8;
-    func_8004C8F4();
+short DialogConfirmReplay(int a0) {
+    gMenuDialog = 9;
+    gMenuDialogClosed = 8;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-        if (D_8007F320 & 0x80) {
-            func_8003AD78(0x14);
-            func_8004C958(8);
+        MenuBeginFrame();
+        MenuDraw();
+        if (gPadPressed & 0x80) {
+            SoundPlaySe(0x14);
+            DialogClose(8);
             return 0;
         }
-    } while (!(D_8007F320 & 0x40));
-    func_8004C958(8);
+    } while (!(gPadPressed & 0x40));
+    DialogClose(8);
     return -1;
 }
 
-int func_8004CF18(void) {
-    short r = func_8003C590();
+int ReplayCheckCard(void) {
+    short r = CardPoll();
 
     if (r == 0 || r == 3) {
         return 0;
     }
-    func_8004CF64();
+    DialogShowReplayFailed();
     return -1;
 }
 
-void func_8004CF64(void) {
-    D_8007F5A6 = 0xA;
-    D_8007F5B2 = 6;
-    func_8004C8F4();
+void DialogShowReplayFailed(void) {
+    gMenuDialog = 0xA;
+    gMenuDialogClosed = 6;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-    } while (!(D_8007F320 & 0xC0));
-    func_8004C958(6);
+        MenuBeginFrame();
+        MenuDraw();
+    } while (!(gPadPressed & 0xC0));
+    DialogClose(6);
 }
 
-int func_8004CFC0(short a0) {
-    switch (func_8003D768()) {
+int ReplayDeleteFile(short a0) {
+    switch (CardRefresh()) {
     case 0:
-        if (func_8003D7D0(a0) == 0) {
+        if (CardDeleteReplay(a0) == 0) {
             return 0;
         }
-        func_8004D044();
+        DialogShowDeleteFailed();
         return -1;
     case 3:
-        if (func_8003D7D0(a0) == 0) {
+        if (CardDeleteReplay(a0) == 0) {
             return 0;
         }
     }
-    func_8004D044();
+    DialogShowDeleteFailed();
     return -1;
 }
 
-void func_8004D044(void) {
-    D_8007F5A6 = 0xB;
-    D_8007F5B2 = 6;
-    func_8004C8F4();
+void DialogShowDeleteFailed(void) {
+    gMenuDialog = 0xB;
+    gMenuDialogClosed = 6;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-    } while (!(D_8007F320 & 0xC0));
-    func_8004C958(6);
+        MenuBeginFrame();
+        MenuDraw();
+    } while (!(gPadPressed & 0xC0));
+    DialogClose(6);
 }
 
-int func_8004D0A0(void) {
-    D_8007F5A6 = 0xC;
-    D_8007F5B2 = 8;
-    func_8004C8F4();
+int DialogConfirmDelete(void) {
+    gMenuDialog = 0xC;
+    gMenuDialogClosed = 8;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-        if (D_8007F320 & 0x800) {
-            func_8003AD78(0x14);
-            func_8004C958(8);
+        MenuBeginFrame();
+        MenuDraw();
+        if (gPadPressed & 0x800) {
+            SoundPlaySe(0x14);
+            DialogClose(8);
             return 0;
         }
-    } while (!(D_8007F320 & 0x40));
-    func_8004C958(8);
+    } while (!(gPadPressed & 0x40));
+    DialogClose(8);
     return -1;
 }
 
-void func_8004D120(void) {
-    D_8007F5A6 = 0xD;
-    D_8007F5B2 = 4;
-    func_8004C8F4();
+void DialogShowDeleteDone(void) {
+    gMenuDialog = 0xD;
+    gMenuDialogClosed = 4;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-    } while (!(D_8007F320 & 0xC0));
-    func_8004C958(4);
+        MenuBeginFrame();
+        MenuDraw();
+    } while (!(gPadPressed & 0xC0));
+    DialogClose(4);
 }
 
-int func_8004D17C(void) {
-    D_8007F5A6 = 0xE;
-    D_8007F5B2 = 8;
-    func_8004C8F4();
+int DialogConfirmQuit(void) {
+    gMenuDialog = 0xE;
+    gMenuDialogClosed = 8;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-        if (D_8007F320 & 0x80) {
-            func_8003AD78(0x14);
-            func_8004C958(8);
+        MenuBeginFrame();
+        MenuDraw();
+        if (gPadPressed & 0x80) {
+            SoundPlaySe(0x14);
+            DialogClose(8);
             return 0;
         }
-    } while (!(D_8007F320 & 0x40));
-    func_8004C958(8);
+    } while (!(gPadPressed & 0x40));
+    DialogClose(8);
     return -1;
 }
 
-int func_8004D1FC(void) {
-    D_8007F5A6 = 0x11;
-    D_8007F5B2 = 8;
-    func_8004C8F4();
+int DialogConfirmLoad(void) {
+    gMenuDialog = 0x11;
+    gMenuDialogClosed = 8;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-        if (D_8007F320 & 0x80) {
-            func_8003AD78(0x14);
-            func_8004C958(8);
+        MenuBeginFrame();
+        MenuDraw();
+        if (gPadPressed & 0x80) {
+            SoundPlaySe(0x14);
+            DialogClose(8);
             return 0;
         }
-    } while (!(D_8007F320 & 0x40));
-    func_8004C958(8);
+    } while (!(gPadPressed & 0x40));
+    DialogClose(8);
     return -1;
 }
 
-int func_8004D27C(void) {
-    D_8007F5A6 = 0x12;
-    D_8007F5B2 = 8;
-    func_8004C8F4();
+int DialogConfirmSave(void) {
+    gMenuDialog = 0x12;
+    gMenuDialogClosed = 8;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-        if (D_8007F320 & 0x80) {
-            func_8003AD78(0x14);
-            func_8004C958(8);
+        MenuBeginFrame();
+        MenuDraw();
+        if (gPadPressed & 0x80) {
+            SoundPlaySe(0x14);
+            DialogClose(8);
             return 0;
         }
-    } while (!(D_8007F320 & 0x40));
-    func_8004C958(8);
+    } while (!(gPadPressed & 0x40));
+    DialogClose(8);
     return -1;
 }
 
-void func_8004D2FC(short val, short sel) {
+void MenuSlideOut(short val, short sel) {
     int done;
 
     if (sel == 0) {
-        D_8007F5AA = 0;
+        gMenuMainSlide = 0;
     } else {
-        D_8007F5AC = 0;
+        gMenuSubSlide = 0;
     }
     done = 0;
     do {
-        func_8004C034();
+        MenuBeginFrame();
         if (sel == 0) {
-            if (D_8007F5AA != 8) {
-                D_8007F5AA++;
+            if (gMenuMainSlide != 8) {
+                gMenuMainSlide++;
             } else {
                 done = 1;
             }
-            D_8007F598 = val;
+            gMenuMainWindow = val;
         } else {
-            if (D_8007F5AC != 8) {
-                D_8007F5AC++;
+            if (gMenuSubSlide != 8) {
+                gMenuSubSlide++;
             } else {
                 done = 1;
             }
-            D_8007F59A = val;
+            gMenuSubWindow = val;
         }
-        func_8004B54C();
+        MenuDraw();
     } while (done != 1);
 }
 
-void func_8004D3D4(short val, short sel) {
+void MenuSlideIn(short val, short sel) {
     int done;
 
     if (sel == 0) {
-        D_8007F5AA = 7;
+        gMenuMainSlide = 7;
     } else {
-        D_8007F5AC = 7;
+        gMenuSubSlide = 7;
     }
     done = 0;
     do {
-        func_8004C034();
+        MenuBeginFrame();
         if (sel == 0) {
-            if (D_8007F5AA != 0) {
-                D_8007F5AA--;
+            if (gMenuMainSlide != 0) {
+                gMenuMainSlide--;
             } else {
                 done = 1;
             }
-            D_8007F598 = val;
+            gMenuMainWindow = val;
         } else {
-            if (D_8007F5AC != 0) {
-                D_8007F5AC--;
+            if (gMenuSubSlide != 0) {
+                gMenuSubSlide--;
             } else {
                 done = 1;
             }
-            D_8007F59A = val;
+            gMenuSubWindow = val;
         }
-        func_8004B54C();
+        MenuDraw();
     } while (done != 1);
 }
 
-short func_8004D4A8(short idx) {
+short ReplayListGetRow(short idx) {
     if (idx == 0) {
         return -3;
     }
-    if (idx >= func_8003ECCC() + 1) {
+    if (idx >= ReplayGetCount() + 1) {
         return -2;
     }
-    return *func_8003EAD8(idx - 1);
+    return *ReplayGetInfo(idx - 1);
 }
 
-short *func_8004D520(short idx) {
-    return func_8003EAD8(idx - 1);
+short *ReplayListGetInfo(short idx) {
+    return ReplayGetInfo(idx - 1);
 }
 
-short func_8004D548(void) {
-    short n = func_8003ECCC();
+short ReplayListCountValid(void) {
+    short n = ReplayGetCount();
     short i;
     short cnt;
 
     i = 0;
     cnt = 0;
     for (; i != n; i++) {
-        if (*func_8003EAD8(i) != -1) {
+        if (*ReplayGetInfo(i) != -1) {
             cnt++;
         }
     }
     return cnt;
 }
 
-short func_8004D5D8(void) {
-    return func_8003ECCC() + 1;
+short ReplayListRowCount(void) {
+    return ReplayGetCount() + 1;
 }
 
-int func_8004D600(short a0) {
-    switch (func_8003D768()) {
+int ReplayRenameFile(short a0) {
+    switch (CardRefresh()) {
     case 0:
-        if (!func_8003C790(D_800B75B0, a0)) {
+        if (!CardRenameReplay(gNameEntryText, a0)) {
             return 0;
         }
     case 3:
-        if (!func_8003C790(D_800B75B0, a0)) {
+        if (!CardRenameReplay(gNameEntryText, a0)) {
             return 0;
         }
         break;
     }
-    func_8004D6A0();
+    DialogShowRenameFailed();
     return -1;
 }

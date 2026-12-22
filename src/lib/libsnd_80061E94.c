@@ -1,9 +1,9 @@
 #include "snd_int.h"
 
 /* _SsSndCrescendo */
-void func_80061E94(short sep_no, short seq_no, long vol, long v_time)
+void _SsSndSetVolData(short sep_no, short seq_no, long vol, long v_time)
 {
-    SEQ_STRUCT *score = &D_800BB870[sep_no][seq_no];
+    SEQ_STRUCT *score = &_ss_score[sep_no][seq_no];
     long flags = score->flags;
 
     if (flags & 4) {
@@ -32,21 +32,21 @@ typedef struct {
     u_long reserved2;
 } ProgAtr;
 
-extern u_char D_800BC960[]; /* _svm_vab_used */
-extern ProgAtr *D_800BC924; /* _svm_pg */
-long func_80066884(short vab_id, short prog);
+extern u_char _svm_vab_used[]; /* _svm_vab_used */
+extern ProgAtr *_svm_pg; /* _svm_pg */
+long _SsVmVSetUp(short vab_id, short prog);
 
 /* SsUtGetProgAtr */
-short func_80061F04(short vab_id, short prog, ProgAtr *atr)
+short SsUtGetProgAtr(short vab_id, short prog, ProgAtr *atr)
 {
-    if (D_800BC960[vab_id] == 1) {
-        func_80066884(vab_id, prog);
-        atr->tones = D_800BC924[prog].tones;
-        atr->mvol = D_800BC924[prog].mvol;
-        atr->prior = D_800BC924[prog].prior;
-        atr->mode = D_800BC924[prog].mode;
-        atr->mpan = D_800BC924[prog].mpan;
-        atr->attr = D_800BC924[prog].attr;
+    if (_svm_vab_used[vab_id] == 1) {
+        _SsVmVSetUp(vab_id, prog);
+        atr->tones = _svm_pg[prog].tones;
+        atr->mvol = _svm_pg[prog].mvol;
+        atr->prior = _svm_pg[prog].prior;
+        atr->mode = _svm_pg[prog].mode;
+        atr->mpan = _svm_pg[prog].mpan;
+        atr->attr = _svm_pg[prog].attr;
         return 0;
     }
     return -1;

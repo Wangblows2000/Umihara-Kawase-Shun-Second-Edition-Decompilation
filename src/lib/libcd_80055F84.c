@@ -4,17 +4,17 @@
 
 typedef void (*CdlCB)(u_char, u_char *);
 
-extern u_char D_8007D1CC;   /* CD_status */
-extern u_char D_8007D1DC;   /* CD_mode */
-extern u_char D_8007D1DD;   /* CD_com */
-extern u_char D_8007D1D8[]; /* CD_pos */
-extern int D_8007D1C8;      /* CD_debug */
-extern CdlCB D_8007D1C0;    /* CD_cbsync */
-extern CdlCB D_8007D1C4;    /* CD_cbready */
-extern int D_8007D138[];    /* CD_comstr parameter table */
-extern char *D_8007D1E4[];  /* CD_comstr */
-extern char *D_8007D264[];  /* CD_intstr */
-extern char D_80010F5C[];   /* "none" */
+extern u_char CD_status;   /* CD_status */
+extern u_char CD_mode;   /* CD_mode */
+extern u_char CD_com;   /* CD_com */
+extern u_char CD_pos[]; /* CD_pos */
+extern int CD_debug;      /* CD_debug */
+extern CdlCB CD_cbsync;    /* CD_cbsync */
+extern CdlCB CD_cbready;    /* CD_cbready */
+extern int CD_need_loc[];    /* CD_comstr parameter table */
+extern char *CD_comstr[];  /* CD_comstr */
+extern char *CD_intstr[];  /* CD_intstr */
+extern char str_cd_none[];   /* "none" */
 
 extern int CD_sync(int mode, u_char *result);         /* CD_sync */
 extern int CD_ready(int mode, u_char *result);         /* CD_ready */
@@ -32,36 +32,36 @@ extern void *DMACallback(int ch, void *func);             /* DMACallback */
 /* CdStatus */
 int CdStatus(void)
 {
-    return D_8007D1CC;
+    return CD_status;
 }
 
 /* CdMode */
 int CdMode(void)
 {
-    return D_8007D1DC;
+    return CD_mode;
 }
 
 /* CdLastCom */
 int CdLastCom(void)
 {
-    return D_8007D1DD;
+    return CD_com;
 }
 
 /* CdLastPos */
 u_char *CdLastPos(void)
 {
-    return D_8007D1D8;
+    return CD_pos;
 }
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80055F84", D_80010F5C);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80055F84", str_cd_none);
 
 /* CdReset2 */
 /* original copies CD_initintr()'s result to $v1 before the test: that is the
    GCC 2.8 jump.c transform `if (c) { x = a; goto l; } x = b;` ->
    `x = a; if (c) goto l; x = b;` (gcc-2.8.1 cc1 matches this draft as is).
-   Backporting it to the lib cc1 also matches func_8005DB84 but breaks
+   Backporting it to the lib cc1 also matches _SsReadDeltaValue but breaks
    _sync and SpuGetKeyStatus, so it is not applied. */
-int func_80055FC0(int mode)
+int CdReset(int mode)
 {
     if (mode == 2) {
         CD_initintr();
@@ -83,21 +83,21 @@ void CdFlush(void)
 /* CdSetDebug */
 int CdSetDebug(int level)
 {
-    int old = D_8007D1C8;
-    D_8007D1C8 = level;
+    int old = CD_debug;
+    CD_debug = level;
     return old;
 }
 
 /* CdComstr */
 char *CdComstr(u_char com)
 {
-    return com < 0x1c ? D_8007D1E4[com] : D_80010F5C;
+    return com < 0x1c ? CD_comstr[com] : str_cd_none;
 }
 
 /* CdIntstr */
 char *CdIntstr(u_char intr)
 {
-    return intr < 7 ? D_8007D264[intr] : D_80010F5C;
+    return intr < 7 ? CD_intstr[intr] : str_cd_none;
 }
 
 /* CdSync */
@@ -115,16 +115,16 @@ int CdReady(int mode, u_char *result)
 /* CdSyncCallback */
 CdlCB CdSyncCallback(CdlCB func)
 {
-    CdlCB old = D_8007D1C0;
-    D_8007D1C0 = func;
+    CdlCB old = CD_cbsync;
+    CD_cbsync = func;
     return old;
 }
 
 /* CdReadyCallback */
 CdlCB CdReadyCallback(CdlCB func)
 {
-    CdlCB old = D_8007D1C4;
-    D_8007D1C4 = func;
+    CdlCB old = CD_cbready;
+    CD_cbready = func;
     return old;
 }
 
@@ -132,20 +132,20 @@ CdlCB CdReadyCallback(CdlCB func)
    Inlined; the callers' "ret + 1" is what gives CdControl its $s7 + 1. */
 static inline int cd_control(u_char com, u_char *param, u_char *result, int async)
 {
-    CdlCB old = D_8007D1C0;
+    CdlCB old = CD_cbsync;
     int cnt = 4;
 
     while (cnt--) {
-        D_8007D1C0 = 0;
-        if (com != 1 && (D_8007D1CC & 0x10))
+        CD_cbsync = 0;
+        if (com != 1 && (CD_status & 0x10))
             CD_cw(1, 0, 0, 0);
-        if (param == 0 || D_8007D138[com] == 0 || CD_cw(2, param, result, 0) == 0) {
-            D_8007D1C0 = old;
+        if (param == 0 || CD_need_loc[com] == 0 || CD_cw(2, param, result, 0) == 0) {
+            CD_cbsync = old;
             if (CD_cw(com, param, result, async) == 0)
                 return 0;
         }
     }
-    D_8007D1C0 = old;
+    CD_cbsync = old;
     return -1;
 }
 

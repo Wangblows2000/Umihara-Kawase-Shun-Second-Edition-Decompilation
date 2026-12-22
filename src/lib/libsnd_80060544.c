@@ -1,9 +1,9 @@
 #include "snd_int.h"
 
 /* _SsInitSoundSeq */
-extern long D_800BB86C;   /* VSync rate (_snd_seq_tick_env) */
-extern char D_800115AC[]; /* version error */
-extern char D_800115C4[]; /* "This is not SEQ Data." */
+extern long VBLANK_MINUS;   /* VSync rate (_snd_seq_tick_env) */
+extern char str_not_SEQ_data[]; /* version error */
+extern char str_old_SEQ_format[]; /* "This is not SEQ Data." */
 int printf(char *fmt, ...); /* printf */
 
 short _SsInitSoundSeq(short seq_no, short vab_id, u_char *addr)
@@ -16,7 +16,7 @@ short _SsInitSoundSeq(short seq_no, short vab_id, u_char *addr)
     u_long t;
     u_short q;
 
-    score = D_800BB870[seq_no];
+    score = _ss_score[seq_no];
     score->vab_id = vab_id;
     score->unk50 = 0;
     score->unk18 = 0;
@@ -52,11 +52,11 @@ short _SsInitSoundSeq(short seq_no, short vab_id, u_char *addr)
         score->read_pos += 7;
         version = *score->read_pos++;
         if (version != 1) {
-            printf(D_800115AC);
+            printf(str_not_SEQ_data);
             return -1;
         }
     } else {
-        printf(D_800115C4);
+        printf(str_old_SEQ_format);
         return 0;
     }
     b0 = *score->read_pos++;
@@ -78,20 +78,20 @@ short _SsInitSoundSeq(short seq_no, short vab_id, u_char *addr)
     score->unk94 = score->unk8C;
     score->unk24 = *score->read_pos++;
     score->unk25 = *score->read_pos++;
-    score->delta_value = score->unk84 = func_8005DB84(seq_no, 0);
+    score->delta_value = score->unk84 = _SsReadDeltaValue(seq_no, 0);
     score->loop_pos = score->read_pos;
     score->unk08 = score->read_pos;
     score->unk10 = 0;
     score->unk0C = score->read_pos;
     t = score->unk50 * score->unk8C;
-    if (t * 10 < D_800BB86C * 60) {
-        score->unk52 = (D_800BB86C * 600) / t;
+    if (t * 10 < VBLANK_MINUS * 60) {
+        score->unk52 = (VBLANK_MINUS * 600) / t;
         score->unk54 = score->unk52;
     } else {
         score->unk52 = -1;
-        q = (u_long)(score->unk50 * score->unk8C * 10) / (D_800BB86C * 60);
+        q = (u_long)(score->unk50 * score->unk8C * 10) / (VBLANK_MINUS * 60);
         score->unk54 = q;
-        if ((u_long)(score->unk50 * score->unk8C * 10) % (D_800BB86C * 60) > D_800BB86C * 30) {
+        if ((u_long)(score->unk50 * score->unk8C * 10) % (VBLANK_MINUS * 60) > VBLANK_MINUS * 30) {
             score->unk54 = q + 1;
         }
     }
@@ -99,6 +99,6 @@ short _SsInitSoundSeq(short seq_no, short vab_id, u_char *addr)
     return 0;
 }
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libsnd_80060544", D_800115AC);
+INCLUDE_RODATA("asm/nonmatchings/lib/libsnd_80060544", str_not_SEQ_data);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libsnd_80060544", D_800115C4);
+INCLUDE_RODATA("asm/nonmatchings/lib/libsnd_80060544", str_old_SEQ_format);

@@ -80,10 +80,10 @@ typedef struct {
     short sr_dir;  /* 0x10 */
 } ADSR;
 
-void func_8005F644(u_short adsr1, u_short adsr2, ADSR *adsr);   /* _SsUtResolveADSR */
-void func_8005F6A0(ADSR *adsr, u_short *adsr1, u_short *adsr2); /* _SsUtBuildADSR */
-short func_80062014(short vabId, short progNum, short toneNum, VagAtr *vagatr); /* SsUtGetVagAtr */
-short func_80062ED4(short vabId, short progNum, short toneNum, VagAtr *vagatr); /* SsUtSetVagAtr */
+void _SsUtResolveADSR(u_short adsr1, u_short adsr2, ADSR *adsr);   /* _SsUtResolveADSR */
+void _SsUtBuildADSR(ADSR *adsr, u_short *adsr1, u_short *adsr2); /* _SsUtBuildADSR */
+short SsUtGetVagAtr(short vabId, short progNum, short toneNum, VagAtr *vagatr); /* SsUtGetVagAtr */
+short SsUtSetVagAtr(short vabId, short progNum, short toneNum, VagAtr *vagatr); /* SsUtSetVagAtr */
 
 /* voice manager current-note state, _svm_cur (0x800BC940) */
 typedef struct {
@@ -110,7 +110,7 @@ typedef struct {
     short vag;          /* 0x16 */
     short voice;        /* 0x18 */
 } SVM_CUR;
-extern SVM_CUR D_800BC940; /* _svm_cur */
+extern SVM_CUR _svm_cur; /* _svm_cur */
 
 /* voice manager per-voice state, _svm_voice (0x800BC110, 0x38 bytes each) */
 typedef struct {
@@ -146,19 +146,19 @@ typedef struct {
     short unk36;        /* 0x36 */
 
 } SVM_VOICE;
-extern SVM_VOICE D_800BC110[]; /* _svm_voice */
+extern SVM_VOICE _svm_voice[]; /* _svm_voice */
 
-extern VagAtr *D_800BC930; /* _svm_tn */
+extern VagAtr *_svm_tn; /* _svm_tn */
 
 /* SPU memory allocation list (SpuInitMalloc / SpuMalloc / SpuFree) */
 typedef struct {
     u_long addr;
     u_long size;
 } SPU_MALLOC;
-extern long D_8007E878;        /* _spu_AllocBlockNum */
-extern long D_8007E87C;        /* _spu_AllocLastNum */
-extern SPU_MALLOC *D_8007E880; /* _spu_memList */
-extern long D_8007E7C0;        /* _spu_mem_mode_plus */
+extern long _spu_AllocBlockNum;        /* _spu_AllocBlockNum */
+extern long _spu_AllocLastNum;        /* _spu_AllocLastNum */
+extern SPU_MALLOC *_spu_memList; /* _spu_memList */
+extern long _spu_mem_mode_plus;        /* _spu_mem_mode_plus */
 
 /* SPU hardware registers (0x1F801C00), reached through _spu_RXX */
 typedef struct {
@@ -202,7 +202,7 @@ typedef struct {
     u_short rev_reg[32];     /* 0x1C0 */
 } SPU_RXX;
 
-extern volatile SPU_RXX *D_8007E798; /* _spu_RXX */
+extern volatile SPU_RXX *_spu_RXX; /* _spu_RXX */
 
 /* libsnd sequence state, _ss_score[sep][seq] (0xB0 bytes) */
 typedef struct {
@@ -261,8 +261,8 @@ typedef struct {
     long unkAC;          /* 0xAC */
 } SEQ_STRUCT;
 
-extern SEQ_STRUCT *D_800BB870[]; /* _ss_score */
+extern SEQ_STRUCT *_ss_score[]; /* _ss_score */
 
-long func_8005DB84(short sep_no, short seq_no); /* _SsGetSeqData */
+long _SsReadDeltaValue(short sep_no, short seq_no); /* _SsGetSeqData */
 
 #endif

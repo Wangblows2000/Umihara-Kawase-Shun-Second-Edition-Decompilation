@@ -56,73 +56,73 @@ typedef struct {
     s16 unk7C;
 } D_80081430_t;
 
-short D_8007F3F6;
-extern short D_8007F368;
-extern StageItem D_800696D8[];
-extern ObjDef D_8006880C[];
-extern ObjDef D_80068974;
-extern D_80081430_t D_80081430;
-extern Obj D_800A4940[];
-extern u16 D_8007F830[];
-extern s16 D_80080190[];
-extern s16 D_8006934C[];
-extern u16 D_8007F342;
-extern s16 D_8007F41C;
-extern s16 D_8007F41E;
-extern char D_8006936C[];
+short gEnemyLoad;
+extern short gStageIndex;
+extern StageItem gStageDefs[];
+extern ObjDef gObjectDefs[];
+extern ObjDef gObjectDefPuff;
+extern D_80081430_t gPlayer;
+extern Obj gObjects[];
+extern u16 gTileAttrFlags[];
+extern s16 gTileAttrBeltSpeed[];
+extern s16 kSlipperySlopeAccel[];
+extern u16 gStageFlags;
+extern s16 gWaterLevel;
+extern s16 gPrevWaterLevel;
+extern char kObjectNoiseParams[];
 
-short func_8001D814(short, short);
-short func_80027504(Obj *o);
-short func_80027548(Obj *o);
-void func_80027184(Obj *o);
-void func_80027640(Obj *o);
+short MapTestPoint(short, short);
+short ObjectFallAndMove(Obj *o);
+short ObjectMoveAndLand(Obj *o);
+void ObjectApplyFloorFriction(Obj *o);
+void ObjectKill(Obj *o);
 
-void func_80026EF0(Obj *o) {
+void ObjectIgnoreStun(Obj *o) {
     o->unk24 = 0;
     if (!(o->unk0 & 0x80)) {
         o->unk28->unk8(o);
     }
 }
 
-void func_80026F34(Obj *o) {
-    func_80027184(o);
-    if (func_80027504(o)) {
-        func_80027640(o);
+void ObjectUpdateStunned(Obj *o) {
+    ObjectApplyFloorFriction(o);
+    if (ObjectFallAndMove(o)) {
+        ObjectKill(o);
     }
 }
 
-void func_80026F74(int a, int b) {
-    func_80025BDC(a, b, (short)func_80025A54(a, b));
+void ObjectUpdateHooked(int a, int b) {
+    ObjectMoveHooked(a, b, (short)ObjectPullByRope(a, b));
 }
 
-void func_80026FB8(int a, int b) {
-    func_80025BDC(a, b, 0);
+void ObjectMoveHookedNoPull(int a, int b) {
+    ObjectMoveHooked(a, b, 0);
 }
 
-void func_80026FD8(short id) {
+void EnemyLoadAddType(short id) {
     short i;
 
     for (i = 0; i < 3; i++) {
-        if (D_800696D8[D_8007F368].unkB[i] == id) {
-            D_8007F3F6 += D_800696D8[D_8007F368].unk11[i];
+        if (gStageDefs[gStageIndex].unkB[i] == id) {
+            gEnemyLoad += gStageDefs[gStageIndex].unk11[i];
             return;
         }
     }
 }
 
-void func_8002705C(Obj *o) {
+void EnemyLoadAdd(Obj *o) {
     short i;
 
     for (i = 0; i < 3; i++) {
-        if (D_800696D8[D_8007F368].unkB[i] == o->unk22) {
-            D_8007F3F6 += D_800696D8[D_8007F368].unk11[i];
+        if (gStageDefs[gStageIndex].unkB[i] == o->unk22) {
+            gEnemyLoad += gStageDefs[gStageIndex].unk11[i];
             return;
         }
     }
 }
 
-void func_800270DC(Obj *o, short idx) {
-    ObjDef *def = &D_8006880C[idx];
+void ObjectInitFromDef(Obj *o, short idx) {
+    ObjDef *def = &gObjectDefs[idx];
 
     o->unk10 = 0;
     o->unkC = 0;
@@ -136,21 +136,21 @@ void func_800270DC(Obj *o, short idx) {
     o->unk2C = o->unk2E = o->unk30 = o->unk32 = 0;
 }
 
-void func_80027148(void) {
+void ObjectDrawNothing(void) {
 }
 
-void func_80027150(int a, int b) {
-    func_80018300(b, 0);
+void ObjectTouchKillPlayer(int a, int b) {
+    PlayerStartDeath(b, 0);
 }
 
-void func_80027174(void) {
+void ObjectUpdateNothing(void) {
 }
 
-int func_8002717C(void) {
+int ObjectInitNothing(void) {
     return 0;
 }
 
-void func_80027184(Obj *o) {
+void ObjectApplyFloorFriction(Obj *o) {
     int d;
     int target;
     int step;
@@ -159,10 +159,10 @@ void func_80027184(Obj *o) {
     if (!(o->unk0 & 2)) {
         return;
     }
-    f = D_8007F830[o->unk1A];
+    f = gTileAttrFlags[o->unk1A];
     if (f & 1) {
         if (!(f & 8)) {
-            d = o->unkC + D_8006934C[(o->unk0 & 0xF00) >> 8];
+            d = o->unkC + kSlipperySlopeAccel[(o->unk0 & 0xF00) >> 8];
             if ((unsigned)(d + 0x500) <= 0xA00) {
                 o->unkC = d;
             }
@@ -171,7 +171,7 @@ void func_80027184(Obj *o) {
     } else {
         step = 0x20;
     }
-    target = D_80080190[o->unk1A];
+    target = gTileAttrBeltSpeed[o->unk1A];
     d = o->unkC - target;
     if (d != 0) {
         if (o->unkC > 0) {
@@ -189,7 +189,7 @@ void func_80027184(Obj *o) {
     }
 }
 
-short func_8002726C(Obj *o, short a1, short a2, short a3) {
+short ObjectWalkTurnAtEdge(Obj *o, short a1, short a2, short a3) {
     int r;
 
     if (o->unk0 & 2) {
@@ -224,12 +224,12 @@ short func_8002726C(Obj *o, short a1, short a2, short a3) {
         if (o->unk32) {
             o->unk32--;
         } else if (o->unk0 & 1) {
-            if (!func_8001D814((short)((o->unk4 >> 8) - 8), (short)((o->unk8 >> 8) + 0x16))) {
+            if (!MapTestPoint((short)((o->unk4 >> 8) - 8), (short)((o->unk8 >> 8) + 0x16))) {
                 o->unk32 = 4;
                 o->unk0 &= ~1;
             }
         } else {
-            if (!func_8001D814((short)((o->unk4 >> 8) + 7), (short)((o->unk8 >> 8) + 0x16))) {
+            if (!MapTestPoint((short)((o->unk4 >> 8) + 7), (short)((o->unk8 >> 8) + 0x16))) {
                 o->unk32 = 4;
                 o->unk0 |= 1;
             }
@@ -246,7 +246,7 @@ short func_8002726C(Obj *o, short a1, short a2, short a3) {
     return 0;
 }
 
-void func_8002749C(Obj *o) {
+void ObjectClampVelocity(Obj *o) {
     if (o->unkC > 0x600) {
         o->unkC = 0x600;
     }
@@ -261,15 +261,15 @@ void func_8002749C(Obj *o) {
     }
 }
 
-short func_80027504(Obj *o) {
+short ObjectFallAndMove(Obj *o) {
     o->unk10 += 0x48;
     if (o->unk10 > 0x600) {
         o->unk10 = 0x600;
     }
-    return func_80027548(o);
+    return ObjectMoveAndLand(o);
 }
 
-short func_80027548(Obj *o) {
+short ObjectMoveAndLand(Obj *o) {
     int r = o->unk28->unk14(o);
 
     if (r & 1) {
@@ -291,33 +291,33 @@ short func_80027548(Obj *o) {
     return 0;
 }
 
-void func_800275F8(Obj *o) {
+void ObjectVanish(Obj *o) {
     if (o->unk24) {
         o->unk24 = 0;
-        func_8003AD78(0xD);
+        SoundPlaySe(0xD);
     }
-    func_80026A54(o);
+    EnemyLoadRemove(o);
     o->unk0 = 0;
 }
 
-void func_80027640(Obj *o) {
-    func_80026A54(o);
+void ObjectKill(Obj *o) {
+    EnemyLoadRemove(o);
     o->unk22 = 6;
-    o->unk28 = &D_80068974;
+    o->unk28 = &gObjectDefPuff;
     o->unk0 = -0x5000;
     o->unk1C = 0;
     o->unk32 = 0;
     o->unk30 = 0;
-    if ((D_80081430.unk7C & 0xF000) == 0x1000 && o == &D_800A4940[D_80081430.unk7C]) {
-        D_80081430.unk6C &= 0x9FFF;
+    if ((gPlayer.unk7C & 0xF000) == 0x1000 && o == &gObjects[gPlayer.unk7C]) {
+        gPlayer.unk6C &= 0x9FFF;
     }
     if (o->unk24) {
         o->unk24 = 0;
-        func_8003AD78(0xD);
+        SoundPlaySe(0xD);
     }
 }
 
-short func_800276F8(Obj *o, short a1, short a2, short a3) {
+short ObjectWalkTurnAtWall(Obj *o, short a1, short a2, short a3) {
     int r;
 
     o->unk1C += a2;
@@ -360,39 +360,39 @@ short func_800276F8(Obj *o, short a1, short a2, short a3) {
     return 0;
 }
 
-void func_80027840(Obj *o) {
-    if (o->unk4 >= D_80081430.unk4) {
+void ObjectFacePlayer(Obj *o) {
+    if (o->unk4 >= gPlayer.unk4) {
         o->unk0 |= 1;
     } else {
         o->unk0 &= ~1;
     }
 }
 
-short func_80027884(void) {
-    return func_800237F4();
+short ObjectRandom(void) {
+    return RandomNext();
 }
 
-short func_800278A8(Obj *o, int a1) {
-    return func_8002302C((short)(((o - D_800A4940) * 16 + a1) * 16), D_8006936C);
+short ObjectNoise(Obj *o, int a1) {
+    return MathNestedSine((short)(((o - gObjects) * 16 + a1) * 16), kObjectNoiseParams);
 }
 
-void func_80027900(Obj *o, int a1, int a2) {
-    if (!(D_8007F342 & 0x100)) {
-        if ((((short)(o->unk8 >> 8) - D_8007F41C) ^ ((short)(a1 >> 8) - D_8007F41E)) & 0x8000) {
-            if (func_80025FCC(o->unk4, o->unk8, (short)(a2 + 2), 0, 3)) {
-                func_8003AD78((short)(a2 + 0x16));
+void ObjectSplashAtWater(Obj *o, int a1, int a2) {
+    if (!(gStageFlags & 0x100)) {
+        if ((((short)(o->unk8 >> 8) - gWaterLevel) ^ ((short)(a1 >> 8) - gPrevWaterLevel)) & 0x8000) {
+            if (ObjectSpawn(o->unk4, o->unk8, (short)(a2 + 2), 0, 3)) {
+                SoundPlaySe((short)(a2 + 0x16));
             }
         }
     }
 }
 
-void func_800279A8(Obj *o, int a1) {
+void ObjectSplashByDef(Obj *o, int a1) {
     short v = o->unk28->unk3A;
 
-    if (v && !(D_8007F342 & 0x100)) {
-        if ((((short)(o->unk8 >> 8) - D_8007F41C) ^ ((short)(a1 >> 8) - D_8007F41E)) & 0x8000) {
-            if (func_80025FCC(o->unk4, o->unk8, (short)(v + 2), 0, 3)) {
-                func_8003AD78((short)(v + 0x16));
+    if (v && !(gStageFlags & 0x100)) {
+        if ((((short)(o->unk8 >> 8) - gWaterLevel) ^ ((short)(a1 >> 8) - gPrevWaterLevel)) & 0x8000) {
+            if (ObjectSpawn(o->unk4, o->unk8, (short)(v + 2), 0, 3)) {
+                SoundPlaySe((short)(v + 0x16));
             }
         }
     }

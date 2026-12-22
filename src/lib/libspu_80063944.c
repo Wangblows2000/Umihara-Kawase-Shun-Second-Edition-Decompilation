@@ -3,5 +3,5 @@
 /* SpuGetVoiceEnvelope */
 void SpuGetVoiceEnvelope(int vNum, short *envx)
 {
-    *envx = (D_8007E798->voice + vNum)->volumex;
+    *envx = (_spu_RXX->voice + vNum)->volumex;
 }

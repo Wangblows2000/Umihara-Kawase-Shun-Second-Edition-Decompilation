@@ -2,11 +2,11 @@
 
 /* libspu SpuSetVoiceAttr */
 
-extern u_short D_8007E834[]; /* _spu_voice_centerNote */
+extern u_short _spu_voice_centerNote[]; /* _spu_voice_centerNote */
 u_short _spu_note2pitch(short cen_hi, short cen_lo, short note_hi, short note_lo); /* _spu_note2pitch */
 long _spu_FsetRXXa(long mode, u_long addr); /* _spu_FsetRXXa */
 
-#define RAW ((volatile u_short *)D_8007E798)
+#define RAW ((volatile u_short *)_spu_RXX)
 
 void SpuSetVoiceAttr(SpuVoiceAttr *arg)
 {
@@ -31,9 +31,9 @@ void SpuSetVoiceAttr(SpuVoiceAttr *arg)
         if (all || (mask & 0x10))
             RAW[vNum + 2] = arg->pitch;
         if (all || (mask & 0x40))
-            D_8007E834[ch] = arg->sample_note;
+            _spu_voice_centerNote[ch] = arg->sample_note;
         if (all || (mask & 0x20))
-            RAW[vNum + 2] = _spu_note2pitch(D_8007E834[ch] >> 8, D_8007E834[ch] & 0xFF,
+            RAW[vNum + 2] = _spu_note2pitch(_spu_voice_centerNote[ch] >> 8, _spu_voice_centerNote[ch] & 0xFF,
                                           arg->note >> 8, arg->note & 0xFF);
         if (all || (mask & 1)) {
             vmode = 0;

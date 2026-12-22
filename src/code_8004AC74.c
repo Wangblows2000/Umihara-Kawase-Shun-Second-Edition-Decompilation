@@ -1,28 +1,28 @@
 #include "common.h"
-short D_8007F364;
-extern char D_80010944[];
-unsigned int D_8007F320;
-short D_8007F59A;
-short D_8007F5A0;
-short D_8007F5A2;
-short D_8007F5A4;
-short D_8007F5A6;
-short D_8007F5AE;
-short D_8007F5B0;
-short D_8007F5B2;
-short D_8007F5BE;
-short D_8007F5D4;
-short D_8007F5D6;
-short D_8007F5DC;
-extern unsigned char D_800B75B0[];
-extern short D_8007F31C;
-unsigned int D_8007F35C;
-unsigned int D_8007F354;
-unsigned int D_8007F570;
-short D_8007F5B8;
-short D_8007F5C4;
-void (*D_8007F5D8)(void);
-short D_8007F31E;
+short gDrawBufferIndex;
+extern char kReplayMenuPictureFile[];
+unsigned int gPadPressed;
+short gMenuSubWindow;
+short gBufferListCursor;
+short gMenuBlinkTimer;
+short gCardListScroll;
+short gMenuDialog;
+short gCardListCursor;
+short gMenuMainCursor;
+short gMenuDialogClosed;
+short gNameCursor;
+short gMenuRepeatState;
+short gMenuRepeatTimer;
+short gBufferListScroll;
+extern unsigned char gNameEntryText[];
+extern short gDisplayBufferIndex;
+unsigned int gPadRaw;
+unsigned int gPadHeld;
+unsigned int gPadHeldCopy;
+short gMenuDrawModeCount;
+short gMenuSpriteCount;
+void (*gMenuDrawCallback)(void);
+short gFontClut;
 
 typedef struct {
     unsigned int tag;
@@ -33,24 +33,24 @@ typedef struct {
     short w, h;
 } SPRT; /* 0x14 */
 
-SPRT **D_8007F5B4;
+SPRT **gMenuSprites;
 
-extern unsigned char D_8006BBB8[2][10];
-extern unsigned char D_8006BBCC[2][14];
-extern unsigned char D_8006BBE8[2][14];
-extern unsigned char D_8006BC04[2][14];
-void func_8004C5B0(unsigned short *dst, short w, short h, int pal);
-void func_8004F90C(SPRT *p, short x, short y, unsigned char u, unsigned char v,
+extern unsigned char kTextReplayFailed[2][10];
+extern unsigned char kTextConfirmQuit[2][14];
+extern unsigned char kTextConfirmLoad[2][14];
+extern unsigned char kTextConfirmSave[2][14];
+void MenuPutFrame(unsigned short *dst, short w, short h, int pal);
+void SpriteInit(SPRT *p, short x, short y, unsigned char u, unsigned char v,
                    short clut, short w, short h);
 
-void func_8004B54C(void);
-void func_8004C034(void);
-void func_8004C8F4(void);
-void func_8004C958(short);
-void func_8003AD78(short id);
-void func_8004D2FC(int, int);
+void MenuDraw(void);
+void MenuBeginFrame(void);
+void DialogOpen(void);
+void DialogClose(short);
+void SoundPlaySe(short id);
+void MenuSlideOut(int, int);
 
-void func_8004AC74(short n, unsigned short *dst) {
+void DialogBuildReplayFailed(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
 
@@ -61,11 +61,11 @@ void func_8004AC74(short n, unsigned short *dst) {
     }
     for (i = 0; i != 2; i++) {
         for (j = 0; j != 10; j++) {
-            buf[i + 3][j + 3] = D_8006BBB8[i][j] | 0x100;
+            buf[i + 3][j + 3] = kTextReplayFailed[i][j] | 0x100;
         }
     }
-    func_8004C5B0(&buf[2][n + 2], (6 - n) * 2, 4, 2);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[2][n + 2], (6 - n) * 2, 4, 2);
+    if (gMenuBlinkTimer & 8) {
         buf[5][12] = 0x2C9;
     }
     dst += n + 34;
@@ -77,7 +77,7 @@ void func_8004AC74(short n, unsigned short *dst) {
     }
 }
 
-void func_8004AEB0(short n, unsigned short *dst) {
+void DialogBuildConfirmQuit(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
 
@@ -88,12 +88,12 @@ void func_8004AEB0(short n, unsigned short *dst) {
     }
     for (i = 0; i != 2; i++) {
         for (j = 0; j != 14; j++) {
-            buf[i + 3][j + 1] = D_8006BBCC[i][j] | 0x100;
+            buf[i + 3][j + 1] = kTextConfirmQuit[i][j] | 0x100;
         }
     }
     buf[4][4] = 0x5D5;
-    func_8004C5B0(&buf[2][n], (8 - n) * 2, 4, 5);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[2][n], (8 - n) * 2, 4, 5);
+    if (gMenuBlinkTimer & 8) {
         buf[5][14] = 0x5C9;
     }
     dst += n + 32;
@@ -105,7 +105,7 @@ void func_8004AEB0(short n, unsigned short *dst) {
     }
 }
 
-void func_8004B0E4(short n, unsigned short *dst) {
+void DialogBuildConfirmLoad(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
 
@@ -116,12 +116,12 @@ void func_8004B0E4(short n, unsigned short *dst) {
     }
     for (i = 0; i != 2; i++) {
         for (j = 0; j != 14; j++) {
-            buf[i + 4][j + 1] = D_8006BBE8[i][j] | 0x100;
+            buf[i + 4][j + 1] = kTextConfirmLoad[i][j] | 0x100;
         }
     }
     buf[5][4] = 0x5D5;
-    func_8004C5B0(&buf[3][n], (8 - n) * 2, 4, 5);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[3][n], (8 - n) * 2, 4, 5);
+    if (gMenuBlinkTimer & 8) {
         buf[6][14] = 0x5C9;
     }
     dst += n + 48;
@@ -133,7 +133,7 @@ void func_8004B0E4(short n, unsigned short *dst) {
     }
 }
 
-void func_8004B318(short n, unsigned short *dst) {
+void DialogBuildConfirmSave(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
 
@@ -144,12 +144,12 @@ void func_8004B318(short n, unsigned short *dst) {
     }
     for (i = 0; i != 2; i++) {
         for (j = 0; j != 14; j++) {
-            buf[i + 4][j + 1] = D_8006BC04[i][j] | 0x100;
+            buf[i + 4][j + 1] = kTextConfirmSave[i][j] | 0x100;
         }
     }
     buf[5][4] = 0x5D5;
-    func_8004C5B0(&buf[3][n], (8 - n) * 2, 4, 5);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[3][n], (8 - n) * 2, 4, 5);
+    if (gMenuBlinkTimer & 8) {
         buf[6][14] = 0x5C9;
     }
     dst += n + 48;
@@ -165,7 +165,7 @@ typedef struct {
     unsigned int tag;
     unsigned int code[2];
 } DrMode12;
-DrMode12 **D_8007F5D0;
+DrMode12 **gMenuDrawModes;
 unsigned short GetClut();
 unsigned short GetTPage();
 void SetDrawMode();
@@ -178,43 +178,43 @@ typedef struct {
     /* 0x08 */ short x0, y0;
     /* 0x0C */ short w, h;
 } TILE16;
-extern TILE16 D_800B7580[];
-short D_8007F598;
-short D_8007F5AA;
-short D_8007F5AC;
-short D_8007F308;
+extern TILE16 gMenuShadowTiles[];
+short gMenuMainWindow;
+short gMenuMainSlide;
+short gMenuSubSlide;
+short gFontTPage;
 
-void func_8004563C(short n, short *dst);
-void func_80045FB8(short n, short *dst);
-void func_80046B94(short n, short *dst);
-void func_80047488(short n, short *dst);
-void func_800457E8(short n, short *dst);
-void func_80045994(short n, short *dst);
-void func_80045B10(short n, short *dst);
-void func_800478B8(short n, short *dst);
-void func_80048B64(short n, short *dst);
-void func_80048DA0(short n, short *dst);
-void func_80048FDC(short n, short *dst);
-void func_80049218(short n, short *dst);
-void func_80049454(short n, short *dst);
-void func_80049680(short n, short *dst);
-void func_800498B4(short n, short *dst);
-void func_80049AF0(short n, short *dst);
-void func_80046500(short n, short *dst);
-void func_80049F48(short n, short *dst);
-void func_8004A7C8(short n, short *dst);
-void func_8004A184(short n, short *dst);
-void func_80048294(short n, short *dst);
-void func_800484D0(short n, short *dst);
-void func_8004870C(short n, short *dst);
-void func_80048938(short n, short *dst);
-void func_80047C40(short n, short *dst);
-void func_8004A3BC(short n, short *dst);
-void func_8004A5F8(short n, short *dst);
-void func_80049D1C(short n, short *dst);
-void func_8004BE40(short x, short y, short *str);
+void MenuBuildReplayMain(short n, short *dst);
+void MenuBuildCardList(short n, short *dst);
+void MenuBuildBufferList(short n, short *dst);
+void MenuBuildNameEntry(short n, short *dst);
+void MenuBuildReplayPause(short n, short *dst);
+void MenuBuildReplayAbort(short n, short *dst);
+void MenuBuildPracticeMain(short n, short *dst);
+void DialogBuildSaveConfirm(short n, short *dst);
+void DialogBuildSaveDone(short n, short *dst);
+void DialogBuildSaveFailed(short n, short *dst);
+void DialogBuildNoCard(short n, short *dst);
+void DialogBuildCardBroken(short n, short *dst);
+void DialogBuildCardFull(short n, short *dst);
+void DialogBuildFormatConfirm(short n, short *dst);
+void DialogBuildFormatDone(short n, short *dst);
+void DialogBuildFormatFailed(short n, short *dst);
+void DialogBuildPlayConfirm(short n, short *dst);
+void DialogBuildDeleteFailed(short n, short *dst);
+void DialogBuildDeleteConfirm(short n, short *dst);
+void DialogBuildDeleteDone(short n, short *dst);
+void DialogBuildLoadDone(short n, short *dst);
+void DialogBuildLoadFailed(short n, short *dst);
+void DialogBuildFileNotFound(short n, short *dst);
+void DialogBuildFileBroken(short n, short *dst);
+void DialogBuildRenameConfirm(short n, short *dst);
+void DialogBuildRenameFailed(short n, short *dst);
+void DialogBuildRenameDone(short n, short *dst);
+void DialogBuildCardUnformatted(short n, short *dst);
+void MenuDrawText(short x, short y, short *str);
 
-void func_8004B54C(void) {
+void MenuDraw(void) {
     short a[8][16];
     short b[8][16];
     short s[2];
@@ -229,52 +229,52 @@ void func_8004B54C(void) {
             b[i][j] = -1;
         }
     }
-    switch (D_8007F598) {
+    switch (gMenuMainWindow) {
     case 0:
-        func_8004563C(D_8007F5AA, a[D_8007F5AA]);
+        MenuBuildReplayMain(gMenuMainSlide, a[gMenuMainSlide]);
         break;
     case 1:
-        func_80045FB8(D_8007F5AA, a[D_8007F5AA]);
+        MenuBuildCardList(gMenuMainSlide, a[gMenuMainSlide]);
         break;
     case 2:
-        func_80046B94(D_8007F5AA, a[D_8007F5AA]);
+        MenuBuildBufferList(gMenuMainSlide, a[gMenuMainSlide]);
         break;
     case 3:
-        func_80047488(D_8007F5AA, a[D_8007F5AA]);
+        MenuBuildNameEntry(gMenuMainSlide, a[gMenuMainSlide]);
         break;
     case 4:
-        func_800457E8(D_8007F5AA, b[D_8007F5AA]);
+        MenuBuildReplayPause(gMenuMainSlide, b[gMenuMainSlide]);
         break;
     case 5:
-        func_80045994(D_8007F5AA, b[D_8007F5AA]);
+        MenuBuildReplayAbort(gMenuMainSlide, b[gMenuMainSlide]);
         break;
     case 6:
-        func_80045B10(D_8007F5AA, b[D_8007F5AA]);
+        MenuBuildPracticeMain(gMenuMainSlide, b[gMenuMainSlide]);
         break;
     }
-    switch ((short)(D_8007F59A + 1)) {
+    switch ((short)(gMenuSubWindow + 1)) {
     case 0:
         break;
     case 1:
-        func_8004563C(D_8007F5AC, b[D_8007F5AC]);
+        MenuBuildReplayMain(gMenuSubSlide, b[gMenuSubSlide]);
         break;
     case 2:
-        func_80045FB8(D_8007F5AC, b[D_8007F5AC]);
+        MenuBuildCardList(gMenuSubSlide, b[gMenuSubSlide]);
         break;
     case 3:
-        func_80046B94(D_8007F5AC, b[D_8007F5AC]);
+        MenuBuildBufferList(gMenuSubSlide, b[gMenuSubSlide]);
         break;
     case 4:
-        func_80047488(D_8007F5AC, b[D_8007F5AC]);
+        MenuBuildNameEntry(gMenuSubSlide, b[gMenuSubSlide]);
         break;
     case 5:
-        func_800457E8(D_8007F5AC, b[D_8007F5AC]);
+        MenuBuildReplayPause(gMenuSubSlide, b[gMenuSubSlide]);
         break;
     case 6:
-        func_80045994(D_8007F5AC, b[D_8007F5AC]);
+        MenuBuildReplayAbort(gMenuSubSlide, b[gMenuSubSlide]);
         break;
     case 7:
-        func_80045B10(D_8007F5AC, b[D_8007F5AC]);
+        MenuBuildPracticeMain(gMenuSubSlide, b[gMenuSubSlide]);
         break;
     }
     for (i = 0; i != 8; i++) {
@@ -284,90 +284,90 @@ void func_8004B54C(void) {
             }
         }
     }
-    switch ((short)(D_8007F5A6 + 1)) {
+    switch ((short)(gMenuDialog + 1)) {
     case 0:
         break;
     case 1:
-        func_800478B8(D_8007F5B2, a[0]);
+        DialogBuildSaveConfirm(gMenuDialogClosed, a[0]);
         break;
     case 2:
-        func_80048B64(D_8007F5B2, a[0]);
+        DialogBuildSaveDone(gMenuDialogClosed, a[0]);
         break;
     case 3:
-        func_80048DA0(D_8007F5B2, a[0]);
+        DialogBuildSaveFailed(gMenuDialogClosed, a[0]);
         break;
     case 4:
-        func_80048FDC(D_8007F5B2, a[0]);
+        DialogBuildNoCard(gMenuDialogClosed, a[0]);
         break;
     case 5:
-        func_80049218(D_8007F5B2, a[0]);
+        DialogBuildCardBroken(gMenuDialogClosed, a[0]);
         break;
     case 6:
-        func_80049454(D_8007F5B2, a[0]);
+        DialogBuildCardFull(gMenuDialogClosed, a[0]);
         break;
     case 7:
-        func_80049680(D_8007F5B2, a[0]);
+        DialogBuildFormatConfirm(gMenuDialogClosed, a[0]);
         break;
     case 8:
-        func_800498B4(D_8007F5B2, a[0]);
+        DialogBuildFormatDone(gMenuDialogClosed, a[0]);
         break;
     case 9:
-        func_80049AF0(D_8007F5B2, a[0]);
+        DialogBuildFormatFailed(gMenuDialogClosed, a[0]);
         break;
     case 10:
-        func_80046500(D_8007F5B2, a[0]);
+        DialogBuildPlayConfirm(gMenuDialogClosed, a[0]);
         break;
     case 11:
-        func_8004AC74(D_8007F5B2, a[0]);
+        DialogBuildReplayFailed(gMenuDialogClosed, a[0]);
         break;
     case 12:
-        func_80049F48(D_8007F5B2, a[0]);
+        DialogBuildDeleteFailed(gMenuDialogClosed, a[0]);
         break;
     case 13:
-        func_8004A7C8(D_8007F5B2, a[0]);
+        DialogBuildDeleteConfirm(gMenuDialogClosed, a[0]);
         break;
     case 14:
-        func_8004A184(D_8007F5B2, a[0]);
+        DialogBuildDeleteDone(gMenuDialogClosed, a[0]);
         break;
     case 15:
-        func_8004AEB0(D_8007F5B2, a[0]);
+        DialogBuildConfirmQuit(gMenuDialogClosed, a[0]);
         break;
     case 16:
-        func_80048294(D_8007F5B2, a[0]);
+        DialogBuildLoadDone(gMenuDialogClosed, a[0]);
         break;
     case 17:
-        func_800484D0(D_8007F5B2, a[0]);
+        DialogBuildLoadFailed(gMenuDialogClosed, a[0]);
         break;
     case 18:
-        func_8004B0E4(D_8007F5B2, a[0]);
+        DialogBuildConfirmLoad(gMenuDialogClosed, a[0]);
         break;
     case 19:
-        func_8004B318(D_8007F5B2, a[0]);
+        DialogBuildConfirmSave(gMenuDialogClosed, a[0]);
         break;
     case 20:
-        func_8004870C(D_8007F5B2, a[0]);
+        DialogBuildFileNotFound(gMenuDialogClosed, a[0]);
         break;
     case 21:
-        func_80048938(D_8007F5B2, a[0]);
+        DialogBuildFileBroken(gMenuDialogClosed, a[0]);
         break;
     case 22:
-        func_80047C40(D_8007F5B2, a[0]);
+        DialogBuildRenameConfirm(gMenuDialogClosed, a[0]);
         break;
     case 23:
-        func_8004A3BC(D_8007F5B2, a[0]);
+        DialogBuildRenameFailed(gMenuDialogClosed, a[0]);
         break;
     case 24:
-        func_8004A5F8(D_8007F5B2, a[0]);
+        DialogBuildRenameDone(gMenuDialogClosed, a[0]);
         break;
     case 25:
-        func_80049D1C(D_8007F5B2, a[0]);
+        DialogBuildCardUnformatted(gMenuDialogClosed, a[0]);
         break;
     }
-    SetTile(&D_800B7580[D_8007F364]);
-    SetSemiTrans(&D_800B7580[D_8007F364], 1);
-    D_800B7580[D_8007F364].r0 = 0;
-    D_800B7580[D_8007F364].g0 = 0;
-    D_800B7580[D_8007F364].b0 = 0;
+    SetTile(&gMenuShadowTiles[gDrawBufferIndex]);
+    SetSemiTrans(&gMenuShadowTiles[gDrawBufferIndex], 1);
+    gMenuShadowTiles[gDrawBufferIndex].r0 = 0;
+    gMenuShadowTiles[gDrawBufferIndex].g0 = 0;
+    gMenuShadowTiles[gDrawBufferIndex].b0 = 0;
     found = 0;
     for (i = 0; i != 8; i++) {
         for (j = 0; j != 16; j++) {
@@ -400,35 +400,35 @@ void func_8004B54C(void) {
     } else {
         h = (top == 8) ? 0 : (9 - top) * 8 - 4; top = 0x9A;
     }
-    D_800B7580[D_8007F364].x0 = x;
-    D_800B7580[D_8007F364].y0 = y;
-    D_800B7580[D_8007F364].w = top;
-    D_800B7580[D_8007F364].h = h;
-    AddPrim(&D_8007FC30[D_8007F364].ot[78], &D_800B7580[D_8007F364]);
-    SetDrawMode(&D_8007F5D0[D_8007F364][D_8007F5B8], 0, 0, GetTPage(0, 0, 0, 0), 0);
-    AddPrim(&D_8007FC30[D_8007F364].ot[78], &D_8007F5D0[D_8007F364][D_8007F5B8]);
-    D_8007F5B8++;
+    gMenuShadowTiles[gDrawBufferIndex].x0 = x;
+    gMenuShadowTiles[gDrawBufferIndex].y0 = y;
+    gMenuShadowTiles[gDrawBufferIndex].w = top;
+    gMenuShadowTiles[gDrawBufferIndex].h = h;
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[78], &gMenuShadowTiles[gDrawBufferIndex]);
+    SetDrawMode(&gMenuDrawModes[gDrawBufferIndex][gMenuDrawModeCount], 0, 0, GetTPage(0, 0, 0, 0), 0);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[78], &gMenuDrawModes[gDrawBufferIndex][gMenuDrawModeCount]);
+    gMenuDrawModeCount++;
     for (i = 0; i != 8; i++) {
         for (j = 0; j != 16; j++) {
             if (a[i][j] != 0) {
                 s[0] = a[i][j];
                 s[1] = 0;
-                func_8004BE40(j * 10 + 0x58, i * 8 + 0x58, s);
+                MenuDrawText(j * 10 + 0x58, i * 8 + 0x58, s);
             }
         }
     }
-    SetDrawMode(&D_8007F5D0[D_8007F364][D_8007F5B8], 0, 0, D_8007F308, 0);
-    AddPrim(&D_8007FC30[D_8007F364].ot[79], &D_8007F5D0[D_8007F364][D_8007F5B8]);
-    D_8007F5B8++;
+    SetDrawMode(&gMenuDrawModes[gDrawBufferIndex][gMenuDrawModeCount], 0, 0, gFontTPage, 0);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[79], &gMenuDrawModes[gDrawBufferIndex][gMenuDrawModeCount]);
+    gMenuDrawModeCount++;
 }
 
-void func_8004BE40(short x, short y, short *str) {
+void MenuDrawText(short x, short y, short *str) {
     int v, h, w;
     int c;
     v = h = w = 0;
 
     for (; *str != 0; str++, x += w) {
-        if (D_8007F5C4 < 0xB2) {
+        if (gMenuSpriteCount < 0xB2) {
             switch (((unsigned short)*str >> 12) & 7) {
             case 0:
                 w = 10;
@@ -452,80 +452,80 @@ void func_8004BE40(short x, short y, short *str) {
                 c = *str & 0xFF;
                 u = w * (c % 16);
                 vv = v + h * (c / 16);
-                p = &D_8007F5B4[D_8007F364][D_8007F5C4];
-                func_8004F90C(p, x, y - h, u, vv,
-                              D_8007F31E + (((unsigned short)*str >> 8) & 0xF), w, h);
+                p = &gMenuSprites[gDrawBufferIndex][gMenuSpriteCount];
+                SpriteInit(p, x, y - h, u, vv,
+                              gFontClut + (((unsigned short)*str >> 8) & 0xF), w, h);
             }
-            AddPrim(&D_8007FC30[D_8007F364].ot[79], &D_8007F5B4[D_8007F364][D_8007F5C4]);
-            D_8007F5C4++;
+            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[79], &gMenuSprites[gDrawBufferIndex][gMenuSpriteCount]);
+            gMenuSpriteCount++;
         }
     }
 }
 
-void func_8004C034(void) {
+void MenuBeginFrame(void) {
     unsigned int pad;
     unsigned int trig;
 
-    D_8007F5C4 = 0;
-    D_8007F5B8 = 0;
-    D_8007FEB0[D_8007F31C].isbg = 1;
-    D_8007F5D8();
-    pad = D_8007F35C;
-    trig = pad & ~D_8007F354;
-    D_8007F570 = pad;
-    D_8007F320 = trig;
-    D_8007F354 = pad;
-    switch (D_8007F5D4) {
+    gMenuSpriteCount = 0;
+    gMenuDrawModeCount = 0;
+    gDrawEnvs[gDisplayBufferIndex].isbg = 1;
+    gMenuDrawCallback();
+    pad = gPadRaw;
+    trig = pad & ~gPadHeld;
+    gPadHeldCopy = pad;
+    gPadPressed = trig;
+    gPadHeld = pad;
+    switch (gMenuRepeatState) {
     case 0:
         if (trig & 0xF000) {
-            D_8007F5D6 = 0;
-            D_8007F5D4 = 1;
+            gMenuRepeatTimer = 0;
+            gMenuRepeatState = 1;
         } else {
-            D_8007F5D4 = 0;
+            gMenuRepeatState = 0;
         }
         break;
     case 1:
         if (pad & 0xF000) {
-            if (D_8007F5D6 < 0x18) {
-                D_8007F5D6++;
+            if (gMenuRepeatTimer < 0x18) {
+                gMenuRepeatTimer++;
             } else {
-                D_8007F5D4 = 2;
-                D_8007F5D6 = 0;
+                gMenuRepeatState = 2;
+                gMenuRepeatTimer = 0;
             }
         } else {
-            D_8007F5D4 = 0;
+            gMenuRepeatState = 0;
         }
         break;
     case 2:
         if (pad & 0xF000) {
-            if (D_8007F5D6 < 4) {
-                D_8007F5D6++;
+            if (gMenuRepeatTimer < 4) {
+                gMenuRepeatTimer++;
             } else {
-                D_8007F320 = trig | (pad & 0xF000);
-                D_8007F5D6 = 0;
+                gPadPressed = trig | (pad & 0xF000);
+                gMenuRepeatTimer = 0;
             }
         } else {
-            D_8007F5D4 = 0;
-            D_8007F5D6 = 0;
+            gMenuRepeatState = 0;
+            gMenuRepeatTimer = 0;
         }
         break;
     }
-    D_8007F5A2 = (D_8007F5A2 + 1) & 0x3FF;
+    gMenuBlinkTimer = (gMenuBlinkTimer + 1) & 0x3FF;
 }
 
-void func_8004C188(short arg0) {
+void ReplayMenuInitScreen(short arg0) {
     int *p;
     DRAWENV *draw;
     DRAWENV *draw2;
 
-    func_80013B04();
-    func_80023790();
+    FrameFlipWait();
+    ScreenClear();
     SetDispMask(0);
-    SetDefDispEnv(&D_8007FF68[0], 0, 0, 0x140, 0xF0);
-    SetDefDispEnv(&D_8007FF68[1], 0, 0xF0, 0x140, 0xF0);
-    draw = &D_8007FEB0[0];
+    SetDefDispEnv(&gDispEnvs[0], 0, 0, 0x140, 0xF0);
+    SetDefDispEnv(&gDispEnvs[1], 0, 0xF0, 0x140, 0xF0);
+    draw = &gDrawEnvs[0];
     SetDefDrawEnv(draw, 0, 8, 0x140, 0xE0);
-    draw2 = &D_8007FEB0[1];
+    draw2 = &gDrawEnvs[1];
     SetDefDrawEnv(draw2, 0, 0xF8, 0x140, 0xE0);
     draw->r0 = 0;
     draw->g0 = 0;
@@ -533,35 +533,35 @@ void func_8004C188(short arg0) {
     draw2->r0 = 0;
     draw2->g0 = 0;
     draw2->b0 = 0;
-    ClearOTag(&D_8007FC30[0], 0x50);
-    ClearOTag(&D_8007FC30[1], 0x50);
-    D_8007F364 = 0;
-    p = (int *)func_80037ECC(D_80010944, 0);
-    func_8004F9BC((char *)p + p[arg0 + 1], 0, 0x1FF, 0x200, 0);
-    func_80037EEC(p);
+    ClearOTag(&gOrderingTables[0], 0x50);
+    ClearOTag(&gOrderingTables[1], 0x50);
+    gDrawBufferIndex = 0;
+    p = (int *)FileLoad(kReplayMenuPictureFile, 0);
+    TimLoadPacked((char *)p + p[arg0 + 1], 0, 0x1FF, 0x200, 0);
+    FileRelease(p);
     SetDispMask(1);
 }
 
-void func_8004C2D4(void) {
+void ReplayMenuDrawBackground(void) {
     DrawSync(0);
-    func_80013B04();
-    D_8007F364 = (D_8007F364 + 1) & 1;
-    ClearOTag(&D_8007FC30[D_8007F364], 0x50);
-    func_8004F90C(&D_8007F5B4[D_8007F364][D_8007F5C4], 0, 0, 0, 0, GetClut(0, 0x1FF), 0x100, 0x100);
-    AddPrim(&D_8007FC30[D_8007F364].ot[0], &D_8007F5B4[D_8007F364][D_8007F5C4]);
-    D_8007F5C4++;
-    SetDrawMode(&D_8007F5D0[D_8007F364][D_8007F5B8], 0, 0, GetTPage(1, 0, 0x200, 0), 0);
-    AddPrim(&D_8007FC30[D_8007F364].ot[0], &D_8007F5D0[D_8007F364][D_8007F5B8]);
-    D_8007F5B8++;
-    func_8004F90C(&D_8007F5B4[D_8007F364][D_8007F5C4], 0x100, 0, 0, 0, GetClut(0, 0x1FF), 0x40, 0x100);
-    AddPrim(&D_8007FC30[D_8007F364].ot[0], &D_8007F5B4[D_8007F364][D_8007F5C4]);
-    D_8007F5C4++;
-    SetDrawMode(&D_8007F5D0[D_8007F364][D_8007F5B8], 0, 0, GetTPage(1, 0, 0x280, 0), 0);
-    AddPrim(&D_8007FC30[D_8007F364].ot[0], &D_8007F5D0[D_8007F364][D_8007F5B8]);
-    D_8007F5B8++;
+    FrameFlipWait();
+    gDrawBufferIndex = (gDrawBufferIndex + 1) & 1;
+    ClearOTag(&gOrderingTables[gDrawBufferIndex], 0x50);
+    SpriteInit(&gMenuSprites[gDrawBufferIndex][gMenuSpriteCount], 0, 0, 0, 0, GetClut(0, 0x1FF), 0x100, 0x100);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[0], &gMenuSprites[gDrawBufferIndex][gMenuSpriteCount]);
+    gMenuSpriteCount++;
+    SetDrawMode(&gMenuDrawModes[gDrawBufferIndex][gMenuDrawModeCount], 0, 0, GetTPage(1, 0, 0x200, 0), 0);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[0], &gMenuDrawModes[gDrawBufferIndex][gMenuDrawModeCount]);
+    gMenuDrawModeCount++;
+    SpriteInit(&gMenuSprites[gDrawBufferIndex][gMenuSpriteCount], 0x100, 0, 0, 0, GetClut(0, 0x1FF), 0x40, 0x100);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[0], &gMenuSprites[gDrawBufferIndex][gMenuSpriteCount]);
+    gMenuSpriteCount++;
+    SetDrawMode(&gMenuDrawModes[gDrawBufferIndex][gMenuDrawModeCount], 0, 0, GetTPage(1, 0, 0x280, 0), 0);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[0], &gMenuDrawModes[gDrawBufferIndex][gMenuDrawModeCount]);
+    gMenuDrawModeCount++;
 }
 
-void func_8004C5B0(unsigned short *dst, short w, short h, int pal) {
+void MenuPutFrame(unsigned short *dst, short w, short h, int pal) {
     short i;
     short j;
     unsigned short attr;
@@ -589,7 +589,7 @@ void func_8004C5B0(unsigned short *dst, short w, short h, int pal) {
     *dst = attr | 0xC5;
 }
 
-void func_8004C6D8(short *src, short *dst) {
+void MenuPutString(short *src, short *dst) {
 loop:
     if (*src != 0) {
         *dst++ = *src++;
@@ -597,180 +597,180 @@ loop:
     }
 }
 
-void func_8004C6FC(void) {
-    D_8007F59A = -1;
-    D_8007F5A6 = -1;
-    D_800B75B0[0] = 0x40;
-    D_8007F5D6 = 0;
-    D_8007F5D4 = 0;
-    D_8007F5B0 = 0;
-    D_8007F5A0 = 0;
-    D_8007F5DC = 0;
-    D_8007F5AE = 0;
-    D_8007F5A4 = 0;
-    D_8007F5BE = 0;
-    D_8007F5A2 = 0;
-    D_800B75B0[1] = 0x40;
-    D_800B75B0[2] = 0x40;
-    D_800B75B0[3] = 0x40;
-    D_800B75B0[4] = 0x40;
-    D_800B75B0[5] = 0x40;
-    D_800B75B0[6] = 0x40;
-    D_800B75B0[7] = 0x40;
-    D_800B75B0[8] = 0;
+void MenuResetState(void) {
+    gMenuSubWindow = -1;
+    gMenuDialog = -1;
+    gNameEntryText[0] = 0x40;
+    gMenuRepeatTimer = 0;
+    gMenuRepeatState = 0;
+    gMenuMainCursor = 0;
+    gBufferListCursor = 0;
+    gBufferListScroll = 0;
+    gCardListCursor = 0;
+    gCardListScroll = 0;
+    gNameCursor = 0;
+    gMenuBlinkTimer = 0;
+    gNameEntryText[1] = 0x40;
+    gNameEntryText[2] = 0x40;
+    gNameEntryText[3] = 0x40;
+    gNameEntryText[4] = 0x40;
+    gNameEntryText[5] = 0x40;
+    gNameEntryText[6] = 0x40;
+    gNameEntryText[7] = 0x40;
+    gNameEntryText[8] = 0;
 }
 
-void func_8004C760(void) {
-    func_8004D2FC(1, 0);
+void MenuSlideOutFileList(void) {
+    MenuSlideOut(1, 0);
 }
 
-void func_8004C784(short arg0) {
+void MenuSlideOutMain(short arg0) {
     switch (arg0) {
     case 0:
-        func_8004D2FC(0, 0);
+        MenuSlideOut(0, 0);
         break;
     case 1:
-        func_8004D2FC(4, 0);
+        MenuSlideOut(4, 0);
         break;
     case 2:
-        func_8004D2FC(5, 0);
+        MenuSlideOut(5, 0);
         break;
     case 3:
-        func_8004D2FC(6, 0);
+        MenuSlideOut(6, 0);
         break;
     }
 }
 
-/* a0 is not used; the only caller (func_80044794) passes 0 and sign-extends
+/* a0 is not used; the only caller (MenuRunMode) passes 0 and sign-extends
  * the result to short. */
-short func_8004C7F8(int a0) {
-    D_8007F5A6 = 0;
-    D_8007F5B2 = 8;
-    func_8004C8F4();
+short DialogConfirmSaveReplay(int a0) {
+    gMenuDialog = 0;
+    gMenuDialogClosed = 8;
+    DialogOpen();
     for (;;) {
-        func_8004C034();
-        func_8004B54C();
-        if (D_8007F320 & 0x80) {
-            func_8003AD78(0x14);
-            func_8004C958(8);
+        MenuBeginFrame();
+        MenuDraw();
+        if (gPadPressed & 0x80) {
+            SoundPlaySe(0x14);
+            DialogClose(8);
             return 0;
         }
-        if (D_8007F320 & 0x40) {
-            func_8004C958(8);
+        if (gPadPressed & 0x40) {
+            DialogClose(8);
             return -1;
         }
     }
 }
 
-/* a0 is not used; the only caller (func_80044794) passes 0, as for
- * func_8004C7F8. */
-short func_8004C874(int a0) {
-    D_8007F5A6 = 0x15;
-    D_8007F5B2 = 8;
-    func_8004C8F4();
+/* a0 is not used; the only caller (MenuRunMode) passes 0, as for
+ * DialogConfirmSaveReplay. */
+short DialogConfirmRename(int a0) {
+    gMenuDialog = 0x15;
+    gMenuDialogClosed = 8;
+    DialogOpen();
     for (;;) {
-        func_8004C034();
-        func_8004B54C();
-        if (D_8007F320 & 0x80) {
-            func_8003AD78(0x14);
-            func_8004C958(8);
+        MenuBeginFrame();
+        MenuDraw();
+        if (gPadPressed & 0x80) {
+            SoundPlaySe(0x14);
+            DialogClose(8);
             return 0;
         }
-        if (D_8007F320 & 0x40) {
-            func_8004C958(8);
+        if (gPadPressed & 0x40) {
+            DialogClose(8);
             return -1;
         }
     }
 }
 
-void func_8004C8F4(void) {
+void DialogOpen(void) {
     int done = 0;
     do {
-        func_8004C034();
-        if (D_8007F5B2 != 0) {
-            D_8007F5B2--;
+        MenuBeginFrame();
+        if (gMenuDialogClosed != 0) {
+            gMenuDialogClosed--;
         } else {
             done = 1;
         }
-        func_8004B54C();
+        MenuDraw();
     } while (done != 1);
 }
 
-void func_8004C958(short arg0) {
+void DialogClose(short arg0) {
     int done = 0;
     do {
-        func_8004C034();
-        if (D_8007F5B2 != arg0) {
-            D_8007F5B2++;
+        MenuBeginFrame();
+        if (gMenuDialogClosed != arg0) {
+            gMenuDialogClosed++;
         } else {
             done = 1;
         }
-        func_8004B54C();
+        MenuDraw();
     } while (done != 1);
 }
 
-void func_8004C9CC(void) {
-    D_8007F5A6 = 1;
-    D_8007F5B2 = 6;
-    func_8004C8F4();
+void DialogShowSaveDone(void) {
+    gMenuDialog = 1;
+    gMenuDialogClosed = 6;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-    } while (!(D_8007F320 & 0xC0));
-    func_8004C958(6);
+        MenuBeginFrame();
+        MenuDraw();
+    } while (!(gPadPressed & 0xC0));
+    DialogClose(6);
 }
 
-void func_8004CA28(void) {
-    D_8007F5A6 = 0xF;
-    D_8007F5B2 = 6;
-    func_8004C8F4();
+void DialogShowLoadDone(void) {
+    gMenuDialog = 0xF;
+    gMenuDialogClosed = 6;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-    } while (!(D_8007F320 & 0xC0));
-    func_8004C958(6);
+        MenuBeginFrame();
+        MenuDraw();
+    } while (!(gPadPressed & 0xC0));
+    DialogClose(6);
 }
 
-void func_8004CA84(void) {
-    D_8007F5A6 = 2;
-    D_8007F5B2 = 7;
-    func_8004C8F4();
+void DialogShowSaveFailed(void) {
+    gMenuDialog = 2;
+    gMenuDialogClosed = 7;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-    } while (!(D_8007F320 & 0xC0));
-    func_8004C958(7);
+        MenuBeginFrame();
+        MenuDraw();
+    } while (!(gPadPressed & 0xC0));
+    DialogClose(7);
 }
 
-void func_8004CAE0(void) {
-    D_8007F5A6 = 0x10;
-    D_8007F5B2 = 7;
-    func_8004C8F4();
+void DialogShowLoadFailed(void) {
+    gMenuDialog = 0x10;
+    gMenuDialogClosed = 7;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-    } while (!(D_8007F320 & 0xC0));
-    func_8004C958(7);
+        MenuBeginFrame();
+        MenuDraw();
+    } while (!(gPadPressed & 0xC0));
+    DialogClose(7);
 }
 
-void func_8004CB3C(void) {
-    D_8007F5A6 = 0x13;
-    D_8007F5B2 = 8;
-    func_8004C8F4();
+void DialogShowFileNotFound(void) {
+    gMenuDialog = 0x13;
+    gMenuDialogClosed = 8;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-    } while (!(D_8007F320 & 0xC0));
-    func_8004C958(8);
+        MenuBeginFrame();
+        MenuDraw();
+    } while (!(gPadPressed & 0xC0));
+    DialogClose(8);
 }
 
-void func_8004CB98(void) {
-    D_8007F5A6 = 0x14;
-    D_8007F5B2 = 8;
-    func_8004C8F4();
+void DialogShowFileBroken(void) {
+    gMenuDialog = 0x14;
+    gMenuDialogClosed = 8;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-    } while (!(D_8007F320 & 0xC0));
-    func_8004C958(8);
+        MenuBeginFrame();
+        MenuDraw();
+    } while (!(gPadPressed & 0xC0));
+    DialogClose(8);
 }

@@ -11,12 +11,12 @@ int data;
 {
     ADSR adsr;
 
-    func_80062014(vab_id, prog, tone, &vagatr);
+    SsUtGetVagAtr(vab_id, prog, tone, &vagatr);
     if ((u_char)(data - 1) < 0x3F) {
         adsr.sr_dir = 0;
     } else if ((u_char)(data - 0x40) < 0x40) {
         adsr.sr_dir = 1;
     }
-    func_8005F6A0(&adsr, &vagatr.adsr1, &vagatr.adsr2);
-    func_80062ED4(vab_id, prog, tone, &vagatr);
+    _SsUtBuildADSR(&adsr, &vagatr.adsr1, &vagatr.adsr2);
+    SsUtSetVagAtr(vab_id, prog, tone, &vagatr);
 }

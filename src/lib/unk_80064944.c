@@ -1,29 +1,29 @@
 #include "snd_int.h"
 
-u_short func_800649F8(short a, short b, u_char c, u_char d);
+u_short SsPitchFromNote(short a, short b, u_char c, u_char d);
 
-u_short func_80064944(void)
+u_short note2pitch(void)
 {
-    u_char v = D_800BC940.unk11;
+    u_char v = _svm_cur.unk11;
 
     if (v >= 0x80) {
         v = 0x7F;
     }
-    return func_800649F8(D_800BC940.unk2, 0, D_800BC940.unk10, v);
+    return SsPitchFromNote(_svm_cur.unk2, 0, _svm_cur.unk10, v);
 }
 
-u_short func_80064990(short a, short b)
+u_short note2pitch2(short a, short b)
 {
-    short idx = D_800BC940.prog * 16 + (char)D_800BC940.tone;
+    short idx = _svm_cur.prog * 16 + (char)_svm_cur.tone;
 
-    return func_800649F8(a, b, D_800BC930[idx].center, D_800BC930[idx].shift);
+    return SsPitchFromNote(a, b, _svm_tn[idx].center, _svm_tn[idx].shift);
 }
 
-extern u_short D_8007F0F8[]; /* note table */
-extern u_short D_8007F110[]; /* fine table */
+extern u_short _svm_note_table[]; /* note table */
+extern u_short _svm_fine_table[]; /* fine table */
 
 /* note2pitch2 */
-u_short func_800649F8(short note, short fine, u_char center, u_char shift)
+u_short SsPitchFromNote(short note, short fine, u_char center, u_char shift)
 {
     short calc, ns, oct, idx, f;
     u_long pitch;
@@ -42,7 +42,7 @@ u_short func_800649F8(short note, short fine, u_char center, u_char shift)
         idx += 12;
         oct = ns / 12 - 3;
     }
-    pitch = (D_8007F0F8[idx] * D_8007F110[f]) >> 16;
+    pitch = (_svm_note_table[idx] * _svm_fine_table[f]) >> 16;
     if (oct >= 0) {
         pitch = 0x3FFF;
     } else {

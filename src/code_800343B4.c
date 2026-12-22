@@ -17,14 +17,14 @@ typedef struct {
     /* 0x0E */ short unkE;
 } Osc;
 
-unsigned char *D_8007F310;
-unsigned char *D_8007F318;
-short D_8007F364;
-short D_8007F388;
-short D_8007F38A;
-short D_8007F40C;
-short D_8007F40E;
-int *D_8007F418;
+unsigned char *gMapShapes;
+unsigned char *gMapAttrs;
+short gDrawBufferIndex;
+short gMapWidth;
+short gMapHeight;
+short gGimmickPrimUsed;
+short gWaterPhase;
+int *gTrapFile;
 
 typedef struct {
     /* 0x00 */ short unk0[3];
@@ -37,12 +37,12 @@ typedef struct {
     /* 0x4E */ u16 unk4E[8];
 } Obj8;
 
-extern short D_8007F3D4; /* camera x? */
-extern short D_8007F3D6; /* camera y? */
+extern short gCameraX; /* camera x? */
+extern short gCameraY; /* camera y? */
 
-void func_80032678(short, short, short, short, int, short);
-int func_8001AD60();
-short func_80038DDC();
+void LiftDrawClipped(short, short, short, short, int, short);
+int CollideMove16x32();
+short SpriteSetLoad();
 
 typedef struct {
     /* 0x00 */ short unk0;
@@ -59,13 +59,13 @@ typedef struct {
     /* 0x4E */ short y[8];
 } Obj3B4;
 
-extern ObjHead D_80081430;
-extern short D_8007F630[];
-void func_80033DEC(Obj3B4 *, short, short);
-void func_80034010(Obj3B4 *, short, short, short, short, short);
-void func_80034220(Obj3B4 *, short, short, short, short, short);
+extern ObjHead gPlayer;
+extern short gTileAttrMoveY[];
+void LoadLiftApplyLoad(Obj3B4 *, short, short);
+void LoadLiftMoveTiles(Obj3B4 *, short, short, short, short, short);
+void TallLoadLiftMoveTiles(Obj3B4 *, short, short, short, short, short);
 
-static inline int func_800343B4_hit(ObjHead *o)
+static inline int PlayerIsCrushedByMap(ObjHead *o)
 {
     ObjHead tmp;
 
@@ -73,16 +73,16 @@ static inline int func_800343B4_hit(ObjHead *o)
         return 0;
     }
     tmp = *o;
-    return func_8001AD60(&tmp) & 1;
+    return CollideMove16x32(&tmp) & 1;
 }
 
-void func_800343B4(Obj3B4 *p, short id, short lim)
+void LoadLiftUpdate(Obj3B4 *p, short id, short lim)
 {
     short d;
     short y;
     short y0;
 
-    func_80033DEC(p, id, p->unkA);
+    LoadLiftApplyLoad(p, id, p->unkA);
     if (p->unk8 == 0) {
         if (p->unkA >= 0) {
             if (p->unk2 < 0) {
@@ -119,23 +119,23 @@ void func_800343B4(Obj3B4 *p, short id, short lim)
         y = p->y[0];
     }
     if (id < 0x48) {
-        func_80034010(p, id, y, y0, d, lim);
+        LoadLiftMoveTiles(p, id, y, y0, d, lim);
     } else {
-        func_80034220(p, id, y, y0, d, lim);
+        TallLoadLiftMoveTiles(p, id, y, y0, d, lim);
     }
-    if (d != 0 && func_800343B4_hit(&D_80081430)) {
+    if (d != 0 && PlayerIsCrushedByMap(&gPlayer)) {
         if (id < 0x48) {
-            func_80034010(p, id, y0, y, d, lim);
+            LoadLiftMoveTiles(p, id, y0, y, d, lim);
         } else {
-            func_80034220(p, id, y0, y, d, lim);
+            TallLoadLiftMoveTiles(p, id, y0, y, d, lim);
         }
         p->unk2 = 0;
         d = 0;
     }
-    D_8007F630[id] = d;
+    gTileAttrMoveY[id] = d;
 }
 
-void func_800346C4(Obj8 *p, short s, short yoff)
+void LoadLiftDraw(Obj8 *p, short s, short yoff)
 {
     short i;
     short x;
@@ -154,18 +154,18 @@ void func_800346C4(Obj8 *p, short s, short yoff)
             tx = p->unk1E[i] * 8;
             ty = p->unk2E[i] * 8;
             x = tx;
-            if (D_8007F3D4 < x + 0x45 && x - 0x15 <= D_8007F3D4 + 0x140) {
+            if (gCameraX < x + 0x45 && x - 0x15 <= gCameraX + 0x140) {
                 if (w != 0) {
                     y = ty + p->unk4E[i] - yoff;
-                    if (D_8007F3D6 < y + 0x27 && y - 0xF <= D_8007F3D6 + 0xE0) {
-                        func_80032678(x, y, ty, e * 8, p->unk6, s);
+                    if (gCameraY < y + 0x27 && y - 0xF <= gCameraY + 0xE0) {
+                        LiftDrawClipped(x, y, ty, e * 8, p->unk6, s);
                     }
                 } else {
                     h = e * 8;
                     for (off = p->unk4E[i] - yoff; off < h + 0x10; off += p->unk3E[i]) {
                         y = ty + off;
-                        if (y + 0x27 > D_8007F3D6 && y - 0xF <= D_8007F3D6 + 0xE0) {
-                            func_80032678(tx, y, ty, h, p->unk6, s);
+                        if (y + 0x27 > gCameraY && y - 0xF <= gCameraY + 0xE0) {
+                            LiftDrawClipped(tx, y, ty, h, p->unk6, s);
                         }
                     }
                 }
@@ -174,7 +174,7 @@ void func_800346C4(Obj8 *p, short s, short yoff)
     }
 }
 
-void func_800348E8(Obj8 *p, short s, short yoff)
+void TallLoadLiftDraw(Obj8 *p, short s, short yoff)
 {
     short i;
     short x;
@@ -187,10 +187,10 @@ void func_800348E8(Obj8 *p, short s, short yoff)
         if (p->unkE[i] != 0) {
             ty = p->unk2E[i] * 8;
             x = p->unk1E[i] * 8;
-            if (D_8007F3D4 < x + 0x2D && x - 0x15 <= D_8007F3D4 + 0x140) {
+            if (gCameraX < x + 0x2D && x - 0x15 <= gCameraX + 0x140) {
                 y = ty + p->unk4E[i] - yoff;
-                if (D_8007F3D6 < y + 0x3F && y - 0xF <= D_8007F3D6 + 0xE0) {
-                    func_80032678(x, y, ty, e * 8, p->unk6, s);
+                if (gCameraY < y + 0x3F && y - 0xF <= gCameraY + 0xE0) {
+                    LiftDrawClipped(x, y, ty, e * 8, p->unk6, s);
                 }
             }
         }
@@ -206,9 +206,9 @@ typedef struct {
     /* 0x32 */ short unk32[8];
 } ObjA04;
 
-extern short D_8007F630[];
+extern short gTileAttrMoveY[];
 
-static inline short osc_step(Osc *p)
+static inline short PistonStepInline(Osc *p)
 {
     short d = 0;
     short old;
@@ -239,7 +239,7 @@ static inline short osc_step(Osc *p)
     return d;
 }
 
-void func_80034A04(ObjA04 *p, short n)
+void FloorPistonUpdate(ObjA04 *p, short n)
 {
     static const u8 tbl[] = { 8, 7, 6, 5, 4, 3, 2, 1, 0 };
     short d;
@@ -251,8 +251,8 @@ void func_80034A04(ObjA04 *p, short n)
     short idx;
     u8 *q;
 
-    d = osc_step(&p->o);
-    D_8007F630[n] = -d;
+    d = PistonStepInline(&p->o);
+    gTileAttrMoveY[n] = -d;
     if (d == 0) {
         return;
     }
@@ -274,16 +274,16 @@ void func_80034A04(ObjA04 *p, short n)
     }
     for (i = 0; i < 8; i++) {
         if (p->unk12[i] != 0 && (u16)r < (u16)p->unk12[i]) {
-            idx = p->unk22[i] + (p->unk32[i] + r) * D_8007F388;
-            q = D_8007F310 + idx;
+            idx = p->unk22[i] + (p->unk32[i] + r) * gMapWidth;
+            q = gMapShapes + idx;
             q[0] = q[1] = q[2] = q[3] = q[4] = q[5] = a;
-            q = D_8007F318 + idx;
+            q = gMapAttrs + idx;
             q[0] = q[1] = q[2] = q[3] = q[4] = q[5] = b;
         }
     }
 }
 
-void func_80034C1C(ObjA04 *p, short n)
+void CeilingPistonUpdate(ObjA04 *p, short n)
 {
     static const u8 tbl[] = { 8, 9, 10, 11, 12, 13, 14, 15, 0 };
     short d;
@@ -295,8 +295,8 @@ void func_80034C1C(ObjA04 *p, short n)
     short idx;
     u8 *q;
 
-    d = osc_step(&p->o);
-    D_8007F630[n] = d;
+    d = PistonStepInline(&p->o);
+    gTileAttrMoveY[n] = d;
     if (d == 0) {
         return;
     }
@@ -318,10 +318,10 @@ void func_80034C1C(ObjA04 *p, short n)
     }
     for (i = 0; i < 8; i++) {
         if (p->unk12[i] != 0 && (u16)r < (u16)p->unk12[i]) {
-            idx = p->unk22[i] + (p->unk32[i] + p->unk12[i] - 1 - r) * D_8007F388;
-            q = D_8007F310 + idx;
+            idx = p->unk22[i] + (p->unk32[i] + p->unk12[i] - 1 - r) * gMapWidth;
+            q = gMapShapes + idx;
             q[0] = q[1] = q[2] = q[3] = q[4] = q[5] = a;
-            q = D_8007F318 + idx;
+            q = gMapAttrs + idx;
             q[0] = q[1] = q[2] = q[3] = q[4] = q[5] = b;
         }
     }
@@ -340,17 +340,17 @@ typedef struct {
     /* 0x32 */ u16 unk32[8];
 } ObjE38;
 
-extern short D_8007F350;
-extern short D_800A40F8;
-extern short D_800A40B8[]; /* camera y per zoom level */
-void func_80032880(short, short, short, short, short, short);
-void func_80032EF8(short, short, int, short, short);
+extern short gStageFrameCount;
+extern short gCameraCenterY;
+extern short gCameraYByDepth[]; /* camera y per zoom level */
+void PistonDrawBody(short, short, short, short, short, short);
+void PistonDrawCap(short, short, int, short, short);
 
 /* The shorts are scaled with `<< 3` and `<< 2`, not `* 8` and `* 4`: the target
  * loads them with lhu, which cc1 only does for the shift. In y the order
  * `- 1 - p->unk6` gives the target's x - (unk6 + 1); written as
  * `- p->unk6 - 1` the constant is added last. */
-void func_80034E38(ObjE38 *p, short s)
+void FloorPistonDraw(ObjE38 *p, short s)
 {
     short i;
     short x;
@@ -367,16 +367,16 @@ void func_80034E38(ObjE38 *p, short s)
             ty = p->unk32[i] * 8;
             y = ty + p->unk8 - 1 - p->unk6;
             x = p->unk22[i] * 8;
-            if (D_8007F3D4 < x + 0x45 && x - 0x15 <= D_8007F3D4 + 0x140) {
+            if (gCameraX < x + 0x45 && x - 0x15 <= gCameraX + 0x140) {
                 h = p->unk12[i] << 3;
                 if (p->unk6 < p->unk8 - h) {
                     continue;
                 }
-                if (y + h + 0xF > D_8007F3D6 && y - 0xF <= D_8007F3D6 + 0xE0) {
-                    c = D_8007F350 << 2;
-                    func_80032880(x, y, ty + h - y, 0, c, s);
-                    if (D_800A40B8[0x20] < y) {
-                        func_80032EF8(x, y, c, p->unk10, 0x9D);
+                if (y + h + 0xF > gCameraY && y - 0xF <= gCameraY + 0xE0) {
+                    c = gStageFrameCount << 2;
+                    PistonDrawBody(x, y, ty + h - y, 0, c, s);
+                    if (gCameraYByDepth[0x20] < y) {
+                        PistonDrawCap(x, y, c, p->unk10, 0x9D);
                     }
                 }
             }
@@ -384,7 +384,7 @@ void func_80034E38(ObjE38 *p, short s)
     }
 }
 
-void func_80034FF0(ObjE38 *p, short s)
+void CeilingPistonDraw(ObjE38 *p, short s)
 {
     short i;
     short x;
@@ -401,16 +401,16 @@ void func_80034FF0(ObjE38 *p, short s)
             ty = p->unk32[i] * 8;
             y = ty - (p->unk8 - (p->unk12[i] << 3)) + p->unk6;
             x = p->unk22[i] * 8;
-            if (D_8007F3D4 < x + 0x45 && x - 0x15 <= D_8007F3D4 + 0x140) {
+            if (gCameraX < x + 0x45 && x - 0x15 <= gCameraX + 0x140) {
                 h = p->unk12[i] << 3;
                 if (p->unk6 < p->unk8 - h) {
                     continue;
                 }
-                if (y + 0xF > D_8007F3D6 && ty - 0xF <= D_8007F3D6 + 0xE0) {
-                    c = -(D_8007F350 << 2);
-                    func_80032880(x, ty, y - ty, ty - y, c, s);
-                    if (y < D_800A40F8) {
-                        func_80032EF8(x, y - 1, c, p->unk10, 0x40);
+                if (y + 0xF > gCameraY && ty - 0xF <= gCameraY + 0xE0) {
+                    c = -(gStageFrameCount << 2);
+                    PistonDrawBody(x, ty, y - ty, ty - y, c, s);
+                    if (y < gCameraCenterY) {
+                        PistonDrawCap(x, y - 1, c, p->unk10, 0x40);
                     }
                 }
             }
@@ -433,10 +433,10 @@ typedef struct {
     /* 0x94 */ short pos[8];
 } Obj1C0;
 
-u8 *D_8007F2A0[2];
-u8 *D_8007F2A8[2];
+u8 *kPegUpperTiles[2];
+u8 *kPegLowerTiles[2];
 
-static inline short func_800351C0_lvl(short a, short b)
+static inline short PegGetHeightInline(short a, short b)
 {
     short r = a;
 
@@ -453,7 +453,7 @@ static inline short func_800351C0_lvl(short a, short b)
     return r;
 }
 
-void func_800351C0(Obj1C0 *p, u8 c)
+void PegRowUpdate(Obj1C0 *p, u8 c)
 {
     short i;
     short j;
@@ -488,19 +488,19 @@ void func_800351C0(Obj1C0 *p, u8 c)
                 p->pos[i] -= p->mod[i];
             }
         }
-        off = p->y[i] * D_8007F388;
+        off = p->y[i] * gMapWidth;
         pos = p->pos[i];
-        q0 = D_8007F310 + off + p->x[i];
-        r0 = D_8007F318 + off + p->x[i];
-        q1 = q0 + D_8007F388;
-        r1 = r0 + D_8007F388;
+        q0 = gMapShapes + off + p->x[i];
+        r0 = gMapAttrs + off + p->x[i];
+        q1 = q0 + gMapWidth;
+        r1 = r0 + gMapWidth;
         thr = p->thr[i];
         step = p->step[i];
         mod = p->mod[i];
         flag = p->flags[i] % 2;
         for (j = 0; j < p->w[i]; j += 2) {
-            a = func_800351C0_lvl(pos, thr);
-            b = func_800351C0_lvl(opos, thr);
+            a = PegGetHeightInline(pos, thr);
+            b = PegGetHeightInline(opos, thr);
             d = a - b;
             v = 0;
             if (d != 0) {
@@ -510,13 +510,13 @@ void func_800351C0(Obj1C0 *p, u8 c)
                     v = c | flag;
                 }
             }
-            q0[0] = q0[1] = t = D_8007F2A0[flag][a];
+            q0[0] = q0[1] = t = kPegUpperTiles[flag][a];
             if (t) {
                 r0[0] = r0[1] = v;
             } else {
                 r0[0] = r0[1] = 0;
             }
-            q1[0] = q1[1] = t = D_8007F2A8[flag][a];
+            q1[0] = q1[1] = t = kPegLowerTiles[flag][a];
             if (t) {
                 r1[0] = r1[1] = v;
             } else {
@@ -560,19 +560,19 @@ typedef struct {
     u16 pad1;
 } POLY_FT3;
 
-extern short D_800A4030[];
-extern short D_800A40B8[];
+extern short gCameraXByDepth[];
+extern short gCameraYByDepth[];
 typedef struct {
     short x, y, w, h;
     u16 u, v;
     u16 tpage, clut;
 } SprDef3;
 
-extern SprDef3 D_80080390[];
-extern short D_8006A0D8[];
-extern short D_800A4070;
-extern OTBUF D_8007FCB0[];
-int *D_8007F408;
+extern SprDef3 gSpriteDefs[];
+extern short kSinTable[];
+extern short gCameraCenterX;
+extern OTBUF gOtGimmickCaps[];
+int *gGimmickPrims;
 
 void SetPolyFT3();
 void SetShadeTex();
@@ -580,7 +580,7 @@ void SetSemiTrans();
 void AddPrim();
 
 /* Three-point sparkle: a POLY_FT3 rotated by a around the sprite centre. */
-void func_80035560(short x, short y, short a, short idx, u16 col)
+void PegDrawCap(short x, short y, short a, short idx, u16 col)
 {
     POLY_FT3 p;
     short sx;
@@ -602,14 +602,14 @@ void func_80035560(short x, short y, short a, short idx, u16 col)
     short px2;
     short py2;
 
-    if ((unsigned)(D_8007F40C + 8) < 0x601) {
-        sx = D_800A4030[0x20];
-        sy = D_800A40B8[0x20];
+    if ((unsigned)(gGimmickPrimUsed + 8) < 0x601) {
+        sx = gCameraXByDepth[0x20];
+        sy = gCameraYByDepth[0x20];
         x += 10;
         SetPolyFT3(&p);
         SetShadeTex(&p, 0);
         SetSemiTrans(&p, 0);
-        e = &D_80080390[idx];
+        e = &gSpriteDefs[idx];
         p.r0 = col;
         p.g0 = col;
         p.b0 = col;
@@ -617,12 +617,12 @@ void func_80035560(short x, short y, short a, short idx, u16 col)
         p.tpage = e->tpage;
         cx = e->u + e->w / 2;
         cy = e->v + e->h / 2;
-        c0 = D_8006A0D8[(a - 0x100) & 0x3FF];
-        s0 = D_8006A0D8[a & 0x3FF];
-        c1 = D_8006A0D8[(a + 0x55) & 0x3FF];
-        s1 = D_8006A0D8[(a + 0x155) & 0x3FF];
-        c2 = D_8006A0D8[(a + 0x1AB) & 0x3FF];
-        s2 = D_8006A0D8[(a + 0x2AB) & 0x3FF];
+        c0 = kSinTable[(a - 0x100) & 0x3FF];
+        s0 = kSinTable[a & 0x3FF];
+        c1 = kSinTable[(a + 0x55) & 0x3FF];
+        s1 = kSinTable[(a + 0x155) & 0x3FF];
+        c2 = kSinTable[(a + 0x1AB) & 0x3FF];
+        s2 = kSinTable[(a + 0x2AB) & 0x3FF];
         p.u0 = cx + c0 * 10 / 1024;
         p.v0 = cy + s0 * 10 / 1024;
         p.u1 = cx + c1 * 10 / 1024;
@@ -641,10 +641,10 @@ void func_80035560(short x, short y, short a, short idx, u16 col)
         p.y1 = py1;
         p.x2 = px2;
         p.y2 = py2;
-        d = (POLY_FT3 *)(D_8007F408 + D_8007F40C);
+        d = (POLY_FT3 *)(gGimmickPrims + gGimmickPrimUsed);
         *d = p;
-        AddPrim(&D_8007FCB0[D_8007F364], d);
-        D_8007F40C += 8;
+        AddPrim(&gOtGimmickCaps[gDrawBufferIndex], d);
+        gGimmickPrimUsed += 8;
     }
 }
 
@@ -677,7 +677,7 @@ typedef struct {
 
 void SetPolyFT4();
 
-static inline short func_80035998_lit(short a, short b)
+static inline short LightDotInline(short a, short b)
 {
     short r = -(a * 373 + b * 592) / 1024;
 
@@ -687,7 +687,7 @@ static inline short func_80035998_lit(short a, short b)
     return r;
 }
 
-void func_80035998(short x, short y, short h, short a, short idx, short flip)
+void PegDrawBody(short x, short y, short h, short a, short idx, short flip)
 {
     POLY_FT4 p;
     SprDef4 *s;
@@ -713,7 +713,7 @@ void func_80035998(short x, short y, short h, short a, short idx, short flip)
     SetPolyFT4(&p);
     SetShadeTex(&p, 0);
     SetSemiTrans(&p, 0);
-    s = (SprDef4 *)&D_80080390[idx];
+    s = (SprDef4 *)&gSpriteDefs[idx];
     p.clut = s->clut;
     p.tpage = s->tpage;
     if (flip) {
@@ -736,21 +736,21 @@ void func_80035998(short x, short y, short h, short a, short idx, short flip)
         p.v3 = s->v;
     }
     x += 10;
-    sx = D_800A4030[0x20];
-    sy = D_800A40B8[0x20];
+    sx = gCameraXByDepth[0x20];
+    sy = gCameraYByDepth[0x20];
     for (i = 0; i < 3; i++) {
         ang = a + i * 341;
-        dx0 = D_8006A0D8[(ang - 0x100) & 0x3FF] * 5 >> 9;
-        sc0 = (D_8006A0D8[ang & 0x3FF] >> 5) + 0x3C0;
-        dx1 = D_8006A0D8[(ang + 0x55) & 0x3FF] * 5 >> 9;
+        dx0 = kSinTable[(ang - 0x100) & 0x3FF] * 5 >> 9;
+        sc0 = (kSinTable[ang & 0x3FF] >> 5) + 0x3C0;
+        dx1 = kSinTable[(ang + 0x55) & 0x3FF] * 5 >> 9;
         x0 = x + dx0;
-        sc1 = (D_8006A0D8[(ang + 0x155) & 0x3FF] >> 5) + 0x3C0;
+        sc1 = (kSinTable[(ang + 0x155) & 0x3FF] >> 5) + 0x3C0;
         x1 = x + dx1;
         z = ((sc0 + sc1) >> 6) + 3;
         x0 = ((x0 - sx) * sc0 >> 10) + 0xA0;
         x1 = ((x1 - sx) * sc1 >> 10) + 0xA0;
         if (x0 < x1) {
-            lit = func_80035998_lit(D_8006A0D8[(ang - 0x56) & 0x3FF], -D_8006A0D8[(ang + 0xAA) & 0x3FF]);
+            lit = LightDotInline(kSinTable[(ang - 0x56) & 0x3FF], -kSinTable[(ang + 0xAA) & 0x3FF]);
             col = lit / 8 + 0x40;
             p.r0 = col;
             p.g0 = col;
@@ -759,7 +759,7 @@ void func_80035998(short x, short y, short h, short a, short idx, short flip)
             y1 = ((y - sy) * sc1 >> 10) + 0x70;
             y2 = ((y + h - sy) * sc0 >> 10) + 0x70;
             y3 = ((y + h - sy) * sc1 >> 10) + 0x70;
-            if ((unsigned)(D_8007F40C + 10) >= 0x601) {
+            if ((unsigned)(gGimmickPrimUsed + 10) >= 0x601) {
                 return;
             }
             p.x0 = x0;
@@ -770,10 +770,10 @@ void func_80035998(short x, short y, short h, short a, short idx, short flip)
             p.y2 = y2;
             p.x3 = x1;
             p.y3 = y3;
-            d = (POLY_FT4 *)(D_8007F408 + D_8007F40C);
+            d = (POLY_FT4 *)(gGimmickPrims + gGimmickPrimUsed);
             *d = p;
-            AddPrim(&D_8007FC30[D_8007F364].ot[z], d);
-            D_8007F40C += 10;
+            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[z], d);
+            gGimmickPrimUsed += 10;
         }
     }
 }
@@ -783,13 +783,13 @@ void func_80035998(short x, short y, short h, short a, short idx, short flip)
  * `ys + 16 - lvl` must be written in that order: fold turns (a + c) - b into
  * a - (b - c), the target's shape, but turns a - (b - c) into (a + c) - b.
  * The compares keep the camera on the right, so the coordinate is computed
- * first. Camera y is D_800A40B8[0x20] (array: the lui is split off).
+ * first. Camera y is gCameraYByDepth[0x20] (array: the lui is split off).
  * The caller passes an unused second argument. */
-extern short D_800696B8[];
-void func_80035560(short x, short y, short a, short idx, u16 col);
-void func_80035998(short x, short y, short h, short a, short idx, short flip);
+extern short kPegAngles[];
+void PegDrawCap(short x, short y, short a, short idx, u16 col);
+void PegDrawBody(short x, short y, short h, short a, short idx, short flip);
 
-void func_80035E94(Obj1C0 *p, short id)
+void PegRowDraw(Obj1C0 *p, short id)
 {
     short i;
     short j;
@@ -816,15 +816,15 @@ void func_80035E94(Obj1C0 *p, short id)
         thr = p->thr[i];
         mod = p->mod[i];
         step = p->step[i];
-        if (xs + p->w[i] * 8 + 0x15 > D_8007F3D4 && xs - 0x15 <= D_8007F3D4 + 0x140 &&
-            ys + 0x1F > D_8007F3D6 && ys - 0xF <= D_8007F3D6 + 0xE0) {
+        if (xs + p->w[i] * 8 + 0x15 > gCameraX && xs - 0x15 <= gCameraX + 0x140 &&
+            ys + 0x1F > gCameraY && ys - 0xF <= gCameraY + 0xE0) {
             if (!(p->flags[i] & 1)) {
                 for (j = 0; j < p->w[i]; j += 2) {
-                    lvl = func_800351C0_lvl(pos, thr);
+                    lvl = PegGetHeightInline(pos, thr);
                     if (lvl != 0) {
-                        func_80035998(xs, ys, lvl, D_800696B8[k & 7], p->unk2 + 1, 0);
-                        if (ys + lvl - 2 < D_800A40B8[0x20]) {
-                            func_80035560(xs, ys + lvl - 2, D_800696B8[k & 7], p->unk2, 0x40);
+                        PegDrawBody(xs, ys, lvl, kPegAngles[k & 7], p->unk2 + 1, 0);
+                        if (ys + lvl - 2 < gCameraYByDepth[0x20]) {
+                            PegDrawCap(xs, ys + lvl - 2, kPegAngles[k & 7], p->unk2, 0x40);
                         }
                     }
                     pos += step;
@@ -840,12 +840,12 @@ void func_80035E94(Obj1C0 *p, short id)
                 }
             } else {
                 for (j = 0; j < p->w[i]; j += 2) {
-                    lvl = func_800351C0_lvl(pos, thr);
+                    lvl = PegGetHeightInline(pos, thr);
                     if (lvl != 0) {
                         yy = ys + 16 - lvl;
-                        func_80035998(xs, yy, lvl, D_800696B8[k & 7], p->unk2 + 1, 1);
-                        if (ys + 16 - lvl > D_800A40B8[0x20]) {
-                            func_80035560(xs, yy, D_800696B8[k & 7], p->unk2, 0x9D);
+                        PegDrawBody(xs, yy, lvl, kPegAngles[k & 7], p->unk2 + 1, 1);
+                        if (ys + 16 - lvl > gCameraYByDepth[0x20]) {
+                            PegDrawCap(xs, yy, kPegAngles[k & 7], p->unk2, 0x9D);
                         }
                     }
                     pos += step;
@@ -894,27 +894,27 @@ typedef struct {
     short w, h;
 } TILE;
 
-short D_8007F410; /* water mode */
-short D_8007F412; /* water base level */
-WSpr *D_8007F414; /* water sprite */
-short D_8007F41C; /* water level */
-short D_8007F41E; /* previous water level */
-extern short D_800696C8[];
-extern short D_800A4030[];
-extern OTBUF D_8007FCE4[];
-short func_8002302C(short a, short *m);
+short gWaterMode; /* water mode */
+short gWaterBaseLevel; /* water base level */
+WSpr *gWaterSprite; /* water sprite */
+short gWaterLevel; /* water level */
+short gPrevWaterLevel; /* previous water level */
+extern short kWaterWaveParams[];
+extern short gCameraXByDepth[];
+extern OTBUF gOtWater[];
+short MathNestedSine(short a, short *m);
 void SetTile();
 /* `x = nx` after the AddPrim call gives that copy a later LUID than the a1
- * arg copy, so sched1 fills the D_8007F364 load slot with it and the a1 copy
+ * arg copy, so sched1 fills the gDrawBufferIndex load slot with it and the a1 copy
  * lands before the last `sb ..0x25` (optimize_reg_copy_1 then rewrites the
  * store to a1). Case 1's `sx += w` (a dead biv, deleted by loop.c) keeps sx as
  * CSE's canonical copy for the first wrap test. Case 1's `if (room) {...} else break;` keeps the
  * do-while from being rotated, and `ybot + dh` is hoisted by loop.c into the
  * spilled word. ty in case 1 must not share case 0's register (else the TILE
- * tails cross-jump). Camera x is D_800A4030[0x20]. */
+ * tails cross-jump). Camera x is gCameraXByDepth[0x20]. */
 void SetPolyFT4();
 
-void func_8003631C(void)
+void WaterDraw(void)
 {
     WPoly *p;
     TILE *t;
@@ -929,17 +929,17 @@ void func_8003631C(void)
     short prev;
     short ty;
 
-    D_8007F41E = D_8007F41C;
-    switch (D_8007F410) {
+    gPrevWaterLevel = gWaterLevel;
+    switch (gWaterMode) {
     case 0:
-        h = D_8007F414->h;
-        w = D_8007F414->w;
-        D_8007F41C = D_8007F412;
-        sy = (D_8007F412 - D_800A40F8) * 72 / 64 + 0x70;
+        h = gWaterSprite->h;
+        w = gWaterSprite->w;
+        gWaterLevel = gWaterBaseLevel;
+        sy = (gWaterBaseLevel - gCameraCenterY) * 72 / 64 + 0x70;
         if (sy >= 0xE1) {
             return;
         }
-        sx = D_800A4030[0x20] * 72 / 64;
+        sx = gCameraXByDepth[0x20] * 72 / 64;
         x = sx;
         while ((u16)x >= (u16)w) {
             if (x >= 0) {
@@ -948,25 +948,25 @@ void func_8003631C(void)
                 x = w - (short)(-x % w + 1);
             }
         }
-        hh = h * (func_8002302C(D_8007F40E * 4, D_800696C8) + 0x20) / 64;
+        hh = h * (MathNestedSine(gWaterPhase * 4, kWaterWaveParams) + 0x20) / 64;
         sx = sx / w * w;
-        cur = func_8002302C(sx + D_8007F40E * 2, D_800696C8);
+        cur = MathNestedSine(sx + gWaterPhase * 2, kWaterWaveParams);
         x = -x - 8;
         if (x < 0x148) {
             do {
                 prev = cur;
-                cur = func_8002302C(w + (sx + D_8007F40E * 2), D_800696C8);
-                if ((unsigned)(D_8007F40C + 0x14) >= 0x601) {
+                cur = MathNestedSine(w + (sx + gWaterPhase * 2), kWaterWaveParams);
+                if ((unsigned)(gGimmickPrimUsed + 0x14) >= 0x601) {
                     break;
                 }
-                p = (WPoly *)(D_8007F408 + D_8007F40C);
-                D_8007F40C += 0x14;
+                p = (WPoly *)(gGimmickPrims + gGimmickPrimUsed);
+                gGimmickPrimUsed += 0x14;
                 SetPolyFT4(p);
                 SetShadeTex(p, 1);
                 SetSemiTrans(p, 1);
                 nx = x + w;
-                p->tpage = D_8007F414->tpage;
-                p->clut = D_8007F414->clut;
+                p->tpage = gWaterSprite->tpage;
+                p->clut = gWaterSprite->clut;
                 p->x0 = x + prev;
                 p->y0 = sy;
                 p->x1 = cur + nx;
@@ -975,23 +975,23 @@ void func_8003631C(void)
                 p->y2 = sy + hh;
                 p->x3 = cur + nx;
                 p->y3 = sy + hh;
-                p->u0 = D_8007F414->u;
-                p->v0 = D_8007F414->v;
-                p->u1 = D_8007F414->u + w;
-                p->v1 = D_8007F414->v;
-                p->u2 = D_8007F414->u;
-                p->v2 = D_8007F414->v + h;
-                p->u3 = D_8007F414->u + w;
-                p->v3 = D_8007F414->v + h;
-                AddPrim(&D_8007FCE4[D_8007F364], p);
+                p->u0 = gWaterSprite->u;
+                p->v0 = gWaterSprite->v;
+                p->u1 = gWaterSprite->u + w;
+                p->v1 = gWaterSprite->v;
+                p->u2 = gWaterSprite->u;
+                p->v2 = gWaterSprite->v + h;
+                p->u3 = gWaterSprite->u + w;
+                p->v3 = gWaterSprite->v + h;
+                AddPrim(&gOtWater[gDrawBufferIndex], p);
                 x = nx;
                 sx += w;
             } while (nx < 0x148);
         }
         ty = sy + hh;
-        if (ty < 0xE0 && (unsigned)(D_8007F40C + 8) < 0x601) {
-            t = (TILE *)(D_8007F408 + D_8007F40C);
-            D_8007F40C += 8;
+        if (ty < 0xE0 && (unsigned)(gGimmickPrimUsed + 8) < 0x601) {
+            t = (TILE *)(gGimmickPrims + gGimmickPrimUsed);
+            gGimmickPrimUsed += 8;
             SetTile(t);
             SetShadeTex(t, 0);
             SetSemiTrans(t, 1);
@@ -1002,7 +1002,7 @@ void func_8003631C(void)
             t->y0 = ty;
             t->w = 0x140;
             t->h = 0xE0 - ty;
-            AddPrim(&D_8007FCE4[D_8007F364], t);
+            AddPrim(&gOtWater[gDrawBufferIndex], t);
         }
         break;
     case 1:
@@ -1012,14 +1012,14 @@ void func_8003631C(void)
         short dh;
         short xx;
 
-        h = D_8007F414->h;
-        w = D_8007F414->w;
-        D_8007F41C = D_8007F412 + D_8006A0D8[(D_8007F40E * 8) & 0x3FF] / 64;
-        sy = (D_8007F41C - D_800A40F8) * 72 / 64 + 0x70;
+        h = gWaterSprite->h;
+        w = gWaterSprite->w;
+        gWaterLevel = gWaterBaseLevel + kSinTable[(gWaterPhase * 8) & 0x3FF] / 64;
+        sy = (gWaterLevel - gCameraCenterY) * 72 / 64 + 0x70;
         if (sy >= 0xE1) {
             return;
         }
-        sx = (D_8007F40E + D_800A4030[0x20]) * 72 / 64;
+        sx = (gWaterPhase + gCameraXByDepth[0x20]) * 72 / 64;
         xx = sx;
         while ((u16)xx >= (u16)w) {
             if (xx >= 0) {
@@ -1028,23 +1028,23 @@ void func_8003631C(void)
                 xx = w - (short)(-xx % w + 1);
             }
         }
-        prev = D_8006A0D8[(D_8007F40E * 8 + 0x200) & 0x3FF] / 128;
-        cur = func_8002302C(w + (sx + D_8007F40E * 2), D_800696C8);
-        d = D_8006A0D8[(D_8007F40E * 8 + 0x80) & 0x3FF] * 3 / 512;
+        prev = kSinTable[(gWaterPhase * 8 + 0x200) & 0x3FF] / 128;
+        cur = MathNestedSine(w + (sx + gWaterPhase * 2), kWaterWaveParams);
+        d = kSinTable[(gWaterPhase * 8 + 0x80) & 0x3FF] * 3 / 512;
         ybot = sy + (h + d) / 2;
         dh = sy - d - ybot;
-        D_8007F41C = D_8007F41C + (h - dh) / 4 - 2;
+        gWaterLevel = gWaterLevel + (h - dh) / 4 - 2;
         xx = -xx - 8;
         if (xx < 0x148) {
             do {
-                if ((unsigned)(D_8007F40C + 0x14) < 0x601) {
-                p = (WPoly *)(D_8007F408 + D_8007F40C);
-                D_8007F40C += 0x14;
+                if ((unsigned)(gGimmickPrimUsed + 0x14) < 0x601) {
+                p = (WPoly *)(gGimmickPrims + gGimmickPrimUsed);
+                gGimmickPrimUsed += 0x14;
                 SetPolyFT4(p);
                 SetShadeTex(p, 1);
                 SetSemiTrans(p, 1);
-                p->tpage = D_8007F414->tpage;
-                p->clut = D_8007F414->clut;
+                p->tpage = gWaterSprite->tpage;
+                p->clut = gWaterSprite->clut;
                 nx = xx + w;
                 p->x0 = xx + prev;
                 p->y0 = ybot + dh;
@@ -1054,15 +1054,15 @@ void func_8003631C(void)
                 p->y2 = ybot;
                 p->x3 = cur + nx;
                 p->y3 = ybot;
-                p->u0 = D_8007F414->u;
-                p->v0 = D_8007F414->v;
-                p->u1 = D_8007F414->u + w - 1;
-                p->v1 = D_8007F414->v;
-                p->u2 = D_8007F414->u;
-                p->v2 = D_8007F414->v + h;
-                p->u3 = D_8007F414->u + w - 1;
-                p->v3 = D_8007F414->v + h;
-                AddPrim(&D_8007FCE4[D_8007F364], p);
+                p->u0 = gWaterSprite->u;
+                p->v0 = gWaterSprite->v;
+                p->u1 = gWaterSprite->u + w - 1;
+                p->v1 = gWaterSprite->v;
+                p->u2 = gWaterSprite->u;
+                p->v2 = gWaterSprite->v + h;
+                p->u3 = gWaterSprite->u + w - 1;
+                p->v3 = gWaterSprite->v + h;
+                AddPrim(&gOtWater[gDrawBufferIndex], p);
                 xx = nx;
                 sx += w;
                 } else {
@@ -1071,9 +1071,9 @@ void func_8003631C(void)
             } while (nx < 0x148);
         }
         sy = ybot;
-        if (sy < 0xE0 && (unsigned)(D_8007F40C + 8) < 0x601) {
-            t = (TILE *)(D_8007F408 + D_8007F40C);
-            D_8007F40C += 8;
+        if (sy < 0xE0 && (unsigned)(gGimmickPrimUsed + 8) < 0x601) {
+            t = (TILE *)(gGimmickPrims + gGimmickPrimUsed);
+            gGimmickPrimUsed += 8;
             SetTile(t);
             SetShadeTex(t, 0);
             SetSemiTrans(t, 1);
@@ -1084,58 +1084,58 @@ void func_8003631C(void)
             t->y0 = sy;
             t->w = 0x140;
             t->h = 0xE0 - sy;
-            AddPrim(&D_8007FCE4[D_8007F364], t);
+            AddPrim(&gOtWater[gDrawBufferIndex], t);
         }
         break;
     }
     }
 }
 
-short func_80036C9C(short *tbl, short i)
+short GimmickLoadSprite(short *tbl, short i)
 {
     if (i != 0 && tbl[i] == -1) {
-        tbl[i] = func_80038DDC((char *)D_8007F418 + D_8007F418[i]);
+        tbl[i] = SpriteSetLoad((char *)gTrapFile + gTrapFile[i]);
     }
     return tbl[i];
 }
 
-short func_80036D20(short x, short y, short v)
+short MapClearAttrRunDown(short x, short y, short v)
 {
     short n;
 
-    x += y * D_8007F388;
-    for (n = 0; y + n < D_8007F38A; n++) {
-        if (D_8007F310[x] != 0) {
+    x += y * gMapWidth;
+    for (n = 0; y + n < gMapHeight; n++) {
+        if (gMapShapes[x] != 0) {
             break;
         }
-        if (D_8007F318[x] != v) {
+        if (gMapAttrs[x] != v) {
             break;
         }
-        D_8007F318[x] = 0;
-        x += D_8007F388;
+        gMapAttrs[x] = 0;
+        x += gMapWidth;
     }
     return n;
 }
 
-short func_80036DCC(short x, short y, short v)
+short MapClearAttrRunRight(short x, short y, short v)
 {
     short n;
-    short idx = x + D_8007F388 * y;
+    short idx = x + gMapWidth * y;
 
-    for (n = 0; x + n < D_8007F388; n++) {
-        if (D_8007F310[idx] != 0) {
+    for (n = 0; x + n < gMapWidth; n++) {
+        if (gMapShapes[idx] != 0) {
             break;
         }
-        if (D_8007F318[idx] != v) {
+        if (gMapAttrs[idx] != v) {
             break;
         }
-        D_8007F318[idx] = 0;
+        gMapAttrs[idx] = 0;
         idx++;
     }
     return n;
 }
 
-short func_80036E74(short a, short b, short c)
+short LightDot3(short a, short b, short c)
 {
     short r = -(a * 373 + b * 748 + c * 592) / 1024;
 
@@ -1145,7 +1145,7 @@ short func_80036E74(short a, short b, short c)
     return r;
 }
 
-short func_80036F10(short a, short b)
+short LightDot2(short a, short b)
 {
     short r = -(a * 373 + b * 592) / 1024;
 
@@ -1155,7 +1155,7 @@ short func_80036F10(short a, short b)
     return r;
 }
 
-void func_80036F84(short x, short y, short n)
+void TallLiftClearTiles(short x, short y, short n)
 {
     short i;
     short idx;
@@ -1163,9 +1163,9 @@ void func_80036F84(short x, short y, short n)
     unsigned char *q;
 
     y >>= 3;
-    idx = x + D_8007F388 * y;
-    p = D_8007F310 + idx;
-    q = D_8007F318 + idx;
+    idx = x + gMapWidth * y;
+    p = gMapShapes + idx;
+    q = gMapAttrs + idx;
     for (i = 0; i < 7; i++) {
         if (y >= n) {
             break;
@@ -1175,12 +1175,12 @@ void func_80036F84(short x, short y, short n)
             q[0] = q[1] = q[2] = 0;
         }
         y++;
-        p += D_8007F388;
-        q += D_8007F388;
+        p += gMapWidth;
+        q += gMapWidth;
     }
 }
 
-int func_80037024(int unused, ObjHead *o)
+int PlayerIsCrushed(int unused, ObjHead *o)
 {
     ObjHead tmp;
 
@@ -1188,10 +1188,10 @@ int func_80037024(int unused, ObjHead *o)
         return 0;
     }
     tmp = *o;
-    return func_8001AD60(&tmp) & 1;
+    return CollideMove16x32(&tmp) & 1;
 }
 
-short func_8003709C(Osc *p)
+short PistonStep(Osc *p)
 {
     short d = 0;
     short old;
@@ -1222,7 +1222,7 @@ short func_8003709C(Osc *p)
     return d;
 }
 
-short func_80037168(short a, short b)
+short PegGetHeight(short a, short b)
 {
     short r = a;
 
@@ -1239,77 +1239,77 @@ short func_80037168(short a, short b)
     return r;
 }
 
-void func_800371C8(void)
+void WaterAdvance(void)
 {
-    D_8007F40E++;
+    gWaterPhase++;
 }
 
-extern short D_800AA3A0[]; /* cache slot state, 32 entries */
-extern char D_800A9F20[][32]; /* cache slot names */
-extern int D_800A9EA0[];
-extern int D_800AA320[];
+extern short gFileCacheStates[]; /* cache slot state, 32 entries */
+extern char gFileCacheNames[][32]; /* cache slot names */
+extern int gFileCacheBuffers[];
+extern int gFileCacheSizes[];
 
 int strcmp(char *a, char *b);
 void strncpy(void *dst, void *src, int n);
 
-int func_800371E0(char *name)
+int FileCacheReclaim(char *name)
 {
     short i;
     int a;
     int b;
 
     for (i = 0; i < 0x20; i++) {
-        if (D_800AA3A0[i] == 2 && strcmp(D_800A9F20[i], name) == 0) {
-            a = D_800A9EA0[i];
-            b = D_800AA320[i];
+        if (gFileCacheStates[i] == 2 && strcmp(gFileCacheNames[i], name) == 0) {
+            a = gFileCacheBuffers[i];
+            b = gFileCacheSizes[i];
             for (; i > 0; i--) {
-                D_800A9EA0[i] = D_800A9EA0[i - 1];
-                D_800AA320[i] = D_800AA320[i - 1];
-                D_800AA3A0[i] = D_800AA3A0[i - 1];
-                strncpy(D_800A9F20[i], D_800A9F20[i - 1], 0x20);
+                gFileCacheBuffers[i] = gFileCacheBuffers[i - 1];
+                gFileCacheSizes[i] = gFileCacheSizes[i - 1];
+                gFileCacheStates[i] = gFileCacheStates[i - 1];
+                strncpy(gFileCacheNames[i], gFileCacheNames[i - 1], 0x20);
             }
-            D_800A9EA0[0] = a;
-            D_800AA320[0] = b;
-            D_800AA3A0[0] = 1;
-            strncpy(D_800A9F20[0], name, 0x20);
+            gFileCacheBuffers[0] = a;
+            gFileCacheSizes[0] = b;
+            gFileCacheStates[0] = 1;
+            strncpy(gFileCacheNames[0], name, 0x20);
             return a;
         }
     }
     return 0;
 }
 
-int func_80023468();
-void func_800234D0();
+int HeapAlloc();
+void HeapFree();
 
-static inline int func_80037388_evict(void)
+static inline int FileCacheEvictInline(void)
 {
     short i;
 
     for (i = 0x1F; i >= 0; i--) {
-        if (D_800AA3A0[i] == 2) {
+        if (gFileCacheStates[i] == 2) {
             break;
         }
     }
     if (i >= 0) {
-        D_800AA3A0[i] = 0;
-        func_800234D0(D_800A9EA0[i]);
+        gFileCacheStates[i] = 0;
+        HeapFree(gFileCacheBuffers[i]);
         return 0;
     }
     return 1;
 }
 
-int func_80037388(int size, char *name)
+int FileCacheAlloc(int size, char *name)
 {
     short i;
     int p;
 
-    while (!(p = func_80023468(size))) {
-        if (func_80037388_evict()) {
+    while (!(p = HeapAlloc(size))) {
+        if (FileCacheEvictInline()) {
             return 0;
         }
     }
     for (i = 0; i < 0x20; i++) {
-        if (D_800AA3A0[i] == 0) {
+        if (gFileCacheStates[i] == 0) {
             break;
         }
     }
@@ -1317,15 +1317,15 @@ int func_80037388(int size, char *name)
         return p;
     }
     for (; i > 0; i--) {
-        D_800A9EA0[i] = D_800A9EA0[i - 1];
-        D_800AA320[i] = D_800AA320[i - 1];
-        D_800AA3A0[i] = D_800AA3A0[i - 1];
-        strncpy(D_800A9F20[i], D_800A9F20[i - 1], 0x20);
+        gFileCacheBuffers[i] = gFileCacheBuffers[i - 1];
+        gFileCacheSizes[i] = gFileCacheSizes[i - 1];
+        gFileCacheStates[i] = gFileCacheStates[i - 1];
+        strncpy(gFileCacheNames[i], gFileCacheNames[i - 1], 0x20);
     }
-    D_800A9EA0[0] = p;
-    D_800AA320[0] = size;
-    D_800AA3A0[0] = 1;
-    strncpy(D_800A9F20[0], name, 0x20);
+    gFileCacheBuffers[0] = p;
+    gFileCacheSizes[0] = size;
+    gFileCacheStates[0] = 1;
+    strncpy(gFileCacheNames[0], name, 0x20);
     return p;
 }
 
@@ -1334,33 +1334,33 @@ typedef struct {
     int b;
 } IntPair;
 
-extern int D_8007F234;
-extern short D_800AA3A0[];
-extern char D_800AA3E0[];
-extern short D_800AA3F8[];
-extern int D_800A94A0[];
-extern short D_800A9420[];
-extern int D_800A95A0[];
-int D_8007F420;
-int D_8007F428;
+extern int gPlayerGfxFile;
+extern short gFileCacheStates[];
+extern char gLastFileInfo[];
+extern short gMapFileSectors[];
+extern int gMapFileSizes[];
+extern short gEnemyFileSectors[];
+extern int gEnemyFileSizes[];
+int gEnemyArchiveSector;
+int gMapArchiveSector;
 
 void CdInit();
 void CdSetDebug();
-void *func_80037ECC(char *name, void *dest);
-void func_80037EEC();
-void *func_800377C4(char *name, void *dest, int flag);
+void *FileLoad(char *name, void *dest);
+void FileRelease();
+void *FileLoadPart(char *name, void *dest, int flag);
 int CdPosToInt();
 
-static inline void func_800375AC_clear(void)
+static inline void FileCacheClearInline(void)
 {
     short i;
 
     for (i = 0; i < 0x20; i++) {
-        D_800AA3A0[i] = 0;
+        gFileCacheStates[i] = 0;
     }
 }
 
-void func_800375AC(void)
+void FileSystemInit(void)
 {
     int *p;
     short n;
@@ -1368,30 +1368,30 @@ void func_800375AC(void)
 
     CdInit();
     CdSetDebug(0);
-    func_800375AC_clear();
-    D_8007F234 = func_80037ECC("\\U3PLY.BIN;1", 0);
+    FileCacheClearInline();
+    gPlayerGfxFile = FileLoad("\\U3PLY.BIN;1", 0);
 
-    p = func_800377C4("\\U3MAP.BIN;1", 0, 0x200);
-    D_8007F428 = CdPosToInt(D_800AA3E0);
+    p = FileLoadPart("\\U3MAP.BIN;1", 0, 0x200);
+    gMapArchiveSector = CdPosToInt(gLastFileInfo);
     n = p[0] >> 2;
     if (n > 0x40) {
         n = 0x40;
     }
     for (i = 0; i < n; i++) {
-        D_800AA3F8[i] = p[i * 2] / 2048;
-        D_800A94A0[i] = p[i * 2 + 1];
+        gMapFileSectors[i] = p[i * 2] / 2048;
+        gMapFileSizes[i] = p[i * 2 + 1];
     }
-    func_80037EEC(p);
+    FileRelease(p);
 
-    p = func_800377C4("\\U3TEKI.BIN;1", 0, 0x200);
-    D_8007F420 = CdPosToInt(D_800AA3E0);
+    p = FileLoadPart("\\U3TEKI.BIN;1", 0, 0x200);
+    gEnemyArchiveSector = CdPosToInt(gLastFileInfo);
     n = p[0] >> 2;
     if (n > 0x40) {
         n = 0x40;
     }
     for (i = 0; i < n; i++) {
-        D_800A9420[i] = p[i * 2] / 2048;
-        D_800A95A0[i] = p[i * 2 + 1];
+        gEnemyFileSectors[i] = p[i * 2] / 2048;
+        gEnemyFileSizes[i] = p[i * 2 + 1];
     }
-    func_80037EEC(p);
+    FileRelease(p);
 }

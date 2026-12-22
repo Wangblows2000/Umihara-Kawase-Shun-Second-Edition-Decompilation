@@ -2,31 +2,31 @@
 
 /* B(0x0A) BIOS stub (WaitEvent?), 16 bytes; splat had merged it with the
    next function */
-HANDWRITTEN_ASM(func_8005E3C4);
+HANDWRITTEN_ASM(WaitEvent);
 
 /* _SpuIsInAllocateArea */
-long func_8005E3D4(u_long addr)
+long _SpuIsInAllocateArea(u_long addr)
 {
     long i;
     u_long a;
 
-    if (D_8007E880 == 0) {
+    if (_spu_memList == 0) {
         return 0;
     }
     i = 0;
     while (1) {
-        if (D_8007E880[i].addr & 0x80000000) {
+        if (_spu_memList[i].addr & 0x80000000) {
             i++;
             continue;
         }
-        if (D_8007E880[i].addr & 0x40000000) {
+        if (_spu_memList[i].addr & 0x40000000) {
             break;
         }
-        a = D_8007E880[i].addr & 0xFFFFFFF;
+        a = _spu_memList[i].addr & 0xFFFFFFF;
         if (a >= addr) {
             return 1;
         }
-        if (addr < a + D_8007E880[i].size) {
+        if (addr < a + _spu_memList[i].size) {
             return 1;
         }
         i++;
@@ -35,29 +35,29 @@ long func_8005E3D4(u_long addr)
 }
 
 /* _SpuIsInAllocateArea_irq */
-long func_8005E454(u_long addr)
+long _SpuIsInAllocateArea_(u_long addr)
 {
     long i;
     u_long a;
 
-    addr <<= D_8007E7C0;
-    if (D_8007E880 == 0) {
+    addr <<= _spu_mem_mode_plus;
+    if (_spu_memList == 0) {
         return 0;
     }
     i = 0;
     while (1) {
-        if (D_8007E880[i].addr & 0x80000000) {
+        if (_spu_memList[i].addr & 0x80000000) {
             i++;
             continue;
         }
-        if (D_8007E880[i].addr & 0x40000000) {
+        if (_spu_memList[i].addr & 0x40000000) {
             break;
         }
-        a = D_8007E880[i].addr & 0xFFFFFFF;
+        a = _spu_memList[i].addr & 0xFFFFFFF;
         if (a >= addr) {
             return 1;
         }
-        if (addr < a + D_8007E880[i].size) {
+        if (addr < a + _spu_memList[i].size) {
             return 1;
         }
         i++;

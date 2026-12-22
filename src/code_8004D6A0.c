@@ -17,7 +17,7 @@ typedef struct {
     short unk0, unk2;
 } ShortPair;
 
-extern ShortPair D_8006BC88[];
+extern ShortPair kNameEntryGlyphPos[];
 
 typedef struct {
     /* 0x00 */ unsigned char name[6];
@@ -25,8 +25,8 @@ typedef struct {
     /* 0x08 */ unsigned char unk8, unk9, unkA;
 } Entry12; /* 0xC */
 
-extern Entry12 D_800B3130[];
-extern Entry12 D_8006BC4C[];
+extern Entry12 gRanking[];
+extern Entry12 kDefaultRanking[];
 typedef struct {
     /* 0x00 */ unsigned int tag;
     /* 0x04 */ unsigned char r0, g0, b0, code;
@@ -50,8 +50,8 @@ typedef struct {
     short pad;
     POLY_FT4 p[2];
 } Cursor;
-extern Cursor D_800B75F0;
-extern short D_8006A0D8[]; /* sine table, 1024 entries, 4096 = 1.0 */
+extern Cursor gNameEntryGlyph;
+extern short kSinTable[]; /* sine table, 1024 entries, 4096 = 1.0 */
 
 typedef struct {
     short x, y, w, h;
@@ -71,7 +71,7 @@ typedef struct {
     /* 0x08 */ short w, h;
 } TimBlock;
 
-extern char D_80010A3C[];
+extern char kRankingPictureFile[];
 
 typedef struct {
     /* 0x000 */ TimHead h;
@@ -88,50 +88,50 @@ typedef struct {
     short unk6;
 } MusicEnt;
 
-extern MusicEnt D_8006BCE0[];
-extern OTBUF D_8007FC30[];
+extern MusicEnt kExitPictures[];
+extern OTBUF gOrderingTables[];
 
-void func_80013B04();
+void FrameFlipWait();
 void ClearOTag();
 
-short D_8007F364;
-short D_8007F618;
-short D_8007F61A;
-short D_8007F61C;
-short D_8007F61E;
-short D_8007F620;
-short D_8007F622;
+short gDrawBufferIndex;
+short gExitPictureStripHeight;
+short gExitCaptionLayerHeight;
+short gExitCaptionHeight;
+short gExitPictureWidth;
+short gExitPictureHeight;
+short gExitCaptionWidth;
 
-void *func_80037ECC(char *name, void *dest);
-void func_80037EEC();
-void *func_80023164(void *file, void *dest);
-void func_80023690();
+void *FileLoad(char *name, void *dest);
+void FileRelease();
+void *DataUnpack(void *file, void *dest);
+void DataUnpackFree();
 void StoreImage(RECT16 *r, void *p);
 int LoadImage(RECT16 *r, void *p);
 void DrawSync(int a);
-void func_8004F9BC(void *data, int cx, int cy, int x, int y);
+void TimLoadPacked(void *data, int cx, int cy, int x, int y);
 
-unsigned int D_8007F320;
-int D_8007F354;
-int D_8007F35C;
-int D_8007F570;
-short D_8007F5A6;
-short D_8007F5B2;
-short D_8007F5E0;
-short D_8007F5E2;
-short D_8007F5E8;
-short D_8007F5EA;
-short D_8007F5EC;
-short D_8007F5EE;
-short D_8007F5F2;
-short D_8007F5F4;
-short D_8007F5FC;
-short D_8007F5FE;
-short D_8007F600;
-short D_8007F5F0;
-SPRT **D_8007F5E4;
-unsigned short D_8007F31E;
-void func_8004F90C(SPRT *p, short x, short y, unsigned char u, unsigned char v,
+unsigned int gPadPressed;
+int gPadHeld;
+int gPadRaw;
+int gPadHeldCopy;
+short gMenuDialog;
+short gMenuDialogClosed;
+short gRankingOwnIndex;
+short gNameEntryFinished;
+short gRankingDrawModeCount;
+short gNameEntryDone;
+short gRankingSpriteCount;
+short gNameEntryEndTimer;
+short gNameEntryPos;
+short gNameEntryGlyphAnim;
+short gRankingOwnField;
+short gRankingColorPhase;
+short gNameEntryChar;
+short gNameEntryPrevGlyph;
+SPRT **gRankingSprites;
+unsigned short gFontClut;
+void SpriteInit(SPRT *p, short x, short y, unsigned char u, unsigned char v,
                    short clut, short w, short h);
 void AddPrim();
 
@@ -139,92 +139,92 @@ typedef struct {
     unsigned int tag;
     unsigned int code[2];
 } DrMode12;
-DrMode12 **D_8007F5F8;
+DrMode12 **gRankingDrawModes;
 unsigned short GetClut();
 unsigned short GetTPage();
 void SetDrawMode();
 void SetDispMask();
-void func_80023790();
-unsigned char func_800237F4();
+void ScreenClear();
+unsigned char RandomNext();
 void SetDefDispEnv();
 void SetDefDrawEnv();
-extern short D_800B75E0[];
-short func_8004F764(RGB3 a, RGB3 b);
-int func_8004E010(short mode);
-void func_8004F5B4(void);
-void func_8004F4D4(void);
+extern short gRankingPlaces[];
+short RankingCompareTime(RGB3 a, RGB3 b);
+int RankingUpdate(short mode);
+void RankingLoadBackground(void);
+void NameEntryReset(void);
 typedef struct {
     /* 0x00 */ unsigned int tag;
     /* 0x04 */ unsigned char r0, g0, b0, code;
     /* 0x08 */ short x0, y0;
     /* 0x0C */ short w, h;
 } TILE16;
-extern TILE16 D_800B75C0[];
-short D_8007F308;
+extern TILE16 gRankingBoxTiles[];
+short gFontTPage;
 void SetTile();
 void SetPolyFT4();
 typedef struct {
     short c[4];
 } RankStr;
-extern RankStr D_8006BCA8[];
-extern unsigned short D_8006BCD0[];
-void func_8004F034(short x, short y, short *str);
-ShortPair func_8004F69C(ShortPair v, short ang);
-void func_8004EB38(short a, short x, short y, short s);
-extern unsigned char D_8006BC20[];
-void func_8003AD78(short id);
+extern RankStr kRankingPlaceNames[];
+extern unsigned short kTextCleared[];
+void RankingDrawText(short x, short y, short *str);
+ShortPair NameEntryRotatePoint(ShortPair v, short ang);
+void RankingDrawRow(short a, short x, short y, short s);
+extern unsigned char kNameEntryChars[];
+void SoundPlaySe(short id);
 
 void SetSprt();
 void SetShadeTex();
 
-void func_8004D6A0(void)
+void DialogShowRenameFailed(void)
 {
-    D_8007F5A6 = 0x16;
-    D_8007F5B2 = 6;
-    func_8004C8F4();
+    gMenuDialog = 0x16;
+    gMenuDialogClosed = 6;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-    } while (!(D_8007F320 & 0xC0));
-    func_8004C958(6);
+        MenuBeginFrame();
+        MenuDraw();
+    } while (!(gPadPressed & 0xC0));
+    DialogClose(6);
 }
 
-void func_8004D6FC(void)
+void DialogShowRenameDone(void)
 {
-    D_8007F5A6 = 0x17;
-    D_8007F5B2 = 6;
-    func_8004C8F4();
+    gMenuDialog = 0x17;
+    gMenuDialogClosed = 6;
+    DialogOpen();
     do {
-        func_8004C034();
-        func_8004B54C();
-    } while (!(D_8007F320 & 0xC0));
-    func_8004C958(6);
+        MenuBeginFrame();
+        MenuDraw();
+    } while (!(gPadPressed & 0xC0));
+    DialogClose(6);
 }
 
-void func_8004D758(void)
+void RankingInitDefaults(void)
 {
     short i;
 
     for (i = 0; i != 5; i++) {
-        D_800B3130[i].name[0] = D_8006BC4C[i].name[0];
-        D_800B3130[i].name[1] = D_8006BC4C[i].name[1];
-        D_800B3130[i].name[2] = D_8006BC4C[i].name[2];
-        D_800B3130[i].name[3] = D_8006BC4C[i].name[3];
-        D_800B3130[i].name[4] = D_8006BC4C[i].name[4];
-        D_800B3130[i].name[5] = D_8006BC4C[i].name[5];
-        D_800B3130[i].unk6 = D_8006BC4C[i].unk6;
-        D_800B3130[i].unk8 = D_8006BC4C[i].unk8;
-        D_800B3130[i].unk9 = D_8006BC4C[i].unk9;
-        D_800B3130[i].unkA = D_8006BC4C[i].unkA;
+        gRanking[i].name[0] = kDefaultRanking[i].name[0];
+        gRanking[i].name[1] = kDefaultRanking[i].name[1];
+        gRanking[i].name[2] = kDefaultRanking[i].name[2];
+        gRanking[i].name[3] = kDefaultRanking[i].name[3];
+        gRanking[i].name[4] = kDefaultRanking[i].name[4];
+        gRanking[i].name[5] = kDefaultRanking[i].name[5];
+        gRanking[i].unk6 = kDefaultRanking[i].unk6;
+        gRanking[i].unk8 = kDefaultRanking[i].unk8;
+        gRanking[i].unk9 = kDefaultRanking[i].unk9;
+        gRanking[i].unkA = kDefaultRanking[i].unkA;
     }
 }
 
-short func_8004F86C(short x, short y, RGB3 a, RGB3 b);
-void func_8003F6AC(void);
-void func_8003B0D4(short n);
-void func_8003B1D4(void);
+short RankingCompareResult(short x, short y, RGB3 a, RGB3 b);
+void NameEntryRunWithMovie(void);
+void XaPlayTrack(short n);
+void XaUpdateLoop(void);
 
-short func_8004D818(unsigned char r, unsigned char g, unsigned char bl, int score)
+short RankingEnter(unsigned char r, unsigned char g, unsigned char bl, int score)
 {
     DrMode12 dm[2][32];
     DrMode12 *dmp[2];
@@ -242,24 +242,24 @@ short func_8004D818(unsigned char r, unsigned char g, unsigned char bl, int scor
 
     SetDispMask(0);
     DrawSync(0);
-    func_80023790();
-    SetDefDispEnv(&D_8007FF68[0], 0, 0, 0x140, 0xF0);
-    SetDefDispEnv(&D_8007FF68[1], 0, 0xF0, 0x140, 0xF0);
-    SetDefDrawEnv(&D_8007FEB0[0], 0, 8, 0x140, 0xE0);
-    SetDefDrawEnv(&D_8007FEB0[1], 0, 0xF8, 0x140, 0xE0);
-    D_8007FEB0[1].isbg = 1;
-    D_8007FEB0[0].isbg = 1;
-    ClearOTag(&D_8007FC30[0], 0x50);
-    ClearOTag(&D_8007FC30[1], 0x50);
+    ScreenClear();
+    SetDefDispEnv(&gDispEnvs[0], 0, 0, 0x140, 0xF0);
+    SetDefDispEnv(&gDispEnvs[1], 0, 0xF0, 0x140, 0xF0);
+    SetDefDrawEnv(&gDrawEnvs[0], 0, 8, 0x140, 0xE0);
+    SetDefDrawEnv(&gDrawEnvs[1], 0, 0xF8, 0x140, 0xE0);
+    gDrawEnvs[1].isbg = 1;
+    gDrawEnvs[0].isbg = 1;
+    ClearOTag(&gOrderingTables[0], 0x50);
+    ClearOTag(&gOrderingTables[1], 0x50);
     dmp[0] = dm[0];
     dmp[1] = dm[1];
-    D_8007F5F8 = dmp;
+    gRankingDrawModes = dmp;
     spp[0] = sp[0];
     spp[1] = sp[1];
-    D_8007F5E4 = spp;
-    D_8007F364 = 0;
-    D_8007F5EE = 0;
-    sc = D_8007F5FC = (unsigned char)score;
+    gRankingSprites = spp;
+    gDrawBufferIndex = 0;
+    gNameEntryEndTimer = 0;
+    sc = gRankingOwnField = (unsigned char)score;
     a.r = r;
     a.g = g;
     a.b = bl;
@@ -267,67 +267,67 @@ short func_8004D818(unsigned char r, unsigned char g, unsigned char bl, int scor
         if (i == 5) {
             return 0;
         }
-        y = D_800B3130[i].unk6;
-        b.r = D_800B3130[i].unk8;
-        b.g = D_800B3130[i].unk9;
-        b.b = D_800B3130[i].unkA;
-        if (func_8004F86C(sc, y, a, b) >= 0) {
+        y = gRanking[i].unk6;
+        b.r = gRanking[i].unk8;
+        b.g = gRanking[i].unk9;
+        b.b = gRanking[i].unkA;
+        if (RankingCompareResult(sc, y, a, b) >= 0) {
             break;
         }
     }
-    D_8007F5E0 = i;
+    gRankingOwnIndex = i;
     for (j = 4; j != i; j--) {
         for (k = 0; k != 6; k++) {
-            D_800B3130[j].name[k] = D_800B3130[j - 1].name[k];
+            gRanking[j].name[k] = gRanking[j - 1].name[k];
         }
-        D_800B3130[j].unk6 = D_800B3130[j - 1].unk6;
-        D_800B3130[j].unk8 = D_800B3130[j - 1].unk8;
-        D_800B3130[j].unk9 = D_800B3130[j - 1].unk9;
-        D_800B3130[j].unkA = D_800B3130[j - 1].unkA;
+        gRanking[j].unk6 = gRanking[j - 1].unk6;
+        gRanking[j].unk8 = gRanking[j - 1].unk8;
+        gRanking[j].unk9 = gRanking[j - 1].unk9;
+        gRanking[j].unkA = gRanking[j - 1].unkA;
     }
-    D_800B3130[D_8007F5E0].unk6 = D_8007F5FC;
-    D_800B3130[D_8007F5E0].unk8 = r;
-    D_800B3130[D_8007F5E0].unk9 = g;
-    D_800B3130[D_8007F5E0].unkA = bl;
-    D_800B75E0[0] = 0;
+    gRanking[gRankingOwnIndex].unk6 = gRankingOwnField;
+    gRanking[gRankingOwnIndex].unk8 = r;
+    gRanking[gRankingOwnIndex].unk9 = g;
+    gRanking[gRankingOwnIndex].unkA = bl;
+    gRankingPlaces[0] = 0;
     for (i = 1; i != 5; i++) {
-        a.r = D_800B3130[i].unk8;
-        a.g = D_800B3130[i].unk9;
-        a.b = D_800B3130[i].unkA;
-        b.r = D_800B3130[i - 1].unk8;
-        b.g = D_800B3130[i - 1].unk9;
-        b.b = D_800B3130[i - 1].unkA;
-        if (func_8004F764(a, b) == 0) {
-            D_800B75E0[i] = D_800B75E0[i - 1];
+        a.r = gRanking[i].unk8;
+        a.g = gRanking[i].unk9;
+        a.b = gRanking[i].unkA;
+        b.r = gRanking[i - 1].unk8;
+        b.g = gRanking[i - 1].unk9;
+        b.b = gRanking[i - 1].unkA;
+        if (RankingCompareTime(a, b) == 0) {
+            gRankingPlaces[i] = gRankingPlaces[i - 1];
         } else {
-            D_800B75E0[i] = i;
+            gRankingPlaces[i] = i;
         }
     }
-    func_8004F5B4();
-    func_8004F4D4();
-    D_8007F570 = 0;
-    D_8007F320 = 0;
-    D_8007F354 = 0;
-    if (D_8007F5FC == 0xFF) {
-        func_8003F6AC();
+    RankingLoadBackground();
+    NameEntryReset();
+    gPadHeldCopy = 0;
+    gPadPressed = 0;
+    gPadHeld = 0;
+    if (gRankingOwnField == 0xFF) {
+        NameEntryRunWithMovie();
         rc.x = 0x200;
         rc.y = 0;
         rc.w = 8;
         rc.h = 0x10;
         LoadImage(&rc, buf);
     } else {
-        func_8003B0D4(4);
+        XaPlayTrack(4);
         SetDispMask(1);
         do {
-            func_8003B1D4();
-        } while ((short)func_8004E010(0) == 0);
-        func_8003B0D4(-1);
+            XaUpdateLoop();
+        } while ((short)RankingUpdate(0) == 0);
+        XaPlayTrack(-1);
     }
     DrawSync(0);
     return 0;
 }
 
-short func_8004DD3C(void)
+short RankingShow(void)
 {
     DrMode12 dm[2][32];
     DrMode12 *dmp[2];
@@ -341,50 +341,50 @@ short func_8004DD3C(void)
 
     SetDispMask(0);
     DrawSync(0);
-    func_80023790();
-    SetDefDispEnv(&D_8007FF68[0], 0, 0, 0x140, 0xF0);
-    SetDefDispEnv(&D_8007FF68[1], 0, 0xF0, 0x140, 0xF0);
-    SetDefDrawEnv(&D_8007FEB0[0], 0, 8, 0x140, 0xE0);
-    SetDefDrawEnv(&D_8007FEB0[1], 0, 0xF8, 0x140, 0xE0);
-    D_8007FEB0[1].isbg = 1;
-    D_8007FEB0[0].isbg = 1;
-    ClearOTag(&D_8007FC30[0], 0x50);
-    ClearOTag(&D_8007FC30[1], 0x50);
+    ScreenClear();
+    SetDefDispEnv(&gDispEnvs[0], 0, 0, 0x140, 0xF0);
+    SetDefDispEnv(&gDispEnvs[1], 0, 0xF0, 0x140, 0xF0);
+    SetDefDrawEnv(&gDrawEnvs[0], 0, 8, 0x140, 0xE0);
+    SetDefDrawEnv(&gDrawEnvs[1], 0, 0xF8, 0x140, 0xE0);
+    gDrawEnvs[1].isbg = 1;
+    gDrawEnvs[0].isbg = 1;
+    ClearOTag(&gOrderingTables[0], 0x50);
+    ClearOTag(&gOrderingTables[1], 0x50);
     dmp[0] = dm[0];
     dmp[1] = dm[1];
-    D_8007F5F8 = dmp;
+    gRankingDrawModes = dmp;
     spp[0] = sp[0];
     spp[1] = sp[1];
-    D_8007F5E4 = spp;
-    D_8007F364 = 0;
-    D_8007F5EE = 0;
-    D_800B75E0[0] = 0;
+    gRankingSprites = spp;
+    gDrawBufferIndex = 0;
+    gNameEntryEndTimer = 0;
+    gRankingPlaces[0] = 0;
     for (i = 1; i != 5; i++) {
-        a.r = D_800B3130[i].unk8;
-        a.g = D_800B3130[i].unk9;
-        a.b = D_800B3130[i].unkA;
-        b.r = D_800B3130[i - 1].unk8;
-        b.g = D_800B3130[i - 1].unk9;
-        b.b = D_800B3130[i - 1].unkA;
-        if (func_8004F764(a, b) == 0) {
-            D_800B75E0[i] = D_800B75E0[i - 1];
+        a.r = gRanking[i].unk8;
+        a.g = gRanking[i].unk9;
+        a.b = gRanking[i].unkA;
+        b.r = gRanking[i - 1].unk8;
+        b.g = gRanking[i - 1].unk9;
+        b.b = gRanking[i - 1].unkA;
+        if (RankingCompareTime(a, b) == 0) {
+            gRankingPlaces[i] = gRankingPlaces[i - 1];
         } else {
-            D_800B75E0[i] = i;
+            gRankingPlaces[i] = i;
         }
     }
-    D_8007F5FC = 0;
-    D_8007F5E0 = func_800237F4() * 5 / 256 + 1;
-    func_8004F5B4();
-    D_8007F5E0 = -1;
-    func_8004F4D4();
-    D_8007F570 = 0;
-    D_8007F320 = 0;
-    D_8007F354 = 0;
+    gRankingOwnField = 0;
+    gRankingOwnIndex = RandomNext() * 5 / 256 + 1;
+    RankingLoadBackground();
+    gRankingOwnIndex = -1;
+    NameEntryReset();
+    gPadHeldCopy = 0;
+    gPadPressed = 0;
+    gPadHeld = 0;
     SetDispMask(1);
     n = 600;
     r = 0;
     do {
-        if ((short)func_8004E010(1)) {
+        if ((short)RankingUpdate(1)) {
             r = -1;
             break;
         }
@@ -393,131 +393,131 @@ short func_8004DD3C(void)
     return r;
 }
 
-int func_8004E010(short mode)
+int RankingUpdate(short mode)
 {
     DrawSync(0);
-    func_80013B04();
-    D_8007F364 = (D_8007F364 + 1) & 1;
-    ClearOTag(&D_8007FC30[D_8007F364], 0x50);
-    D_8007F5EC = 0;
-    D_8007F5E8 = 0;
-    func_8004E820(0x46, 8);
-    if (D_8007F5E0 >= 0) {
-        if (D_8007F5FC == 0xFF) {
-            func_8004E4A0(D_8006BC88[0].unk0, D_8006BC88[0].unk2);
+    FrameFlipWait();
+    gDrawBufferIndex = (gDrawBufferIndex + 1) & 1;
+    ClearOTag(&gOrderingTables[gDrawBufferIndex], 0x50);
+    gRankingSpriteCount = 0;
+    gRankingDrawModeCount = 0;
+    RankingDrawTable(0x46, 8);
+    if (gRankingOwnIndex >= 0) {
+        if (gRankingOwnField == 0xFF) {
+            NameEntryDrawGlyph(kNameEntryGlyphPos[0].unk0, kNameEntryGlyphPos[0].unk2);
         } else {
-            func_8004E4A0(D_8006BC88[D_8007F5E0 + 1].unk0, D_8006BC88[D_8007F5E0 + 1].unk2);
+            NameEntryDrawGlyph(kNameEntryGlyphPos[gRankingOwnIndex + 1].unk0, kNameEntryGlyphPos[gRankingOwnIndex + 1].unk2);
         }
     }
-    func_8004F228();
-    D_8007F570 = D_8007F35C;
-    D_8007F320 = D_8007F35C & ~D_8007F354;
-    D_8007F354 = D_8007F35C;
+    RankingDrawBackground();
+    gPadHeldCopy = gPadRaw;
+    gPadPressed = gPadRaw & ~gPadHeld;
+    gPadHeld = gPadRaw;
     if (mode == 0) {
-        if (!D_8007F5E2 && D_8007F320) {
-            func_8004E27C((short)D_8007F320);
+        if (!gNameEntryFinished && gPadPressed) {
+            NameEntryInput((short)gPadPressed);
         }
-        if (D_8007F5E2 == 0xFF) {
-            D_8007F5EE++;
+        if (gNameEntryFinished == 0xFF) {
+            gNameEntryEndTimer++;
         }
-        if (D_8007F5EE == 0x78) {
+        if (gNameEntryEndTimer == 0x78) {
             DrawSync(0);
             return 1;
         }
-    } else if (D_8007F320 & 0x800) {
+    } else if (gPadPressed & 0x800) {
         return 1;
     }
     return 0;
 }
 
-void func_8004E178(void)
+void RankingUpdateDuringMovie(void)
 {
-    D_8007F5EC = 0;
-    D_8007F5E8 = 0;
-    func_8004E820(0x46, 8);
-    if (D_8007F5E0 >= 0) {
-        if (D_8007F5FC == 0xFF) {
-            func_8004E4A0(D_8006BC88[0].unk0, D_8006BC88[0].unk2);
+    gRankingSpriteCount = 0;
+    gRankingDrawModeCount = 0;
+    RankingDrawTable(0x46, 8);
+    if (gRankingOwnIndex >= 0) {
+        if (gRankingOwnField == 0xFF) {
+            NameEntryDrawGlyph(kNameEntryGlyphPos[0].unk0, kNameEntryGlyphPos[0].unk2);
         } else {
-            func_8004E4A0(D_8006BC88[D_8007F5E0 + 1].unk0, D_8006BC88[D_8007F5E0 + 1].unk2);
+            NameEntryDrawGlyph(kNameEntryGlyphPos[gRankingOwnIndex + 1].unk0, kNameEntryGlyphPos[gRankingOwnIndex + 1].unk2);
         }
     }
-    func_8004F228();
-    if (!D_8007F5EA) {
-        D_8007F570 = D_8007F35C;
-        D_8007F320 = D_8007F35C & ~D_8007F354;
-        D_8007F354 = D_8007F35C;
-        if (!D_8007F5E2 && D_8007F320) {
-            func_8004E27C((short)D_8007F320);
+    RankingDrawBackground();
+    if (!gNameEntryDone) {
+        gPadHeldCopy = gPadRaw;
+        gPadPressed = gPadRaw & ~gPadHeld;
+        gPadHeld = gPadRaw;
+        if (!gNameEntryFinished && gPadPressed) {
+            NameEntryInput((short)gPadPressed);
         }
-        if (D_8007F5E2 == 0xFF) {
-            D_8007F5EE++;
+        if (gNameEntryFinished == 0xFF) {
+            gNameEntryEndTimer++;
         }
-        if (D_8007F5EE == 0x78) {
-            D_8007F5EA = 1;
+        if (gNameEntryEndTimer == 0x78) {
+            gNameEntryDone = 1;
         }
     }
 }
 
 /* 10 insns: index add operand order (F5F2 + E0*12 vs E0*12 + F5F2) and a0/a1 swap in backspace path */
-void func_8004E27C(short btn)
+void NameEntryInput(short btn)
 {
     if (btn & 0x8000) {
-        func_8003AD78(0x15);
-        D_8007F5F0 = D_8006BC20[D_8007F600];
-        if (D_8007F5F2 == 6) {
-            if (D_8007F600 == 0x27) {
-                D_8007F600 = 0x28;
+        SoundPlaySe(0x15);
+        gNameEntryPrevGlyph = kNameEntryChars[gNameEntryChar];
+        if (gNameEntryPos == 6) {
+            if (gNameEntryChar == 0x27) {
+                gNameEntryChar = 0x28;
             } else {
-                D_8007F600 = 0x27;
+                gNameEntryChar = 0x27;
             }
-        } else if (D_8007F600 == 0) {
-            D_8007F600 = 0x28;
+        } else if (gNameEntryChar == 0) {
+            gNameEntryChar = 0x28;
         } else {
-            D_8007F600--;
+            gNameEntryChar--;
         }
-        D_8007F5F4 = 0x800A;
+        gNameEntryGlyphAnim = 0x800A;
     } else if (btn & 0x2000) {
-        func_8003AD78(0x15);
-        D_8007F5F0 = D_8006BC20[D_8007F600];
-        if (D_8007F5F2 == 6) {
-            if (D_8007F600 == 0x27) {
-                D_8007F600 = 0x28;
+        SoundPlaySe(0x15);
+        gNameEntryPrevGlyph = kNameEntryChars[gNameEntryChar];
+        if (gNameEntryPos == 6) {
+            if (gNameEntryChar == 0x27) {
+                gNameEntryChar = 0x28;
             } else {
-                D_8007F600 = 0x27;
+                gNameEntryChar = 0x27;
             }
-        } else if (D_8007F600 == 0x28) {
-            D_8007F600 = 0;
+        } else if (gNameEntryChar == 0x28) {
+            gNameEntryChar = 0;
         } else {
-            D_8007F600++;
+            gNameEntryChar++;
         }
-        D_8007F5F4 = 0x800A;
+        gNameEntryGlyphAnim = 0x800A;
     } else if (btn & 0xF0) {
-        if (D_8007F600 == 0x28) {
-            func_8003AD78(0x14);
-            D_8007F5E2 = 0xFF;
+        if (gNameEntryChar == 0x28) {
+            SoundPlaySe(0x14);
+            gNameEntryFinished = 0xFF;
             return;
         }
-        if ((D_8007F600 == 0x27) | ((btn & 0x50) != 0)) {
-            if (D_8007F5F2 != 0) {
-                func_8003AD78(0x15);
-                D_8007F5F2--;
-                D_800B3130[D_8007F5E0].name[D_8007F5F2] = 0;
+        if ((gNameEntryChar == 0x27) | ((btn & 0x50) != 0)) {
+            if (gNameEntryPos != 0) {
+                SoundPlaySe(0x15);
+                gNameEntryPos--;
+                gRanking[gRankingOwnIndex].name[gNameEntryPos] = 0;
                 return;
             }
-        } else if (D_8007F5F2 < 5) {
-            D_800B3130[D_8007F5E0].name[D_8007F5F2] = D_8006BC20[D_8007F600];
-            D_8007F5F2++;
+        } else if (gNameEntryPos < 5) {
+            gRanking[gRankingOwnIndex].name[gNameEntryPos] = kNameEntryChars[gNameEntryChar];
+            gNameEntryPos++;
         } else {
-            D_800B3130[D_8007F5E0].name[D_8007F5F2] = D_8006BC20[D_8007F600];
-            D_8007F600 = 0x28;
-            D_8007F5F2++;
+            gRanking[gRankingOwnIndex].name[gNameEntryPos] = kNameEntryChars[gNameEntryChar];
+            gNameEntryChar = 0x28;
+            gNameEntryPos++;
         }
-        func_8003AD78(0x15);
+        SoundPlaySe(0x15);
     }
 }
 
-void func_8004E4A0(short x, short y)
+void NameEntryDrawGlyph(short x, short y)
 {
     ShortPair v;
     ShortPair r0;
@@ -532,27 +532,27 @@ void func_8004E4A0(short x, short y)
     unsigned short u;
     unsigned short w;
 
-    switch (D_8007F5F4 & 0x8000) {
+    switch (gNameEntryGlyphAnim & 0x8000) {
     case 0:
-        if (D_8007F5F4 != 0) {
-            D_8007F5F4--;
+        if (gNameEntryGlyphAnim != 0) {
+            gNameEntryGlyphAnim--;
         }
-        k = -(D_8007F5F4 * 24) / 10 + 24;
-        c = D_8006BC20[D_8007F600];
+        k = -(gNameEntryGlyphAnim * 24) / 10 + 24;
+        c = kNameEntryChars[gNameEntryChar];
         break;
     case 0x8000:
-        if (D_8007F5F4 & 0xFF) {
-            D_8007F5F4--;
+        if (gNameEntryGlyphAnim & 0xFF) {
+            gNameEntryGlyphAnim--;
         }
-        k = ((D_8007F5F4 & 0xFF) * 24) / 10;
-        c = D_8007F5F0;
-        if (!(D_8007F5F4 & 0xFF)) {
-            D_8007F5F4 = 10;
+        k = ((gNameEntryGlyphAnim & 0xFF) * 24) / 10;
+        c = gNameEntryPrevGlyph;
+        if (!(gNameEntryGlyphAnim & 0xFF)) {
+            gNameEntryGlyphAnim = 10;
         }
         break;
     }
-    p0 = &D_800B75F0.p[0];
-    p1 = &D_800B75F0.p[1];
+    p0 = &gNameEntryGlyph.p[0];
+    p1 = &gNameEntryGlyph.p[1];
     SetPolyFT4(p0);
     SetPolyFT4(p1);
     p0->r0 = 0x80;
@@ -561,8 +561,8 @@ void func_8004E4A0(short x, short y)
     p1->r0 = 0;
     p1->g0 = 0;
     p1->b0 = 0;
-    p0->tpage = D_8007F308;
-    p1->tpage = D_8007F308;
+    p0->tpage = gFontTPage;
+    p1->tpage = gFontTPage;
     p0->clut = GetClut(0, 0x1FD);
     p1->clut = GetClut(0, 0x1FD);
     u = (c % 16) * 16;
@@ -583,19 +583,19 @@ void func_8004E4A0(short x, short y)
     p1->v2 = w | 0xF;
     p1->u3 = u | 0xF;
     p1->v3 = w | 0xF;
-    D_800B75F0.ang = ang = (D_800B75F0.ang + 12) & 0x3FF;
+    gNameEntryGlyph.ang = ang = (gNameEntryGlyph.ang + 12) & 0x3FF;
     v.unk0 = -k;
     v.unk2 = -k;
-    r0 = func_8004F69C(v, ang);
+    r0 = NameEntryRotatePoint(v, ang);
     v.unk0 = k;
     v.unk2 = -k;
-    r1 = func_8004F69C(v, ang);
+    r1 = NameEntryRotatePoint(v, ang);
     v.unk0 = -k;
     v.unk2 = k;
-    r2 = func_8004F69C(v, ang);
+    r2 = NameEntryRotatePoint(v, ang);
     v.unk0 = k;
     v.unk2 = k;
-    r3 = func_8004F69C(v, ang);
+    r3 = NameEntryRotatePoint(v, ang);
     p0->x0 = r0.unk0 + x;
     p0->y0 = r0.unk2 + y;
     p0->x1 = r1.unk0 + x;
@@ -612,54 +612,54 @@ void func_8004E4A0(short x, short y)
     p1->y2 = r2.unk2 + y + 3;
     p1->x3 = r3.unk0 + x + 3;
     p1->y3 = r3.unk2 + y + 3;
-    AddPrim(&D_8007FC30[D_8007F364].ot[4], p0);
-    AddPrim(&D_8007FC30[D_8007F364].ot[4], p1);
-    D_8007F5E8++;
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[4], p0);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[4], p1);
+    gRankingDrawModeCount++;
 }
 
-void func_8004E820(int x, int y)
+void RankingDrawTable(int x, int y)
 {
     unsigned short s;
     int yy;
     RECT16 r;
 
-    SetTile(&D_800B75C0[D_8007F364]);
-    D_800B75C0[D_8007F364].r0 = 0;
-    D_800B75C0[D_8007F364].g0 = 0;
-    D_800B75C0[D_8007F364].b0 = 0;
-    D_800B75C0[D_8007F364].x0 = x;
-    D_800B75C0[D_8007F364].y0 = y;
-    D_800B75C0[D_8007F364].w = 0xF0;
-    D_800B75C0[D_8007F364].h = 0x58;
-    AddPrim(&D_8007FC30[D_8007F364].ot[2], &D_800B75C0[D_8007F364]);
-    SetDrawMode(&D_8007F5F8[D_8007F364][D_8007F5E8], 0, 0, GetTPage(0, 0, 0, 0), 0);
-    AddPrim(&D_8007FC30[D_8007F364].ot[2], &D_8007F5F8[D_8007F364][D_8007F5E8]);
+    SetTile(&gRankingBoxTiles[gDrawBufferIndex]);
+    gRankingBoxTiles[gDrawBufferIndex].r0 = 0;
+    gRankingBoxTiles[gDrawBufferIndex].g0 = 0;
+    gRankingBoxTiles[gDrawBufferIndex].b0 = 0;
+    gRankingBoxTiles[gDrawBufferIndex].x0 = x;
+    gRankingBoxTiles[gDrawBufferIndex].y0 = y;
+    gRankingBoxTiles[gDrawBufferIndex].w = 0xF0;
+    gRankingBoxTiles[gDrawBufferIndex].h = 0x58;
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[2], &gRankingBoxTiles[gDrawBufferIndex]);
+    SetDrawMode(&gRankingDrawModes[gDrawBufferIndex][gRankingDrawModeCount], 0, 0, GetTPage(0, 0, 0, 0), 0);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[2], &gRankingDrawModes[gDrawBufferIndex][gRankingDrawModeCount]);
     x += 8;
     yy = y + 0x10;
-    D_8007F5E8++;
-    D_8007F5FE++;
-    if (D_8007F5FE == 5) {
-        D_8007F5FE = 0;
+    gRankingDrawModeCount++;
+    gRankingColorPhase++;
+    if (gRankingColorPhase == 5) {
+        gRankingColorPhase = 0;
     }
-    s = (D_8007F5E0 == 0) ? D_8007F5FE : 0;
-    func_8004EB38(0, x, yy, s);
-    s = (D_8007F5E0 == 1) ? D_8007F5FE : 0;
-    func_8004EB38(1, x, y + 0x20, s);
-    s = (D_8007F5E0 == 2) ? D_8007F5FE : 0;
-    func_8004EB38(2, x, y + 0x30, s);
-    s = (D_8007F5E0 == 3) ? D_8007F5FE : 0;
-    func_8004EB38(3, x, y + 0x40, s);
-    s = (D_8007F5E0 == 4) ? D_8007F5FE : 0;
-    func_8004EB38(4, x, y + 0x50, s);
-    SetDrawMode(&D_8007F5F8[D_8007F364][D_8007F5E8], 0, 0, D_8007F308, 0);
-    AddPrim(&D_8007FC30[D_8007F364].ot[10], &D_8007F5F8[D_8007F364][D_8007F5E8]);
-    D_8007F5E8++;
+    s = (gRankingOwnIndex == 0) ? gRankingColorPhase : 0;
+    RankingDrawRow(0, x, yy, s);
+    s = (gRankingOwnIndex == 1) ? gRankingColorPhase : 0;
+    RankingDrawRow(1, x, y + 0x20, s);
+    s = (gRankingOwnIndex == 2) ? gRankingColorPhase : 0;
+    RankingDrawRow(2, x, y + 0x30, s);
+    s = (gRankingOwnIndex == 3) ? gRankingColorPhase : 0;
+    RankingDrawRow(3, x, y + 0x40, s);
+    s = (gRankingOwnIndex == 4) ? gRankingColorPhase : 0;
+    RankingDrawRow(4, x, y + 0x50, s);
+    SetDrawMode(&gRankingDrawModes[gDrawBufferIndex][gRankingDrawModeCount], 0, 0, gFontTPage, 0);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[10], &gRankingDrawModes[gDrawBufferIndex][gRankingDrawModeCount]);
+    gRankingDrawModeCount++;
 }
 
-extern unsigned short D_8006BCD8[];
-extern unsigned short D_8006BCDC[];
+extern unsigned short kRankingColon[];
+extern unsigned short kRankingPeriod[];
 /* 1 insn: loop byte address computed as (idx*12 + k) instead of (k + idx*12) operand order */
-void func_8004EB38(short idx, short x, short y, short col)
+void RankingDrawRow(short idx, short x, short y, short col)
 {
     short a[3];
     short b[4];
@@ -677,11 +677,11 @@ void func_8004EB38(short idx, short x, short y, short col)
         cc = col + -3;
     }
     cc <<= 8;
-    b[0] = D_8006BCA8[D_800B75E0[idx]].c[0] + cc;
-    b[1] = D_8006BCA8[D_800B75E0[idx]].c[1] + cc;
-    b[2] = D_8006BCA8[D_800B75E0[idx]].c[2] + cc;
+    b[0] = kRankingPlaceNames[gRankingPlaces[idx]].c[0] + cc;
+    b[1] = kRankingPlaceNames[gRankingPlaces[idx]].c[1] + cc;
+    b[2] = kRankingPlaceNames[gRankingPlaces[idx]].c[2] + cc;
     b[3] = 0;
-    func_8004F034(x, y, b);
+    RankingDrawText(x, y, b);
 
     cc = col + 3;
     if (cc >= 6) {
@@ -689,16 +689,16 @@ void func_8004EB38(short idx, short x, short y, short col)
     }
     cc <<= 8;
     for (k = 0; k != 6; k++) {
-        if (D_800B3130[idx].name[k] == 0) {
+        if (gRanking[idx].name[k] == 0) {
             c[k] = 0;
         } else {
-            c[k] = D_800B3130[idx].name[k] + cc;
+            c[k] = gRanking[idx].name[k] + cc;
         }
     }
     c[6] = 0;
-    func_8004F034(x + 0x28, y, c);
+    RankingDrawText(x + 0x28, y, c);
 
-    v = D_800B3130[idx].unk6;
+    v = gRanking[idx].unk6;
     if (v != 0xFF) {
         cc = col + 2;
     if (cc >= 6) {
@@ -707,24 +707,24 @@ void func_8004EB38(short idx, short x, short y, short col)
     cc <<= 8;
         if (v >= 10) {
             d[0] = cc | (v / 10 + 0x10);
-            d[1] = cc | ((short)D_800B3130[idx].unk6 % 10 + 0x10);
+            d[1] = cc | ((short)gRanking[idx].unk6 % 10 + 0x10);
             d[2] = 0;
         } else {
             d[0] = 0;
-            d[1] = cc | (D_800B3130[idx].unk6 + 0x10);
+            d[1] = cc | (gRanking[idx].unk6 + 0x10);
             d[2] = 0;
         }
-        func_8004F034(x + 0x6E, y, d);
+        RankingDrawText(x + 0x6E, y, d);
     } else {
         cc = col + 5;
     if (cc >= 6) {
         cc = col + 0;
     }
     cc <<= 8;
-        a[0] = D_8006BCD0[0] | cc;
-        a[1] = D_8006BCD0[1] | cc;
+        a[0] = kTextCleared[0] | cc;
+        a[1] = kTextCleared[1] | cc;
         a[2] = 0;
-        func_8004F034(x + 0x6E, y, a);
+        RankingDrawText(x + 0x6E, y, a);
     }
 
     cc = col + 4;
@@ -736,27 +736,27 @@ void func_8004EB38(short idx, short x, short y, short col)
     if (sep >= 6) {
         sep = col + -4;
     }
-    e[0] = cc + ((unsigned char)(D_800B3130[idx].unk8 / 10) + 0x10);
-    e[1] = cc + ((unsigned char)(D_800B3130[idx].unk8 % 10) + 0x10);
-    e[2] = D_8006BCD8[0] + (sep << 8);
-    e[3] = cc + ((unsigned char)(D_800B3130[idx].unk9 / 10) + 0x10);
-    e[4] = cc + ((unsigned char)(D_800B3130[idx].unk9 % 10) + 0x10);
-    e[5] = D_8006BCDC[0] + (sep << 8);
-    f = D_800B3130[idx].unkA * 100 / 60;
+    e[0] = cc + ((unsigned char)(gRanking[idx].unk8 / 10) + 0x10);
+    e[1] = cc + ((unsigned char)(gRanking[idx].unk8 % 10) + 0x10);
+    e[2] = kRankingColon[0] + (sep << 8);
+    e[3] = cc + ((unsigned char)(gRanking[idx].unk9 / 10) + 0x10);
+    e[4] = cc + ((unsigned char)(gRanking[idx].unk9 % 10) + 0x10);
+    e[5] = kRankingPeriod[0] + (sep << 8);
+    f = gRanking[idx].unkA * 100 / 60;
     e[6] = f / 10 + 0x10 + cc;
     e[7] = f % 10 + 0x10 + cc;
     e[8] = 0;
-    func_8004F034(x + 0x8C, y, e);
+    RankingDrawText(x + 0x8C, y, e);
 }
 
-void func_8004F034(short x, short y, short *str)
+void RankingDrawText(short x, short y, short *str)
 {
     int v, h, w;
     int c;
     w = h = v = 0;
 
     for (; *str != 0; str++, x += w) {
-        if (D_8007F5EC < 0x100) {
+        if (gRankingSpriteCount < 0x100) {
             switch (((unsigned short)*str >> 12) & 7) {
             case 0:
                 w = 10;
@@ -780,69 +780,69 @@ void func_8004F034(short x, short y, short *str)
                 c = *str & 0xFF;
                 u = w * (c % 16);
                 vv = v + h * (c / 16);
-                p = &D_8007F5E4[D_8007F364][D_8007F5EC];
-                func_8004F90C(p, x, y - h, u, vv,
-                              D_8007F31E + (((unsigned short)*str >> 8) & 0xF), w, h);
+                p = &gRankingSprites[gDrawBufferIndex][gRankingSpriteCount];
+                SpriteInit(p, x, y - h, u, vv,
+                              gFontClut + (((unsigned short)*str >> 8) & 0xF), w, h);
             }
-            AddPrim(&D_8007FC30[D_8007F364].ot[10], &D_8007F5E4[D_8007F364][D_8007F5EC]);
-            D_8007F5EC++;
+            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[10], &gRankingSprites[gDrawBufferIndex][gRankingSpriteCount]);
+            gRankingSpriteCount++;
         }
     }
 }
 
-void func_8004F228(void)
+void RankingDrawBackground(void)
 {
-    func_8004F90C(&D_8007F5E4[D_8007F364][D_8007F5EC], 0, 0, 0, 0, GetClut(0, 0x1FF), 0xFF, 0xE0);
-    AddPrim(&D_8007FC30[D_8007F364].ot[1], &D_8007F5E4[D_8007F364][D_8007F5EC]);
-    D_8007F5EC++;
-    SetDrawMode(&D_8007F5F8[D_8007F364][D_8007F5E8], 0, 0, GetTPage(1, 0, 0x200, 0), 0);
-    AddPrim(&D_8007FC30[D_8007F364].ot[1], &D_8007F5F8[D_8007F364][D_8007F5E8]);
-    D_8007F5E8++;
-    func_8004F90C(&D_8007F5E4[D_8007F364][D_8007F5EC], 0xFF, 0, 0, 0, GetClut(0, 0x1FF), 0x40, 0xE0);
-    AddPrim(&D_8007FC30[D_8007F364].ot[1], &D_8007F5E4[D_8007F364][D_8007F5EC]);
-    D_8007F5EC++;
-    SetDrawMode(&D_8007F5F8[D_8007F364][D_8007F5E8], 0, 0, GetTPage(1, 0, 0x280, 0), 0);
-    AddPrim(&D_8007FC30[D_8007F364].ot[1], &D_8007F5F8[D_8007F364][D_8007F5E8]);
-    D_8007F5E8++;
+    SpriteInit(&gRankingSprites[gDrawBufferIndex][gRankingSpriteCount], 0, 0, 0, 0, GetClut(0, 0x1FF), 0xFF, 0xE0);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[1], &gRankingSprites[gDrawBufferIndex][gRankingSpriteCount]);
+    gRankingSpriteCount++;
+    SetDrawMode(&gRankingDrawModes[gDrawBufferIndex][gRankingDrawModeCount], 0, 0, GetTPage(1, 0, 0x200, 0), 0);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[1], &gRankingDrawModes[gDrawBufferIndex][gRankingDrawModeCount]);
+    gRankingDrawModeCount++;
+    SpriteInit(&gRankingSprites[gDrawBufferIndex][gRankingSpriteCount], 0xFF, 0, 0, 0, GetClut(0, 0x1FF), 0x40, 0xE0);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[1], &gRankingSprites[gDrawBufferIndex][gRankingSpriteCount]);
+    gRankingSpriteCount++;
+    SetDrawMode(&gRankingDrawModes[gDrawBufferIndex][gRankingDrawModeCount], 0, 0, GetTPage(1, 0, 0x280, 0), 0);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[1], &gRankingDrawModes[gDrawBufferIndex][gRankingDrawModeCount]);
+    gRankingDrawModeCount++;
 }
 
-void func_8004F4D4(void)
+void NameEntryReset(void)
 {
-    D_8007F5FE = 1;
-    D_8007F5F2 = 0;
-    D_800B75F0.ang = 0;
-    D_8007F5F4 = 0;
-    D_8007F5E2 = 0;
-    D_8007F5EE = 0;
-    D_8007F5EA = 0;
-    D_8007F600 = 0;
-    if (D_8007F5E0 >= 0) {
-        D_800B3130[D_8007F5E0].name[0] = 0;
-        D_800B3130[D_8007F5E0].name[1] = 0;
-        D_800B3130[D_8007F5E0].name[2] = 0;
-        D_800B3130[D_8007F5E0].name[3] = 0;
-        D_800B3130[D_8007F5E0].name[4] = 0;
-        D_800B3130[D_8007F5E0].name[5] = 0;
+    gRankingColorPhase = 1;
+    gNameEntryPos = 0;
+    gNameEntryGlyph.ang = 0;
+    gNameEntryGlyphAnim = 0;
+    gNameEntryFinished = 0;
+    gNameEntryEndTimer = 0;
+    gNameEntryDone = 0;
+    gNameEntryChar = 0;
+    if (gRankingOwnIndex >= 0) {
+        gRanking[gRankingOwnIndex].name[0] = 0;
+        gRanking[gRankingOwnIndex].name[1] = 0;
+        gRanking[gRankingOwnIndex].name[2] = 0;
+        gRanking[gRankingOwnIndex].name[3] = 0;
+        gRanking[gRankingOwnIndex].name[4] = 0;
+        gRanking[gRankingOwnIndex].name[5] = 0;
     }
 }
 
-INCLUDE_RODATA("asm/nonmatchings/code_8004D6A0", D_80010A3C);
+INCLUDE_RODATA("asm/nonmatchings/code_8004D6A0", kRankingPictureFile);
 
-void func_8004F5B4(void)
+void RankingLoadBackground(void)
 {
     int *p;
     char *d;
     RECT16 r;
     short buf[16];
 
-    p = func_80037ECC(D_80010A3C, 0);
-    if (D_8007F5FC == 0xFF) {
+    p = FileLoad(kRankingPictureFile, 0);
+    if (gRankingOwnField == 0xFF) {
         d = (char *)p + p[0];
     } else {
-        d = (char *)p + p[D_8007F5E0 + 1];
+        d = (char *)p + p[gRankingOwnIndex + 1];
     }
-    func_8004F9BC(d, 0, 0x1FF, 0x200, 0);
-    func_80037EEC(p);
+    TimLoadPacked(d, 0, 0x1FF, 0x200, 0);
+    FileRelease(p);
     r.x = 0x20;
     r.y = 0x1E0;
     r.w = 0x10;
@@ -856,17 +856,17 @@ void func_8004F5B4(void)
     LoadImage(&r, buf);
 }
 
-ShortPair func_8004F69C(ShortPair v, short ang)
+ShortPair NameEntryRotatePoint(ShortPair v, short ang)
 {
     ShortPair r;
     int y = v.unk2;
 
-    r.unk0 = (D_8006A0D8[ang] * y + D_8006A0D8[(ang + 0x100) & 0x3FF] * v.unk0) / 1024;
-    r.unk2 = (D_8006A0D8[(ang + 0x100) & 0x3FF] * y - D_8006A0D8[ang] * v.unk0) / 1024;
+    r.unk0 = (kSinTable[ang] * y + kSinTable[(ang + 0x100) & 0x3FF] * v.unk0) / 1024;
+    r.unk2 = (kSinTable[(ang + 0x100) & 0x3FF] * y - kSinTable[ang] * v.unk0) / 1024;
     return r;
 }
 
-short func_8004F764(RGB3 a, RGB3 b)
+short RankingCompareTime(RGB3 a, RGB3 b)
 {
     if (a.r != b.r) {
         return a.r - b.r;
@@ -880,22 +880,22 @@ short func_8004F764(RGB3 a, RGB3 b)
     return 0;
 }
 
-void func_8004F7E8(void)
+void RankingDraw(void)
 {
-    D_8007F5EC = 0;
-    D_8007F5E8 = 0;
-    func_8004E820(0x46, 8);
-    if (D_8007F5E0 >= 0) {
-        if (D_8007F5FC == 0xFF) {
-            func_8004E4A0(D_8006BC88[0].unk0, D_8006BC88[0].unk2);
+    gRankingSpriteCount = 0;
+    gRankingDrawModeCount = 0;
+    RankingDrawTable(0x46, 8);
+    if (gRankingOwnIndex >= 0) {
+        if (gRankingOwnField == 0xFF) {
+            NameEntryDrawGlyph(kNameEntryGlyphPos[0].unk0, kNameEntryGlyphPos[0].unk2);
         } else {
-            func_8004E4A0(D_8006BC88[D_8007F5E0 + 1].unk0, D_8006BC88[D_8007F5E0 + 1].unk2);
+            NameEntryDrawGlyph(kNameEntryGlyphPos[gRankingOwnIndex + 1].unk0, kNameEntryGlyphPos[gRankingOwnIndex + 1].unk2);
         }
     }
-    func_8004F228();
+    RankingDrawBackground();
 }
 
-short func_8004F86C(short x, short y, RGB3 a, RGB3 b)
+short RankingCompareResult(short x, short y, RGB3 a, RGB3 b)
 {
     if (x != y) {
         return x - y;
@@ -912,7 +912,7 @@ short func_8004F86C(short x, short y, RGB3 a, RGB3 b)
     return 0;
 }
 
-void func_8004F90C(SPRT *p, short x, short y, unsigned char u, unsigned char v,
+void SpriteInit(SPRT *p, short x, short y, unsigned char u, unsigned char v,
                    short clut, short w, short h)
 {
     SetSprt(p);
@@ -929,7 +929,7 @@ void func_8004F90C(SPRT *p, short x, short y, unsigned char u, unsigned char v,
     p->h = h;
 }
 
-void func_8004F9BC(void *data, int cx, int cy, int x, int y)
+void TimLoadPacked(void *data, int cx, int cy, int x, int y)
 {
     TimHead *tim;
     TimBlock *blk;
@@ -940,7 +940,7 @@ void func_8004F9BC(void *data, int cx, int cy, int x, int y)
     short ih;
     int sz;
 
-    tim = func_80023164(data, 0);
+    tim = DataUnpack(data, 0);
     if (tim->flag & 8) {
         data = tim + 1;
         w = tim->cw;
@@ -971,19 +971,19 @@ void func_8004F9BC(void *data, int cx, int cy, int x, int y)
         LoadImage(&r, tim + 1);
     }
     DrawSync(0);
-    func_80023690(tim);
+    DataUnpackFree(tim);
 }
 
-void func_8004FAD0(short i)
+void ExitPictureLoad(short i)
 {
     int *arc;
     Tim8 *tim;
     RECT16 r;
 
-    arc = func_80037ECC(D_8006BCE0[i].name, 0);
-    tim = (Tim8 *)func_80023164((char *)arc + arc[0], 0);
-    D_8007F61E = tim->iw;
-    D_8007F620 = tim->ih;
+    arc = FileLoad(kExitPictures[i].name, 0);
+    tim = (Tim8 *)DataUnpack((char *)arc + arc[0], 0);
+    gExitPictureWidth = tim->iw;
+    gExitPictureHeight = tim->ih;
     r.x = 0;
     r.y = 0x1F2;
     r.w = 0x100;
@@ -991,14 +991,14 @@ void func_8004FAD0(short i)
     LoadImage(&r, tim->clut);
     r.x = 0x280;
     r.y = 0;
-    r.w = D_8007F61E;
-    r.h = D_8007F620;
+    r.w = gExitPictureWidth;
+    r.h = gExitPictureHeight;
     LoadImage(&r, tim->data);
     DrawSync(0);
-    func_80023690(tim);
-    tim = (Tim8 *)func_80023164((char *)arc + arc[1], 0);
-    D_8007F622 = tim->iw;
-    D_8007F61C = tim->ih;
+    DataUnpackFree(tim);
+    tim = (Tim8 *)DataUnpack((char *)arc + arc[1], 0);
+    gExitCaptionWidth = tim->iw;
+    gExitCaptionHeight = tim->ih;
     r.x = 0;
     r.y = 0x1F3;
     r.w = 0x100;
@@ -1006,24 +1006,24 @@ void func_8004FAD0(short i)
     LoadImage(&r, tim->clut);
     r.x = 0x340;
     r.y = 0;
-    r.w = D_8007F622;
-    r.h = D_8007F61C;
+    r.w = gExitCaptionWidth;
+    r.h = gExitCaptionHeight;
     LoadImage(&r, tim->data);
     DrawSync(0);
-    func_80023690(tim);
-    func_80037EEC(arc);
+    DataUnpackFree(tim);
+    FileRelease(arc);
 }
 
-extern short D_8006BD08[4][4];
-extern short D_8006BD28[];
-extern short D_8006BD30[];
+extern short kExitPictureStrips[4][4];
+extern short kExitPictureCaptionTPages[];
+extern short kExitPictureStripY[];
 
-/* D_8007F618/D_8007F61A are two scalar shorts, not an
+/* gExitPictureStripHeight/gExitCaptionLayerHeight are two scalar shorts, not an
  * array: a scalar fixed-address load may be scheduled across the sp/sp2
  * struct stores, an array element may not. Odd spot: spd test form
  * `pad & ((pad & 0x4000) | 0x1000)` (orig andi/ori/and). */
 
-int func_8004FC30(int idx)
+int ExitPictureShow(int idx)
 {
     DrMode12 dm[2][4];
     SPRT sp[2][4];
@@ -1038,70 +1038,70 @@ int func_8004FC30(int idx)
     unsigned int pad;
     unsigned int trg;
 
-    func_80023790();
-    SetDefDispEnv(&D_8007FF68[0], 0, 0, 0x140, 0xF0);
-    SetDefDispEnv(&D_8007FF68[1], 0, 0xF0, 0x140, 0xF0);
-    SetDefDrawEnv(&D_8007FEB0[0], 0, 8, 0x140, 0xE0);
-    SetDefDrawEnv(&D_8007FEB0[1], 0, 0xF8, 0x140, 0xE0);
-    D_8007FEB0[1].isbg = 1;
-    D_8007FEB0[0].isbg = 1;
-    ClearOTag(&D_8007FC30[0], 0x50);
-    ClearOTag(&D_8007FC30[1], 0x50);
-    D_8007F364 = 0;
-    func_8004FAD0(idx);
+    ScreenClear();
+    SetDefDispEnv(&gDispEnvs[0], 0, 0, 0x140, 0xF0);
+    SetDefDispEnv(&gDispEnvs[1], 0, 0xF0, 0x140, 0xF0);
+    SetDefDrawEnv(&gDrawEnvs[0], 0, 8, 0x140, 0xE0);
+    SetDefDrawEnv(&gDrawEnvs[1], 0, 0xF8, 0x140, 0xE0);
+    gDrawEnvs[1].isbg = 1;
+    gDrawEnvs[0].isbg = 1;
+    ClearOTag(&gOrderingTables[0], 0x50);
+    ClearOTag(&gOrderingTables[1], 0x50);
+    gDrawBufferIndex = 0;
+    ExitPictureLoad(idx);
     for (i = 0; i < 2; i++) {
         for (j = 0; j < 4; j++) {
-            SetDrawMode(&dm[i][j], 0, 0, D_8006BD08[0][j], 0);
+            SetDrawMode(&dm[i][j], 0, 0, kExitPictureStrips[0][j], 0);
             sp[i][j].tag = 0x04000000;
             sp[i][j].code = 0x65;
             sp[i][j].clut = 0x7C80;
-            (&sp[i][j])->x0 = D_8006BD08[1][j];
+            (&sp[i][j])->x0 = kExitPictureStrips[1][j];
             (&sp[i][j])->y0 = 0;
             (&sp[i][j])->u0 = 0;
             (&sp[i][j])->v0 = 0;
-            D_8007F618 = D_8007F620 - D_8006BD08[2][j];
-            if (D_8007F618 >= 0x100) {
-                D_8007F618 = 0x100;
+            gExitPictureStripHeight = gExitPictureHeight - kExitPictureStrips[2][j];
+            if (gExitPictureStripHeight >= 0x100) {
+                gExitPictureStripHeight = 0x100;
             }
-            if (D_8007F618 < 0) {
-                D_8007F618 = 0;
+            if (gExitPictureStripHeight < 0) {
+                gExitPictureStripHeight = 0;
             }
-            sp[i][j].w = D_8006BD08[3][j];
-            sp[i][j].h = D_8007F618;
+            sp[i][j].w = kExitPictureStrips[3][j];
+            sp[i][j].h = gExitPictureStripHeight;
         }
     }
     for (i = 0; i < 2; i++) {
         for (j = 0; j < 2; j++) {
-            D_8007F61A = D_8007F61C >> 1;
-            SetDrawMode(&dm2[i][j], 0, 0, D_8006BD28[j], 0);
+            gExitCaptionLayerHeight = gExitCaptionHeight >> 1;
+            SetDrawMode(&dm2[i][j], 0, 0, kExitPictureCaptionTPages[j], 0);
             sp2[i][j].tag = 0x04000000;
             sp2[i][j].code = 0x67;
             sp2[i][j].clut = 0x7CC0;
-            (&sp2[i][j])->x0 = 0x138 - D_8007F622 * 2;
-            (&sp2[i][j])->y0 = 0xD8 - D_8007F61A;
+            (&sp2[i][j])->x0 = 0x138 - gExitCaptionWidth * 2;
+            (&sp2[i][j])->y0 = 0xD8 - gExitCaptionLayerHeight;
             (&sp2[i][j])->u0 = 0;
-            (&sp2[i][j])->v0 = j != 0 ? D_8007F61A : 0;
-            (&sp2[i][j])->w = D_8007F622 * 2;
-            (&sp2[i][j])->h = D_8007F61A;
+            (&sp2[i][j])->v0 = j != 0 ? gExitCaptionLayerHeight : 0;
+            (&sp2[i][j])->w = gExitCaptionWidth * 2;
+            (&sp2[i][j])->h = gExitCaptionLayerHeight;
         }
     }
     SetDispMask(1);
-    spd = D_8006BCE0[idx].unk6;
-    wait = D_8006BCE0[idx].unk4;
+    spd = kExitPictures[idx].unk6;
+    wait = kExitPictures[idx].unk4;
     t = 0x78;
     if (spd >= 0) {
         scroll = 0;
     } else {
-        scroll = D_8007F620 - 0xE0;
+        scroll = gExitPictureHeight - 0xE0;
     }
     pad = 0xFFFF;
     for (;;) {
         DrawSync(0);
-        func_80013B04();
-        D_8007F364 = (D_8007F364 + 1) & 1;
-        ClearOTag(&D_8007FC30[D_8007F364], 0x50);
-        trg = D_8007F35C & ~pad;
-        pad = D_8007F35C;
+        FrameFlipWait();
+        gDrawBufferIndex = (gDrawBufferIndex + 1) & 1;
+        ClearOTag(&gOrderingTables[gDrawBufferIndex], 0x50);
+        trg = gPadRaw & ~pad;
+        pad = gPadRaw;
         if (trg & 0x8C0) {
             break;
         }
@@ -1131,8 +1131,8 @@ int func_8004FC30(int idx)
         if (scroll < 0) {
             scroll = 0;
         }
-        if (scroll >= D_8007F620 - 0xE0) {
-            scroll = D_8007F620 - 0xE0;
+        if (scroll >= gExitPictureHeight - 0xE0) {
+            scroll = gExitPictureHeight - 0xE0;
         }
         if (wait < 0x41) {
             i = wait & 0x3F;
@@ -1146,17 +1146,17 @@ int func_8004FC30(int idx)
             if (i >= 0x80) {
                 i = 0x80;
             }
-            *(int *)&sp2[D_8007F364][0].r0 = *(int *)&sp2[D_8007F364][1].r0 = 0x66000000 | (i << 16) | (i << 8) | i;
-            AddPrim(&D_8007FC30[D_8007F364].ot[79], &sp2[D_8007F364][0]);
-            AddPrim(&D_8007FC30[D_8007F364].ot[79], &dm2[D_8007F364][0]);
-            AddPrim(&D_8007FC30[D_8007F364].ot[79], &sp2[D_8007F364][1]);
-            AddPrim(&D_8007FC30[D_8007F364].ot[79], &dm2[D_8007F364][1]);
+            *(int *)&sp2[gDrawBufferIndex][0].r0 = *(int *)&sp2[gDrawBufferIndex][1].r0 = 0x66000000 | (i << 16) | (i << 8) | i;
+            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[79], &sp2[gDrawBufferIndex][0]);
+            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[79], &dm2[gDrawBufferIndex][0]);
+            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[79], &sp2[gDrawBufferIndex][1]);
+            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[79], &dm2[gDrawBufferIndex][1]);
         }
         for (i = 0; i < 4; i++) {
-            sp[D_8007F364][i].y0 = -scroll + D_8006BD30[i];
-            if (sp[D_8007F364][i].y0 < 0xE0 && sp[D_8007F364][i].y0 + sp[D_8007F364][i].h >= 0) {
-                AddPrim(&D_8007FC30[D_8007F364].ot[79], &sp[D_8007F364][i]);
-                AddPrim(&D_8007FC30[D_8007F364].ot[79], &dm[D_8007F364][i]);
+            sp[gDrawBufferIndex][i].y0 = -scroll + kExitPictureStripY[i];
+            if (sp[gDrawBufferIndex][i].y0 < 0xE0 && sp[gDrawBufferIndex][i].y0 + sp[gDrawBufferIndex][i].h >= 0) {
+                AddPrim(&gOrderingTables[gDrawBufferIndex].ot[79], &sp[gDrawBufferIndex][i]);
+                AddPrim(&gOrderingTables[gDrawBufferIndex].ot[79], &dm[gDrawBufferIndex][i]);
             }
         }
     }

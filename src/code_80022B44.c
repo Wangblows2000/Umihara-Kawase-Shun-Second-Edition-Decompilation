@@ -8,10 +8,10 @@ typedef struct HeapBlk {
 } HeapBlk;
 
 /* Globals defined by this TU (gp-relative here, absolute elsewhere) */
-short D_8007F3E0;           /* RNG state */
-HeapBlk *D_8007F3E4;        /* heap head */
-char *D_8007F3E8;           /* heap end */
-HeapBlk **D_8007F3EC;
+short gRandomState;           /* RNG state */
+HeapBlk *gHeapHead;        /* heap head */
+char *gHeapEnd;           /* heap end */
+HeapBlk **gHeapHeadPtr;
 
 typedef struct {
     unsigned int tag;
@@ -34,9 +34,9 @@ typedef struct {
     unsigned short clut;
 } SprDef;
 
-short D_8007F3F0;
-short D_8007F364;
-extern short D_800A4140[][0x200];
+short gSpritePacketPos;
+short gDrawBufferIndex;
+extern short gSpritePackets[][0x200];
 struct Actor;
 
 typedef struct {
@@ -81,18 +81,18 @@ typedef struct Actor {
     short unk32;
 } Actor;
 
-extern SprDef D_80080390[];
-extern short D_800A4070[];
-extern short D_800A40F8[];
-extern unsigned short D_800814B0[];
+extern SprDef gSpriteDefs[];
+extern short gCameraCenterX[];
+extern short gCameraCenterY[];
+extern unsigned short gPlayerCatchProgress[];
 
-void func_80024E18(Actor *o, short a, short b);
-void *func_80023B98(void *ot, short x, short y, short flags, SprDef *d);
-void *func_80024864(void *ot, short x, short y, short flags, SprDef *d, short a, short sc);
+void ObjectDrawStunStars(Actor *o, short a, short b);
+void *SpriteDraw(void *ot, short x, short y, short flags, SprDef *d);
+void *SpriteDrawPinched(void *ot, short x, short y, short flags, SprDef *d, short a, short sc);
 
-SprDef *D_8007F384;
-extern short D_8007F350;
-extern Actor D_800A4940[];
+SprDef *gStunStarSprites;
+extern short gStageFrameCount;
+extern Actor gObjects[];
 
 typedef struct {
     unsigned int tag;
@@ -111,21 +111,21 @@ typedef struct {
     unsigned short pad2;
 } POLY_FT4;
 
-short func_80037E3C(void);
+short FileCacheEvict(void);
 
-extern short D_80068608[];  /* atan table */
+extern short kAtanTable[];  /* atan table */
 
-extern short D_8007F368;
-extern short D_80068504[];  /* hypot ratio table, 129 entries */
-extern short D_8006A0D8[];  /* sine table, 1024 entries */
+extern short gStageIndex;
+extern short kHypotTable[];  /* hypot ratio table, 129 entries */
+extern short kSinTable[];  /* sine table, 1024 entries */
 
-void *func_80037ECC(char *name, void *dest);
-void func_80037EEC(void *p);
-void *func_80023164(void *file, void *dest);
+void *FileLoad(char *name, void *dest);
+void FileRelease(void *p);
+void *DataUnpack(void *file, void *dest);
 void *malloc(unsigned int size);
 void free(void *p);
 
-static inline short func_80022B44_hypot(short a, short b)
+static inline short MathLength2DInline(short a, short b)
 {
     if (a == 0 && b == 0) {
         return 0;
@@ -137,19 +137,19 @@ static inline short func_80022B44_hypot(short a, short b)
         b = -b;
     }
     if (a < b) {
-        return (D_80068504[(a << 7) / b] * b) >> 8;
+        return (kHypotTable[(a << 7) / b] * b) >> 8;
     }
-    return (D_80068504[(b << 7) / a] * a) >> 8;
+    return (kHypotTable[(b << 7) / a] * a) >> 8;
 }
 
 /* Approximate 3D length */
-short func_80022B44(short a, short b, short c)
+short MathLength3D(short a, short b, short c)
 {
-    return func_80022B44_hypot(func_80022B44_hypot(a, b), c);
+    return MathLength2DInline(MathLength2DInline(a, b), c);
 }
 
 /* atan2: returns angle 0..0x3FF */
-short func_80022D34(short x, short y)
+short MathAtan2(short x, short y)
 {
     if (x >= 0) {
         if (y >= 0) {
@@ -157,51 +157,51 @@ short func_80022D34(short x, short y)
                 if ((x | y) == 0) {
                     return 0;
                 }
-                return D_80068608[(y << 8) / x] + 0x100;
+                return kAtanTable[(y << 8) / x] + 0x100;
             }
-            return 0x200 - D_80068608[(x << 8) / y];
+            return 0x200 - kAtanTable[(x << 8) / y];
         }
         if (x >= -y) {
-            return 0x100 - D_80068608[(-y << 8) / x];
+            return 0x100 - kAtanTable[(-y << 8) / x];
         }
-        return D_80068608[(x << 8) / -y];
+        return kAtanTable[(x << 8) / -y];
     }
     if (y >= 0) {
         if (-x >= y) {
-            return 0x300 - D_80068608[(y << 8) / -x];
+            return 0x300 - kAtanTable[(y << 8) / -x];
         }
-        return D_80068608[(-x << 8) / y] + 0x200;
+        return kAtanTable[(-x << 8) / y] + 0x200;
     }
     if (-x >= -y) {
-        return D_80068608[(-y << 8) / -x] + 0x300;
+        return kAtanTable[(-y << 8) / -x] + 0x300;
     }
-    return (0x400 - D_80068608[(-x << 8) / -y]) & 0x3FF;
+    return (0x400 - kAtanTable[(-x << 8) / -y]) & 0x3FF;
 }
 
-short func_8002302C(short a, short *m)
+short MathNestedSine(short a, short *m)
 {
     short v;
 
-    v = D_8006A0D8[(a * m[3] >> 8) & 0x3FF] * m[7] / 1024;
-    v = D_8006A0D8[((a * m[2] >> 8) + v) & 0x3FF] * m[6] / 1024;
-    v = D_8006A0D8[((a * m[1] >> 8) + v) & 0x3FF] * m[5] / 1024;
-    return D_8006A0D8[((a * m[0] >> 8) + v) & 0x3FF] * m[4] / 1024;
+    v = kSinTable[(a * m[3] >> 8) & 0x3FF] * m[7] / 1024;
+    v = kSinTable[((a * m[2] >> 8) + v) & 0x3FF] * m[6] / 1024;
+    v = kSinTable[((a * m[1] >> 8) + v) & 0x3FF] * m[5] / 1024;
+    return kSinTable[((a * m[0] >> 8) + v) & 0x3FF] * m[4] / 1024;
 }
 
-/* Same allocator as func_80023468, inlined */
-static inline void *func_80023164_alloc(int size)
+/* Same allocator as HeapAlloc, inlined */
+static inline void *HeapAllocInline(int size)
 {
     HeapBlk *b, *next, *nb;
     char *end;
 
     size = (size + 11) & ~3;
-    b = D_8007F3E4;
+    b = gHeapHead;
     for (;;) {
         next = b->next;
         nb = (HeapBlk *)((char *)b + b->size);
         end = (char *)next;
         if (next == NULL) {
-            end = D_8007F3E8;
+            end = gHeapEnd;
         }
         if (end - (char *)nb >= size) {
             nb->next = next;
@@ -222,7 +222,7 @@ static inline void *func_80023164_alloc(int size)
  * output. The run length has its own variable n: the target computes len + 1
  * first and then adds count, while count + len + 1 in one expression adds the
  * 1 last. That it was a named variable is inferred. */
-void *func_80023164(void *file, void *dest)
+void *DataUnpack(void *file, void *dest)
 {
     unsigned char ring[256];
     unsigned char *src;
@@ -240,9 +240,9 @@ void *func_80023164(void *file, void *dest)
     if (dest != NULL) {
         p = dest;
     } else {
-        while ((p = func_80023164_alloc(size)) == NULL) {
-            if (func_80037E3C() != 0) {
-                func_80013AF8();
+        while ((p = HeapAllocInline(size)) == NULL) {
+            if (FileCacheEvict() != 0) {
+                FatalError();
             }
         }
     }
@@ -272,7 +272,7 @@ void *func_80023164(void *file, void *dest)
             }
             n = len + 1;
             if (size < count + n) {
-                func_80013AF8();
+                FatalError();
             }
             for (; len >= 0; len--) {
                 unsigned char c = ring[(pos + off) & 0xFF];
@@ -286,7 +286,7 @@ void *func_80023164(void *file, void *dest)
     return p;
 }
 
-void func_8002339C(void)
+void HeapInit(void)
 {
     unsigned int lo, hi, mid;
     HeapBlk *p;
@@ -306,30 +306,30 @@ void func_8002339C(void)
     } while (lo < hi - 4);
     p = malloc(lo);
     if (p == NULL) {
-        func_80013AF8();
+        FatalError();
     }
-    D_8007F3E4 = p;
-    D_8007F3E8 = (char *)D_8007F3E4 + lo;
-    *(int *)D_8007F3E4 = 0;
-    q = (int *)D_8007F3E4 + 1;
+    gHeapHead = p;
+    gHeapEnd = (char *)gHeapHead + lo;
+    *(int *)gHeapHead = 0;
+    q = (int *)gHeapHead + 1;
     *q = 0;
-    D_8007F3EC = &D_8007F3E4;
+    gHeapHeadPtr = &gHeapHead;
 }
 
 /* heap alloc */
-void *func_80023468(int size)
+void *HeapAlloc(int size)
 {
     HeapBlk *b, *next, *nb;
     char *end;
 
     size = (size + 11) & ~3;
-    b = D_8007F3E4;
+    b = gHeapHead;
     do {
         next = b->next;
         nb = (HeapBlk *)((char *)b + b->size);
         end = (char *)next;
         if (next == NULL) {
-            end = D_8007F3E8;
+            end = gHeapEnd;
         }
         if (end - (char *)nb >= size) {
             nb->next = next;
@@ -345,27 +345,27 @@ void *func_80023468(int size)
 }
 
 /* heap free + coalesce */
-void func_800234D0(void *ptr)
+void HeapFree(void *ptr)
 {
     HeapBlk *b, *n;
     HeapBlk *target;
 
-    b = D_8007F3E4;
+    b = gHeapHead;
     target = (HeapBlk *)ptr - 1;
     for (;;) {
         if (b == target) {
             if (b->size == 0) {
-                func_80013AF8();
+                FatalError();
             }
             b->size = 0;
             break;
         }
         b = b->next;
         if (b == NULL) {
-            func_80013AF8();
+            FatalError();
         }
     }
-    b = D_8007F3E4;
+    b = gHeapHead;
     while ((n = b->next) != NULL) {
         if (n->size == 0) {
             b->next = n->next;
@@ -376,7 +376,7 @@ void func_800234D0(void *ptr)
 }
 
 /* Approximate hypot(a, b) */
-short func_80023580(short a, short b)
+short MathLength2D(short a, short b)
 {
     if (a == 0 && b == 0) {
         return 0;
@@ -388,33 +388,33 @@ short func_80023580(short a, short b)
         b = -b;
     }
     if (a < b) {
-        return (D_80068504[(a << 7) / b] * b) >> 8;
+        return (kHypotTable[(a << 7) / b] * b) >> 8;
     }
-    return (D_80068504[(b << 7) / a] * a) >> 8;
+    return (kHypotTable[(b << 7) / a] * a) >> 8;
 }
 
-/* identical to func_800234D0 */
-void func_80023690(void *ptr)
+/* identical to HeapFree */
+void DataUnpackFree(void *ptr)
 {
     HeapBlk *b, *n;
     HeapBlk *target;
 
-    b = D_8007F3E4;
+    b = gHeapHead;
     target = (HeapBlk *)ptr - 1;
     for (;;) {
         if (b == target) {
             if (b->size == 0) {
-                func_80013AF8();
+                FatalError();
             }
             b->size = 0;
             break;
         }
         b = b->next;
         if (b == NULL) {
-            func_80013AF8();
+            FatalError();
         }
     }
-    b = D_8007F3E4;
+    b = gHeapHead;
     while ((n = b->next) != NULL) {
         if (n->size == 0) {
             b->next = n->next;
@@ -424,18 +424,18 @@ void func_80023690(void *ptr)
     }
 }
 
-void *func_80023740(char *name, void *dest)
+void *FileLoadUnpacked(char *name, void *dest)
 {
     void *file;
     void *r;
 
-    file = func_80037ECC(name, 0);
-    r = func_80023164(file, dest);
-    func_80037EEC(file);
+    file = FileLoad(name, 0);
+    r = DataUnpack(file, dest);
+    FileRelease(file);
     return r;
 }
 
-void func_80023790(void)
+void ScreenClear(void)
 {
     RECT r;
 
@@ -447,23 +447,23 @@ void func_80023790(void)
     VSync(0);
 }
 
-void func_800237DC(void)
+void RandomInitFromStage(void)
 {
-    D_8007F3E0 = D_8007F368;
+    gRandomState = gStageIndex;
 }
 
-short func_800237F4(void)
+short RandomNext(void)
 {
     int x;
 
-    x = (D_8007F3E0 - 0x789B) & 0xFFFF;
+    x = (gRandomState - 0x789B) & 0xFFFF;
     x = (x << 9) | (x >> 7);
     x = (x ^ 0xBCDE) & 0xFFFF;
     x = (x << 14) | (x >> 2);
     x = (x + 0x1969) & 0xFFFF;
     x = (x << 15) | (x >> 1);
-    D_8007F3E0 += x;
-    return D_8007F3E0;
+    gRandomState += x;
+    return gRandomState;
 }
 
 typedef struct {
@@ -473,80 +473,80 @@ typedef struct {
     char pad14[0x14];
 } StageDef; /* 0x28 */
 
-extern StageDef D_800696D8[];
-extern ActorDef D_8006880C[];
-int D_8007F290;             /* file name "TEKI_?" */
-char D_8007F294;
-short D_8007F3F6;
-void func_80026A04(short i);
-void func_80026A44(void);
+extern StageDef gStageDefs[];
+extern ActorDef gObjectDefs[];
+int gEnemyFileName;             /* file name "TEKI_?" */
+char gEnemyFileIndex;
+short gEnemyLoad;
+void ObjectDefMarkNeeded(short i);
+void EnemySpawnReset(void);
 void DrawSync(int);
-short func_80038DDC(void *p);
+short SpriteSetLoad(void *p);
 
-static inline short func_80023850_load(short *tbl, short idx)
+static inline short ObjectLoadSpriteSet(short *tbl, short idx)
 {
     void *h;
 
     if (idx != 0 && tbl[idx] == -1) {
-        D_8007F294 = idx;
-        h = func_80037ECC((char *)&D_8007F290, 0);
-        tbl[idx] = func_80038DDC(h);
-        func_80037EEC(h);
+        gEnemyFileIndex = idx;
+        h = FileLoad((char *)&gEnemyFileName, 0);
+        tbl[idx] = SpriteSetLoad(h);
+        FileRelease(h);
     }
-    func_80026A44();
+    EnemySpawnReset();
     return tbl[idx];
 }
 
-static inline void func_80023850_add(Actor *o)
+static inline void ObjectAddPopulation(Actor *o)
 {
     short j;
 
     for (j = 0; j < 3; j++) {
-        if (o->unk22 == D_800696D8[D_8007F368].unkB[j]) {
-            D_8007F3F6 += D_800696D8[D_8007F368].unk11[j];
+        if (o->unk22 == gStageDefs[gStageIndex].unkB[j]) {
+            gEnemyLoad += gStageDefs[gStageIndex].unk11[j];
             return;
         }
     }
 }
 
-void func_80023850(void)
+void ObjectLoadGraphics(void)
 {
     short tbl[0x100];
     short i, j, k;
 
-    func_80026A04(1);
-    func_80026A04(6);
-    func_80026A04(4);
+    ObjectDefMarkNeeded(1);
+    ObjectDefMarkNeeded(6);
+    ObjectDefMarkNeeded(4);
     for (i = 0; i < 0x30; i++) {
-        if ((D_8006880C[i].unk0 & 0x8000) && D_8006880C[i].unk3A != 0) {
-            func_80026A04(D_8006880C[i].unk3A + 2);
+        if ((gObjectDefs[i].unk0 & 0x8000) && gObjectDefs[i].unk3A != 0) {
+            ObjectDefMarkNeeded(gObjectDefs[i].unk3A + 2);
         }
     }
     for (i = 0; i < 3; i++) {
-        if ((j = D_800696D8[D_8007F368].unkB[i]) != 0) {
-            func_80026A04(j);
+        if ((j = gStageDefs[gStageIndex].unkB[i]) != 0) {
+            ObjectDefMarkNeeded(j);
         }
     }
     for (i = 0; i < 0x100; i++) {
         tbl[i] = -1;
     }
     for (i = 0x2F; i >= 0; i--) {
-        if ((D_8006880C[i].unk0 & 0x8000) && (k = D_8006880C[i].unk28) >= 0) {
-            D_8006880C[i].unk2 = func_80023850_load(tbl, k);
+        if ((gObjectDefs[i].unk0 & 0x8000) && (k = gObjectDefs[i].unk28) >= 0) {
+            gObjectDefs[i].unk2 = ObjectLoadSpriteSet(tbl, k);
         }
     }
     DrawSync(0);
-    D_8007F384 = &D_80080390[D_8006880C[1].unk2];
-    D_8007F3F6 = 0;
+    gStunStarSprites = &gSpriteDefs[gObjectDefs[1].unk2];
+    gEnemyLoad = 0;
     for (i = 0; i < 0x10; i++) {
-        if (D_800A4940[i].flags & 0x8000) {
-            func_80023850_add(&D_800A4940[i]);
+        if (gObjects[i].flags & 0x8000) {
+            ObjectAddPopulation(&gObjects[i]);
         }
     }
 }
 
 /* 36 insns differ: regalloc only (d / sx / sy / w swap callee-saved regs). */
-void *func_80023B98(void *ot, short x, short y, short flags, SprDef *d)
+void *SpriteDraw(void *ot, short x, short y, short flags, SprDef *d)
 {
     POLY_FT4 *p;
     short sx, sy, w, h;
@@ -569,12 +569,12 @@ void *func_80023B98(void *ot, short x, short y, short flags, SprDef *d)
             return 0;
         }
     }
-    idx = D_8007F3F0;
+    idx = gSpritePacketPos;
     if ((unsigned)(idx + 0x14) > 0x200) {
         return 0;
     }
-    D_8007F3F0 = idx + 0x14;
-    p = (POLY_FT4 *)&D_800A4140[D_8007F364][idx];
+    gSpritePacketPos = idx + 0x14;
+    p = (POLY_FT4 *)&gSpritePackets[gDrawBufferIndex][idx];
     SetPolyFT4(p);
     SetShadeTex(p, 1);
     SetSemiTrans(p, 0);
@@ -620,7 +620,7 @@ void *func_80023B98(void *ot, short x, short y, short flags, SprDef *d)
 }
 
 /* Rotated (by 90 degree steps) sprite */
-void *func_80023DE8(void *ot, short x, short y, short flags, SprDef *d, short rot)
+void *SpriteDrawQuarterTurn(void *ot, short x, short y, short flags, SprDef *d, short rot)
 {
     POLY_FT4 *p;
     short w, h;
@@ -636,12 +636,12 @@ void *func_80023DE8(void *ot, short x, short y, short flags, SprDef *d, short ro
     if ((unsigned short)(x + 0x20) >= 0x180) {
         return 0;
     }
-    idx = D_8007F3F0;
+    idx = gSpritePacketPos;
     if ((unsigned)(idx + 0x14) > 0x200) {
         return 0;
     }
-    D_8007F3F0 = idx + 0x14;
-    p = (POLY_FT4 *)&D_800A4140[D_8007F364][idx];
+    gSpritePacketPos = idx + 0x14;
+    p = (POLY_FT4 *)&gSpritePackets[gDrawBufferIndex][idx];
     SetPolyFT4(p);
     SetShadeTex(p, 1);
     SetSemiTrans(p, 0);
@@ -712,7 +712,7 @@ void *func_80023DE8(void *ot, short x, short y, short flags, SprDef *d, short ro
 }
 
 /* Sprite rotated by an arbitrary angle (0..0x3FF) */
-void *func_800240E0(void *ot, short x, short y, short flags, SprDef *d, short ang)
+void *SpriteDrawRotated(void *ot, short x, short y, short flags, SprDef *d, short ang)
 {
     POLY_FT4 *p;
     short w, h;
@@ -729,12 +729,12 @@ void *func_800240E0(void *ot, short x, short y, short flags, SprDef *d, short an
     if ((unsigned short)(x + 0x40) >= 0x1C0) {
         return 0;
     }
-    idx = D_8007F3F0;
+    idx = gSpritePacketPos;
     if ((unsigned)(idx + 0x14) > 0x200) {
         return 0;
     }
-    D_8007F3F0 = idx + 0x14;
-    p = (POLY_FT4 *)&D_800A4140[D_8007F364][idx];
+    gSpritePacketPos = idx + 0x14;
+    p = (POLY_FT4 *)&gSpritePackets[gDrawBufferIndex][idx];
     SetPolyFT4(p);
     SetShadeTex(p, 1);
     SetSemiTrans(p, 0);
@@ -756,8 +756,8 @@ void *func_800240E0(void *ot, short x, short y, short flags, SprDef *d, short an
         ax = cx = -x0;
         bx = dx = -x1;
     }
-    c = D_8006A0D8[(ang + 0x100) & 0x3FF];
-    s = D_8006A0D8[ang & 0x3FF];
+    c = kSinTable[(ang + 0x100) & 0x3FF];
+    s = kSinTable[ang & 0x3FF];
     p->x0 = x + (c * ax - s * y0) / 1024;
     p->y0 = y + (c * y0 + s * ax) / 1024;
     p->x1 = x + (c * bx - s * y0) / 1024;
@@ -773,7 +773,7 @@ void *func_800240E0(void *ot, short x, short y, short flags, SprDef *d, short an
 }
 
 /* Sprite rotated by an arbitrary angle and scaled (sc/4096) */
-void *func_80024468(void *ot, short x, short y, short flags, SprDef *d, short ang, short sc)
+void *SpriteDrawRotatedScaled(void *ot, short x, short y, short flags, SprDef *d, short ang, short sc)
 {
     POLY_FT4 *p;
     short w, h;
@@ -790,12 +790,12 @@ void *func_80024468(void *ot, short x, short y, short flags, SprDef *d, short an
     if ((unsigned short)(x + 0x40) >= 0x1C0) {
         return 0;
     }
-    idx = D_8007F3F0;
+    idx = gSpritePacketPos;
     if ((unsigned)(idx + 0x14) > 0x200) {
         return 0;
     }
-    D_8007F3F0 = idx + 0x14;
-    p = (POLY_FT4 *)&D_800A4140[D_8007F364][idx];
+    gSpritePacketPos = idx + 0x14;
+    p = (POLY_FT4 *)&gSpritePackets[gDrawBufferIndex][idx];
     SetPolyFT4(p);
     SetShadeTex(p, 1);
     SetSemiTrans(p, 0);
@@ -817,8 +817,8 @@ void *func_80024468(void *ot, short x, short y, short flags, SprDef *d, short an
         ax = cx = -x0;
         bx = dx = -x1;
     }
-    c = D_8006A0D8[(ang + 0x100) & 0x3FF];
-    s = D_8006A0D8[ang & 0x3FF];
+    c = kSinTable[(ang + 0x100) & 0x3FF];
+    s = kSinTable[ang & 0x3FF];
     p->x0 = x + (c * ax - s * y0) / 1024;
     p->y0 = y + (c * y0 + s * ax) / 1024;
     p->x1 = x + (c * bx - s * y0) / 1024;
@@ -838,7 +838,7 @@ void *func_80024468(void *ot, short x, short y, short flags, SprDef *d, short an
  * its live length, which places it after x0 in global alloc), and the x offsets and
  * the vertex x share one variable. u1 is adjusted in both arms; the copies are
  * cross-jumped into the join block. */
-void *func_80024864(void *ot, short x, short y, short flags, SprDef *d, short a, short sc)
+void *SpriteDrawPinched(void *ot, short x, short y, short flags, SprDef *d, short a, short sc)
 {
     POLY_FT4 *p;
     short sx, sy, w, h;
@@ -896,12 +896,12 @@ void *func_80024864(void *ot, short x, short y, short flags, SprDef *d, short a,
         x3 = x - x3;
         u1 -= 1;
     }
-    idx = D_8007F3F0;
+    idx = gSpritePacketPos;
     if ((unsigned)(idx + 0x14) > 0x200) {
         return 0;
     }
-    D_8007F3F0 = idx + 0x14;
-    p = (POLY_FT4 *)&D_800A4140[D_8007F364][idx];
+    gSpritePacketPos = idx + 0x14;
+    p = (POLY_FT4 *)&gSpritePackets[gDrawBufferIndex][idx];
     SetPolyFT4(p);
     SetShadeTex(p, 1);
     SetSemiTrans(p, 0);
@@ -927,7 +927,7 @@ void *func_80024864(void *ot, short x, short y, short flags, SprDef *d, short a,
     return p;
 }
 
-SPRT *func_80024C44(void *ot, short x, short y, short shade, SprDef *d)
+SPRT *SpriteDrawShaded(void *ot, short x, short y, short shade, SprDef *d)
 {
     SPRT *s;
     DR_MODE *m;
@@ -944,13 +944,13 @@ SPRT *func_80024C44(void *ot, short x, short y, short shade, SprDef *d)
     if (sx + w < 0 || sx >= 0x140) {
         return 0;
     }
-    idx = D_8007F3F0;
+    idx = gSpritePacketPos;
     if ((unsigned)(idx + 0x16) > 0x200) {
         return 0;
     }
-    D_8007F3F0 = idx + 0x10;
-    s = (SPRT *)&D_800A4140[D_8007F364][idx];
-    m = (DR_MODE *)&D_800A4140[D_8007F364][(short)(idx + 10)];
+    gSpritePacketPos = idx + 0x10;
+    s = (SPRT *)&gSpritePackets[gDrawBufferIndex][idx];
+    m = (DR_MODE *)&gSpritePackets[gDrawBufferIndex][(short)(idx + 10)];
     SetSprt(s);
     if (shade == 0x80) {
         SetShadeTex(s, 1);
@@ -977,7 +977,7 @@ SPRT *func_80024C44(void *ot, short x, short y, short shade, SprDef *d)
 /* The clamped amplitude is its own variable r: assigning b itself keeps the
  * incoming SI param pseudo live across b's HI copy (global conflict, b in a3).
  * Both arms clamp, as in the target. */
-void func_80024E18(Actor *o, short a, short b)
+void ObjectDrawStunStars(Actor *o, short a, short b)
 {
     short ang, j, i;
     short dx, z, sx, sy;
@@ -995,14 +995,14 @@ void func_80024E18(Actor *o, short a, short b)
                 r = 0x18;
             }
         }
-        ang = (D_8007F350 << 3) + ((o - D_800A4940) << 5);
-        j = (short)(D_8007F350 >> 1) % 6;
+        ang = (gStageFrameCount << 3) + ((o - gObjects) << 5);
+        j = (short)(gStageFrameCount >> 1) % 6;
         for (i = 0; i < 3; i++) {
-            dx = D_8006A0D8[ang & 0x3FF] * r / 1024;
-            z = D_8006A0D8[(ang - 0x100) & 0x3FF] * r / 8192;
-            sx = ((o->x >> 8) + dx - D_800A4070[0]) * (z + 60) / 64 + 0xA0;
-            sy = ((o->y >> 8) + a - D_800A40F8[0]) * (z + 60) / 64 + 0x70;
-            func_80024C44(&D_8007FC30[D_8007F364].ot[33 + z], sx, sy, (z << 4) + 0x80, &D_8007F384[j]);
+            dx = kSinTable[ang & 0x3FF] * r / 1024;
+            z = kSinTable[(ang - 0x100) & 0x3FF] * r / 8192;
+            sx = ((o->x >> 8) + dx - gCameraCenterX[0]) * (z + 60) / 64 + 0xA0;
+            sy = ((o->y >> 8) + a - gCameraCenterY[0]) * (z + 60) / 64 + 0x70;
+            SpriteDrawShaded(&gOrderingTables[gDrawBufferIndex].ot[33 + z], sx, sy, (z << 4) + 0x80, &gStunStarSprites[j]);
             j += 3;
             while (j >= 6) {
                 j -= 6;
@@ -1012,57 +1012,57 @@ void func_80024E18(Actor *o, short a, short b)
     }
 }
 
-void func_80025090(Actor *o, short pri)
+void ObjectDraw(Actor *o, short pri)
 {
     SprDef *p;
     short x, y;
     int cy;
 
-    p = &D_80080390[o->unk28->unk2];
-    x = ((o->x >> 8) - D_800A4070[0]) * 60 / 64 + 0xA0;
-    y = ((o->y >> 8) - (cy = D_800A40F8[0] - 16)) * 60 / 64 + 0x62;
+    p = &gSpriteDefs[o->unk28->unk2];
+    x = ((o->x >> 8) - gCameraCenterX[0]) * 60 / 64 + 0xA0;
+    y = ((o->y >> 8) - (cy = gCameraCenterY[0] - 16)) * 60 / 64 + 0x62;
     if (o->unk24 != 0 && o->unk28->unk38 != 1) {
         if (o->unk28->unk38 != 0) {
-            func_80024E18(o, o->unk28->unk38, o->unk24);
+            ObjectDrawStunStars(o, o->unk28->unk38, o->unk24);
         }
         if ((unsigned short)o->unk24 >= 0x40 || (o->unk24 & 8)) {
             if (o->unk24 != -0x20) {
-                func_80023B98(&D_8007FC30[D_8007F364].ot[pri], x, y, o->flags, p);
+                SpriteDraw(&gOrderingTables[gDrawBufferIndex].ot[pri], x, y, o->flags, p);
             } else {
-                func_80024864(&D_8007FC30[D_8007F364].ot[33], x, y, o->flags, p, (short)D_800814B0[0] >> 5, 0x1000);
+                SpriteDrawPinched(&gOrderingTables[gDrawBufferIndex].ot[33], x, y, o->flags, p, (short)gPlayerCatchProgress[0] >> 5, 0x1000);
             }
         }
     } else {
-        func_80023B98(&D_8007FC30[D_8007F364].ot[pri], x, y, o->flags, &p[(o->unk1C >> 8) + 1]);
+        SpriteDraw(&gOrderingTables[gDrawBufferIndex].ot[pri], x, y, o->flags, &p[(o->unk1C >> 8) + 1]);
     }
 }
 
-/* D_800814B0 is an array (not small data), so its address is split and the
+/* gPlayerCatchProgress is an array (not small data), so its address is split and the
  * `lui` gets its own register; s computed before the call gives the high
  * part a low LUID, so sched1 places it early. */
-void func_800252B0(Actor *o, short pri)
+void ObjectDrawUnmirrored(Actor *o, short pri)
 {
     SprDef *p;
     short x, y;
     int cy;
 
-    p = &D_80080390[o->unk28->unk2];
-    x = ((o->x >> 8) - D_800A4070[0]) * 60 / 64 + 0xA0;
-    y = ((o->y >> 8) - (cy = D_800A40F8[0] - 16)) * 60 / 64 + 0x62;
+    p = &gSpriteDefs[o->unk28->unk2];
+    x = ((o->x >> 8) - gCameraCenterX[0]) * 60 / 64 + 0xA0;
+    y = ((o->y >> 8) - (cy = gCameraCenterY[0] - 16)) * 60 / 64 + 0x62;
     if (o->unk24 != 0 && o->unk28->unk38 != 1) {
         if (o->unk28->unk38 != 0) {
-            func_80024E18(o, o->unk28->unk38, o->unk24);
+            ObjectDrawStunStars(o, o->unk28->unk38, o->unk24);
         }
         if ((unsigned short)o->unk24 >= 0x40 || (o->unk24 & 8)) {
             if (o->unk24 != -0x20) {
-                func_80024C44(&D_8007FC30[D_8007F364].ot[pri], x, y, 0x80, p);
+                SpriteDrawShaded(&gOrderingTables[gDrawBufferIndex].ot[pri], x, y, 0x80, p);
             } else {
-                short s = (short)D_800814B0[0] >> 5;
-                func_80024864(&D_8007FC30[D_8007F364].ot[33], x, y, 0, p, s, 0x1000);
+                short s = (short)gPlayerCatchProgress[0] >> 5;
+                SpriteDrawPinched(&gOrderingTables[gDrawBufferIndex].ot[33], x, y, 0, p, s, 0x1000);
             }
         }
     } else {
-        func_80024C44(&D_8007FC30[D_8007F364].ot[pri], x, y, 0x80, &p[(o->unk1C >> 8) + 1]);
+        SpriteDrawShaded(&gOrderingTables[gDrawBufferIndex].ot[pri], x, y, 0x80, &p[(o->unk1C >> 8) + 1]);
     }
 }
 
@@ -1086,37 +1086,37 @@ typedef struct {
     short unkA4;
 } Player;
 
-extern Player D_80081430;
-short D_8007F30C;
-void func_80029174(void);
-void func_800279A8(Actor *o, int y);
-void func_80026A54(Actor *o);
-void func_8003AD78(short id);
+extern Player gPlayer;
+short gMapPixelHeight;
+void PerchUpdatePlayerPoints(void);
+void ObjectSplashByDef(Actor *o, int y);
+void EnemyLoadRemove(Actor *o);
+void SoundPlaySe(short id);
 
 /* Remove an actor that died or fell below the screen; lets go of the
  * player's hook when it is attached to this actor. */
-static inline void Actor_Remove(Actor *o)
+static inline void ObjectRemoveInline(Actor *o)
 {
-    Player *p = &D_80081430;
+    Player *p = &gPlayer;
 
-    if ((p->unk7C & 0xF000) == 0x1000 && o == &D_800A4940[p->unk7C]) {
+    if ((p->unk7C & 0xF000) == 0x1000 && o == &gObjects[p->unk7C]) {
         p->unk6C &= 0x9FFF;
     }
     if (o->unk24 != 0) {
-        func_8003AD78(0xD);
+        SoundPlaySe(0xD);
     }
     o->flags = 0;
-    func_80026A54(o);
+    EnemyLoadRemove(o);
 }
 
-/* Actor update loop. Actor_Remove is inlined twice and the copies are
- * cross-jumped; the extra D_80081430 reference orders i/&D_80081430 in s3/s2.
+/* Actor update loop. ObjectRemoveInline is inlined twice and the copies are
+ * cross-jumped; the extra gPlayer reference orders i/&gPlayer in s3/s2.
  * The player contact test is a one-trip do/while (0) with break as the early
  * exit. The target supports a loop there: t gets t0 ahead of the unk20 temp
  * (t1), and the delay slot of the 0x2000 test is filled from the callback
  * path, not from its branch target; with plain ifs and continue, or an inline
  * function, 11 or more insns differ. The extent of the block is inferred. */
-void func_800254D0(void)
+void ObjectUpdateAll(void)
 {
     short i;
     Actor *o;
@@ -1125,29 +1125,29 @@ void func_800254D0(void)
     short t;
     short w, h;
 
-    func_80029174();
+    PerchUpdatePlayerPoints();
     for (i = 0; i < 0x10; i++) {
-        if (!(D_800A4940[i].flags & 0x8000)) {
+        if (!(gObjects[i].flags & 0x8000)) {
             continue;
         }
-        o = &D_800A4940[i];
+        o = &gObjects[i];
         y = o->y;
         if (o->unk24 != 0) {
             if (o->unk24 >= 0) {
                 if (--o->unk24 == 0) {
-                    func_8003AD78(0xD);
+                    SoundPlaySe(0xD);
                 }
                 o->unk28->unk18(o);
             } else if (o->unk24 == -0x20) {
-                o->unk28->unk24(o, &D_80081430);
+                o->unk28->unk24(o, &gPlayer);
                 goto moved;
             } else {
                 if (o->unk24 >= -0xF) {
                     if (--o->unk24 == -0x10 && !(o->flags & 0x4000) && (unsigned short)o->unk28->unk38 >= 2) {
-                        func_8003AD78(0xC);
+                        SoundPlaySe(0xC);
                     }
                 }
-                pl = &D_80081430;
+                pl = &gPlayer;
                 if (pl->unk82 != 0) {
                     if (pl->unk82 >= 0) {
                         pl->unk82--;
@@ -1168,16 +1168,16 @@ void func_800254D0(void)
         } else if (!(o->flags & 0x80)) {
             o->unk28->unk8(o);
         }
-        func_800279A8(o, y);
+        ObjectSplashByDef(o, y);
     moved:
         if (!(o->flags & 0x8000)) {
-            Actor_Remove(o);
+            ObjectRemoveInline(o);
             return;
         }
         o->unk1E = (o->x >> 8) - (o->flags & 1);
         o->unk20 = o->y >> 8;
-        if (o->unk20 >= D_8007F30C + 0xE0) {
-            Actor_Remove(o);
+        if (o->unk20 >= gMapPixelHeight + 0xE0) {
+            ObjectRemoveInline(o);
             return;
         }
         do {
@@ -1185,7 +1185,7 @@ void func_800254D0(void)
             if (t > 0) {
                 break;
             }
-            pl = &D_80081430;
+            pl = &gPlayer;
             if (t < 0 && (pl->unkA4 != 1 || pl->unk80 != 0)) {
                 break;
             }
@@ -1207,7 +1207,7 @@ void func_800254D0(void)
                 o->unk24 = -0x20;
                 o->flags |= 0x1000;
                 pl->unk6C &= 0x7FFF;
-                func_8003AD78(0x10);
+                SoundPlaySe(0x10);
             }
         } while (0);
     }

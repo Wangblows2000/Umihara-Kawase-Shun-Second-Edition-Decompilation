@@ -33,53 +33,53 @@ typedef struct {
     char name[16];
 } CdlFILE;
 
-extern DECENV D_800B7308;
-extern short D_8007F5EA;
+extern DECENV gTvMovieDecoder;
+extern short gNameEntryDone;
 
-short D_8007F33A;
-RECT D_8007F508;
-unsigned long *D_8007F510;
-unsigned long *D_8007F514;
-unsigned long *D_8007F518;
-unsigned short *D_8007F51C;
-unsigned short *D_8007F520;
-int D_8007F524;
-int D_8007F528;
-int D_8007F52C;
-short D_8007F538;
-short D_8007F53C;
-short D_8007F54C;
-short D_8007F54E;
-short D_8007F552;
-short D_8007F556;
-short D_8007F558;
-char *D_8007F568;
-unsigned char *D_8007F57C;
-extern RECT D_8006B6A0[];
-extern short D_800B7570[5];
+short gFlipEnabled;
+RECT gTvMovieSliceRect;
+unsigned long *gTvMovieRingBuffer;
+unsigned long *gTvMovieVlcBuffer0;
+unsigned long *gTvMovieVlcBuffer1;
+unsigned short *gTvMovieImageBuffer0;
+unsigned short *gTvMovieImageBuffer1;
+int gTvMovieWidth;
+int gTvMovieHeight;
+int gTvMovieDone;
+short gTitleScrollY;
+short gTitleMenuCursor;
+short gTitleState;
+short gTitleUnused;
+short gTitleTimer;
+short gTitleSlideOffset;
+short gTitleCursorTimer;
+char *gPanelDigitBitmaps;
+unsigned char *gPanelPictures;
+extern RECT kPanelTextureSlots[];
+extern short gPanelSlotFields[5];
 
 typedef struct {
     short unk0;
     unsigned char unk2;
     unsigned char pad3[0x25];
 } StageInfo; /* 0x28 */
-extern StageInfo D_800696D8[];
+extern StageInfo gStageDefs[];
 
-void func_80041C38();
+void PanelUploadTexture();
 
-unsigned int D_8007F320;
-int D_8007F354;
-int D_8007F35C;
-int D_8007F570;
-short D_8007F58A;
-short D_8007F590;
-short D_8007F2E4;
-short D_8007F364;
-char **D_8007F574;
-char *D_8007F584;
-char **D_8007F58C;
-char *D_8007F594;
-short func_80041A14(void);
+unsigned int gPadPressed;
+int gPadHeld;
+int gPadRaw;
+int gPadHeldCopy;
+short gPracticeField;
+short gPracticeOpenMenu;
+short gPracticeTransition;
+short gDrawBufferIndex;
+char **gPracticeSprites;
+char *gPanelTimData;
+char **gPracticeDrawModes;
+char *gPracticePanels;
+short PracticeSelectUpdate(void);
 
 typedef struct {
     unsigned int tag;
@@ -90,22 +90,22 @@ typedef struct {
     short w, h;
 } SPRT; /* 0x14 */
 
-SPRT **D_8007F548;
-short D_8007F554;
-short D_8007F31E;
-void func_8004F90C(SPRT *p, short x, short y, unsigned char u, unsigned char v,
+SPRT **gTitleSprites;
+short gTitleSpriteCount;
+short gFontClut;
+void SpriteInit(SPRT *p, short x, short y, unsigned char u, unsigned char v,
                    short clut, short w, short h);
 
-void func_8003FB5C(void);
-void func_8003FC78(DECENV *dec, int x, int y, int step);
-void func_8003FD04(CdlLOC *loc, void (*cb)(void));
-void func_8003FD74(DECENV *dec);
-void func_8003FDF8(DECENV *dec, int mode);
-unsigned long *func_8003FEBC(DECENV *dec);
-void func_8003FF80(CdlLOC *loc);
-void func_8004024C(void);
-void func_80040680(void);
-void func_8004095C(void);
+void TvMovieDecodeCallback(void);
+void TvMovieInitDecoder(DECENV *dec, int x, int y, int step);
+void TvMovieInitStream(CdlLOC *loc, void (*cb)(void));
+void TvMovieDecodeVlc(DECENV *dec);
+void TvMovieWaitFrame(DECENV *dec, int mode);
+unsigned long *TvMovieReadFrame(DECENV *dec);
+void TvMovieStartRead(CdlLOC *loc);
+void TitleDraw(void);
+void TitleDrawBackground(void);
+void TitleDrawPicture(void);
 typedef struct {
     unsigned int tag;
     unsigned int code[2];
@@ -114,12 +114,12 @@ unsigned short GetClut(int, int);
 unsigned short GetTPage(int, int, int, int);
 void SetDrawMode(DR_MODE *, int, int, int, RECT *);
 void SetSemiTrans(void *, int);
-char **D_8007F560;
-short D_8007F544;
-void func_800413B4();
-int func_80041774(void);
-short func_80040F28(void);
-void func_800415A4(short x, short y, short *str);
+char **gTitleDrawModes;
+short gTitleDrawModeCount;
+void TitleLoad();
+int TitleUpdate(void);
+short TitleUpdateMenu(void);
+void TitleDrawText(short x, short y, short *str);
 void SetTile(void *);
 typedef struct {
     unsigned int tag;
@@ -131,14 +131,14 @@ typedef struct {
     short tx, ty;
     unsigned char u, pad5, v, pad7;
 } MenuIcon; /* 8 */
-extern TILE D_800B7350[];
-extern MenuIcon D_8006B670[];
-extern unsigned short D_8006B63C[];
-extern unsigned short D_8006B648[];
-extern unsigned short D_8006B658[];
-short D_8007F308;
+extern TILE gTitleMenuBoxes[];
+extern MenuIcon kTitleCursorFrames[];
+extern unsigned short kTitleTextStart[];
+extern unsigned short kTitleTextReplay[];
+extern unsigned short kTitleTextPractice[];
+short gFontTPage;
 
-int func_8003F9C0(void) {
+int TvMoviePlay(void) {
     CdlFILE file;
     RECT rect;
     DECENV *dec;
@@ -149,26 +149,26 @@ int func_8003F9C0(void) {
     rect.w = 0x10;
     rect.h = 0x100;
     ClearImage(&rect, 0, 0, 0);
-    func_8003FC78(&D_800B7308, 0x200, 0x100, 0x40);
-    func_8003FD04(&file.pos, func_8003FB5C);
-    func_8003FD74(&D_800B7308);
-    D_8007F52C = 0;
+    TvMovieInitDecoder(&gTvMovieDecoder, 0x200, 0x100, 0x40);
+    TvMovieInitStream(&file.pos, TvMovieDecodeCallback);
+    TvMovieDecodeVlc(&gTvMovieDecoder);
+    gTvMovieDone = 0;
     SetDispMask(1);
-    dec = &D_800B7308;
+    dec = &gTvMovieDecoder;
 loop:
     DecDCTin(*(dec->vlcid + dec->vlcbuf), 2);
     DecDCTout(*(dec->imgid + dec->imgbuf), dec->slice.w * dec->slice.h / 2);
-    func_8003FD74(dec);
-    func_8003FDF8(dec, 0);
+    TvMovieDecodeVlc(dec);
+    TvMovieWaitFrame(dec, 0);
     VSync(0);
-    if (D_8007F5EA == 0 && D_8007F52C != 1) {
+    if (gNameEntryDone == 0 && gTvMovieDone != 1) {
         goto loop;
     }
     DecDCToutCallback(0);
     StUnSetRing();
     CdControlB(9, 0, 0);
-    if (!D_8007F52C) {
-        D_8007F33A = 0;
+    if (!gTvMovieDone) {
+        gFlipEnabled = 0;
         DrawSync(0);
         SetDispMask(0);
         VSync(4);
@@ -179,33 +179,33 @@ loop:
     return 1;
 }
 
-void func_8003FB5C(void) {
+void TvMovieDecodeCallback(void) {
     int id;
 
-    id = D_800B7308.imgid;
-    D_8007F508 = D_800B7308.slice;
-    D_800B7308.imgid = D_800B7308.imgid == 0;
-    D_800B7308.slice.x += D_800B7308.slice.w;
-    if (D_800B7308.slice.x < D_800B7308.rect[D_800B7308.rectid].x + D_800B7308.rect[D_800B7308.rectid].w) {
-        DecDCTout(D_800B7308.imgbuf[D_800B7308.imgid],
-                      D_800B7308.slice.w * D_800B7308.slice.h / 2);
+    id = gTvMovieDecoder.imgid;
+    gTvMovieSliceRect = gTvMovieDecoder.slice;
+    gTvMovieDecoder.imgid = gTvMovieDecoder.imgid == 0;
+    gTvMovieDecoder.slice.x += gTvMovieDecoder.slice.w;
+    if (gTvMovieDecoder.slice.x < gTvMovieDecoder.rect[gTvMovieDecoder.rectid].x + gTvMovieDecoder.rect[gTvMovieDecoder.rectid].w) {
+        DecDCTout(gTvMovieDecoder.imgbuf[gTvMovieDecoder.imgid],
+                      gTvMovieDecoder.slice.w * gTvMovieDecoder.slice.h / 2);
     } else {
-        D_800B7308.isdone = 1;
-        D_800B7308.rectid = (D_800B7308.rectid + 1) & 3;
-        D_800B7308.slice.x = D_800B7308.rect[D_800B7308.rectid].x;
-        D_800B7308.slice.y = D_800B7308.rect[D_800B7308.rectid].y;
+        gTvMovieDecoder.isdone = 1;
+        gTvMovieDecoder.rectid = (gTvMovieDecoder.rectid + 1) & 3;
+        gTvMovieDecoder.slice.x = gTvMovieDecoder.rect[gTvMovieDecoder.rectid].x;
+        gTvMovieDecoder.slice.y = gTvMovieDecoder.rect[gTvMovieDecoder.rectid].y;
     }
-    LoadImage(&D_8007F508, D_800B7308.imgbuf[id]);
+    LoadImage(&gTvMovieSliceRect, gTvMovieDecoder.imgbuf[id]);
 }
 
-void func_8003FC78(DECENV *dec, int x, int y, int step) {
+void TvMovieInitDecoder(DECENV *dec, int x, int y, int step) {
     short i;
 
-    dec->vlcbuf[0] = D_8007F514;
-    dec->vlcbuf[1] = D_8007F518;
+    dec->vlcbuf[0] = gTvMovieVlcBuffer0;
+    dec->vlcbuf[1] = gTvMovieVlcBuffer1;
     dec->vlcid = 0;
-    dec->imgbuf[0] = D_8007F51C;
-    dec->imgbuf[1] = D_8007F520;
+    dec->imgbuf[0] = gTvMovieImageBuffer0;
+    dec->imgbuf[1] = gTvMovieImageBuffer1;
     dec->imgid = 0;
     for (i = 0; i < 4; i++) {
         dec->rect[i].x = x;
@@ -218,21 +218,21 @@ void func_8003FC78(DECENV *dec, int x, int y, int step) {
     dec->isdone = 0;
 }
 
-void func_8003FD04(CdlLOC *loc, void (*cb)(void)) {
-    D_8007F528 = 0;
-    D_8007F524 = 0;
+void TvMovieInitStream(CdlLOC *loc, void (*cb)(void)) {
+    gTvMovieHeight = 0;
+    gTvMovieWidth = 0;
     DecDCTReset(0);
     DecDCToutCallback(cb);
-    StSetRing(D_8007F510, 0x20);
+    StSetRing(gTvMovieRingBuffer, 0x20);
     StSetStream(0, 1, -1, 0, 0);
-    func_8003FF80(loc);
+    TvMovieStartRead(loc);
 }
 
-void func_8003FD74(DECENV *dec) {
+void TvMovieDecodeVlc(DECENV *dec) {
     int cnt = 0x800000;
     unsigned long *next;
 
-    while ((next = func_8003FEBC(dec)) == 0) {
+    while ((next = TvMovieReadFrame(dec)) == 0) {
         if (--cnt == 0) {
             return;
         }
@@ -243,7 +243,7 @@ void func_8003FD74(DECENV *dec) {
 }
 
 
-void func_8003FDF8(DECENV *dec, int mode) {
+void TvMovieWaitFrame(DECENV *dec, int mode) {
     volatile int cnt = 0x800000;
 
     while (dec->isdone == 0) {
@@ -258,7 +258,7 @@ void func_8003FDF8(DECENV *dec, int mode) {
     dec->isdone = 0;
 }
 
-unsigned long *func_8003FEBC(DECENV *dec) {
+unsigned long *TvMovieReadFrame(DECENV *dec) {
     unsigned long *addr;
     StHEADER *sector;
     int cnt = 0x800000;
@@ -269,28 +269,28 @@ unsigned long *func_8003FEBC(DECENV *dec) {
         }
     }
     if (sector->frameCount >= 0xE03) {
-        D_8007F52C = 1;
+        gTvMovieDone = 1;
     }
-    if (D_8007F524 != sector->width || D_8007F528 != sector->height) {
-        D_8007F524 = sector->width;
-        D_8007F528 = sector->height;
+    if (gTvMovieWidth != sector->width || gTvMovieHeight != sector->height) {
+        gTvMovieWidth = sector->width;
+        gTvMovieHeight = sector->height;
     }
-    dec->rect[0].w = dec->rect[1].w = D_8007F524;
-    dec->rect[0].h = dec->rect[1].h = D_8007F528;
-    dec->slice.h = D_8007F528;
+    dec->rect[0].w = dec->rect[1].w = gTvMovieWidth;
+    dec->rect[0].h = dec->rect[1].h = gTvMovieHeight;
+    dec->slice.h = gTvMovieHeight;
     return addr;
 }
 
-void func_8003FF80(CdlLOC *loc) {
+void TvMovieStartRead(CdlLOC *loc) {
     do {
         while (CdControl(2, loc, 0) == 0);
     } while (CdRead2(0x140) == 0);
 }
 
-void func_8003FFC8(void) {
+void TvMovieEmptyStub(void) {
 }
 
-short func_8003FFD0(short arg) {
+short TitleRun(short arg) {
     char a[0x90];
     char b[0x90];
     char *pa[2];
@@ -303,23 +303,23 @@ short func_8003FFD0(short arg) {
 
     done = 0;
     SetDispMask(0);
-    SetDefDispEnv(&D_8007FF68[0], 0, 0, 0x100, 0xF0);
-    SetDefDispEnv(&D_8007FF68[1], 0, 0xF0, 0x100, 0xF0);
-    SetDefDrawEnv(&D_8007FEB0[0], 0, 8, 0x100, 0xE0);
-    SetDefDrawEnv(&D_8007FEB0[1], 0, 0xF8, 0x100, 0xE0);
-    D_8007FEB0[1].isbg = 0;
-    D_8007FEB0[0].isbg = 0;
-    ClearOTag(&D_8007FC30[0], 0x50);
-    ClearOTag(&D_8007FC30[1], 0x50);
+    SetDefDispEnv(&gDispEnvs[0], 0, 0, 0x100, 0xF0);
+    SetDefDispEnv(&gDispEnvs[1], 0, 0xF0, 0x100, 0xF0);
+    SetDefDrawEnv(&gDrawEnvs[0], 0, 8, 0x100, 0xE0);
+    SetDefDrawEnv(&gDrawEnvs[1], 0, 0xF8, 0x100, 0xE0);
+    gDrawEnvs[1].isbg = 0;
+    gDrawEnvs[0].isbg = 0;
+    ClearOTag(&gOrderingTables[0], 0x50);
+    ClearOTag(&gOrderingTables[1], 0x50);
     pa[0] = a;
     pa[1] = b;
-    D_8007F560 = pa;
+    gTitleDrawModes = pa;
     pc[0] = c;
     pc[1] = d;
-    D_8007F364 = 0;
-    D_8007F548 = (SPRT **)pc;
+    gDrawBufferIndex = 0;
+    gTitleSprites = (SPRT **)pc;
     if (arg == 0) {
-        func_800413B4();
+        TitleLoad();
     }
     rect.x = 0;
     rect.y = 0;
@@ -329,201 +329,201 @@ short func_8003FFD0(short arg) {
     DrawSync(0);
     SetDispMask(1);
     for (;;) {
-        D_8007F554 = 0;
-        D_8007F544 = 0;
-        func_80013A54(1);
+        gTitleSpriteCount = 0;
+        gTitleDrawModeCount = 0;
+        DebugFrameStub(1);
         DrawSync(0);
-        func_80013B04();
-        D_8007F364 = (D_8007F364 + 1) & 1;
-        ClearOTag(&D_8007FC30[D_8007F364], 0x50);
-        D_8007F320 = D_8007F35C & ~D_8007F354;
-        D_8007F354 = D_8007F35C;
-        if (((D_8007F320 & 0x880) != 0) & (done != 1)) {
-            func_8003AD78(0x14);
+        FrameFlipWait();
+        gDrawBufferIndex = (gDrawBufferIndex + 1) & 1;
+        ClearOTag(&gOrderingTables[gDrawBufferIndex], 0x50);
+        gPadPressed = gPadRaw & ~gPadHeld;
+        gPadHeld = gPadRaw;
+        if (((gPadPressed & 0x880) != 0) & (done != 1)) {
+            SoundPlaySe(0x14);
             done = 1;
-            D_8007F320 = 0;
-            D_8007F556 = 0;
+            gPadPressed = 0;
+            gTitleSlideOffset = 0;
         }
-        if (((short)func_80041774() != 0) & (done == 0)) {
+        if (((short)TitleUpdate() != 0) & (done == 0)) {
             DrawSync(0);
             return -1;
         }
         if (done) {
-            r = func_80040F28();
+            r = TitleUpdateMenu();
             if (r != -1 && r != -2) {
                 DrawSync(0);
                 return r;
             }
             if (r == -2) {
-                D_8007F552 = 0x1FE;
+                gTitleTimer = 0x1FE;
                 done = 0;
             }
         }
     }
 }
 
-void func_8004024C(void) {
-    func_80040680();
-    func_8004095C();
-    func_8004F90C(&D_8007F548[D_8007F364][D_8007F554], 0x18, 0xB8, 0, 0xE0,
+void TitleDraw(void) {
+    TitleDrawBackground();
+    TitleDrawPicture();
+    SpriteInit(&gTitleSprites[gDrawBufferIndex][gTitleSpriteCount], 0x18, 0xB8, 0, 0xE0,
                   GetClut(0, 0x1FA), 0xD0, 0x20);
-    AddPrim(&D_8007FC30[D_8007F364].ot[4], &D_8007F548[D_8007F364][D_8007F554]);
-    D_8007F554++;
-    SetDrawMode(&((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544], 0, 0,
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[4], &gTitleSprites[gDrawBufferIndex][gTitleSpriteCount]);
+    gTitleSpriteCount++;
+    SetDrawMode(&((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount], 0, 0,
                   GetTPage(0, 0, 0x380, 0x100), 0);
-    AddPrim(&D_8007FC30[D_8007F364].ot[4], &((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544]);
-    D_8007F544++;
-    func_8004F90C(&D_8007F548[D_8007F364][D_8007F554], 0x12, -8, 0, 0,
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[4], &((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount]);
+    gTitleDrawModeCount++;
+    SpriteInit(&gTitleSprites[gDrawBufferIndex][gTitleSpriteCount], 0x12, -8, 0, 0,
                   GetClut(0, 0x1FF), 0x40, 0xC0);
-    AddPrim(&D_8007FC30[D_8007F364].ot[3], &D_8007F548[D_8007F364][D_8007F554]);
-    D_8007F554++;
-    SetDrawMode(&((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544], 0, 0,
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[3], &gTitleSprites[gDrawBufferIndex][gTitleSpriteCount]);
+    gTitleSpriteCount++;
+    SetDrawMode(&((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount], 0, 0,
                   GetTPage(0, 0, 0x380, 0), 0);
-    AddPrim(&D_8007FC30[D_8007F364].ot[3], &((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544]);
-    D_8007F544++;
-    func_8004F90C(&D_8007F548[D_8007F364][D_8007F554], 0, 0x58, 0, 0,
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[3], &((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount]);
+    gTitleDrawModeCount++;
+    SpriteInit(&gTitleSprites[gDrawBufferIndex][gTitleSpriteCount], 0, 0x58, 0, 0,
                   GetClut(0, 0x1FD), 0x80, 0x80);
-    SetSemiTrans(&D_8007F548[D_8007F364][D_8007F554], 1);
-    AddPrim(&D_8007FC30[D_8007F364].ot[1], &D_8007F548[D_8007F364][D_8007F554]);
-    D_8007F554++;
-    SetDrawMode(&((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544], 0, 0,
+    SetSemiTrans(&gTitleSprites[gDrawBufferIndex][gTitleSpriteCount], 1);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[1], &gTitleSprites[gDrawBufferIndex][gTitleSpriteCount]);
+    gTitleSpriteCount++;
+    SetDrawMode(&((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount], 0, 0,
                   GetTPage(0, 1, 0x380, 0x100), 0);
-    AddPrim(&D_8007FC30[D_8007F364].ot[1], &((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544]);
-    D_8007F544++;
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[1], &((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount]);
+    gTitleDrawModeCount++;
 }
 
-void func_80040680(void) {
-    D_8007F538 = (D_8007F538 + 8) & 0xFF;
-    func_8004F90C(&D_8007F548[D_8007F364][D_8007F554], 0, 0, 0, (unsigned char)D_8007F538,
-                  GetClut(0, 0x1FE), 0x100, (short)(0x100 - D_8007F538));
-    AddPrim(&D_8007FC30[D_8007F364], &D_8007F548[D_8007F364][D_8007F554]);
-    D_8007F554++;
-    SetDrawMode(&((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544], 0, 0,
+void TitleDrawBackground(void) {
+    gTitleScrollY = (gTitleScrollY + 8) & 0xFF;
+    SpriteInit(&gTitleSprites[gDrawBufferIndex][gTitleSpriteCount], 0, 0, 0, (unsigned char)gTitleScrollY,
+                  GetClut(0, 0x1FE), 0x100, (short)(0x100 - gTitleScrollY));
+    AddPrim(&gOrderingTables[gDrawBufferIndex], &gTitleSprites[gDrawBufferIndex][gTitleSpriteCount]);
+    gTitleSpriteCount++;
+    SetDrawMode(&((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount], 0, 0,
                   GetTPage(1, 0, 0x180, 0), 0);
-    AddPrim(&D_8007FC30[D_8007F364], &((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544]);
-    D_8007F544++;
-    func_8004F90C(&D_8007F548[D_8007F364][D_8007F554], 0, 0x100 - D_8007F538, 0, 0,
-                  GetClut(0, 0x1FE), 0x100, D_8007F538);
-    AddPrim(&D_8007FC30[D_8007F364], &D_8007F548[D_8007F364][D_8007F554]);
-    D_8007F554++;
-    SetDrawMode(&((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544], 0, 0,
+    AddPrim(&gOrderingTables[gDrawBufferIndex], &((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount]);
+    gTitleDrawModeCount++;
+    SpriteInit(&gTitleSprites[gDrawBufferIndex][gTitleSpriteCount], 0, 0x100 - gTitleScrollY, 0, 0,
+                  GetClut(0, 0x1FE), 0x100, gTitleScrollY);
+    AddPrim(&gOrderingTables[gDrawBufferIndex], &gTitleSprites[gDrawBufferIndex][gTitleSpriteCount]);
+    gTitleSpriteCount++;
+    SetDrawMode(&((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount], 0, 0,
                   GetTPage(1, 0, 0x180, 0), 0);
-    AddPrim(&D_8007FC30[D_8007F364], &((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544]);
-    D_8007F544++;
+    AddPrim(&gOrderingTables[gDrawBufferIndex], &((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount]);
+    gTitleDrawModeCount++;
 }
 
-void func_8004095C(void) {
+void TitleDrawPicture(void) {
     int off;
     short y;
     short h;
     short w;
     unsigned short t;
 
-    t = D_8007F556;
-    off = (0xB4 - D_8007F556) / 3;
+    t = gTitleSlideOffset;
+    off = (0xB4 - gTitleSlideOffset) / 3;
     y = t & 0xFF;
     h = 0x100 - y;
-    func_8004F90C(&D_8007F548[D_8007F364][D_8007F554], -off, 0, 0, (unsigned char)t,
+    SpriteInit(&gTitleSprites[gDrawBufferIndex][gTitleSpriteCount], -off, 0, 0, (unsigned char)t,
                   GetClut(0, 0), 0x100, h);
-    AddPrim(&D_8007FC30[D_8007F364].ot[2], &D_8007F548[D_8007F364][D_8007F554]);
-    D_8007F554++;
-    SetDrawMode(&((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544], 0, 0,
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[2], &gTitleSprites[gDrawBufferIndex][gTitleSpriteCount]);
+    gTitleSpriteCount++;
+    SetDrawMode(&((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount], 0, 0,
                   GetTPage(2, 0, 0x200, 0), 0);
-    AddPrim(&D_8007FC30[D_8007F364].ot[2], &((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544]);
-    D_8007F544++;
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[2], &((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount]);
+    gTitleDrawModeCount++;
     w = off;
     if (w != 0) {
-        func_8004F90C(&D_8007F548[D_8007F364][D_8007F554], 0x100 - off, 0, 0, (unsigned char)t,
+        SpriteInit(&gTitleSprites[gDrawBufferIndex][gTitleSpriteCount], 0x100 - off, 0, 0, (unsigned char)t,
                       GetClut(0, 0), (short)(0x100 - off), h);
-        AddPrim(&D_8007FC30[D_8007F364].ot[2], &D_8007F548[D_8007F364][D_8007F554]);
-        D_8007F554++;
-        SetDrawMode(&((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544], 0, 0,
+        AddPrim(&gOrderingTables[gDrawBufferIndex].ot[2], &gTitleSprites[gDrawBufferIndex][gTitleSpriteCount]);
+        gTitleSpriteCount++;
+        SetDrawMode(&((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount], 0, 0,
                       GetTPage(2, 0, 0x300, 0), 0);
-        AddPrim(&D_8007FC30[D_8007F364].ot[2], &((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544]);
-        D_8007F544++;
+        AddPrim(&gOrderingTables[gDrawBufferIndex].ot[2], &((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount]);
+        gTitleDrawModeCount++;
     }
     if (y >= 13) {
         y = (short)(y - 0x20);
-        func_8004F90C(&D_8007F548[D_8007F364][D_8007F554], -off, h, 0, 0,
+        SpriteInit(&gTitleSprites[gDrawBufferIndex][gTitleSpriteCount], -off, h, 0, 0,
                       GetClut(0, 0), 0x100, y);
-        AddPrim(&D_8007FC30[D_8007F364].ot[2], &D_8007F548[D_8007F364][D_8007F554]);
-        D_8007F554++;
-        SetDrawMode(&((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544], 0, 0,
+        AddPrim(&gOrderingTables[gDrawBufferIndex].ot[2], &gTitleSprites[gDrawBufferIndex][gTitleSpriteCount]);
+        gTitleSpriteCount++;
+        SetDrawMode(&((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount], 0, 0,
                       GetTPage(2, 0, 0x200, 0x100), 0);
-        AddPrim(&D_8007FC30[D_8007F364].ot[2], &((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544]);
-        D_8007F544++;
+        AddPrim(&gOrderingTables[gDrawBufferIndex].ot[2], &((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount]);
+        gTitleDrawModeCount++;
         if (w != 0) {
-            func_8004F90C(&D_8007F548[D_8007F364][D_8007F554], 0x100 - off, h, 0, 0,
+            SpriteInit(&gTitleSprites[gDrawBufferIndex][gTitleSpriteCount], 0x100 - off, h, 0, 0,
                           GetClut(0, 0), w, y);
-            AddPrim(&D_8007FC30[D_8007F364].ot[2], &D_8007F548[D_8007F364][D_8007F554]);
-            D_8007F554++;
-            SetDrawMode(&((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544], 0, 0,
+            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[2], &gTitleSprites[gDrawBufferIndex][gTitleSpriteCount]);
+            gTitleSpriteCount++;
+            SetDrawMode(&((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount], 0, 0,
                           GetTPage(2, 0, 0x300, 0x100), 0);
-            AddPrim(&D_8007FC30[D_8007F364].ot[2], &((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544]);
-            D_8007F544++;
+            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[2], &((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount]);
+            gTitleDrawModeCount++;
         }
     }
 }
 
-short func_80040F28(void) {
+short TitleUpdateMenu(void) {
     TILE *t;
     short i;
 
-    SetTile(&D_800B7350[D_8007F364]);
-    SetSemiTrans(&D_800B7350[D_8007F364], 1);
-    D_800B7350[D_8007F364].r0 = 0;
-    D_800B7350[D_8007F364].g0 = 0;
-    D_800B7350[D_8007F364].b0 = 0;
-    t = &D_800B7350[D_8007F364];
+    SetTile(&gTitleMenuBoxes[gDrawBufferIndex]);
+    SetSemiTrans(&gTitleMenuBoxes[gDrawBufferIndex], 1);
+    gTitleMenuBoxes[gDrawBufferIndex].r0 = 0;
+    gTitleMenuBoxes[gDrawBufferIndex].g0 = 0;
+    gTitleMenuBoxes[gDrawBufferIndex].b0 = 0;
+    t = &gTitleMenuBoxes[gDrawBufferIndex];
     t->x0 = 0x5A;
     t->y0 = 0x8C;
     t->w = 0x9E;
     t->h = 0x46;
-    AddPrim(&D_8007FC30[D_8007F364].ot[5], t);
-    SetDrawMode(&((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544], 0, 0,
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[5], t);
+    SetDrawMode(&((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount], 0, 0,
                   GetTPage(0, 0, 0, 0), 0);
-    AddPrim(&D_8007FC30[D_8007F364].ot[5], &((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544]);
-    D_8007F544++;
-    if (((D_8007F320 >> 12) & 1) & (D_8007F53C != 0)) {
-        func_8003AD78(0x15);
-        D_8007F53C--;
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[5], &((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount]);
+    gTitleDrawModeCount++;
+    if (((gPadPressed >> 12) & 1) & (gTitleMenuCursor != 0)) {
+        SoundPlaySe(0x15);
+        gTitleMenuCursor--;
     }
-    if (((D_8007F320 >> 14) & 1) & (D_8007F53C < 2)) {
-        func_8003AD78(0x15);
-        D_8007F53C++;
+    if (((gPadPressed >> 14) & 1) & (gTitleMenuCursor < 2)) {
+        SoundPlaySe(0x15);
+        gTitleMenuCursor++;
     }
-    if (D_8007F558 != 0x2B) {
-        D_8007F558++;
+    if (gTitleCursorTimer != 0x2B) {
+        gTitleCursorTimer++;
     } else {
-        D_8007F558 = 0;
+        gTitleCursorTimer = 0;
     }
-    i = D_8007F558 * 6 / 45;
-    func_8004F90C(&D_8007F548[D_8007F364][D_8007F554], 0x5A, D_8007F53C * 22 + 0x8C,
-                  D_8006B670[i].u, D_8006B670[i].v,
+    i = gTitleCursorTimer * 6 / 45;
+    SpriteInit(&gTitleSprites[gDrawBufferIndex][gTitleSpriteCount], 0x5A, gTitleMenuCursor * 22 + 0x8C,
+                  kTitleCursorFrames[i].u, kTitleCursorFrames[i].v,
                   GetClut(0, 0x1FC), 0x1C, 0x18);
-    AddPrim(&D_8007FC30[D_8007F364].ot[6], &D_8007F548[D_8007F364][D_8007F554]);
-    D_8007F554++;
-    SetDrawMode(&((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544], 0, 0,
-                  GetTPage(1, 0, D_8006B670[i].tx, D_8006B670[i].ty), 0);
-    AddPrim(&D_8007FC30[D_8007F364].ot[6], &((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544]);
-    D_8007F544++;
-    func_800415A4(0x7A, 0xA0, D_8006B63C);
-    func_800415A4(0x7A, 0xB6, D_8006B648);
-    func_800415A4(0x7A, 0xCC, D_8006B658);
-    SetDrawMode(&((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544], 0, 0, D_8007F308, 0);
-    AddPrim(&D_8007FC30[D_8007F364].ot[6], &((DR_MODE **)D_8007F560)[D_8007F364][D_8007F544]);
-    D_8007F544++;
-    if (D_8007F320 & 0x880) {
-        func_8003AD78(0x14);
-        return D_8007F53C;
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[6], &gTitleSprites[gDrawBufferIndex][gTitleSpriteCount]);
+    gTitleSpriteCount++;
+    SetDrawMode(&((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount], 0, 0,
+                  GetTPage(1, 0, kTitleCursorFrames[i].tx, kTitleCursorFrames[i].ty), 0);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[6], &((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount]);
+    gTitleDrawModeCount++;
+    TitleDrawText(0x7A, 0xA0, kTitleTextStart);
+    TitleDrawText(0x7A, 0xB6, kTitleTextReplay);
+    TitleDrawText(0x7A, 0xCC, kTitleTextPractice);
+    SetDrawMode(&((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount], 0, 0, gFontTPage, 0);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[6], &((DR_MODE **)gTitleDrawModes)[gDrawBufferIndex][gTitleDrawModeCount]);
+    gTitleDrawModeCount++;
+    if (gPadPressed & 0x880) {
+        SoundPlaySe(0x14);
+        return gTitleMenuCursor;
     }
-    if (D_8007F320 & 0x40) {
+    if (gPadPressed & 0x40) {
         return -2;
     }
     return -1;
 }
 
-void func_800413B4(void) {
+void TitleLoad(void) {
     int *buf;
     char *p0, *p1, *p2, *p3, *p4, *p5;
     short clut[16];
@@ -531,19 +531,19 @@ void func_800413B4(void) {
     RECT rect;
     short i;
 
-    buf = func_80037ECC("\\U3TITL.BIN;1", 0);
+    buf = FileLoad("\\U3TITL.BIN;1", 0);
     p0 = (char *)buf + buf[0];
     p1 = (char *)buf + buf[1];
     p2 = (char *)buf + buf[2];
     p3 = (char *)buf + buf[3];
     p4 = (char *)buf + buf[4];
     p5 = (char *)buf + buf[5];
-    func_8004F9BC(p0, 0, 0x1FF, 0x380, 0);
-    func_8004F9BC(p1, 0, 0x1FD, 0x380, 0x100);
-    func_8004F9BC(p2, 0, 0, 0x200, 0);
-    func_8004F9BC(p3, 0, 0x1FE, 0x180, 0);
-    func_8004F9BC(p4, 0, 0x1FC, 0x3C0, 0);
-    func_8004F9BC(p5, 0, 0x1FA, 0x380, 0x1E0);
+    TimLoadPacked(p0, 0, 0x1FF, 0x380, 0);
+    TimLoadPacked(p1, 0, 0x1FD, 0x380, 0x100);
+    TimLoadPacked(p2, 0, 0, 0x200, 0);
+    TimLoadPacked(p3, 0, 0x1FE, 0x180, 0);
+    TimLoadPacked(p4, 0, 0x1FC, 0x3C0, 0);
+    TimLoadPacked(p5, 0, 0x1FA, 0x380, 0x1E0);
     rect.x = 0;
     rect.y = 0x1FD;
     rect.w = 0x10;
@@ -562,22 +562,22 @@ void func_800413B4(void) {
     rect.h = 1;
     LoadImage(&rect, clut2);
     DrawSync(0);
-    func_80037EEC(buf);
-    D_8007F556 = 0xB4;
-    D_8007F552 = 0;
-    D_8007F54C = 0;
-    D_8007F53C = 0;
-    D_8007F558 = 0;
+    FileRelease(buf);
+    gTitleSlideOffset = 0xB4;
+    gTitleTimer = 0;
+    gTitleState = 0;
+    gTitleMenuCursor = 0;
+    gTitleCursorTimer = 0;
 }
 
-/* Same shape as func_8004BE40 (code_8004AC74). */
-void func_800415A4(short x, short y, short *str) {
+/* Same shape as MenuDrawText (code_8004AC74). */
+void TitleDrawText(short x, short y, short *str) {
     int v, h, w;
     int c;
     v = h = w = 0;
 
     for (; *str != 0; str++, x += w) {
-        if (D_8007F554 < 0x80) {
+        if (gTitleSpriteCount < 0x80) {
             switch (((unsigned short)*str >> 12) & 7) {
             case 0:
             default:
@@ -602,50 +602,50 @@ void func_800415A4(short x, short y, short *str) {
                 c = *str & 0xFF;
                 u = w * (c % 16);
                 vv = v + h * (c / 16);
-                p = &D_8007F548[D_8007F364][D_8007F554];
-                func_8004F90C(p, x, y - h, u, vv,
-                              D_8007F31E + (((unsigned short)*str >> 8) & 0xF), w, h);
+                p = &gTitleSprites[gDrawBufferIndex][gTitleSpriteCount];
+                SpriteInit(p, x, y - h, u, vv,
+                              gFontClut + (((unsigned short)*str >> 8) & 0xF), w, h);
             }
-            AddPrim(&D_8007FC30[D_8007F364].ot[6], &D_8007F548[D_8007F364][D_8007F554]);
-            D_8007F554++;
+            AddPrim(&gOrderingTables[gDrawBufferIndex].ot[6], &gTitleSprites[gDrawBufferIndex][gTitleSpriteCount]);
+            gTitleSpriteCount++;
         }
     }
 }
 
-void func_80041760(void) {
-    D_8007F53C = 0;
-    D_8007F54E = 0;
-    D_8007F538 = 0;
+void TitleResetMenu(void) {
+    gTitleMenuCursor = 0;
+    gTitleUnused = 0;
+    gTitleScrollY = 0;
 }
 
-int func_80041774(void) {
-    switch (D_8007F54C) {
+int TitleUpdate(void) {
+    switch (gTitleState) {
     case 0:
-        if (D_8007F552 < 0) {
-            D_8007F552++;
+        if (gTitleTimer < 0) {
+            gTitleTimer++;
         } else {
-            D_8007F552 = 0;
-            D_8007F54C = 1;
+            gTitleTimer = 0;
+            gTitleState = 1;
         }
         break;
     case 1:
-        if (D_8007F556 > 0) {
-            D_8007F556 -= 3;
+        if (gTitleSlideOffset > 0) {
+            gTitleSlideOffset -= 3;
         } else {
-            D_8007F556 = 0;
-            D_8007F54C = 2;
+            gTitleSlideOffset = 0;
+            gTitleState = 2;
         }
         break;
     case 2:
-        if (D_8007F552 < 600) {
-            D_8007F552++;
+        if (gTitleTimer < 600) {
+            gTitleTimer++;
         } else {
-            D_8007F552 = 0;
-            func_8004024C();
+            gTitleTimer = 0;
+            TitleDraw();
             return 1;
         }
         break;
     }
-    func_8004024C();
+    TitleDraw();
     return 0;
 }

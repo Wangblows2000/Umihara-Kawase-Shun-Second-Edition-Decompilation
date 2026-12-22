@@ -28,27 +28,27 @@ typedef struct {
     char c[4];
 } B4;
 
-extern CdlFILE D_800B9378[64]; /* file cache of the current directory */
-extern CD_DIR D_800B9978[128]; /* directories */
-extern u_char D_800BAF78[2048]; /* sector buffer */
-extern int D_8007D4E8; /* cached directory */
-extern int D_8007D4EC; /* media change count at the last CD_newmedia */
-extern int D_8007D1D4; /* media change (shell open) count */
-extern int D_8007D1C8; /* CD_debug */
+extern CdlFILE CD_file[64]; /* file cache of the current directory */
+extern CD_DIR CD_dir[128]; /* directories */
+extern u_char CD_sector_buf[2048]; /* sector buffer */
+extern int CD_cached_dir; /* cached directory */
+extern int CD_media_nopen; /* media change count at the last CD_newmedia */
+extern int CD_nopen; /* media change (shell open) count */
+extern int CD_debug; /* CD_debug */
 
-extern char D_800111DC[]; /* "%s: path level (%d) error\n" */
-extern char D_800111F8[]; /* "%s: dir was not found\n" */
-extern char D_80011210[]; /* "CdSearchFile: disc error\n" */
-extern char D_8001122C[]; /* "CdSearchFile: searching %s...\n" */
-extern char D_8001124C[]; /* "%s:  found\n" */
-extern char D_80011258[]; /* "%s: not found\n" */
-extern char D_80011268[]; /* "CD_newmedia: Read error in cd_read(PVD)\n" */
-extern char D_80011294[]; /* "CD001" */
-extern char D_8001129C[]; /* "CD_newmedia: Disc format error in cd_read(PVD)\n" */
-extern char D_800112CC[]; /* "CD_newmedia: Read error (PT:%08x)\n" */
-extern char D_800112F0[]; /* "CD_newmedia: sarching dir..\n" */
-extern char D_80011310[]; /* "\t%08x,%04x,%04x,%s\n" */
-extern char D_80011324[]; /* "CD_newmedia: %d dir entries found\n" */
+extern char str_path_level_error[]; /* "%s: path level (%d) error\n" */
+extern char str_dir_not_found[]; /* "%s: dir was not found\n" */
+extern char str_disc_error[]; /* "CdSearchFile: disc error\n" */
+extern char str_searching[]; /* "CdSearchFile: searching %s...\n" */
+extern char str_file_found[]; /* "%s:  found\n" */
+extern char str_file_not_found[]; /* "%s: not found\n" */
+extern char str_newmedia_PVD_error[]; /* "CD_newmedia: Read error in cd_read(PVD)\n" */
+extern char str_CD001[]; /* "CD001" */
+extern char str_newmedia_format_error[]; /* "CD_newmedia: Disc format error in cd_read(PVD)\n" */
+extern char str_newmedia_PT_error[]; /* "CD_newmedia: Read error (PT:%08x)\n" */
+extern char str_newmedia_searching[]; /* "CD_newmedia: sarching dir..\n" */
+extern char str_newmedia_dir[]; /* "\t%08x,%04x,%04x,%s\n" */
+extern char str_newmedia_found[]; /* "CD_newmedia: %d dir entries found\n" */
 
 extern int printf(char *fmt, ...);             /* printf */
 extern char *strcpy(char *dst, const char *src);      /* inlined: builtins on */
@@ -61,37 +61,37 @@ extern CdlLOC *CdIntToPos(int i, CdlLOC *p);       /* CdIntToPos */
 extern int CdRead(int sectors, u_long *buf, int mode); /* CdRead */
 extern int CdReadSync(int mode, u_char *result);   /* CdReadSync */
 
-int func_8005803C(char *s1, char *s2);
+int _cmp(char *s1, char *s2);
 int CD_newmedia(void);
-int func_80058320(int dir, char *name);
+int CD_searchdir(int dir, char *name);
 int CD_cachefile(int dir);
 int cd_read(int sectors, int lba, u_long *buf);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_800111DC);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", str_path_level_error);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_800111F8);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", str_dir_not_found);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011210);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", str_disc_error);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_8001122C);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", str_searching);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_8001124C);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", str_file_found);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011258);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", str_file_not_found);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011268);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", str_newmedia_PVD_error);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011294);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", str_CD001);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_8001129C);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", str_newmedia_format_error);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_800112CC);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", str_newmedia_PT_error);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_800112F0);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", str_newmedia_searching);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011310);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", str_newmedia_dir);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011324);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", str_newmedia_found);
 
 /* CdSearchFile */
 CdlFILE *CdSearchFile(CdlFILE *fp, char *name)
@@ -100,10 +100,10 @@ CdlFILE *CdSearchFile(CdlFILE *fp, char *name)
     char *p, *q;
     int i, dir;
 
-    if (D_8007D4EC != D_8007D1D4) {
+    if (CD_media_nopen != CD_nopen) {
         if (!CD_newmedia())
             return 0;
-        D_8007D4EC = D_8007D1D4;
+        CD_media_nopen = CD_nopen;
     }
     if (name[0] != '\\')
         return 0;
@@ -121,46 +121,46 @@ CdlFILE *CdSearchFile(CdlFILE *fp, char *name)
             break;
         p++;
         *q = 0;
-        if ((dir = func_80058320(dir, tmp)) == -1) {
+        if ((dir = CD_searchdir(dir, tmp)) == -1) {
             tmp[0] = 0;
             break;
         }
     }
     if (i >= 8) {
-        if (D_8007D1C8 > 0)
-            printf(D_800111DC, name, i);
+        if (CD_debug > 0)
+            printf(str_path_level_error, name, i);
         return 0;
     }
     if (tmp[0] == 0) {
-        if (D_8007D1C8 > 0)
-            printf(D_800111F8, name);
+        if (CD_debug > 0)
+            printf(str_dir_not_found, name);
         return 0;
     }
     *q = 0;
     if (CD_cachefile(dir) == 0) {
-        if (D_8007D1C8 > 0)
-            printf(D_80011210);
+        if (CD_debug > 0)
+            printf(str_disc_error);
         return 0;
     }
-    if (D_8007D1C8 > 1)
-        printf(D_8001122C, tmp);
+    if (CD_debug > 1)
+        printf(str_searching, tmp);
     for (i = 0; i < 64; i++) {
-        if (D_800B9378[i].name[0] == 0)
+        if (CD_file[i].name[0] == 0)
             break;
-        if (func_8005803C(D_800B9378[i].name, tmp)) {
-            if (D_8007D1C8 > 1)
-                printf(D_8001124C, tmp);
-            *fp = D_800B9378[i];
-            return &D_800B9378[i];
+        if (_cmp(CD_file[i].name, tmp)) {
+            if (CD_debug > 1)
+                printf(str_file_found, tmp);
+            *fp = CD_file[i];
+            return &CD_file[i];
         }
     }
-    if (D_8007D1C8 > 0)
-        printf(D_80011258, tmp);
+    if (CD_debug > 0)
+        printf(str_file_not_found, tmp);
     return 0;
 }
 
 /* _cmp */
-int func_8005803C(char *s1, char *s2)
+int _cmp(char *s1, char *s2)
 {
     return strncmp(s1, s2, 12) == 0;
 }
@@ -168,63 +168,63 @@ int func_8005803C(char *s1, char *s2)
 /* CD_newmedia */
 int CD_newmedia(void)
 {
-    u_char *buf = D_800BAF78;
+    u_char *buf = CD_sector_buf;
     u_char *cp;
     int i, n;
     int ptbl;
 
     if ((n = cd_read(1, 16, (u_long *)buf)) != 1) {
-        if (D_8007D1C8 > 0)
-            printf(D_80011268);
+        if (CD_debug > 0)
+            printf(str_newmedia_PVD_error);
         return 0;
     }
-    if (strncmp((char *)buf + 1, D_80011294, 5)) {
-        if (D_8007D1C8 > 0)
-            printf(D_8001129C);
+    if (strncmp((char *)buf + 1, str_CD001, 5)) {
+        if (CD_debug > 0)
+            printf(str_newmedia_format_error);
         return 0;
     }
     *(B4 *)&ptbl = *(B4 *)&buf[0x8C];
     if (cd_read(1, ptbl, (u_long *)buf) != n) {
-        if (D_8007D1C8 > 0)
-            printf(D_800112CC, ptbl);
+        if (CD_debug > 0)
+            printf(str_newmedia_PT_error, ptbl);
         return 0;
     }
-    if (D_8007D1C8 > 1)
-        printf(D_800112F0);
+    if (CD_debug > 1)
+        printf(str_newmedia_searching);
     cp = buf;
     i = 0;
     while (cp < buf + 2048) {
         if (*cp == 0)
             break;
-        *(B4 *)&D_800B9978[i].pos = *(B4 *)(cp + 2);
-        D_800B9978[i].parent = cp[6];
-        D_800B9978[i].id = i + 1;
-        memcpy(D_800B9978[i].name, (char *)cp + 8, cp[0]);
-        D_800B9978[i].name[cp[0]] = 0;
+        *(B4 *)&CD_dir[i].pos = *(B4 *)(cp + 2);
+        CD_dir[i].parent = cp[6];
+        CD_dir[i].id = i + 1;
+        memcpy(CD_dir[i].name, (char *)cp + 8, cp[0]);
+        CD_dir[i].name[cp[0]] = 0;
         cp += cp[0] + 8 + (cp[0] & 1);
-        if (D_8007D1C8 > 1)
-            printf(D_80011310, D_800B9978[i].pos, D_800B9978[i].id,
-                          D_800B9978[i].parent, D_800B9978[i].name);
+        if (CD_debug > 1)
+            printf(str_newmedia_dir, CD_dir[i].pos, CD_dir[i].id,
+                          CD_dir[i].parent, CD_dir[i].name);
         if (++i >= 128)
             break;
     }
     if (i < 128)
-        D_800B9978[i].parent = 0;
-    D_8007D4E8 = 0;
-    if (D_8007D1C8 > 1)
-        printf(D_80011324, i);
+        CD_dir[i].parent = 0;
+    CD_cached_dir = 0;
+    if (CD_debug > 1)
+        printf(str_newmedia_found, i);
     return 1;
 }
 
 /* CD_searchdir */
-int func_80058320(int dir, char *name)
+int CD_searchdir(int dir, char *name)
 {
     int i;
 
     for (i = 0; i < 128; i++) {
-        if (D_800B9978[i].parent == 0)
+        if (CD_dir[i].parent == 0)
             break;
-        if (D_800B9978[i].parent == dir && strcmp(name, D_800B9978[i].name) == 0)
+        if (CD_dir[i].parent == dir && strcmp(name, CD_dir[i].name) == 0)
             return i + 1;
     }
     return -1;
@@ -237,46 +237,46 @@ int CD_cachefile(int dir)
     int i;
     int pos;
 
-    if (dir == D_8007D4E8)
+    if (dir == CD_cached_dir)
         return 1;
-    if (cd_read(1, (D_800B9978 + dir - 1)->pos, (u_long *)D_800BAF78) != 1) {
-        if (D_8007D1C8 > 0)
+    if (cd_read(1, (CD_dir + dir - 1)->pos, (u_long *)CD_sector_buf) != 1) {
+        if (CD_debug > 0)
             printf("CD_cachefile: dir not found\n");
         return -1;
     }
-    if (D_8007D1C8 > 1)
+    if (CD_debug > 1)
         printf("CD_cachefile: searching...\n");
-    cp = D_800BAF78;
+    cp = CD_sector_buf;
     i = 0;
-    while (cp < D_800BAF78 + 2048) {
+    while (cp < CD_sector_buf + 2048) {
         if (*cp == 0)
             break;
         *(B4 *)&pos = *(B4 *)(cp + 2);
-        CdIntToPos(pos, &D_800B9378[i].pos);
-        *(B4 *)&D_800B9378[i].size = *(B4 *)(cp + 10);
+        CdIntToPos(pos, &CD_file[i].pos);
+        *(B4 *)&CD_file[i].size = *(B4 *)(cp + 10);
         switch (i) {
         case 0:
-            strcpy(D_800B9378[0].name, ".");
+            strcpy(CD_file[0].name, ".");
             break;
         case 1:
-            strcpy(D_800B9378[1].name, "..");
+            strcpy(CD_file[1].name, "..");
             break;
         default:
-            memcpy(D_800B9378[i].name, (char *)cp + 33, cp[32]);
-            D_800B9378[i].name[cp[32]] = 0;
+            memcpy(CD_file[i].name, (char *)cp + 33, cp[32]);
+            CD_file[i].name[cp[32]] = 0;
             break;
         }
-        if (D_8007D1C8 > 1)
-            printf("\t(%02x:%02x:%02x) %8d %s\n", D_800B9378[i].pos.minute, D_800B9378[i].pos.second,
-                          D_800B9378[i].pos.sector, D_800B9378[i].size, D_800B9378[i].name);
+        if (CD_debug > 1)
+            printf("\t(%02x:%02x:%02x) %8d %s\n", CD_file[i].pos.minute, CD_file[i].pos.second,
+                          CD_file[i].pos.sector, CD_file[i].size, CD_file[i].name);
         cp += cp[0];
         if (++i >= 64)
             break;
     }
-    D_8007D4E8 = dir;
+    CD_cached_dir = dir;
     if (i < 64)
-        D_800B9378[i].name[0] = 0;
-    if (D_8007D1C8 > 1)
+        CD_file[i].name[0] = 0;
+    if (CD_debug > 1)
         printf("CD_cachefile: %d files found\n", i);
     return 1;
 }

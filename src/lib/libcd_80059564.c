@@ -1,13 +1,13 @@
 #include "lib.h"
 
-extern u_long D_800B9330;
-extern u_long D_800B930C;
-extern u_long D_800B932C;
+extern u_long StSTART_FLAG;
+extern u_long StStartFrame;
+extern u_long StEndFrame;
 
 /* StSetMask */
 void StSetMask(u_long mask, u_long start, u_long end)
 {
-    D_800B9330 = mask;
-    D_800B930C = start;
-    D_800B932C = end;
+    StSTART_FLAG = mask;
+    StStartFrame = start;
+    StEndFrame = end;
 }

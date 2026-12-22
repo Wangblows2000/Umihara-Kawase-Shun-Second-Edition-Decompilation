@@ -30,7 +30,7 @@ typedef struct {
     u16 pad[2];
 } SprTab; /* 0x10 */
 
-/* Player object (D_80081430) */
+/* Player object (gPlayer) */
 typedef struct Player {
     /* 0x00 */ short flags;
     /* 0x02 */ short unk2;
@@ -134,7 +134,7 @@ typedef struct Player {
     /* 0x590 */ Sprt spr1[2];
 } Player;
 
-/* generic object (0x34 bytes), D_800A4940[] */
+/* generic object (0x34 bytes), gObjects[] */
 typedef struct Obj {
     /* 0x00 */ short flags;
     /* 0x02 */ u16 unk2;
@@ -183,89 +183,89 @@ typedef struct {
     u8 r, g, b, a;
 } Byte4;
 
-extern Player D_80081430;
-extern short D_8008144C[];
-extern SVec2 D_800819E8[];
-extern short D_8006A0D8[];
-extern short D_80080190[];
-extern u16 D_8007F342;
-extern short D_8007F3D0;
-extern short D_8007F398[];
-extern Byte4 D_80084A68[];
-extern Obj D_800A4940[];
+extern Player gPlayer;
+extern short gPlayerPadHeld[];
+extern SVec2 gLureEyeOffsets[];
+extern short kSinTable[];
+extern short gTileAttrBeltSpeed[];
+extern u16 gStageFlags;
+extern short gMapBackWidth;
+extern short gDoorTiles[];
+extern Byte4 gMapBackCells[];
+extern Obj gObjects[];
 
-extern u8 D_80067DF4[][8];
-extern u8 D_800682F4[];
-extern u8 D_80068314[];
+extern u8 kTileRowMasks[][8];
+extern u8 kTileShapeAbove[];
+extern u8 kTileShapeBelow[];
 
-u8 D_8007F250[8];
-u8 D_8007F258[8];
-u16 D_8007F30A;
-short D_8007F30C;
-u8 *D_8007F310;
-u8 *D_8007F318;
-u8 *D_8007F324;
-u8 *D_8007F328;
-u8 *D_8007F344;
-u8 *D_8007F348;
-u8 *D_8007F34C;
-u8 *D_8007F358;
-short D_8007F38A;
-short D_8007F388;
-short D_8007F394;
-short D_8007F3B6;
-short D_8007F3B8;
-short D_8007F364;
-extern SprTab D_80067BEC[];
-extern SprTab D_800679EC[];
+u8 kProbeTopRowMask[8];
+u8 kProbeBottomRowMask[8];
+u16 gMapPixelWidth;
+short gMapPixelHeight;
+u8 *gMapShapes;
+u8 *gMapAttrs;
+u8 *gMapShapesBuffer;
+u8 *gMapAttrsBuffer;
+u8 *gMapShapesBelow;
+u8 *gMapShapesAbove;
+u8 *gMapAttrsBelow;
+u8 *gMapAttrsAbove;
+short gMapHeight;
+short gMapWidth;
+short gDoorAngle;
+short gDoorPixelX;
+short gDoorPixelY;
+short gDrawBufferIndex;
+extern SprTab kLureHookCells[];
+extern SprTab kLureBodyCells[];
 void AddPrim(void *ot, void *p);
-extern u8 D_80067CF4[][8];
+extern u8 kTileColumnMasks[][8];
 
-int func_8001AD60(Player *o);
-void func_8003AD78(short id);
-void func_80014864(Player *o);
-int func_80022D34();
-void func_80026C78(Obj *o);
-int func_8001EBD8(Player *o, int a);
-void func_80013A34(char *fmt, ...);
-void func_800186E0(Player *o);
-void func_80013AF8(void);
-void func_80025D84();
-void func_80030C8C(short x, int y, short idx);
-void func_800305DC(short x, int y, short idx);
-void func_80030A7C(short x, int y, short idx);
-void func_80030828(short x, int y, short idx);
-short func_8001C290(short idx, short bx, short h, u8 m0, u8 m1, short n, u8 *out);
+int CollideMove16x32(Player *o);
+void SoundPlaySe(short id);
+void PlayerUpdate(Player *o);
+int MathAtan2();
+void ObjectPlayStunSound(Obj *o);
+int RopeUpdate(Player *o, int a);
+void DebugPrintf(char *fmt, ...);
+void PlayerUpdateRope(Player *o);
+void FatalError(void);
+void ObjectSpawnFromMap();
+void PegRowAdd(short x, int y, short idx);
+void LoopLiftAdd(short x, int y, short idx);
+void PistonAdd(short x, int y, short idx);
+void LoadLiftAdd(short x, int y, short idx);
+short MapCollectRowMasks(short idx, short bx, short h, u8 m0, u8 m1, short n, u8 *out);
 
-void func_80018224(x, y, dir)
+void PlayerPlaceAtStart(x, y, dir)
 short x, y, dir;
 {
     int r;
 
-    D_80081430.x = x << 8;
-    D_80081430.y = (y << 8) - 0x800;
-    D_80081430.vy = 0x600;
-    D_80081430.flags = (D_80081430.flags & 0xFFFE) | (dir != 0);
-    r = func_8001AD60(&D_80081430);
+    gPlayer.x = x << 8;
+    gPlayer.y = (y << 8) - 0x800;
+    gPlayer.vy = 0x600;
+    gPlayer.flags = (gPlayer.flags & 0xFFFE) | (dir != 0);
+    r = CollideMove16x32(&gPlayer);
     if (r & 0x8000) {
-        D_80081430.flags |= 2;
+        gPlayer.flags |= 2;
     }
-    D_80081430.unk1A = (r >> 16) & 0xFF;
-    D_80081430.vx = D_80080190[D_80081430.unk1A];
-    D_80081430.vy = 0;
-    D_80081430.unk38 = (D_80081430.x >> 8) - (D_80081430.flags & 1);
-    D_80081430.unk3A = D_80081430.y >> 8;
+    gPlayer.unk1A = (r >> 16) & 0xFF;
+    gPlayer.vx = gTileAttrBeltSpeed[gPlayer.unk1A];
+    gPlayer.vy = 0;
+    gPlayer.unk38 = (gPlayer.x >> 8) - (gPlayer.flags & 1);
+    gPlayer.unk3A = gPlayer.y >> 8;
 }
 
-void func_80018300(Player *o, short type) {
+void PlayerStartDeath(Player *o, short type) {
     if ((o->flags & 0x8000) && !o->unk5C && !o->unk50) {
         o->unk50 = 0x3C;
         o->unk62 = 0;
         o->unk6C |= 0x80;
-        D_8007F342 |= 0x400;
+        gStageFlags |= 0x400;
         switch (type) {
         case 3:
-            func_8003AD78(0xB);
+            SoundPlaySe(0xB);
             o->unk52 = 1;
             o->unk54 = 0x80;
             o->unk58 = 0x20;
@@ -275,7 +275,7 @@ void func_80018300(Player *o, short type) {
         case 0:
         case 1:
         case 4:
-            func_8003AD78(8);
+            SoundPlaySe(8);
             o->unk54 = 0x80;
             o->unk52 = 0;
             o->unk56 = 0;
@@ -290,39 +290,39 @@ void func_80018300(Player *o, short type) {
     }
 }
 
-void func_8001840C(short x, short y) {
+void DoorStartOpening(short x, short y) {
     Byte4 *p;
     int i;
 
     x -= 0x18;
     y -= 0x20;
-    D_8007F3B6 = x;
-    D_8007F394 = 0;
-    D_8007F3B8 = y;
-    i = ((y >> 4) + 1) * D_8007F3D0 + 2;
-    p = &D_80084A68[(x >> 4) + i];
+    gDoorPixelX = x;
+    gDoorAngle = 0;
+    gDoorPixelY = y;
+    i = ((y >> 4) + 1) * gMapBackWidth + 2;
+    p = &gMapBackCells[(x >> 4) + i];
     p[0].a += 0x2A;
     p[1].a += 0x2A;
     p[2].a += 0x2A;
-    p += D_8007F3D0;
+    p += gMapBackWidth;
     p[0].a += 0x2A;
     p[1].a += 0x2A;
     p[2].a += 0x2A;
-    p += D_8007F3D0;
+    p += gMapBackWidth;
     p[0].a += 0x2A;
     p[1].a += 0x2A;
     p[2].a += 0x2A;
 }
 
-void func_800184F4(void) {
-    func_80014864(&D_80081430);
+void PlayerUpdateMain(void) {
+    PlayerUpdate(&gPlayer);
 }
 
-void func_80018518(void) {
-    D_8008144C[0] = -1;
+void PlayerMaskHeldPad(void) {
+    gPlayerPadHeld[0] = -1;
 }
 
-void func_80018528(Player *o) {
+void RopeInit(Player *o) {
     short i;
 
     o->unk6C = 0;
@@ -344,17 +344,17 @@ void func_80018528(Player *o) {
     o->unk96 = 0;
     o->unk86 = 0;
     for (i = 0; i < 32; i++) {
-        D_800819E8[i].x = D_8006A0D8[((i << 5) + 0x100) & 0x3FF] * 14 / 1024;
-        D_800819E8[i].y = D_8006A0D8[(i << 5) & 0x3FF] * 14 / 1024;
+        gLureEyeOffsets[i].x = kSinTable[((i << 5) + 0x100) & 0x3FF] * 14 / 1024;
+        gLureEyeOffsets[i].y = kSinTable[(i << 5) & 0x3FF] * 14 / 1024;
     }
 }
 
-void func_80018620(Player *o) {
+void RopeDetachLure(Player *o) {
     short a;
 
-    a = func_80022D34(o->unkB6 - o->unkC6, o->unkB8 - o->unkC8);
-    o->unk92 = (D_8006A0D8[a & 0x3FF] + 8) >> 4;
-    o->unk94 = (D_8006A0D8[(a - 0x100) & 0x3FF] + 8) >> 4;
+    a = MathAtan2(o->unkB6 - o->unkC6, o->unkB8 - o->unkC8);
+    o->unk92 = (kSinTable[a & 0x3FF] + 8) >> 4;
+    o->unk94 = (kSinTable[(a - 0x100) & 0x3FF] + 8) >> 4;
     o->unk88 = o->unkA6 << 4;
     o->unk8C = o->unkA8 << 4;
     o->unk86 = o->unkAE | 0x8000;
@@ -362,7 +362,7 @@ void func_80018620(Player *o) {
 }
 
 #ifdef NON_MATCHING
-/* func_800186E0: 1269/1269 insns, 2 aligned differ (item 2):
+/* PlayerUpdateRope: 1269/1269 insns, 2 aligned differ (item 2):
  * 1. Solved: init block, `sh 0xAE` before `sh 0x86`. The target order needs sched1 to flush its
  *    pending list at the unk86 store, so more than 32 memory refs were pending there, but only 32 are
  *    left in the asm. The original had one more store that reload_cse_regs deleted: a second store of a
@@ -374,40 +374,40 @@ void func_80018620(Player *o) {
  *    a separate short. Alone it gets a2 (pri 6000, conflicts v0 v1 a0 a1 a3), the target has t0: a2
  *    must be in conflict or preferred by a lower-priority allocno. Splitting d (`d = bi + n` and the
  *    p[1] direction) gives t0 but puts the new variable in a2 instead of a1 (19 differ).
- *    Checked with gccdbg: only `removed` (pri 2777) and the D_80067CBC base have a lower priority and
+ *    Checked with gccdbg: only `removed` (pri 2777) and the kDirectionX base have a lower priority and
  *    conflict with len, and neither prefers a2. d does ({a1,a2}) but has pri 27777. Merging the loop
  *    variables with each other or with existing locals (about 100 variants) never gives t0 with n/d
  *    still in a1, except when the variable stays live past the p[2].y load.
  */
-extern char D_80010158[];
-extern u16 D_8007F630[];
-extern u16 D_8007F830[];
-extern short D_80067C6C[];
-extern u16 D_80067CAC[];
-extern u16 D_80067CBC[];
-extern u16 D_80067CCC[];
-extern u16 D_80067CDC[];
+extern char kRopeErrorText[];
+extern u16 gTileAttrMoveY[];
+extern u16 gTileAttrFlags[];
+extern short kPadToDirection[];
+extern u16 kCastStartAngle[];
+extern u16 kDirectionX[];
+extern u16 kDirectionY[];
+extern u16 kStepToDirection[];
 #define RN ((RopeNode *)&o->unkA6)
-short func_8001D814(short x, short y);
-int func_8001A484(Player *o);
+short MapTestPoint(short x, short y);
+int RopeCheckBreak(Player *o);
 
-static inline int inl_A484(Player *o) {
+static inline int RopeCheckBreakInline(Player *o) {
     if (o->unk6C & 0x200) {
         o->unk6C = (o->unk6C & ~0x200) | 0x800;
-        func_8003AD78(7);
-        func_80018620(o);
+        SoundPlaySe(7);
+        RopeDetachLure(o);
         return 1;
     }
     return 0;
 }
 
-static inline void inl_A4DC(Player *o) {
+static inline void RopeReleaseInline(Player *o) {
     Obj *e;
 
     if (o->unk7C && (o->unk7C & 0xF000) == 0x1000) {
-        e = &D_800A4940[o->unk7C & 0xFF];
+        e = &gObjects[o->unk7C & 0xFF];
         if (e->unk24 && e->unk24 != -0x10) {
-            func_80026C78(e);
+            ObjectPlayStunSound(e);
         }
         e->unk24 = 0x78;
         e->flags &= 0xE0FF;
@@ -415,16 +415,16 @@ static inline void inl_A4DC(Player *o) {
     o->unk6C &= 0x9FFF;
 }
 
-static inline void inl_A584(Player *o) {
-    if (func_8001EBD8(o, 0)) {
-        func_80013A34(D_80010158);
+static inline void RopeSolveAndReleaseInline(Player *o) {
+    if (RopeUpdate(o, 0)) {
+        DebugPrintf(kRopeErrorText);
     }
     o->unk9A = o->unk98;
-    func_8001A484(o);
-    inl_A4DC(o);
+    RopeCheckBreak(o);
+    RopeReleaseInline(o);
 }
 
-void func_800186E0(Player *o) {
+void PlayerUpdateRope(Player *o) {
     RopeNode *p;
     Obj *e;
     short d, i, old, n;
@@ -452,7 +452,7 @@ void func_800186E0(Player *o) {
             }
             o->unk86 = ((o->unk86 + o->unk90) & 0xFF) | 0x8000;
         }
-        if ((o->unk8C >> 8) > D_8007F30C + 0x20) {
+        if ((o->unk8C >> 8) > gMapPixelHeight + 0x20) {
             o->unk86 = 0;
         }
     }
@@ -480,7 +480,7 @@ void func_800186E0(Player *o) {
             if (n == 0) {
                 n = o->unk70 & 0xF;
             }
-            n = D_80067C6C[n];
+            n = kPadToDirection[n];
             if (n == -1) {
                 n = (o->flags & 1) << 2;
             }
@@ -488,7 +488,7 @@ void func_800186E0(Player *o) {
             o->unk6E = 0;
             o->unkA6 = o->unkB2 = o->unkAA = o->unkB6 = o->unkC2 = o->unkBA = o->unk38;
             o->unkA8 = o->unkB4 = o->unkAC = o->unkB8 = o->unkC4 = o->unkBC = o->unk3A;
-            RN[0].flags = D_80067CAC[n];
+            RN[0].flags = kCastStartAngle[n];
             RN[0].unkB = 0;
             o->unk74 = o->unk72 = 0x80;
             o->unkA4 = o->unk76 = 1;
@@ -503,12 +503,12 @@ void func_800186E0(Player *o) {
             o->unk96 = 0;
             o->unk76 = 1;
             o->unk86 = 0;
-            func_8003AD78(4);
-            if (func_8001EBD8(o, 0)) {
-                func_80013A34(D_80010158);
+            SoundPlaySe(4);
+            if (RopeUpdate(o, 0)) {
+                DebugPrintf(kRopeErrorText);
             }
             o->unk9A = o->unk98;
-            inl_A484(o);
+            RopeCheckBreakInline(o);
         }
         return;
     }
@@ -517,11 +517,11 @@ void func_800186E0(Player *o) {
     }
     if (o->unk6C & 0x4000) {
         if (!(o->unk1C & 0xF20) || (o->unk6C & 0x80)) {
-            inl_A584(o);
+            RopeSolveAndReleaseInline(o);
             return;
         }
         if (o->unk7C && (o->unk7C & 0xF000) == 0x1000) {
-            e = &D_800A4940[o->unk7C & 0xFF];
+            e = &gObjects[o->unk7C & 0xFF];
             o->unkA6 = e->unk1E + o->unk82;
             o->unkA8 = e->unk20 + o->unk84;
         }
@@ -567,11 +567,11 @@ void func_800186E0(Player *o) {
         } else {
             o->unk7A++;
         }
-        if (func_8001EBD8(o, 0)) {
-            func_80013A34(D_80010158);
+        if (RopeUpdate(o, 0)) {
+            DebugPrintf(kRopeErrorText);
         }
-        if (inl_A484(o)) {
-            inl_A4DC(o);
+        if (RopeCheckBreakInline(o)) {
+            RopeReleaseInline(o);
             return;
         }
         t = o->unk98 - o->unk9A - 0x3C;
@@ -579,28 +579,28 @@ void func_800186E0(Player *o) {
             o->unk96 += t;
             if (o->unk96 >= 0x40) {
                 o->unk6C = (o->unk6C & 0x9FFF) | 0x800;
-                func_8003AD78(7);
-                func_80018620(o);
-                inl_A4DC(o);
+                SoundPlaySe(7);
+                RopeDetachLure(o);
+                RopeReleaseInline(o);
                 return;
             }
         } else {
             o->unk96 = 0;
         }
-        if (D_8007F830[RN[0].unkB] & 2) {
-            inl_A4DC(o);
+        if (gTileAttrFlags[RN[0].unkB] & 2) {
+            RopeReleaseInline(o);
         }
         return;
     }
     if (o->unk6C & 0x2000) {
         for (i = 8; i != 0; i--) {
-            n = func_8001D814(o->unkA6, o->unkA8);
+            n = MapTestPoint(o->unkA6, o->unkA8);
             if (n == 0) {
                 break;
             }
-            o->unkA8 += D_8007F630[n & 0xFF];
+            o->unkA8 += gTileAttrMoveY[n & 0xFF];
             if (i == 1) {
-                func_80013A34(D_80010158);
+                DebugPrintf(kRopeErrorText);
             }
         }
         d = o->unk6C & 7;
@@ -612,8 +612,8 @@ void func_800186E0(Player *o) {
         }
         x = o->unkA6;
         y = o->unkA8;
-        ddx = D_80067CBC[d];
-        ddy = D_80067CCC[d];
+        ddx = kDirectionX[d];
+        ddy = kDirectionY[d];
         for (i = 4; i != 0; i--) {
             o->unk72 -= vx;
             if (o->unk72 < 0) {
@@ -625,15 +625,15 @@ void func_800186E0(Player *o) {
                 o->unk74 += 0x100;
                 y += ddy;
             }
-            if ((u16)x >= D_8007F30A) {
-                inl_A584(o);
+            if ((u16)x >= gMapPixelWidth) {
+                RopeSolveAndReleaseInline(o);
                 return;
             }
-            n = func_8001D814(x, y);
+            n = MapTestPoint(x, y);
             if (n) {
-                if (y < -0xC || y >= D_8007F30C + 0xC || (D_8007F830[n & 0xFF] & 2)) {
-                    func_8003AD78(5);
-                    inl_A584(o);
+                if (y < -0xC || y >= gMapPixelHeight + 0xC || (gTileAttrFlags[n & 0xFF] & 2)) {
+                    SoundPlaySe(5);
+                    RopeSolveAndReleaseInline(o);
                     return;
                 }
                 o->unk7C = 0;
@@ -648,20 +648,20 @@ void func_800186E0(Player *o) {
                 } else {
                     d |= 4;
                 }
-                d = D_80067CDC[d];
+                d = kStepToDirection[d];
                 o->unk6C = (o->unk6C & 0xFFF8) | d;
-                RN[0].unkC = o->unkA6 + D_80067CBC[d];
-                RN[0].unkE = o->unkA8 + D_80067CCC[d];
-                if (func_8001EBD8(o, 0)) {
-                    func_80013A34(D_80010158);
+                RN[0].unkC = o->unkA6 + kDirectionX[d];
+                RN[0].unkE = o->unkA8 + kDirectionY[d];
+                if (RopeUpdate(o, 0)) {
+                    DebugPrintf(kRopeErrorText);
                 }
                 o->unk9A = o->unk98;
-                if (inl_A484(o)) {
-                    inl_A4DC(o);
+                if (RopeCheckBreakInline(o)) {
+                    RopeReleaseInline(o);
                     return;
                 }
-                RN[0].unkB = func_8001D814(RN[0].unkC, RN[0].unkE);
-                func_8003AD78(5);
+                RN[0].unkB = MapTestPoint(RN[0].unkC, RN[0].unkE);
+                SoundPlaySe(5);
                 return;
             }
             o->unkA6 = x;
@@ -669,8 +669,8 @@ void func_800186E0(Player *o) {
         }
         best = 0xFFFF;
         for (n = bi = 0; n < 16; n++) {
-            if ((D_800A4940[n].flags & 0x9000) == 0x8000) {
-                e = &D_800A4940[n];
+            if ((gObjects[n].flags & 0x9000) == 0x8000) {
+                e = &gObjects[n];
                 x = e->unk1E - o->unkA6;
                 if (x < 0) {
                     x = -x;
@@ -689,7 +689,7 @@ void func_800186E0(Player *o) {
             }
         }
         if ((u16)best != 0xFFFF) {
-            e = &D_800A4940[bi];
+            e = &gObjects[bi];
             if ((u16)(e->w + (e->unk1E - o->unkA6)) <= e->w * 2 &&
                 (u16)(e->h + (e->unk20 + e->unk18 - o->unkA8)) <= e->h * 2) {
                 o->unk7C = bi | 0x1000;
@@ -725,22 +725,22 @@ void func_800186E0(Player *o) {
                 }
                 RN[0].unkB = 0;
                 o->unk6C = (o->unk6C & 0x9FFF) | 0x4000;
-                if (func_8001EBD8(o, 0)) {
-                    func_80013A34(D_80010158);
+                if (RopeUpdate(o, 0)) {
+                    DebugPrintf(kRopeErrorText);
                 }
                 o->unk9A = o->unk98;
-                func_8003AD78(6);
+                SoundPlaySe(6);
                 return;
             }
         }
-        if (func_8001EBD8(o, 0)) {
-            func_80013A34(D_80010158);
+        if (RopeUpdate(o, 0)) {
+            DebugPrintf(kRopeErrorText);
         }
         o->unk9A = o->unk98;
         if ((o->unk1C & 0xF20) && !(o->unk6C & 0x80) && o->unk98 < 0x68) {
             return;
         }
-        inl_A4DC(o);
+        RopeReleaseInline(o);
         return;
     }
     o->unk98 -= 8;
@@ -768,7 +768,7 @@ void func_800186E0(Player *o) {
         }
         d = bi + n;
         RN[1].len = d;
-        if ((o->unk1C & 0xF20) && !(o->unk6C & 0x1900) && !(o->flags & 0x2000) && !(*(D_8007F830 + RN[1].unkB) & 2)) {
+        if ((o->unk1C & 0xF20) && !(o->unk6C & 0x1900) && !(o->flags & 0x2000) && !(*(gTileAttrFlags + RN[1].unkB) & 2)) {
             if ((u8)d < 2) {
                 n = ~(u8)d;
                 continue;
@@ -778,7 +778,7 @@ void func_800186E0(Player *o) {
                 p = RN;
                 p[0].x = p[1].x;
                 p[0].y = p[1].y;
-                ang = func_80022D34(p[2].x - p[1].x, p[2].y - p[1].y);
+                ang = MathAtan2(p[2].x - p[1].x, p[2].y - p[1].y);
                 p[0].flags = (p[0].flags & 0x7800) | (((ang - 0xF8) >> 2) & 0xFC);
                 p[0].unkB = p[1].unkB;
                 if (p[1].unkC != p[1].x) {
@@ -790,19 +790,19 @@ void func_800186E0(Player *o) {
                     }
                 }
                 o->unk6C = (o->unk6C & 0xFFF8) | d;
-                p[0].unkC = o->unkA6 + D_80067CBC[d];
-                p[0].unkE = o->unkA8 + D_80067CCC[d];
+                p[0].unkC = o->unkA6 + kDirectionX[d];
+                p[0].unkE = o->unkA8 + kDirectionY[d];
                 p[1].flags &= 0x7FFF;
-                if (func_8001EBD8(o, 0xFFFF)) {
-                    func_80013A34(D_80010158);
+                if (RopeUpdate(o, 0xFFFF)) {
+                    DebugPrintf(kRopeErrorText);
                 }
-                if (inl_A484(o)) {
-                    inl_A4DC(o);
+                if (RopeCheckBreakInline(o)) {
+                    RopeReleaseInline(o);
                     return;
                 }
                 o->unk6C = (o->unk6C & 0x9FFF) | 0x4000;
                 o->unk9A = o->unk98;
-                func_8003AD78(5);
+                SoundPlaySe(5);
                 return;
             }
         }
@@ -814,15 +814,15 @@ void func_800186E0(Player *o) {
     y = p[1].y - p[2].y;
     p[1].y = p[2].y + y * p[1].len / bi;
     p[1].flags = (p[1].flags & 0x7FFF) | 0x4000;
-    ang = func_80022D34(x, y);
-    if (func_8001EBD8(o, (ang + 0x100) & 0x3FF)) {
-        func_80013A34(D_80010158);
+    ang = MathAtan2(x, y);
+    if (RopeUpdate(o, (ang + 0x100) & 0x3FF)) {
+        DebugPrintf(kRopeErrorText);
     }
     o->unk6C = (o->unk6C & 0xFFF8) | (((RN[0].flags + 0x90) & 0xE0) >> 5);
 }
 #undef RN
 #else
-INCLUDE_ASM("asm/nonmatchings/code_80018224", func_800186E0);
+INCLUDE_ASM("asm/nonmatchings/code_80018224", PlayerUpdateRope);
 #endif
 
 /* PsyQ libgpu.h style primitive setters */
@@ -830,15 +830,15 @@ INCLUDE_ASM("asm/nonmatchings/code_80018224", func_800186E0);
 #define setWH(p, _w, _h) ((p)->w = (_w), (p)->h = (_h))
 #define setUV0(p, _u0, _v0) ((p)->u0 = (_u0), (p)->v0 = (_v0))
 
-void func_80019AB4(Player *o, short x, short y, short a, short b, short ot) {
+void LureDraw(Player *o, short x, short y, short a, short b, short ot) {
     SprTab *t;
     short u, v, w, h, sx, sy;
     short i;
 
-    if (x < -0x1F || x >= (short)D_8007F30A + 0x20 || y < -0x1F || y >= D_8007F30C + 0x20) {
+    if (x < -0x1F || x >= (short)gMapPixelWidth + 0x20 || y < -0x1F || y >= gMapPixelHeight + 0x20) {
         return;
     }
-    t = &D_80067BEC[b & 7];
+    t = &kLureHookCells[b & 7];
     u = t->u;
     v = t->v;
     w = t->w;
@@ -846,34 +846,34 @@ void func_80019AB4(Player *o, short x, short y, short a, short b, short ot) {
     sx = x + t->x;
     sy = y + t->y;
     i = ((a + 1) >> 1) & 0x1F;
-    setXY0(&o->spr1[D_8007F364], sx, sy);
-    setWH(&o->spr1[D_8007F364], w, h);
-    setUV0(&o->spr1[D_8007F364], u - 0x80, v + 0x30);
-    AddPrim(&D_8007FC30[D_8007F364].ot[ot], &o->spr1[D_8007F364]);
-    t = &D_800679EC[i];
+    setXY0(&o->spr1[gDrawBufferIndex], sx, sy);
+    setWH(&o->spr1[gDrawBufferIndex], w, h);
+    setUV0(&o->spr1[gDrawBufferIndex], u - 0x80, v + 0x30);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[ot], &o->spr1[gDrawBufferIndex]);
+    t = &kLureBodyCells[i];
     u = t->u;
     v = t->v;
     w = t->w;
     h = t->h;
     sx = x + t->x;
     sy = y + t->y;
-    setXY0(&o->spr0[D_8007F364], sx, sy);
-    setWH(&o->spr0[D_8007F364], w, h);
-    setUV0(&o->spr0[D_8007F364], u - 0x80, v + 0x30);
-    AddPrim(&D_8007FC30[D_8007F364].ot[ot], &o->spr0[D_8007F364]);
-    AddPrim(&D_8007FC30[D_8007F364].ot[ot], &o->dm[D_8007F364]);
+    setXY0(&o->spr0[gDrawBufferIndex], sx, sy);
+    setWH(&o->spr0[gDrawBufferIndex], w, h);
+    setUV0(&o->spr0[gDrawBufferIndex], u - 0x80, v + 0x30);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[ot], &o->spr0[gDrawBufferIndex]);
+    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[ot], &o->dm[gDrawBufferIndex]);
 }
 
-/* func_80019CF0: draws the rope as a chain of line segments. The line pointer is
+/* RopeDraw: draws the rope as a chain of line segments. The line pointer is
    stepped by `p++` in the AddPrim call, so loop.c walks a second copy of it. */
-extern short D_800A4030[];
-extern short D_800A40B8[];
-extern SVec2 D_80067964[];
+extern short gCameraXByDepth[];
+extern short gCameraYByDepth[];
+extern SVec2 kRodTipOffset[];
 
-#define PRJX(v) (((v) - D_800A4030[0x20]) * 60 / 64 + 0xA0)
-#define PRJY(v) (((v) - D_800A40B8[0x20]) * 60 / 64 + 0x70)
+#define PRJX(v) (((v) - gCameraXByDepth[0x20]) * 60 / 64 + 0xA0)
+#define PRJY(v) (((v) - gCameraYByDepth[0x20]) * 60 / 64 + 0x70)
 
-void func_80019CF0(Player *o) {
+void RopeDraw(Player *o) {
     LineF2 *p;
     RopeNode *n;
     short cnt, acc;
@@ -889,15 +889,15 @@ void func_80019CF0(Player *o) {
             if (o->unk86 & 0x8000) {
                 sx = PRJX(o->unk88 >> 4);
                 sy = PRJY(o->unk8C >> 4);
-                func_80019AB4(o, sx, sy, (o->unk86 + 2) >> 2, (o->unk86 - o->unk90 * 2) >> 5, 0x25);
+                LureDraw(o, sx, sy, (o->unk86 + 2) >> 2, (o->unk86 - o->unk90 * 2) >> 5, 0x25);
             }
         } else {
             sx = PRJX(o->unkA6);
             sy = PRJY(o->unkA8);
-            func_80019AB4(o, sx, sy, (((RopeNode *)&o->unkA6)->flags + 2) >> 2, f & 7, 0x21);
+            LureDraw(o, sx, sy, (((RopeNode *)&o->unkA6)->flags + 2) >> 2, f & 7, 0x21);
         }
         cnt = 0x18;
-        p = o->lines[D_8007F364];
+        p = o->lines[gDrawBufferIndex];
         pn = &o->unkB6;
         acc = 0;
         d98 = o->unk98 - 12;
@@ -910,8 +910,8 @@ void func_80019CF0(Player *o) {
         }
         i = 1;
         n = (RopeNode *)&o->unkA6;
-        x = o->unkA6 + D_800819E8[((n->flags + 4) >> 3) & 0x1F].x;
-        y = o->unkA8 + D_800819E8[((n->flags + 4) >> 3) & 0x1F].y;
+        x = o->unkA6 + gLureEyeOffsets[((n->flags + 4) >> 3) & 0x1F].x;
+        y = o->unkA8 + gLureEyeOffsets[((n->flags + 4) >> 3) & 0x1F].y;
         for (; i <= o->unkA4; i++) {
             n = (RopeNode *)pn;
             if ((n->flags & 0x80C0) != 0x80C0) {
@@ -926,11 +926,11 @@ void func_80019CF0(Player *o) {
                     ey = n[1].y - y;
                 } else {
                     if (o->flags & 1) {
-                        ex = o->unkA0 + D_80067964[o->unk78].x - x;
+                        ex = o->unkA0 + kRodTipOffset[o->unk78].x - x;
                     } else {
-                        ex = o->unkA0 - D_80067964[o->unk78].x - x;
+                        ex = o->unkA0 - kRodTipOffset[o->unk78].x - x;
                     }
-                    ey = o->unkA2 + D_80067964[o->unk78].y - y;
+                    ey = o->unkA2 + kRodTipOffset[o->unk78].y - y;
                 }
                 nx = x;
                 ny = y;
@@ -957,7 +957,7 @@ void func_80019CF0(Player *o) {
                         p->g0 = 0x64;
                         p->b0 = 0x64;
                     }
-                    AddPrim(&D_8007FC30[D_8007F364].ot[0x21], p++);
+                    AddPrim(&gOrderingTables[gDrawBufferIndex].ot[0x21], p++);
                     if (--cnt <= 0 || next == e) {
                         break;
                     }
@@ -978,28 +978,28 @@ void func_80019CF0(Player *o) {
         if (o->unk86 & 0x8000) {
             sx = PRJX(o->unk88 >> 4);
             sy = PRJY(o->unk8C >> 4);
-            func_80019AB4(o, sx, sy, (o->unk86 + 2) >> 2, (o->unk86 - o->unk90 * 2) >> 5, 0x25);
+            LureDraw(o, sx, sy, (o->unk86 + 2) >> 2, (o->unk86 - o->unk90 * 2) >> 5, 0x25);
         }
     }
 }
 
-int func_8001A484(Player *o) {
+int RopeCheckBreak(Player *o) {
     if (o->unk6C & 0x200) {
         o->unk6C = (o->unk6C & ~0x200) | 0x800;
-        func_8003AD78(7);
-        func_80018620(o);
+        SoundPlaySe(7);
+        RopeDetachLure(o);
         return 1;
     }
     return 0;
 }
 
-void func_8001A4DC(Player *o) {
+void RopeRelease(Player *o) {
     Obj *e;
 
     if (o->unk7C && (o->unk7C & 0xF000) == 0x1000) {
-        e = &D_800A4940[o->unk7C & 0xFF];
+        e = &gObjects[o->unk7C & 0xFF];
         if (e->unk24 && e->unk24 != -0x10) {
-            func_80026C78(e);
+            ObjectPlayStunSound(e);
         }
         e->unk24 = 0x78;
         e->flags &= 0xE0FF;
@@ -1007,22 +1007,22 @@ void func_8001A4DC(Player *o) {
     o->unk6C &= 0x9FFF;
 }
 
-/* ":\n:ERROR!!\n:\n" -- shared with func_800186E0 (still asm) */
-INCLUDE_RODATA("asm/nonmatchings/code_80018224", D_80010158);
-extern char D_80010158[];
+/* ":\n:ERROR!!\n:\n" -- shared with PlayerUpdateRope (still asm) */
+INCLUDE_RODATA("asm/nonmatchings/code_80018224", kRopeErrorText);
+extern char kRopeErrorText[];
 
-void func_8001A584(Player *o) {
+void RopeSolveAndRelease(Player *o) {
     Obj *e;
 
-    if (func_8001EBD8(o, 0)) {
-        func_80013A34(D_80010158);
+    if (RopeUpdate(o, 0)) {
+        DebugPrintf(kRopeErrorText);
     }
     o->unk9A = o->unk98;
-    func_8001A484(o);
+    RopeCheckBreak(o);
     if (o->unk7C && (o->unk7C & 0xF000) == 0x1000) {
-        e = &D_800A4940[o->unk7C & 0xFF];
+        e = &gObjects[o->unk7C & 0xFF];
         if (e->unk24 && e->unk24 != -0x10) {
-            func_80026C78(e);
+            ObjectPlayStunSound(e);
         }
         e->unk24 = 0x78;
         e->flags &= 0xE0FF;
@@ -1030,7 +1030,7 @@ void func_8001A584(Player *o) {
     o->unk6C &= 0x9FFF;
 }
 
-void func_8001A654(Player *o) {
+void RopeDropLure(Player *o) {
     o->unk92 = (o->unkA6 - o->unkB6 >= 0) ? 0x18 : -0x18;
     o->unk94 = -0x40;
     o->unk88 = o->unkA6 << 4;
@@ -1039,22 +1039,22 @@ void func_8001A654(Player *o) {
     o->unk90 = (o->unk92 < 0) ? 0x30 : -0x30;
 }
 
-void func_8001A6B8(void) {
-    func_80018528(&D_80081430);
+void RopeInitMain(void) {
+    RopeInit(&gPlayer);
 }
 
-void func_8001A6DC(void) {
-    func_800186E0(&D_80081430);
+void RopeUpdateMain(void) {
+    PlayerUpdateRope(&gPlayer);
 }
 
-static inline void fill4(u8 *p, short j, int s, u8 c) {
+static inline void MapFillBorderColumn(u8 *p, short j, int s, u8 c) {
     p[j] = c;
     p[s + j] = c;
     p[j + s * 2] = c;
     p[j + s * 3] = c;
 }
 
-void func_8001A700(u8 *buf, short *hdr) {
+void MapLoadCollision(u8 *buf, short *hdr) {
     int i;
     short j;
     u8 *src1;
@@ -1063,45 +1063,45 @@ void func_8001A700(u8 *buf, short *hdr) {
     int w, h;
     u8 c;
 
-    D_8007F388 = hdr[1] * 2;
-    D_8007F38A = hdr[2] * 2;
+    gMapWidth = hdr[1] * 2;
+    gMapHeight = hdr[2] * 2;
     for (i = 0; i < 0x8000; i++) {
         buf[i] = 0;
     }
-    if (D_8007F388 * (D_8007F38A + 8) * 2 > 0x7FFF) {
-        func_80013AF8();
+    if (gMapWidth * (gMapHeight + 8) * 2 > 0x7FFF) {
+        FatalError();
     }
-    D_8007F348 = buf + D_8007F388 * 4 - D_8007F388;
-    D_8007F328 = buf + D_8007F388 * (D_8007F38A + 8);
-    D_8007F358 = D_8007F328 + D_8007F388 * 4 - D_8007F388;
-    D_8007F324 = buf;
-    D_8007F310 = buf + D_8007F388 * 4;
-    D_8007F318 = D_8007F328 + D_8007F388 * 4;
-    D_8007F344 = D_8007F310 + D_8007F388 * D_8007F38A;
-    D_8007F34C = D_8007F318 + D_8007F388 * D_8007F38A;
+    gMapShapesAbove = buf + gMapWidth * 4 - gMapWidth;
+    gMapAttrsBuffer = buf + gMapWidth * (gMapHeight + 8);
+    gMapAttrsAbove = gMapAttrsBuffer + gMapWidth * 4 - gMapWidth;
+    gMapShapesBuffer = buf;
+    gMapShapes = buf + gMapWidth * 4;
+    gMapAttrs = gMapAttrsBuffer + gMapWidth * 4;
+    gMapShapesBelow = gMapShapes + gMapWidth * gMapHeight;
+    gMapAttrsBelow = gMapAttrs + gMapWidth * gMapHeight;
     src1 = (u8 *)&hdr[hdr[0] + 1] + hdr[4] * 2;
-    src2 = src1 + D_8007F388 * D_8007F38A;
-    for (j = 0; j < D_8007F388 * D_8007F38A; j++) {
-        D_8007F310[j] = *src1++;
-        D_8007F318[j] = *src2++;
+    src2 = src1 + gMapWidth * gMapHeight;
+    for (j = 0; j < gMapWidth * gMapHeight; j++) {
+        gMapShapes[j] = *src1++;
+        gMapAttrs[j] = *src2++;
     }
-    w = D_8007F388;
-    h = D_8007F38A;
-    D_8007F30A = w << 3;
-    D_8007F30C = h << 3;
-    D_8007F348 = D_8007F310 - w;
-    D_8007F358 = D_8007F318 - w;
-    D_8007F344 = D_8007F310 + w * h;
-    D_8007F34C = D_8007F318 + w * h;
-    for (j = 0; j < D_8007F388; j++) {
-        fill4(D_8007F348, j, -D_8007F388, D_800682F4[D_8007F310[j]]);
-        fill4(D_8007F344, j, D_8007F388, D_80068314[D_8007F344[j - D_8007F388]]);
-        fill4(D_8007F358, j, -D_8007F388, D_8007F318[j]);
-        fill4(D_8007F34C, j, D_8007F388, D_8007F34C[j - D_8007F388]);
+    w = gMapWidth;
+    h = gMapHeight;
+    gMapPixelWidth = w << 3;
+    gMapPixelHeight = h << 3;
+    gMapShapesAbove = gMapShapes - w;
+    gMapAttrsAbove = gMapAttrs - w;
+    gMapShapesBelow = gMapShapes + w * h;
+    gMapAttrsBelow = gMapAttrs + w * h;
+    for (j = 0; j < gMapWidth; j++) {
+        MapFillBorderColumn(gMapShapesAbove, j, -gMapWidth, kTileShapeAbove[gMapShapes[j]]);
+        MapFillBorderColumn(gMapShapesBelow, j, gMapWidth, kTileShapeBelow[gMapShapesBelow[j - gMapWidth]]);
+        MapFillBorderColumn(gMapAttrsAbove, j, -gMapWidth, gMapAttrs[j]);
+        MapFillBorderColumn(gMapAttrsBelow, j, gMapWidth, gMapAttrsBelow[j - gMapWidth]);
     }
 }
 
-void func_8001AA38(void) {
+void MapScanAttributes(void) {
     short i;
     short x, y;
     short idx, skip;
@@ -1109,52 +1109,52 @@ void func_8001AA38(void) {
     u8 a, b;
 
     for (i = 0; i < 4; i++) {
-        D_8007F398[i] = 0;
+        gDoorTiles[i] = 0;
     }
     idx = 0;
     skip = 0;
-    for (y = 0; y < D_8007F38A; y++, idx++) {
-        for (x = 0; x < D_8007F388 - 1; idx++, x++) {
+    for (y = 0; y < gMapHeight; y++, idx++) {
+        for (x = 0; x < gMapWidth - 1; idx++, x++) {
             if (skip == 0) {
-                if (D_8007F310[idx]) {
+                if (gMapShapes[idx]) {
                     a = 0;
                 } else {
-                    a = D_8007F318[idx];
+                    a = gMapAttrs[idx];
                 }
-                if (D_8007F310[idx + 1]) {
+                if (gMapShapes[idx + 1]) {
                     b = 0;
                 } else {
-                    b = D_8007F318[idx + 1];
+                    b = gMapAttrs[idx + 1];
                 }
                 v = b | (a << 8);
                 switch (v & 0xFF00) {
                 case 0x200:
                     if (!(v & 0xFC)) {
-                        D_8007F318[idx + 1] = 0;
+                        gMapAttrs[idx + 1] = 0;
                         skip = 1;
-                        D_8007F398[v & 3] = x + y * D_8007F388;
+                        gDoorTiles[v & 3] = x + y * gMapWidth;
                     }
                     if ((v & 0xFE) == 4) {
-                        func_80018224((x << 3) + 8, (y << 3) + 8, v == 0x204);
+                        PlayerPlaceAtStart((x << 3) + 8, (y << 3) + 8, v == 0x204);
                         skip = 1;
-                        D_8007F318[idx] = D_8007F318[idx + 1] = 0;
+                        gMapAttrs[idx] = gMapAttrs[idx + 1] = 0;
                     }
                     break;
                 case 0x400:
                 case 0x500:
-                    func_80025D84((x << 3) + 8, (y << 3) + 8, (v & 0xFF00) == 0x400, v & 0xFF);
+                    ObjectSpawnFromMap((x << 3) + 8, (y << 3) + 8, (v & 0xFF00) == 0x400, v & 0xFF);
                     skip = 1;
-                    D_8007F318[idx] = D_8007F318[idx + 1] = 0;
+                    gMapAttrs[idx] = gMapAttrs[idx + 1] = 0;
                     break;
                 default:
                     if ((v & 0xFC00) == 0x1C00) {
-                        func_80030C8C(x, y, (u8)(v >> 8));
+                        PegRowAdd(x, y, (u8)(v >> 8));
                     } else if ((v & 0xF000) == 0x2000) {
-                        func_800305DC(x, y, (u8)(v >> 8));
+                        LoopLiftAdd(x, y, (u8)(v >> 8));
                     } else if ((v & 0xF000) == 0x3000) {
-                        func_80030A7C(x, y, (u8)(v >> 8));
+                        PistonAdd(x, y, (u8)(v >> 8));
                     } else if ((v & 0xF800) == 0x4000 || (v & 0xF800) == 0x4800) {
-                        func_80030828(x, y, (u8)(v >> 8));
+                        LoadLiftAdd(x, y, (u8)(v >> 8));
                     }
                     break;
                 }
@@ -1165,21 +1165,21 @@ void func_8001AA38(void) {
     }
 }
 
-INCLUDE_RODATA("asm/nonmatchings/code_80018224", D_80010168);
+INCLUDE_RODATA("asm/nonmatchings/code_80018224", kFootSlopeOffset);
 
-INCLUDE_RODATA("asm/nonmatchings/code_80018224", D_80010368);
+INCLUDE_RODATA("asm/nonmatchings/code_80018224", kLeftFootSlopeBits);
 
-INCLUDE_RODATA("asm/nonmatchings/code_80018224", D_800103A8);
+INCLUDE_RODATA("asm/nonmatchings/code_80018224", kRightFootSlopeBits);
 
-INCLUDE_RODATA("asm/nonmatchings/code_80018224", D_800103E8);
+INCLUDE_RODATA("asm/nonmatchings/code_80018224", kCeilingSlopeAtLeft);
 
-INCLUDE_RODATA("asm/nonmatchings/code_80018224", D_80010428);
+INCLUDE_RODATA("asm/nonmatchings/code_80018224", kCeilingSlopeAtRight);
 
-INCLUDE_RODATA("asm/nonmatchings/code_80018224", D_80010468);
+INCLUDE_RODATA("asm/nonmatchings/code_80018224", kCeilingLeftSlopeFlag);
 
-INCLUDE_RODATA("asm/nonmatchings/code_80018224", D_800104A8);
+INCLUDE_RODATA("asm/nonmatchings/code_80018224", kCeilingRightSlopeFlag);
 
-/* func_8001AD60: player vs. map collision. What fixed the allocation:
+/* CollideMove16x32: player vs. map collision. What fixed the allocation:
    - The three probes (floor, ceiling, walls) sit in do{}while(0) macros that set bx/top, clamp top
      and, for floor and ceiling, scan 16 columns: the scan pseudos need one more loop-depth unit of
      refs (c0..c3/s/q before i, b, a), and sched does not move insns over the macro borders.
@@ -1193,19 +1193,19 @@ INCLUDE_RODATA("asm/nonmatchings/code_80018224", D_800104A8);
    - r is computed first and d set inside the if; otherwise thread_jumps joins the two d tests.
    - flags is signed: ~0xC0 is then no andi constant until combine sees the 3-insn group, which gives
      the operand order (flags, m50). buf has 24 entries because the frame reserves 0x30 bytes. */
-extern short D_800680F4[][8];
-extern short D_80067EF4[][8];
-extern short D_80010168[][16];
-extern u16 D_80010368[];
-extern u16 D_800103A8[];
-extern short D_800103E8[];
-extern short D_80010428[];
-extern u16 D_80010468[];
-extern u16 D_800104A8[];
-u8 D_8007F238[8];
-u8 D_8007F240[8];
+extern short kTileSolidBottom[][8];
+extern short kTileSolidTop[][8];
+extern short kFootSlopeOffset[][16];
+extern u16 kLeftFootSlopeBits[];
+extern u16 kRightFootSlopeBits[];
+extern short kCeilingSlopeAtLeft[];
+extern short kCeilingSlopeAtRight[];
+extern u16 kCeilingLeftSlopeFlag[];
+extern u16 kCeilingRightSlopeFlag[];
+u8 kFootMaskLeft[8];
+u8 kFootMaskRight[8];
 
-#define TILE(x, y) D_8007F310[((y) >> 3) * D_8007F388 + ((x) >> 3)]
+#define TILE(x, y) gMapShapes[((y) >> 3) * gMapWidth + ((x) >> 3)]
 
 #define BUMP \
     if (dir >= 0) { \
@@ -1225,16 +1225,16 @@ u8 D_8007F240[8];
         if (top < -0x20) { \
             y0 = top = -0x20; \
         } \
-        if (top >= D_8007F30C) { \
-            y0 = top = D_8007F30C; \
+        if (top >= gMapPixelHeight) { \
+            y0 = top = gMapPixelHeight; \
         } \
-        p = D_8007F310 + (top >> 3) * D_8007F388 + (bx >> 3); \
+        p = gMapShapes + (top >> 3) * gMapWidth + (bx >> 3); \
         q = buf; \
         a = bx & 7; \
         b = top & 0xFFF8; \
-        c2 = &D_800680F4[p[D_8007F388 * 2]][a]; \
-        c1 = &D_800680F4[p[D_8007F388]][a]; \
-        c0 = &D_800680F4[p[0]][a]; \
+        c2 = &kTileSolidBottom[p[gMapWidth * 2]][a]; \
+        c1 = &kTileSolidBottom[p[gMapWidth]][a]; \
+        c0 = &kTileSolidBottom[p[0]][a]; \
         s = p + 1; \
         for (i = 16; i != 0; i--) { \
             *q = *c0 + b; \
@@ -1249,9 +1249,9 @@ u8 D_8007F240[8];
             c1++; \
             c2++; \
             if ((++a & 7) == 0) { \
-                c0 = D_800680F4[s[0]]; \
-                c2 = D_800680F4[s[D_8007F388 * 2]]; \
-                c1 = D_800680F4[s[D_8007F388]]; \
+                c0 = kTileSolidBottom[s[0]]; \
+                c2 = kTileSolidBottom[s[gMapWidth * 2]]; \
+                c1 = kTileSolidBottom[s[gMapWidth]]; \
                 s++; \
             } \
         } \
@@ -1277,7 +1277,7 @@ u8 D_8007F240[8];
     do { \
         flags |= 0x4000; \
         ny = (a << 8) + 0x1000; \
-        m50 = D_80010468[TILE(bx, buf[0])] | D_800104A8[TILE(bx + 15, buf[15])]; \
+        m50 = kCeilingLeftSlopeFlag[TILE(bx, buf[0])] | kCeilingRightSlopeFlag[TILE(bx + 15, buf[15])]; \
     } while (0)
 
 #define SCAN_CEILING() \
@@ -1288,17 +1288,17 @@ u8 D_8007F240[8];
         if (top < 0) { \
             y0 = top = 0; \
         } \
-        if (top >= D_8007F30C + 0x1F) { \
-            y0 = top = D_8007F30C + 0x1F; \
+        if (top >= gMapPixelHeight + 0x1F) { \
+            y0 = top = gMapPixelHeight + 0x1F; \
         } \
-        p = D_8007F310 + (top >> 3) * D_8007F388 + (bx >> 3); \
+        p = gMapShapes + (top >> 3) * gMapWidth + (bx >> 3); \
         q = buf; \
         a = bx & 7; \
         b = top & 0xFFF8; \
-        c3 = &D_80067EF4[*(p - D_8007F388 * 3)][a]; \
-        c2 = &D_80067EF4[*(p - D_8007F388 * 2)][a]; \
-        c1 = &D_80067EF4[*(p - D_8007F388)][a]; \
-        c0 = &D_80067EF4[p[0]][a]; \
+        c3 = &kTileSolidTop[*(p - gMapWidth * 3)][a]; \
+        c2 = &kTileSolidTop[*(p - gMapWidth * 2)][a]; \
+        c1 = &kTileSolidTop[*(p - gMapWidth)][a]; \
+        c0 = &kTileSolidTop[p[0]][a]; \
         s = p + 1; \
         for (i = 16; i != 0; i--) { \
             *q = *c0 + b; \
@@ -1317,19 +1317,19 @@ u8 D_8007F240[8];
             c2++; \
             c3++; \
             if ((++a & 7) == 0) { \
-                c0 = D_80067EF4[s[0]]; \
-                c3 = D_80067EF4[*(s - D_8007F388 * 3)]; \
-                c2 = D_80067EF4[*(s - D_8007F388 * 2)]; \
-                c1 = D_80067EF4[*(s - D_8007F388)]; \
+                c0 = kTileSolidTop[s[0]]; \
+                c3 = kTileSolidTop[*(s - gMapWidth * 3)]; \
+                c2 = kTileSolidTop[*(s - gMapWidth * 2)]; \
+                c1 = kTileSolidTop[*(s - gMapWidth)]; \
                 s++; \
             } \
         } \
-        m48 = D_80010368[TILE(bx, buf[0])] | D_800103A8[TILE(bx + 15, buf[15])]; \
-        mask = m48 | D_80010368[TILE(bx + 7, buf[7])] | D_800103A8[TILE(bx + 8, buf[8])]; \
+        m48 = kLeftFootSlopeBits[TILE(bx, buf[0])] | kRightFootSlopeBits[TILE(bx + 15, buf[15])]; \
+        mask = m48 | kLeftFootSlopeBits[TILE(bx + 7, buf[7])] | kRightFootSlopeBits[TILE(bx + 8, buf[8])]; \
         a = top + 1; \
         q = buf; \
         b = top; \
-        c0 = D_80010168[mask]; \
+        c0 = kFootSlopeOffset[mask]; \
         for (i = 16; i != 0; i--) { \
             if (*q + *c0 < a) { \
                 a = *q + *c0; \
@@ -1346,13 +1346,13 @@ u8 D_8007F240[8];
 #define SCAN_HEADROOM() \
     do { \
         y0 = a - 0x20; \
-        p = D_8007F310 + (y0 >> 3) * D_8007F388 + (bx >> 3); \
+        p = gMapShapes + (y0 >> 3) * gMapWidth + (bx >> 3); \
         col = bx & 7; \
         k = y0 & 0xFFF8; \
         b = y0; \
-        c2 = &D_800680F4[p[D_8007F388 * 2]][col]; \
-        c1 = &D_800680F4[p[D_8007F388]][col]; \
-        c0 = &D_800680F4[p[0]][col]; \
+        c2 = &kTileSolidBottom[p[gMapWidth * 2]][col]; \
+        c1 = &kTileSolidBottom[p[gMapWidth]][col]; \
+        c0 = &kTileSolidBottom[p[0]][col]; \
         s = p + 1; \
         for (n = 16; n != 0; n--) { \
             v = *c0 + k; \
@@ -1366,9 +1366,9 @@ u8 D_8007F240[8];
             c1++; \
             c2++; \
             if ((++col & 7) == 0) { \
-                c2 = D_800680F4[s[D_8007F388 * 2]]; \
-                c1 = D_800680F4[s[D_8007F388]]; \
-                c0 = D_800680F4[s[0]]; \
+                c2 = kTileSolidBottom[s[gMapWidth * 2]]; \
+                c1 = kTileSolidBottom[s[gMapWidth]]; \
+                c0 = kTileSolidBottom[s[0]]; \
                 s++; \
             } \
             if (v > b) { \
@@ -1387,12 +1387,12 @@ u8 D_8007F240[8];
         if (top < -0x18) { \
             top = -0x18; \
         } \
-        if (top >= D_8007F30C + 8) { \
-            top = D_8007F30C + 8; \
+        if (top >= gMapPixelHeight + 8) { \
+            top = gMapPixelHeight + 8; \
         } \
     } while (0)
 
-int func_8001AD60(Player *o) {
+int CollideMove16x32(Player *o) {
     short buf[24];
     int nx, ny, sny, ox;
     short px0, py0;
@@ -1424,8 +1424,8 @@ int func_8001AD60(Player *o) {
         nx = 0x800;
         flags = 0x2000;
     }
-    if ((nx >> 8) + 8 > (short)D_8007F30A) {
-        nx = ((short)D_8007F30A - 8) << 8;
+    if ((nx >> 8) + 8 > (short)gMapPixelWidth) {
+        nx = ((short)gMapPixelWidth - 8) << 8;
         flags = (flags & ~0x2000) | 0x1000;
     }
     count = 3;
@@ -1445,7 +1445,7 @@ int func_8001AD60(Player *o) {
                             break;
                         }
                     }
-                    if (i >= 0 && D_800103E8[TILE(bx + i, a - 1)]) {
+                    if (i >= 0 && kCeilingSlopeAtLeft[TILE(bx + i, a - 1)]) {
                         nx = (bx + i + 9) << 8;
                         flags = (flags & ~0x1000) | 0x2000;
                         res = 1;
@@ -1459,7 +1459,7 @@ int func_8001AD60(Player *o) {
                             break;
                         }
                     }
-                    if (i < 16 && D_80010428[TILE(bx + i, a - 1)]) {
+                    if (i < 16 && kCeilingSlopeAtRight[TILE(bx + i, a - 1)]) {
                         nx = ((bx + i) << 8) - 0x701;
                         flags = (flags & ~0x2000) | 0x1000;
                         res = 1;
@@ -1506,12 +1506,12 @@ int func_8001AD60(Player *o) {
         }
 
         SET_WALL_PROBE();
-        p = D_8007F310 + (top >> 3) * D_8007F388;
-        if (D_80067CF4[p[bx >> 3]][bx & 7] || D_80067CF4[p[(bx >> 3) + D_8007F388]][bx & 7]) {
+        p = gMapShapes + (top >> 3) * gMapWidth;
+        if (kTileColumnMasks[p[bx >> 3]][bx & 7] || kTileColumnMasks[p[(bx >> 3) + gMapWidth]][bx & 7]) {
             res = 3;
         } else {
             x2 = (nx >> 8) + 7;
-            if (D_80067CF4[p[x2 >> 3]][x2 & 7] || D_80067CF4[p[(x2 >> 3) + D_8007F388]][x2 & 7]) {
+            if (kTileColumnMasks[p[x2 >> 3]][x2 & 7] || kTileColumnMasks[p[(x2 >> 3) + gMapWidth]][x2 & 7]) {
                 res = 2;
             }
         }
@@ -1532,7 +1532,7 @@ int func_8001AD60(Player *o) {
         case 3:
             nx = ((bx & 0xFFF8) + 0x10) << 8;
             ny = sny;
-            if (nx >= (short)D_8007F30A << 8 || nx > ox + 0x200) {
+            if (nx >= (short)gMapPixelWidth << 8 || nx > ox + 0x200) {
                 flags |= 1;
                 count = 0;
             }
@@ -1550,31 +1550,31 @@ int func_8001AD60(Player *o) {
             sy = top & 7;
             bx = (nx >> 8) - 8;
             sx = bx & 7;
-            k = (top >> 3) * D_8007F388 + (bx >> 3);
+            k = (top >> 3) * gMapWidth + (bx >> 3);
             flags = (flags & ~0xF00) | ((m48 & 0xF) << 8);
             hit = 0;
-            if (D_80067DF4[D_8007F310[k]][sy] & D_8007F238[sx]) {
-                hit = D_8007F318[k];
+            if (kTileRowMasks[gMapShapes[k]][sy] & kFootMaskLeft[sx]) {
+                hit = gMapAttrs[k];
             }
-            if (D_80067DF4[D_8007F310[k + 1]][sy] && hit < D_8007F318[k + 1]) {
-                hit = D_8007F318[k + 1];
+            if (kTileRowMasks[gMapShapes[k + 1]][sy] && hit < gMapAttrs[k + 1]) {
+                hit = gMapAttrs[k + 1];
             }
-            if ((D_80067DF4[D_8007F310[k + 2]][sy] & D_8007F240[sx]) && hit < D_8007F318[k + 2]) {
-                hit = D_8007F318[k + 2];
+            if ((kTileRowMasks[gMapShapes[k + 2]][sy] & kFootMaskRight[sx]) && hit < gMapAttrs[k + 2]) {
+                hit = gMapAttrs[k + 2];
             }
             sy -= 6;
             if (sy < 0) {
                 sy &= 7;
-                k -= D_8007F388;
+                k -= gMapWidth;
             }
-            if ((D_80067DF4[D_8007F310[k]][sy] & D_8007F238[sx]) && hit < D_8007F318[k]) {
-                hit = D_8007F318[k];
+            if ((kTileRowMasks[gMapShapes[k]][sy] & kFootMaskLeft[sx]) && hit < gMapAttrs[k]) {
+                hit = gMapAttrs[k];
             }
-            if (D_80067DF4[D_8007F310[k + 1]][sy] && hit < D_8007F318[k + 1]) {
-                hit = D_8007F318[k + 1];
+            if (kTileRowMasks[gMapShapes[k + 1]][sy] && hit < gMapAttrs[k + 1]) {
+                hit = gMapAttrs[k + 1];
             }
-            if ((D_80067DF4[D_8007F310[k + 2]][sy] & D_8007F240[sx]) && hit < D_8007F318[k + 2]) {
-                hit = D_8007F318[k + 2];
+            if ((kTileRowMasks[gMapShapes[k + 2]][sy] & kFootMaskRight[sx]) && hit < gMapAttrs[k + 2]) {
+                hit = gMapAttrs[k + 2];
             }
             hi = hit;
         } else {
@@ -1589,7 +1589,7 @@ int func_8001AD60(Player *o) {
     return (hi << 16) | (u16)flags;
 }
 
-int func_8001BDDC(short x, short y) {
+int MapIsRowBlocked16(short x, short y) {
     short i;
     short end;
     short sub;
@@ -1600,22 +1600,22 @@ int func_8001BDDC(short x, short y) {
     if (y < 0) {
         y = 0;
     }
-    if (y > D_8007F30C) {
-        y = D_8007F30C;
+    if (y > gMapPixelHeight) {
+        y = gMapPixelHeight;
     }
-    if ((u16)x > (u16)(D_8007F30A - 0x10)) {
+    if ((u16)x > (u16)(gMapPixelWidth - 0x10)) {
         return -1;
     }
     i = x & 7;
     sub = y & 7;
     mask = 0xFF << i;
-    p = D_8007F310 + (x >> 3) + (y >> 3) * D_8007F388;
+    p = gMapShapes + (x >> 3) + (y >> 3) * gMapWidth;
     end = i | 0x10;
     for (; i < end; i = (i + 8) & ~7, p++) {
         if (end - i < 8) {
             mask &= (0xFF << (end - i)) ^ 0xFF;
         }
-        if (D_80067DF4[*p][sub] & mask) {
+        if (kTileRowMasks[*p][sub] & mask) {
             return -1;
         }
         mask = 0xFF;
@@ -1625,10 +1625,10 @@ int func_8001BDDC(short x, short y) {
 
 /* q = p + 1 is computed before the first test, so reorg fills that bnez slot with it (not nm = ~m).
    The int t (product) gets tied to (py >> 3) by local-alloc, giving the target's a1. */
-u8 D_8007F248[8];
-#define TCOL(p, a, b) (D_80067CF4[*(p)][a] | D_80067CF4[*(p)][b])
+u8 kBoxTopRowMask[8];
+#define TCOL(p, a, b) (kTileColumnMasks[*(p)][a] | kTileColumnMasks[*(p)][b])
 
-short func_8001BF00(short x, short y) {
+short MapIsBoxBlocked16x32(short x, short y) {
     short s;
     short c;
     short px, py;
@@ -1643,16 +1643,16 @@ short func_8001BF00(short x, short y) {
     if (py < -0x20) {
         py = -0x20;
     }
-    if (py > D_8007F30C) {
-        py = D_8007F30C;
+    if (py > gMapPixelHeight) {
+        py = gMapPixelHeight;
     }
-    if ((u16)px > (u16)(D_8007F30A - 0x10)) {
+    if ((u16)px > (u16)(gMapPixelWidth - 0x10)) {
         return -1;
     }
     t = py >> 3;
-    t *= D_8007F388;
-    p = D_8007F310 + (px >> 3) + t;
-    m = D_8007F248[py & 7];
+    t *= gMapWidth;
+    p = gMapShapes + (px >> 3) + t;
+    m = kBoxTopRowMask[py & 7];
     nm = ~m;
     c = s = px & 7;
     do {
@@ -1660,19 +1660,19 @@ short func_8001BF00(short x, short y) {
     if (TCOL(p, c, 7) & m) {
         goto fail;
     }
-    p += D_8007F388;
+    p += gMapWidth;
     if (TCOL(p, c, 7)) {
         goto fail;
     }
-    p += D_8007F388;
+    p += gMapWidth;
     if (TCOL(p, c, 7)) {
         goto fail;
     }
-    p += D_8007F388;
+    p += gMapWidth;
     if (TCOL(p, c, 7)) {
         goto fail;
     }
-    p += D_8007F388;
+    p += gMapWidth;
     if (nm & TCOL(p, c, 7)) {
         goto fail;
     }
@@ -1682,19 +1682,19 @@ short func_8001BF00(short x, short y) {
             goto fail;
         }
         q = p + 1;
-        p += D_8007F388;
+        p += gMapWidth;
         if (TCOL(p, 0, 7)) {
             goto fail;
         }
-        p += D_8007F388;
+        p += gMapWidth;
         if (TCOL(p, 0, 7)) {
             goto fail;
         }
-        p += D_8007F388;
+        p += gMapWidth;
         if (TCOL(p, 0, 7)) {
             goto fail;
         }
-        p += D_8007F388;
+        p += gMapWidth;
         if (nm & TCOL(p, 0, 7)) {
             goto fail;
         }
@@ -1704,19 +1704,19 @@ short func_8001BF00(short x, short y) {
     if (TCOL(p, c, 0) & m) {
         goto fail;
     }
-    p += D_8007F388;
+    p += gMapWidth;
     if (TCOL(p, c, 0)) {
         goto fail;
     }
-    p += D_8007F388;
+    p += gMapWidth;
     if (TCOL(p, c, 0)) {
         goto fail;
     }
-    p += D_8007F388;
+    p += gMapWidth;
     if (TCOL(p, c, 0)) {
         goto fail;
     }
-    p += D_8007F388;
+    p += gMapWidth;
     if (nm & TCOL(p, c, 0)) {
         goto fail;
     }
@@ -1726,7 +1726,7 @@ fail:
     return -1;
 }
 
-short func_8001C290(short idx, short bx, short h, u8 m0, u8 m1, short n, u8 *out) {
+short MapCollectRowMasks(short idx, short bx, short h, u8 m0, u8 m1, short n, u8 *out) {
     u8 *ptr[8];
     u8 buf[8];
     u8 *p0;
@@ -1735,18 +1735,18 @@ short func_8001C290(short idx, short bx, short h, u8 m0, u8 m1, short n, u8 *out
     short i, j, k, t, idx2;
 
     if (n >= 8) {
-        func_80013AF8();
+        FatalError();
     }
     b = 0;
     a = 0;
     k = bx;
     t = idx;
-    p0 = &D_80067CF4[D_8007F310[idx]][bx];
-    idx2 = idx + D_8007F388 * n;
-    p1 = &D_80067CF4[D_8007F310[idx2]][bx];
+    p0 = &kTileColumnMasks[gMapShapes[idx]][bx];
+    idx2 = idx + gMapWidth * n;
+    p1 = &kTileColumnMasks[gMapShapes[idx2]][bx];
     for (i = 1; i < n; i++) {
         buf[i] = 0;
-        ptr[i] = &D_80067CF4[D_8007F310[idx + D_8007F388 * i]][bx];
+        ptr[i] = &kTileColumnMasks[gMapShapes[idx + gMapWidth * i]][bx];
     }
     for (j = 0; j < h; j++) {
         a |= *p0++;
@@ -1758,10 +1758,10 @@ short func_8001C290(short idx, short bx, short h, u8 m0, u8 m1, short n, u8 *out
             k = 0;
             t++;
             idx2++;
-            p0 = D_80067CF4[D_8007F310[t]];
-            p1 = D_80067CF4[D_8007F310[idx2]];
+            p0 = kTileColumnMasks[gMapShapes[t]];
+            p1 = kTileColumnMasks[gMapShapes[idx2]];
             for (i = 1; i < n; i++) {
-                ptr[i] = D_80067CF4[D_8007F310[t + D_8007F388 * i]];
+                ptr[i] = kTileColumnMasks[gMapShapes[t + gMapWidth * i]];
             }
         }
     }
@@ -1775,7 +1775,7 @@ short func_8001C290(short idx, short bx, short h, u8 m0, u8 m1, short n, u8 *out
     return (u8)(out[n] | (a | c));
 }
 
-short func_8001C620(int x, int y, u8 *out, short *pos) {
+short MapProbeBox12(int x, int y, u8 *out, short *pos) {
     short px, py;
     short bx, by;
     short h;
@@ -1790,38 +1790,38 @@ short func_8001C620(int x, int y, u8 *out, short *pos) {
         py = -0xC;
         by = 4;
     }
-    if (py >= D_8007F30C) {
-        py = D_8007F30C;
+    if (py >= gMapPixelHeight) {
+        py = gMapPixelHeight;
         by = 0;
     }
     h = by + 0xC;
-    if ((u16)px > (u16)(D_8007F30A - 0xC)) {
-        out[0] = D_8007F250[by];
+    if ((u16)px > (u16)(gMapPixelWidth - 0xC)) {
+        out[0] = kProbeTopRowMask[by];
         n = ((h | 7) - by) >> 3;
         for (i = 1; i < n; i++) {
             out[i] = 0xFF;
         }
-        out[n] = D_8007F258[h & 7];
+        out[n] = kProbeBottomRowMask[h & 7];
         return -1;
     }
-    idx = D_8007F388 * (py >> 3) + (px >> 3);
+    idx = gMapWidth * (py >> 3) + (px >> 3);
     pos[0] = px;
     pos[1] = py;
     pos[2] = bx;
     pos[3] = by;
-    return func_8001C290(idx, bx, 0xC, D_8007F250[by], D_8007F258[h & 7], h >> 3, out);
+    return MapCollectRowMasks(idx, bx, 0xC, kProbeTopRowMask[by], kProbeBottomRowMask[h & 7], h >> 3, out);
 }
 
-/* func_8001C7BC: the short `sx` (not an int) for the probed column makes the +5 arm two insns
+/* CollideMove12x12: the short `sx` (not an int) for the probed column makes the +5 arm two insns
    before combine, so jump.c keeps the if/else and cse2 cannot skip it: that gives the
-   D_8007F30A reload. One `hit = 0` per direction (not one per exit) lowers hit's refs below
+   gMapPixelWidth reload. One `hit = 0` per direction (not one per exit) lowers hit's refs below
    the priority of (ny2 >> 8), which fixes the s7/fp order. */
-u8 D_8007F260[8];
-u8 D_8007F268[8];
-u8 D_8007F270[8];
-short func_8001D814(short x, short y);
+u8 kBitMask[8];
+u8 kFeetFirstColMask[8];
+u8 kFeetLastColMask[8];
+short MapTestPoint(short x, short y);
 
-int func_8001C7BC(Player *o) {
+int CollideMove12x12(Player *o) {
     u8 out[8];
     short pos[4];
     short ty;
@@ -1847,12 +1847,12 @@ int func_8001C7BC(Player *o) {
     do {
         again = 1;
         ty = tx = -1;
-        if (!func_8001C620(nx, ny, out, pos)) {
+        if (!MapProbeBox12(nx, ny, out, pos)) {
             o->x = nx;
             o->y = ny;
             return (hit << 16) | (u16)flags;
         }
-        if ((u16)((nx >> 8) - 6) > (short)D_8007F30A - 0xC) {
+        if ((u16)((nx >> 8) - 6) > (short)gMapPixelWidth - 0xC) {
             goto check;
         }
         by = pos[3];
@@ -1864,7 +1864,7 @@ int func_8001C7BC(Player *o) {
         tx = -1;
         for (i = prev; i < 12; i++) {
             j = by + i;
-            m = out[j >> 3] & D_8007F260[j & 7];
+            m = out[j >> 3] & kBitMask[j & 7];
             if (m) {
                 if (tx < 0 && i != 0 && prev == 0) {
                     tx = i - 1;
@@ -1893,10 +1893,10 @@ int func_8001C7BC(Player *o) {
             }
             sx = nx >> 8;
             yy = ty + (ny >> 8) - 7;
-            if ((func_8001D814(sx - 6, yy) & 0x7E00) == 0x1E00) {
+            if ((MapTestPoint(sx - 6, yy) & 0x7E00) == 0x1E00) {
                 goto check;
             }
-            if ((func_8001D814(sx + 5, yy) & 0x7E00) == 0x1C00) {
+            if ((MapTestPoint(sx + 5, yy) & 0x7E00) == 0x1C00) {
                 goto check;
             }
             ny = ny2;
@@ -1911,10 +1911,10 @@ int func_8001C7BC(Player *o) {
             sx = nx >> 8;
             x3 = sx - 6;
             yy = tx + (ny >> 8) - 5;
-            if ((func_8001D814(x3, yy) & 0x7E00) == 0x1A00) {
+            if ((MapTestPoint(x3, yy) & 0x7E00) == 0x1A00) {
                 goto check;
             }
-            if ((func_8001D814(sx + 5, yy) & 0x7E00) == 0x1800) {
+            if ((MapTestPoint(sx + 5, yy) & 0x7E00) == 0x1800) {
                 goto check;
             }
             ny = ny2;
@@ -1931,20 +1931,20 @@ int func_8001C7BC(Player *o) {
                     py = -0xC;
                     by = 4;
                 }
-                if (py >= D_8007F30C) {
-                    py = D_8007F30C;
+                if (py >= gMapPixelHeight) {
+                    py = gMapPixelHeight;
                     by = 0;
                 }
-                idx = D_8007F388 * (py >> 3) + (px >> 3);
-                m = D_8007F268[bx];
+                idx = gMapWidth * (py >> 3) + (px >> 3);
+                m = kFeetFirstColMask[bx];
                 for (i = hit = 0; i < 12; i += 8 - s, idx++, m = 0xFF, s = 0) {
                     k = 12 - i;
                     if (k < 8) {
-                        m &= D_8007F270[k];
+                        m &= kFeetLastColMask[k];
                     }
-                    if (m & D_80067DF4[D_8007F310[idx]][by]) {
-                        if (hit < D_8007F318[idx]) {
-                            hit = D_8007F318[idx];
+                    if (m & kTileRowMasks[gMapShapes[idx]][by]) {
+                        if (hit < gMapAttrs[idx]) {
+                            hit = gMapAttrs[idx];
                         }
                     }
                 }
@@ -1961,8 +1961,8 @@ int func_8001C7BC(Player *o) {
                 flags = (flags & 0xFF) | 0x2000;
                 continue;
             }
-            if ((short)D_8007F30A < x0 + 6) {
-                nx = ((short)D_8007F30A - 6) << 8;
+            if ((short)gMapPixelWidth < x0 + 6) {
+                nx = ((short)gMapPixelWidth - 6) << 8;
                 flags = (flags & 0xFF) | 0x1000;
                 continue;
             }
@@ -1975,8 +1975,8 @@ int func_8001C7BC(Player *o) {
                     sx = (nx >> 8) + 5;
                 }
                 yy = ty + (ny >> 8) - 7;
-                if ((u16)sx < D_8007F30A && (u16)yy < (u16)D_8007F30C) {
-                    c = (func_8001D814(sx, yy) >> 8) & 0x7F;
+                if ((u16)sx < gMapPixelWidth && (u16)yy < (u16)gMapPixelHeight) {
+                    c = (MapTestPoint(sx, yy) >> 8) & 0x7F;
                 }
             }
             if (ty < 0 && tx >= 0) {
@@ -1986,15 +1986,15 @@ int func_8001C7BC(Player *o) {
                     sx = (nx >> 8) + 5;
                 }
                 yy = tx + (ny >> 8) - 5;
-                if ((u16)sx < D_8007F30A && (u16)yy < (u16)D_8007F30C) {
-                    c = (func_8001D814(sx, yy) >> 8) & 0x7F;
+                if ((u16)sx < gMapPixelWidth && (u16)yy < (u16)gMapPixelHeight) {
+                    c = (MapTestPoint(sx, yy) >> 8) & 0x7F;
                 }
             }
             if (o->vx < 0) {
                 if ((c & 0xFA) == 0x1A) {
-                    c = D_80067DF4[c][yy & 7];
+                    c = kTileRowMasks[c][yy & 7];
                     for (i = 0; i < 8; i++) {
-                        if (!(c & D_8007F260[i])) {
+                        if (!(c & kBitMask[i])) {
                             break;
                         }
                     }
@@ -2025,9 +2025,9 @@ int func_8001C7BC(Player *o) {
                 hit = 0;
             } else {
                 if ((c & 0xFA) == 0x18) {
-                    c = D_80067DF4[c][yy & 7];
+                    c = kTileRowMasks[c][yy & 7];
                     for (i = 7; i >= 0; i--) {
-                        if (!(c & D_8007F260[i])) {
+                        if (!(c & kBitMask[i])) {
                             break;
                         }
                     }

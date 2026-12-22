@@ -1,10 +1,10 @@
 #include "lib.h"
 
-extern u_char D_800BC960[]; /* _svm_vab_used */
-extern u_long D_800BC938;   /* _svm_vab_total_size */
-extern short D_8007F218;    /* _svm_vab_tid */
-extern u_long D_800BC978[]; /* _svm_vab_size */
-extern u_long D_800BC9C0[]; /* _svm_vab_start */
+extern u_char _svm_vab_used[]; /* _svm_vab_used */
+extern u_long _svm_vab_not_send_size;   /* _svm_vab_total_size */
+extern short _svm_vab_tid;    /* _svm_vab_tid */
+extern u_long _svm_vab_total[]; /* _svm_vab_size */
+extern u_long _svm_vab_start[]; /* _svm_vab_start */
 
 void SpuSetTransferMode(long mode);
 u_long SpuSetTransferStartAddr(u_long addr);
@@ -17,38 +17,38 @@ short SsVabTransBodyPartly(u_char *addr, u_long bufsize, short vabid)
     u_long size;
     short tid;
 
-    if ((u_short)vabid > 16 || D_800BC960[vabid] != 2) {
+    if ((u_short)vabid > 16 || _svm_vab_used[vabid] != 2) {
         _spu_setInTransfer(0);
         return -1;
     }
-    if (D_800BC938 == 0) {
-        D_800BC938 = D_800BC978[vabid];
-        D_8007F218 = vabid;
+    if (_svm_vab_not_send_size == 0) {
+        _svm_vab_not_send_size = _svm_vab_total[vabid];
+        _svm_vab_tid = vabid;
         SpuSetTransferMode(0);
-        if (SpuSetTransferStartAddr(D_800BC9C0[vabid]) == 0) {
-            D_800BC938 = 0;
-            D_8007F218 = -1;
+        if (SpuSetTransferStartAddr(_svm_vab_start[vabid]) == 0) {
+            _svm_vab_not_send_size = 0;
+            _svm_vab_tid = -1;
             _spu_setInTransfer(0);
             return -1;
         }
     }
-    tid = D_8007F218;
+    tid = _svm_vab_tid;
     if (tid != vabid) {
         _spu_setInTransfer(0);
         return -1;
     }
     size = bufsize;
-    if (D_800BC938 < bufsize) {
-        size = D_800BC938;
+    if (_svm_vab_not_send_size < bufsize) {
+        size = _svm_vab_not_send_size;
     }
     _spu_setInTransfer(1);
     SpuWritePartly(addr, size);
-    D_800BC938 -= size;
-    if (D_800BC938 != 0) {
+    _svm_vab_not_send_size -= size;
+    if (_svm_vab_not_send_size != 0) {
         return -2;
     }
-    D_8007F218 = -1;
-    D_800BC938 = 0;
-    D_800BC960[tid] = 1;
+    _svm_vab_tid = -1;
+    _svm_vab_not_send_size = 0;
+    _svm_vab_used[tid] = 1;
     return tid;
 }

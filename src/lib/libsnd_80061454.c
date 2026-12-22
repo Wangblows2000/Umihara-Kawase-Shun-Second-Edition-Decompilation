@@ -1,21 +1,21 @@
 #include "snd_int.h"
 
-void func_80066164(short seq_sep_no); /* _SsVmSeqKeyOff */
-void func_800630A4(void);
+void _SsVmSeqKeyOff(short seq_sep_no); /* _SsVmSeqKeyOff */
+void _SsVmDamperOff(void);
 
 /* _SsSndStop */
-void func_80061454(short sep_no, short seq_no)
+void _SsSndStop(short sep_no, short seq_no)
 {
-    SEQ_STRUCT *score = D_800BB870[sep_no] + seq_no;
+    SEQ_STRUCT *score = _ss_score[sep_no] + seq_no;
     long i;
 
-    D_800BB870[sep_no][seq_no].flags &= ~1;
-    D_800BB870[sep_no][seq_no].flags &= ~2;
-    D_800BB870[sep_no][seq_no].flags &= ~8;
-    D_800BB870[sep_no][seq_no].flags &= ~0x400;
-    D_800BB870[sep_no][seq_no].flags |= 4;
-    func_80066164(sep_no | (seq_no << 8));
-    func_800630A4();
+    _ss_score[sep_no][seq_no].flags &= ~1;
+    _ss_score[sep_no][seq_no].flags &= ~2;
+    _ss_score[sep_no][seq_no].flags &= ~8;
+    _ss_score[sep_no][seq_no].flags &= ~0x400;
+    _ss_score[sep_no][seq_no].flags |= 4;
+    _SsVmSeqKeyOff(sep_no | (seq_no << 8));
+    _SsVmDamperOff();
     score->unk14 = 0;
     score->unk88 = 0;
     score->unk1C = 0;
@@ -48,11 +48,11 @@ void func_80061454(short sep_no, short seq_no)
 /* SsSeqStop */
 void SsSeqStop(short seq_no)
 {
-    func_80061454(seq_no, 0);
+    _SsSndStop(seq_no, 0);
 }
 
 /* SsSepStop */
 void SsSepStop(short sep_no, short seq_no)
 {
-    func_80061454(sep_no, seq_no);
+    _SsSndStop(sep_no, seq_no);
 }

@@ -2,16 +2,16 @@
 
 /* _SsSndTempo (tempo fade); the t0/t1/a2 allocation of row ptr, seq offset
    and sep copy needs the global-prune cc1 patch (docs/LIBS.md) */
-extern long D_800BB86C; /* _snd_seq_tick_env tick rate */
+extern long VBLANK_MINUS; /* _snd_seq_tick_env tick rate */
 
-void func_80061C74(short sep_no, short seq_no)
+void _SsSndTempo(short sep_no, short seq_no)
 {
-    SEQ_STRUCT *score = &D_800BB870[sep_no][seq_no];
+    SEQ_STRUCT *score = &_ss_score[sep_no][seq_no];
 
     score->unkA8--;
     if (score->unkA8 < 0) {
-        D_800BB870[sep_no][seq_no].flags &= ~0x40;
-        D_800BB870[sep_no][seq_no].flags &= ~0x80;
+        _ss_score[sep_no][seq_no].flags &= ~0x40;
+        _ss_score[sep_no][seq_no].flags &= ~0x80;
         return;
     }
     if (score->unk4E > 0) {
@@ -43,12 +43,12 @@ void func_80061C74(short sep_no, short seq_no)
         }
     }
 calc:
-    score->unk54 = (u_long)(score->unk50 * score->unk94 * 10) / (D_800BB86C * 60);
+    score->unk54 = (u_long)(score->unk50 * score->unk94 * 10) / (VBLANK_MINUS * 60);
     if (score->unk54 <= 0) {
         score->unk54 = 1;
     }
     if (score->unkA8 == 0 || score->unk94 == score->unkAC) {
-        D_800BB870[sep_no][seq_no].flags &= ~0x40;
-        D_800BB870[sep_no][seq_no].flags &= ~0x80;
+        _ss_score[sep_no][seq_no].flags &= ~0x40;
+        _ss_score[sep_no][seq_no].flags &= ~0x80;
     }
 }

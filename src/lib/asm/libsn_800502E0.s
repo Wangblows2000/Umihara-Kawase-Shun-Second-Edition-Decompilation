@@ -17,7 +17,7 @@ endlabel __main
 .set BSS_END, 0x800BCB20            # first free byte after .bss
 
 glabel __SN_ENTRY_POINT
-    la      $v0, D_8007F308         # start of .bss
+    la      $v0, gFontTPage         # start of .bss
     lui     $v1, %hi(BSS_END)
     addiu   $v1, $v1, %lo(BSS_END)
 .Lclear_bss:
@@ -40,21 +40,21 @@ glabel __SN_ENTRY_POINT
     addiu   $a0, $a0, %lo(BSS_END)
     sll     $a0, $a0, 3             # strip the segment bits
     srl     $a0, $a0, 3
-    lw      $v1, D_8007F228         # stack size (_stacksize)
+    lw      $v1, _stacksize         # stack size (_stacksize)
     nop
     subu    $a1, $v0, $v1
     subu    $a1, $a1, $a0           # heap size
     or      $a0, $a0, $t0           # heap start
     .set at
-    sw      $ra, D_8007F628
+    sw      $ra, _sn_saved_ra
     .set noat
     la      $gp, _gp
     addu    $fp, $sp, $zero
     jal     InitHeap           # InitHeap(start + 4, size)
      addi   $a0, $a0, 4
-    lw      $ra, D_8007F628
+    lw      $ra, _sn_saved_ra
     nop
-    jal     func_8001172C           # main
+    jal     main           # main
      nop
     break   0, 1                    # main must not return
 .Lram_size:

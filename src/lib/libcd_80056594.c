@@ -10,57 +10,57 @@ typedef struct {
     u_char c;     /* 0x2 */
 } CD_INTR;
 
-extern volatile u_char *D_8007D484; /* CD reg0 (index/status) */
-extern volatile u_char *D_8007D488; /* CD reg1 */
-extern volatile u_char *D_8007D48C; /* CD reg2 */
-extern volatile u_char *D_8007D490; /* CD reg3 */
-extern volatile int *D_8007D494;    /* COM_DELAY */
-extern volatile u_short *D_8007D498; /* SPU */
-extern volatile int *D_8007D4B8;    /* CD delay */
-extern volatile int *D_8007D4BC;    /* DPCR */
-extern volatile int *D_8007D4C0;    /* DMA3 MADR */
-extern volatile int *D_8007D4C4;    /* DMA3 BCR */
-extern volatile int *D_8007D4C8;    /* DMA3 CHCR */
-extern volatile CD_INTR D_8007D49C; /* sync / ready interrupt status */
-extern int D_8007D4A0;
+extern volatile u_char *CDREG0; /* CD reg0 (index/status) */
+extern volatile u_char *CDREG1; /* CD reg1 */
+extern volatile u_char *CDREG2; /* CD reg2 */
+extern volatile u_char *CDREG3; /* CD reg3 */
+extern volatile int *cd_COM_DELAY;    /* COM_DELAY */
+extern volatile u_short *cd_SPU_reg; /* SPU */
+extern volatile int *cd_CDROM_DELAY;    /* CD delay */
+extern volatile int *cd_DPCR;    /* DPCR */
+extern volatile int *D3_MADR;    /* DMA3 MADR */
+extern volatile int *D3_BCR;    /* DMA3 BCR */
+extern volatile int *D3_CHCR;    /* DMA3 CHCR */
+extern volatile CD_INTR CD_intr; /* sync / ready interrupt status */
+extern int CD_info;
 
-extern int D_8007D1CC;   /* CD_status */
-extern int D_8007D1D0;   /* CD_status1 */
-extern u_char D_8007D1DC; /* CD_mode */
-extern u_char D_8007D1DD; /* CD_com */
-extern u_char D_8007D1D8[]; /* CD_pos */
-extern int D_8007D1C8;   /* CD_debug */
-extern CdlCB D_8007D1C0; /* CD_cbsync */
-extern CdlCB D_8007D1C4; /* CD_cbready */
-extern char *D_8007D1E4[]; /* CD_comstr */
-extern char *D_8007D264[]; /* CD_intstr */
+extern int CD_status;   /* CD_status */
+extern int CD_status1;   /* CD_status1 */
+extern u_char CD_mode; /* CD_mode */
+extern u_char CD_com; /* CD_com */
+extern u_char CD_pos[]; /* CD_pos */
+extern int CD_debug;   /* CD_debug */
+extern CdlCB CD_cbsync; /* CD_cbsync */
+extern CdlCB CD_cbready; /* CD_cbready */
+extern char *CD_comstr[]; /* CD_comstr */
+extern char *CD_intstr[]; /* CD_intstr */
 /* per-command tables: [0] command is still pending after
    Acknowledge (a Complete interrupt follows), [1] command clears the ready status, [2] Acknowledge carries status, [3] parameter
    count */
-extern int D_8007D284[4][32];
+extern int CD_com_table[4][32];
 
-extern u_char D_800B9340[8]; /* sync result */
-extern u_char D_800B9348[8]; /* ready result */
-extern u_char D_800B9350[8];
+extern u_char CD_result_sync[8]; /* sync result */
+extern u_char CD_result_ready[8]; /* ready result */
+extern u_char CD_result_end[8];
 typedef struct {
     int time;   /* 0x0 */
     int count;  /* 0x4 */
     char *name; /* 0x8 */
 } CD_ALARM;
-extern CD_ALARM D_800B9358; /* CD timeout alarm */
+extern CD_ALARM CD_alarm; /* CD timeout alarm */
 
-extern int D_8007D468;
+extern int CD_test_parmnum;
 
-extern char D_800110A8[]; /* "CD timeout: " */
-extern char D_800110B8[]; /* "%s:(%s) Sync=%s, Ready=%s\n" */
-extern char D_80011130[]; /* "CD_sync" */
-extern char D_80011138[]; /* "CD_ready" */
-extern char D_80011144[]; /* "%s...\n" */
-extern char D_8001114C[]; /* "%s: no param\n" */
-extern char D_8001115C[]; /* "CD_cw" */
-extern char D_8001119C[]; /* "CD_init:" */
-extern char D_800111A8[]; /* "addr=%08x\n" */
-extern char D_800111B4[]; /* "CD_datasync" */
+extern char str_CD_timeout[]; /* "CD timeout: " */
+extern char str_cd_state[]; /* "%s:(%s) Sync=%s, Ready=%s\n" */
+extern char str_CD_sync[]; /* "CD_sync" */
+extern char str_CD_ready[]; /* "CD_ready" */
+extern char str_cd_command[]; /* "%s...\n" */
+extern char str_cd_no_param[]; /* "%s: no param\n" */
+extern char str_CD_cw[]; /* "CD_cw" */
+extern char str_CD_init[]; /* "CD_init:" */
+extern char str_CD_init_addr[]; /* "addr=%08x\n" */
+extern char str_CD_datasync[]; /* "CD_datasync" */
 
 extern int printf(char *fmt, ...);  /* printf */
 extern void puts(char *s);         /* puts */
@@ -78,17 +78,17 @@ void CD_flush(void);
 
 static inline void set_alarm(char *name)
 {
-    D_800B9358.time = VSync(-1) + 960;
-    D_800B9358.count = 0;
-    D_800B9358.name = name;
+    CD_alarm.time = VSync(-1) + 960;
+    CD_alarm.count = 0;
+    CD_alarm.name = name;
 }
 
 static inline int get_alarm(void)
 {
-    if (D_800B9358.time < VSync(-1) || D_800B9358.count++ > 0x3C0000) {
-        puts(D_800110A8);
-        printf(D_800110B8, D_800B9358.name, D_8007D1E4[D_8007D1DD],
-                      D_8007D264[D_8007D49C.sync], D_8007D264[D_8007D49C.ready]);
+    if (CD_alarm.time < VSync(-1) || CD_alarm.count++ > 0x3C0000) {
+        puts(str_CD_timeout);
+        printf(str_cd_state, CD_alarm.name, CD_comstr[CD_com],
+                      CD_intstr[CD_intr.sync], CD_intstr[CD_intr.ready]);
         CD_flush();
         return -1;
     }
@@ -98,38 +98,38 @@ static inline int get_alarm(void)
 /* callback */
 static inline void callback(void)
 {
-    u_char old = *D_8007D484 & 3;
+    u_char old = *CDREG0 & 3;
     int intr;
 
     while ((intr = getintr())) {
-        if ((intr & 4) && D_8007D1C4)
-            D_8007D1C4(D_8007D49C.ready, D_800B9348);
-        if ((intr & 2) && D_8007D1C0)
-            D_8007D1C0(D_8007D49C.sync, D_800B9340);
+        if ((intr & 4) && CD_cbready)
+            CD_cbready(CD_intr.ready, CD_result_ready);
+        if ((intr & 2) && CD_cbsync)
+            CD_cbsync(CD_intr.sync, CD_result_sync);
     }
-    *D_8007D484 = old;
+    *CDREG0 = old;
 }
 
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_80010F6C);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_800110A8);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", str_CD_timeout);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_800110B8);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", str_cd_state);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_800110D4);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", str_DiskError);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_800110E0);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", str_cd_error_code);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_800110FC);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", str_unknown_intr);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_80011110);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", str_intr_number);
 
 /* getintr */
-extern int D_8007D1D4;     /* shell open count */
-extern char D_800110D4[];  /* "DiskError: " */
-extern char D_800110E0[];  /* "com=%s,code=(%02x:%02x)\n" */
-extern char D_800110FC[];  /* "CDROM: unknown intr" */
-extern char D_80011110[];  /* "(%d)\n" */
+extern int CD_nopen;     /* shell open count */
+extern char str_DiskError[];  /* "DiskError: " */
+extern char str_cd_error_code[];  /* "com=%s,code=(%02x:%02x)\n" */
+extern char str_unknown_intr[];  /* "CDROM: unknown intr" */
+extern char str_intr_number[];  /* "(%d)\n" */
 
 int getintr(void)
 {
@@ -137,109 +137,109 @@ int getintr(void)
     int i, j;
     int err = 0;
 
-    *D_8007D484 = 1;
-    intr = *D_8007D490 & 7;
+    *CDREG0 = 1;
+    intr = *CDREG3 & 7;
     if (intr == 0)
         return 0;
-    while (intr != (*D_8007D490 & 7))
-        intr = *D_8007D490 & 7;
+    while (intr != (*CDREG3 & 7))
+        intr = *CDREG3 & 7;
     for (i = 0; i < 8; i++) {
-        if (!(*D_8007D484 & 0x20))
+        if (!(*CDREG0 & 0x20))
             break;
-        result[i] = *D_8007D488;
+        result[i] = *CDREG1;
     }
     for (j = i; j < 8; j++)
         result[j] = 0;
-    *D_8007D484 = 1;
-    *D_8007D490 = 7;
-    *D_8007D48C = 7;
-    if (intr != 3 || D_8007D284[2][D_8007D1DD]) {
-        if (!(D_8007D1CC & 0x10) && (result[0] & 0x10))
-            D_8007D1D4++;
-        D_8007D1CC = result[0];
-        D_8007D1D0 = result[1];
-        err = D_8007D1CC & 0x1D;
+    *CDREG0 = 1;
+    *CDREG3 = 7;
+    *CDREG2 = 7;
+    if (intr != 3 || CD_com_table[2][CD_com]) {
+        if (!(CD_status & 0x10) && (result[0] & 0x10))
+            CD_nopen++;
+        CD_status = result[0];
+        CD_status1 = result[1];
+        err = CD_status & 0x1D;
     }
     if (intr == 5) {
-        if (D_8007D1C8 > 2)
-            printf(D_800110D4);
-        if (D_8007D1C8 > 2)
-            printf(D_800110E0, D_8007D1E4[D_8007D1DD], D_8007D1CC, D_8007D1D0);
+        if (CD_debug > 2)
+            printf(str_DiskError);
+        if (CD_debug > 2)
+            printf(str_cd_error_code, CD_comstr[CD_com], CD_status, CD_status1);
     }
     switch (intr) {
     case 3:
         if (err) {
-            D_8007D49C.sync = 5;
-            COPY8(D_800B9340, result);
+            CD_intr.sync = 5;
+            COPY8(CD_result_sync, result);
             return 2;
         }
-        if (D_8007D284[0][D_8007D1DD]) {
-            D_8007D49C.sync = 3;
-            COPY8(D_800B9340, result);
+        if (CD_com_table[0][CD_com]) {
+            CD_intr.sync = 3;
+            COPY8(CD_result_sync, result);
             return 1;
         }
-        D_8007D49C.sync = 2;
-        COPY8(D_800B9340, result);
+        CD_intr.sync = 2;
+        COPY8(CD_result_sync, result);
         return 2;
     case 2:
-        D_8007D49C.sync = err ? 5 : 2;
-        COPY8(D_800B9340, result);
+        CD_intr.sync = err ? 5 : 2;
+        COPY8(CD_result_sync, result);
         return 2;
     case 1:
         if (err && i == 1)
             err = 0;
-        D_8007D49C.ready = err ? 5 : 1;
-        COPY8(D_800B9348, result);
-        *D_8007D484 = 0;
-        *D_8007D490 = 0;
+        CD_intr.ready = err ? 5 : 1;
+        COPY8(CD_result_ready, result);
+        *CDREG0 = 0;
+        *CDREG3 = 0;
         return 4;
     case 4:
-        D_8007D49C.ready = D_8007D49C.c = 4;
-        COPY8(D_800B9350, result);
-        COPY8(D_800B9348, result);
+        CD_intr.ready = CD_intr.c = 4;
+        COPY8(CD_result_end, result);
+        COPY8(CD_result_ready, result);
         return 4;
     case 5:
-        D_8007D49C.sync = D_8007D49C.ready = 5;
-        COPY8(D_800B9340, result);
-        COPY8(D_800B9348, result);
+        CD_intr.sync = CD_intr.ready = 5;
+        COPY8(CD_result_sync, result);
+        COPY8(CD_result_ready, result);
         return 6;
     default:
-        puts(D_800110FC);
-        printf(D_80011110, intr);
+        puts(str_unknown_intr);
+        printf(str_intr_number, intr);
         return 0;
     }
 }
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_80011130);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", str_CD_sync);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_80011138);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", str_CD_ready);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_80011144);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", str_cd_command);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_8001114C);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", str_cd_no_param);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_8001115C);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", str_CD_cw);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_8001119C);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", str_CD_init);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_800111A8);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", str_CD_init_addr);
 
-INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", D_800111B4);
+INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80056594", str_CD_datasync);
 
 /* CD_sync */
 int CD_sync(int mode, u_char *result)
 {
     int st;
 
-    set_alarm(D_80011130);
+    set_alarm(str_CD_sync);
     while (1) {
         if (get_alarm())
             return -1;
         if (CheckCallback())
             callback();
-        if ((st = D_8007D49C.sync) == 2 || st == 5) {
-            D_8007D49C.sync = 2;
-            COPY8(result, D_800B9340);
+        if ((st = CD_intr.sync) == 2 || st == 5) {
+            CD_intr.sync = 2;
+            COPY8(result, CD_result_sync);
             return st;
         }
         if (mode)
@@ -252,20 +252,20 @@ int CD_ready(int mode, u_char *result)
 {
     int st;
 
-    set_alarm(D_80011138);
+    set_alarm(str_CD_ready);
     while (1) {
         if (get_alarm())
             return -1;
         if (CheckCallback())
             callback();
-        if ((st = D_8007D49C.c)) {
-            D_8007D49C.c = 0;
-            COPY8(result, D_800B9350);
+        if ((st = CD_intr.c)) {
+            CD_intr.c = 0;
+            COPY8(result, CD_result_end);
             return st;
         }
-        if ((st = D_8007D49C.ready)) {
-            D_8007D49C.ready = 0;
-            COPY8(result, D_800B9348);
+        if ((st = CD_intr.ready)) {
+            CD_intr.ready = 0;
+            COPY8(result, CD_result_ready);
             return st;
         }
         if (mode)
@@ -278,67 +278,67 @@ int CD_cw(u_char com, u_char *param, u_char *result, int async)
 {
     int i;
 
-    if (D_8007D1C8 > 1)
-        printf(D_80011144, D_8007D1E4[com]);
-    if (D_8007D284[3][com] && param == 0) {
-        if (D_8007D1C8 > 0)
-            printf(D_8001114C, D_8007D1E4[com]);
+    if (CD_debug > 1)
+        printf(str_cd_command, CD_comstr[com]);
+    if (CD_com_table[3][com] && param == 0) {
+        if (CD_debug > 0)
+            printf(str_cd_no_param, CD_comstr[com]);
         return -2;
     }
     CD_sync(0, 0);
     if (com == 2)
         for (i = 0; i < 4; i++)
-            D_8007D1D8[i] = param[i];
+            CD_pos[i] = param[i];
     if (com == 14)
-        D_8007D1DC = param[0];
-    D_8007D49C.sync = 0;
-    if (D_8007D284[1][com])
-        D_8007D49C.ready = 0;
-    *D_8007D484 = 0;
-    for (i = 0; i < D_8007D284[3][com]; i++)
-        *D_8007D48C = param[i];
-    D_8007D1DD = com;
-    *D_8007D488 = com;
+        CD_mode = param[0];
+    CD_intr.sync = 0;
+    if (CD_com_table[1][com])
+        CD_intr.ready = 0;
+    *CDREG0 = 0;
+    for (i = 0; i < CD_com_table[3][com]; i++)
+        *CDREG2 = param[i];
+    CD_com = com;
+    *CDREG1 = com;
     if (async)
         return 0;
-    set_alarm(D_8001115C);
-    while (D_8007D49C.sync == 0) {
+    set_alarm(str_CD_cw);
+    while (CD_intr.sync == 0) {
         if (get_alarm())
             return -1;
         if (CheckCallback())
             callback();
     }
-    COPY8(result, D_800B9340);
-    return D_8007D49C.sync == 5 ? -1 : 0;
+    COPY8(result, CD_result_sync);
+    return CD_intr.sync == 5 ? -1 : 0;
 }
 
 /* CD_vol */
 inline int CD_vol(u_char *vol)
 {
-    *D_8007D484 = 2;
-    *D_8007D48C = vol[0];
-    *D_8007D490 = vol[1];
-    *D_8007D484 = 3;
-    *D_8007D488 = vol[2];
-    *D_8007D48C = vol[3];
-    *D_8007D490 = 0x20;
+    *CDREG0 = 2;
+    *CDREG2 = vol[0];
+    *CDREG3 = vol[1];
+    *CDREG0 = 3;
+    *CDREG1 = vol[2];
+    *CDREG2 = vol[3];
+    *CDREG3 = 0x20;
     return 0;
 }
 
 /* CD_flush */
 inline void CD_flush(void)
 {
-    *D_8007D484 = 1;
-    while (*D_8007D490 & 7) {
-        *D_8007D484 = 1;
-        *D_8007D490 = 7;
-        *D_8007D48C = 7;
+    *CDREG0 = 1;
+    while (*CDREG3 & 7) {
+        *CDREG0 = 1;
+        *CDREG3 = 7;
+        *CDREG2 = 7;
     }
-    D_8007D49C.ready = D_8007D49C.c = 0;
-    D_8007D49C.sync = 2;
-    *D_8007D484 = 0;
-    *D_8007D490 = 0;
-    *D_8007D494 = 0x1325;
+    CD_intr.ready = CD_intr.c = 0;
+    CD_intr.sync = 2;
+    *CDREG0 = 0;
+    *CDREG3 = 0;
+    *cd_COM_DELAY = 0x1325;
 }
 
 /* CD_initvol */
@@ -346,13 +346,13 @@ int CD_initvol(void)
 {
     u_char vol[4];
 
-    if (D_8007D498[0x1B8 / 2] == 0 && D_8007D498[0x1BA / 2] == 0) {
-        D_8007D498[0x180 / 2] = 0x3FFF;
-        D_8007D498[0x182 / 2] = 0x3FFF;
+    if (cd_SPU_reg[0x1B8 / 2] == 0 && cd_SPU_reg[0x1BA / 2] == 0) {
+        cd_SPU_reg[0x180 / 2] = 0x3FFF;
+        cd_SPU_reg[0x182 / 2] = 0x3FFF;
     }
-    D_8007D498[0x1B0 / 2] = 0x3FFF;
-    D_8007D498[0x1B2 / 2] = 0x3FFF;
-    D_8007D498[0x1AA / 2] = 0xC001;
+    cd_SPU_reg[0x1B0 / 2] = 0x3FFF;
+    cd_SPU_reg[0x1B2 / 2] = 0x3FFF;
+    cd_SPU_reg[0x1AA / 2] = 0xC001;
     vol[0] = vol[2] = 0x80;
     vol[1] = vol[3] = 0;
     CD_vol(vol);
@@ -362,10 +362,10 @@ int CD_initvol(void)
 /* CD_initintr */
 inline void CD_initintr(void)
 {
-    D_8007D1C4 = 0;
-    D_8007D1C0 = 0;
-    D_8007D1D0 = 0;
-    D_8007D1CC = 0;
+    CD_cbready = 0;
+    CD_cbsync = 0;
+    CD_status1 = 0;
+    CD_status = 0;
     ResetCallback();
     InterruptCallback(2, callback);
 }
@@ -373,14 +373,14 @@ inline void CD_initintr(void)
 /* CD_init */
 int CD_init(void)
 {
-    puts(D_8001119C);
-    printf(D_800111A8, &D_8007D4A0);
-    D_8007D1DD = 0;
-    D_8007D1DC = 0;
+    puts(str_CD_init);
+    printf(str_CD_init_addr, &CD_info);
+    CD_com = 0;
+    CD_mode = 0;
     CD_initintr();
     CD_flush();
     CD_cw(1, 0, 0, 0);
-    if (D_8007D1CC & 0x10)
+    if (CD_status & 0x10)
         CD_cw(1, 0, 0, 0);
     if (CD_cw(10, 0, 0, 0))
         return -1;
@@ -394,11 +394,11 @@ int CD_init(void)
 /* CD_datasync */
 int CD_datasync(int mode)
 {
-    set_alarm(D_800111B4);
+    set_alarm(str_CD_datasync);
     for (;;) {
         if (get_alarm())
             return -1;
-        if (*D_8007D4C8 & 0x1000000) {
+        if (*D3_CHCR & 0x1000000) {
             if (mode)
                 return 1;
         } else
@@ -409,20 +409,20 @@ int CD_datasync(int mode)
 /* CD_getsector */
 int CD_getsector(void *madr, int size)
 {
-    *D_8007D484 = 0;
-    *D_8007D490 = 0x80;
-    *D_8007D4B8 = 0x20943;
-    *D_8007D494 = 0x1323;
-    *D_8007D4BC |= 0x8000;
-    *D_8007D4C0 = (int)madr;
-    *D_8007D4C4 = size | 0x10000;
+    *CDREG0 = 0;
+    *CDREG3 = 0x80;
+    *cd_CDROM_DELAY = 0x20943;
+    *cd_COM_DELAY = 0x1323;
+    *cd_DPCR |= 0x8000;
+    *D3_MADR = (int)madr;
+    *D3_BCR = size | 0x10000;
     do
         ;
-    while (!(*D_8007D484 & 0x40));
-    *D_8007D4C8 = 0x11000000;
-    while (*D_8007D4C8 & 0x1000000)
+    while (!(*CDREG0 & 0x40));
+    *D3_CHCR = 0x11000000;
+    while (*D3_CHCR & 0x1000000)
         ;
-    *D_8007D494 = 0x1325;
+    *cd_COM_DELAY = 0x1325;
     return 0;
 }
 
@@ -431,22 +431,22 @@ int CD_getsector2(void *madr, int size)
 {
     volatile int dummy;
 
-    *D_8007D484 = 0;
-    *D_8007D490 = 0x80;
-    *D_8007D4B8 = 0x21020843;
-    *D_8007D494 = 0x1325;
-    *D_8007D4BC |= 0x8000;
-    *D_8007D4C0 = (int)madr;
-    *D_8007D4C4 = size | 0x10000;
-    while (!(*D_8007D484 & 0x40))
+    *CDREG0 = 0;
+    *CDREG3 = 0x80;
+    *cd_CDROM_DELAY = 0x21020843;
+    *cd_COM_DELAY = 0x1325;
+    *cd_DPCR |= 0x8000;
+    *D3_MADR = (int)madr;
+    *D3_BCR = size | 0x10000;
+    while (!(*CDREG0 & 0x40))
         ;
-    *D_8007D4C8 = 0x11400100;
-    dummy = *D_8007D4C8;
+    *D3_CHCR = 0x11400100;
+    dummy = *D3_CHCR;
     return 0;
 }
 
 /* CD_set_test_parmnum */
-void func_80057C18(int n)
+void CD_set_test_parmnum(int n)
 {
-    D_8007D468 = n;
+    CD_test_parmnum = n;
 }

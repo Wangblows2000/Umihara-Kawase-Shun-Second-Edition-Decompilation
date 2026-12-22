@@ -26,7 +26,7 @@ SHA-1 check in `make`; the README dashboard is generated from them.
 | data | `0x80067164` | `0x8007F900` |
 | bss | `0x8007F308` | `0x800BCB20` |
 
-`main` is `func_8001172C`; entry is the PsyQ `__SN_ENTRY_POINT` at `0x800502E8`.
+`main` is `main`; entry is the PsyQ `__SN_ENTRY_POINT` at `0x800502E8`.
 
 ## Open work
 

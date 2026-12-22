@@ -1,17 +1,17 @@
 #include "lib.h"
 
-extern int D_8007E788; /* video mode */
+extern int video_mode; /* video mode */
 
 /* SetVideoMode */
 int SetVideoMode(int mode)
 {
-    int old = D_8007E788;
-    D_8007E788 = mode;
+    int old = video_mode;
+    video_mode = mode;
     return old;
 }
 
 /* GetVideoMode */
 int GetVideoMode(void)
 {
-    return D_8007E788;
+    return video_mode;
 }

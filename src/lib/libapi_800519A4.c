@@ -1,3 +1,3 @@
 #include "lib.h"
 
-HANDWRITTEN_ASM(func_800519A4);
+HANDWRITTEN_ASM(_remove_ChgclrPAD);

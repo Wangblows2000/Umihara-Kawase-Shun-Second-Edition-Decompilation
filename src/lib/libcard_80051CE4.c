@@ -8,9 +8,9 @@ typedef struct {
     u_short next;
     char pad[22];
 } CARD_DIR;
-extern u_char D_800B7928[];
-extern CARD_DIR D_800B76E8[];
-extern int D_800B78C8[];
+extern u_char _card_buf[];
+extern CARD_DIR _card_dir[];
+extern int _card_broken[];
 extern char *bzero(char *s, int n);
 extern void _new_card(void);
 extern int _card_write(long chan, long block, u_char *buf);
@@ -66,28 +66,28 @@ int _card_format(long chan)
     int i;
 
     for (i = 0; i < 15; i++) {
-        bzero(D_800B7928, 0x80);
-        bzero((char *)&D_800B76E8[i], 0x20);
-        D_800B76E8[i].attr = 0xA0;
-        D_800B76E8[i].size = 0;
-        D_800B76E8[i].next = 0xFFFF;
-        memcpy(D_800B7928, (char *)&D_800B76E8[i], 32);
-        if (_card_write_sum(chan, i + 1, D_800B7928) != 1)
+        bzero(_card_buf, 0x80);
+        bzero((char *)&_card_dir[i], 0x20);
+        _card_dir[i].attr = 0xA0;
+        _card_dir[i].size = 0;
+        _card_dir[i].next = 0xFFFF;
+        memcpy(_card_buf, (char *)&_card_dir[i], 32);
+        if (_card_write_sum(chan, i + 1, _card_buf) != 1)
             return 0;
     }
     for (i = 0; i < 20; i++) {
-        D_800B78C8[i] = -1;
-        bzero(D_800B7928, 0x80);
-        memcpy(D_800B7928, (char *)&D_800B78C8[i], 4);
-        if (_card_write_sum(chan, i + 16, D_800B7928) != 1)
+        _card_broken[i] = -1;
+        bzero(_card_buf, 0x80);
+        memcpy(_card_buf, (char *)&_card_broken[i], 4);
+        if (_card_write_sum(chan, i + 16, _card_buf) != 1)
             return 0;
     }
-    bzero(D_800B7928, 0x80);
-    D_800B7928[0] = 'M';
-    D_800B7928[1] = 'C';
-    if (_card_write_sum(chan, 0, D_800B7928) != 1)
+    bzero(_card_buf, 0x80);
+    _card_buf[0] = 'M';
+    _card_buf[1] = 'C';
+    if (_card_write_sum(chan, 0, _card_buf) != 1)
         return 0;
-    if (_card_read_wait(chan, 0, D_800B7928) != 1)
+    if (_card_read_wait(chan, 0, _card_buf) != 1)
         return 0;
     return _card_load_wait(chan);
 }

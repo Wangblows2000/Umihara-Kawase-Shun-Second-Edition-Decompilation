@@ -1,48 +1,48 @@
 #include "common.h"
 
-short func_8003D768(void);
-short func_8003D4D8(void);
-short func_8003D238(void);
-short func_8004CD08(void);
-short func_8003C6A4(void);
-short func_8003CB48();
-extern unsigned char D_800B75B0[];
-extern unsigned char D_800B75A0[];
-extern unsigned char D_8006B9F4[][14];
-extern unsigned char D_8006B9BC[][14];
-short D_8007F5BC;
-short D_8007F5C6;
-short D_8007F5CA;
-extern unsigned char D_8006BA50[][14];
-extern unsigned char D_8006BA60[][14];
-extern unsigned char D_8006BAC4[][14];
-extern unsigned char D_8006BAE0[][14];
-extern unsigned char D_8006BB18[][14];
-extern unsigned char D_8006BB34[][14];
-extern unsigned char D_8006BA2C[][10];
-extern unsigned char D_8006BA70[][10];
-extern unsigned char D_8006BA38[][12];
-extern unsigned char D_8006BA94[][12];
-extern unsigned char D_8006BA7C[][12];
-extern unsigned char D_8006BAAC[][12];
-extern unsigned char D_8006BB0C[][12];
-extern unsigned char D_8006BB50[][10];
-extern unsigned char D_8006BB64[][10];
-unsigned char D_8007F2FC[1][6];
-extern unsigned char D_8006BB78[10];
-short D_8007F5A2;
-void func_8004C5B0(unsigned short *dst, short w, short h, int pal);
+short CardRefresh(void);
+short CardLoadSystem(void);
+short CardSaveSystem(void);
+short DialogConfirmFormat(void);
+short CardFormat(void);
+short CardSaveReplay();
+extern unsigned char gNameEntryText[];
+extern unsigned char gNameEntryOldText[];
+extern unsigned char kDialogRenameConfirm[][14];
+extern unsigned char kDialogSaveConfirm[][14];
+short gNameEntryArea;
+short gNameEntryResult;
+short gNameEntryBlocks;
+extern unsigned char kDialogFileNotFound[][14];
+extern unsigned char kDialogFileBroken[][14];
+extern unsigned char kDialogCardFull[][14];
+extern unsigned char kDialogFormatConfirm[][14];
+extern unsigned char kDialogFormatFailed[][14];
+extern unsigned char kDialogCardUnformatted[][14];
+extern unsigned char kDialogLoadDone[][10];
+extern unsigned char kDialogSaveDone[][10];
+extern unsigned char kDialogLoadFailed[][12];
+extern unsigned char kDialogNoCard[][12];
+extern unsigned char kDialogSaveFailed[][12];
+extern unsigned char kDialogCardBroken[][12];
+extern unsigned char kDialogFormatDone[][12];
+extern unsigned char kDialogDeleteFailed[][10];
+extern unsigned char kDialogRenameFailed[][10];
+unsigned char kDialogDeleteDone[1][6];
+extern unsigned char kDialogRenameDone[10];
+short gMenuBlinkTimer;
+void MenuPutFrame(unsigned short *dst, short w, short h, int pal);
 
-void func_8004C6D8();
-extern unsigned char D_8006B9B0[];
-extern unsigned char D_8006B6F8[][14];
-short D_8007F5BA;
-short D_8007F5BE;
-short D_8007F5C0;
-short D_8007F5C2;
-short D_8007F59E;
+void MenuPutString();
+extern unsigned char kTextNameTitle[];
+extern unsigned char kNameGridChars[][14];
+short gNameEntryClosed;
+short gNameCursor;
+short gNameGridColumn;
+short gNameGridRow;
+short gNameGridScroll;
 
-void func_80047488(short n, unsigned short *dst) {
+void MenuBuildNameEntry(short n, unsigned short *dst) {
     short name[12];
     short buf[8][16];
     short i, j;
@@ -54,30 +54,30 @@ void func_80047488(short n, unsigned short *dst) {
             buf[i][j] = 0;
         }
     }
-    func_8004C5B0(&buf[0][0], 16, 8, 1);
-    func_8004C6D8(D_8006B9B0, &buf[0][1]);
+    MenuPutFrame(&buf[0][0], 16, 8, 1);
+    MenuPutString(kTextNameTitle, &buf[0][1]);
     for (i = 0; i != 9; i++) {
-        if (D_800B75B0[i] != 0) {
-            name[i] = D_800B75B0[i] | 0x100;
+        if (gNameEntryText[i] != 0) {
+            name[i] = gNameEntryText[i] | 0x100;
         } else {
             name[i] = 0;
         }
     }
-    if (D_8007F5BA == 0) {
-        if ((D_8007F5C0 == 13) & (D_8007F5C2 == 0) & (D_8007F59E == 0)) {
-            if (D_8007F5A2 & 8) {
-                func_8004C6D8(name, &buf[1][2]);
+    if (gNameEntryClosed == 0) {
+        if ((gNameGridColumn == 13) & (gNameGridRow == 0) & (gNameGridScroll == 0)) {
+            if (gMenuBlinkTimer & 8) {
+                MenuPutString(name, &buf[1][2]);
             }
         } else {
-            func_8004C6D8(name, &buf[1][2]);
-            if (D_8007F5A2 & 8) {
-                buf[1][D_8007F5BE + 2] = 0x5CE;
+            MenuPutString(name, &buf[1][2]);
+            if (gMenuBlinkTimer & 8) {
+                buf[1][gNameCursor + 2] = 0x5CE;
             }
         }
     } else {
-        func_8004C6D8(name, &buf[1][2]);
+        MenuPutString(name, &buf[1][2]);
     }
-    v = D_8007F5CA;
+    v = gNameEntryBlocks;
     r = v % 100;
     buf[1][13] = r % 10 + 0x510;
     if (v >= 10) {
@@ -86,27 +86,27 @@ void func_80047488(short n, unsigned short *dst) {
     if (v >= 100) {
         buf[1][11] = v / 100 + 0x510;
     }
-    if (D_8007F5C6 == 0) {
-        buf[1][14] = (D_8007F5BC + 0xD0) | 0x100;
+    if (gNameEntryResult == 0) {
+        buf[1][14] = (gNameEntryArea + 0xD0) | 0x100;
     }
-    if (D_8007F5C6 == 1) {
-        buf[1][14] = (D_8007F5BC + 0xD0) | 0x200;
+    if (gNameEntryResult == 1) {
+        buf[1][14] = (gNameEntryArea + 0xD0) | 0x200;
     }
-    if (D_8007F5C6 == 2) {
-        buf[1][14] = (D_8007F5BC + 0xD0) | 0x300;
+    if (gNameEntryResult == 2) {
+        buf[1][14] = (gNameEntryArea + 0xD0) | 0x300;
     }
     for (i = 0; i != 5; i++) {
         for (j = 0; j != 14; j++) {
-            buf[i + 2][j + 1] = D_8006B6F8[i + D_8007F59E][j] + 0x100;
+            buf[i + 2][j + 1] = kNameGridChars[i + gNameGridScroll][j] + 0x100;
         }
     }
-    if (D_8007F5A2 & 8) {
-        buf[D_8007F5C2 + 2][D_8007F5C0 + 1] = 0x5CE;
+    if (gMenuBlinkTimer & 8) {
+        buf[gNameGridRow + 2][gNameGridColumn + 1] = 0x5CE;
     }
-    if (D_8007F59E > 0) {
+    if (gNameGridScroll > 0) {
         buf[1][1] = 0x1C8;
     }
-    if (D_8007F59E + 5 < 8) {
+    if (gNameGridScroll + 5 < 8) {
         buf[7][1] = 0x1C9;
     }
     for (i = 0; i != 8 - n; i++) {
@@ -116,7 +116,7 @@ void func_80047488(short n, unsigned short *dst) {
     }
 }
 
-void func_800478B8(short n, unsigned short *dst) {
+void DialogBuildSaveConfirm(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
     short v;
@@ -129,16 +129,16 @@ void func_800478B8(short n, unsigned short *dst) {
     }
     for (i = 0; i != 4; i++) {
         for (j = 0; j != 14; j++) {
-            buf[i + 2][j + 1] = D_8006B9BC[i][j] | 0x100;
+            buf[i + 2][j + 1] = kDialogSaveConfirm[i][j] | 0x100;
         }
     }
     for (i = 0; i != 8; i++) {
-        if (D_800B75B0[i] == 0) {
+        if (gNameEntryText[i] == 0) {
             break;
         }
-        buf[2][i + 2] = D_800B75B0[i] | 0x100;
+        buf[2][i + 2] = gNameEntryText[i] | 0x100;
     }
-    v = D_8007F5CA;
+    v = gNameEntryBlocks;
     r = v % 100;
     buf[5][4] = 0x5D5;
     buf[2][13] = r % 10 + 0x510;
@@ -148,17 +148,17 @@ void func_800478B8(short n, unsigned short *dst) {
     if (v >= 100) {
         buf[2][11] = v / 100 + 0x510;
     }
-    if (D_8007F5C6 == 0) {
-        buf[2][14] = (D_8007F5BC + 0xD0) | 0x100;
+    if (gNameEntryResult == 0) {
+        buf[2][14] = (gNameEntryArea + 0xD0) | 0x100;
     }
-    if (D_8007F5C6 == 1) {
-        buf[2][14] = (D_8007F5BC + 0xD0) | 0x200;
+    if (gNameEntryResult == 1) {
+        buf[2][14] = (gNameEntryArea + 0xD0) | 0x200;
     }
-    if (D_8007F5C6 == 2) {
-        buf[2][14] = (D_8007F5BC + 0xD0) | 0x300;
+    if (gNameEntryResult == 2) {
+        buf[2][14] = (gNameEntryArea + 0xD0) | 0x300;
     }
-    func_8004C5B0(&buf[1][n], (8 - n) * 2, 6, 5);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[1][n], (8 - n) * 2, 6, 5);
+    if (gMenuBlinkTimer & 8) {
         buf[6][14] = 0x5C9;
     }
     dst += n + 16;
@@ -170,7 +170,7 @@ void func_800478B8(short n, unsigned short *dst) {
     }
 }
 
-void func_80047C40(short n, unsigned short *dst) {
+void DialogBuildRenameConfirm(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
 
@@ -179,24 +179,24 @@ void func_80047C40(short n, unsigned short *dst) {
     }
     for (i = 0; i < 4; i++) {
         for (j = 0; j < 16; j++) {
-            buf[i + 2][j + 1] = D_8006B9F4[i][j] | 0x100;
+            buf[i + 2][j + 1] = kDialogRenameConfirm[i][j] | 0x100;
         }
     }
     buf[5][4] = 0x5D5;
     for (i = 0; i < 8; i++) {
-        if (D_800B75A0[i] == 0) {
+        if (gNameEntryOldText[i] == 0) {
             break;
         }
-        buf[2][i + 2] = D_800B75A0[i] | 0x100;
+        buf[2][i + 2] = gNameEntryOldText[i] | 0x100;
     }
     for (i = 0; i < 8; i++) {
-        if (D_800B75B0[i] == 0) {
+        if (gNameEntryText[i] == 0) {
             break;
         }
-        buf[3][i + 2] = D_800B75B0[i] | 0x100;
+        buf[3][i + 2] = gNameEntryText[i] | 0x100;
     }
-    func_8004C5B0(&buf[1][n], (8 - n) * 2, 6, 5);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[1][n], (8 - n) * 2, 6, 5);
+    if (gMenuBlinkTimer & 8) {
         buf[6][14] = 0x5C9;
     }
     dst += n + 16;
@@ -208,120 +208,120 @@ void func_80047C40(short n, unsigned short *dst) {
     }
 }
 
-int func_80047EFC(short arg) {
+int ReplaySaveWithDialogs(short arg) {
     short r;
 
     while (1) {
-        switch (func_8003D768()) {
+        switch (CardRefresh()) {
         case 0:
-            switch (func_8003CB48(&D_800B75B0, arg)) {
+            switch (CardSaveReplay(&gNameEntryText, arg)) {
             case 0:
-                func_8004C9CC();
+                DialogShowSaveDone();
                 return 0;
             case 1:
-                func_8004CCAC();
+                DialogShowCardFull();
                 return -1;
             default:
-                func_8004CA84();
+                DialogShowSaveFailed();
                 return -1;
             }
         case 1:
-            func_8004CBF4();
+            DialogShowNoCard();
             return -1;
         case 2:
-            func_8004CC50();
+            DialogShowCardBroken();
             return -1;
         case 4:
-            r = func_8004CD08();
+            r = DialogConfirmFormat();
             if (r == -1) {
                 return -1;
             }
             if (r != 0) {
                 break;
             }
-            if (func_8003C6A4() == 0) {
-                func_8004CD88();
+            if (CardFormat() == 0) {
+                DialogShowFormatDone();
                 break;
             }
-            func_8004CDE0();
+            DialogShowFormatFailed();
             return -1;
         }
     }
 }
 
-int func_80048044(void) {
+int GameDataLoadWithDialogs(void) {
     while (1) {
-        switch (func_8003D768()) {
+        switch (CardRefresh()) {
         case 0:
-            switch (func_8003D4D8()) {
+            switch (CardLoadSystem()) {
             case 0:
-                func_8004CA28();
+                DialogShowLoadDone();
                 return 0;
             case 3:
-                func_8004CB3C();
+                DialogShowFileNotFound();
                 return -1;
             case 4:
-                func_8004CB98();
+                DialogShowFileBroken();
                 return -1;
             default:
-                func_8004CAE0();
+                DialogShowLoadFailed();
                 return -1;
             }
         case 1:
-            func_8004CBF4();
+            DialogShowNoCard();
             return -1;
         case 2:
-            func_8004CC50();
+            DialogShowCardBroken();
             return -1;
         case 4:
-            func_8004CE3C();
+            DialogShowCardUnformatted();
             return -1;
         }
     }
 }
 
-int func_80048160(void) {
+int GameDataSaveWithDialogs(void) {
     short r;
 
     while (1) {
-        switch (func_8003D768()) {
+        switch (CardRefresh()) {
         case 0:
-            switch (func_8003D238()) {
+            switch (CardSaveSystem()) {
             case 0:
-                func_8004C9CC();
+                DialogShowSaveDone();
                 return 0;
             case 1:
-                func_8004CCAC();
+                DialogShowCardFull();
                 return -1;
             default:
-                func_8004CA84();
+                DialogShowSaveFailed();
                 return -1;
             }
         case 1:
-            func_8004CBF4();
+            DialogShowNoCard();
             return -1;
         case 2:
-            func_8004CC50();
+            DialogShowCardBroken();
             return -1;
         case 4:
-            r = func_8004CD08();
+            r = DialogConfirmFormat();
             if (r == -1) {
                 return -1;
             }
             if (r != 0) {
                 break;
             }
-            if (func_8003C6A4() == 0) {
-                func_8004CD88();
+            if (CardFormat() == 0) {
+                DialogShowFormatDone();
                 break;
             }
-            func_8004CDE0();
+            DialogShowFormatFailed();
             return -1;
         }
     }
 }
 
-void func_80048294(short n, unsigned short *dst) {
+void DialogBuildLoadDone(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
 
@@ -332,11 +332,11 @@ void func_80048294(short n, unsigned short *dst) {
     }
     for (i = 0; i != 1; i++) {
         for (j = 0; j != 10; j++) {
-            buf[i + 4][j + 3] = D_8006BA2C[i][j] | 0x100;
+            buf[i + 4][j + 3] = kDialogLoadDone[i][j] | 0x100;
         }
     }
-    func_8004C5B0(&buf[3][n + 2], (6 - n) * 2, 3, 5);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[3][n + 2], (6 - n) * 2, 3, 5);
+    if (gMenuBlinkTimer & 8) {
         buf[5][12] = 0x5C9;
     }
     dst += n + 2 + 48;
@@ -348,7 +348,7 @@ void func_80048294(short n, unsigned short *dst) {
     }
 }
 
-void func_800484D0(short n, unsigned short *dst) {
+void DialogBuildLoadFailed(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
 
@@ -359,11 +359,11 @@ void func_800484D0(short n, unsigned short *dst) {
     }
     for (i = 0; i != 2; i++) {
         for (j = 0; j != 12; j++) {
-            buf[i + 4][j + 2] = D_8006BA38[i][j] | 0x100;
+            buf[i + 4][j + 2] = kDialogLoadFailed[i][j] | 0x100;
         }
     }
-    func_8004C5B0(&buf[3][n + 1], (7 - n) * 2, 4, 5);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[3][n + 1], (7 - n) * 2, 4, 5);
+    if (gMenuBlinkTimer & 8) {
         buf[6][13] = 0x5C9;
     }
     dst += n + 1 + 48;
@@ -375,7 +375,7 @@ void func_800484D0(short n, unsigned short *dst) {
     }
 }
 
-void func_8004870C(short n, unsigned short *dst) {
+void DialogBuildFileNotFound(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
 
@@ -386,11 +386,11 @@ void func_8004870C(short n, unsigned short *dst) {
     }
     for (i = 0; i != 1; i++) {
         for (j = 0; j != 14; j++) {
-            buf[i + 4][j + 1] = D_8006BA50[i][j] | 0x100;
+            buf[i + 4][j + 1] = kDialogFileNotFound[i][j] | 0x100;
         }
     }
-    func_8004C5B0(&buf[3][n], (8 - n) * 2, 3, 5);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[3][n], (8 - n) * 2, 3, 5);
+    if (gMenuBlinkTimer & 8) {
         buf[5][14] = 0x5C9;
     }
     dst += n + 48;
@@ -402,7 +402,7 @@ void func_8004870C(short n, unsigned short *dst) {
     }
 }
 
-void func_80048938(short n, unsigned short *dst) {
+void DialogBuildFileBroken(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
 
@@ -413,11 +413,11 @@ void func_80048938(short n, unsigned short *dst) {
     }
     for (i = 0; i != 1; i++) {
         for (j = 0; j != 14; j++) {
-            buf[i + 4][j + 1] = D_8006BA60[i][j] | 0x100;
+            buf[i + 4][j + 1] = kDialogFileBroken[i][j] | 0x100;
         }
     }
-    func_8004C5B0(&buf[3][n], (8 - n) * 2, 3, 5);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[3][n], (8 - n) * 2, 3, 5);
+    if (gMenuBlinkTimer & 8) {
         buf[5][14] = 0x5C9;
     }
     dst += n + 48;
@@ -429,7 +429,7 @@ void func_80048938(short n, unsigned short *dst) {
     }
 }
 
-void func_80048B64(short n, unsigned short *dst) {
+void DialogBuildSaveDone(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
 
@@ -440,11 +440,11 @@ void func_80048B64(short n, unsigned short *dst) {
     }
     for (i = 0; i != 1; i++) {
         for (j = 0; j != 10; j++) {
-            buf[i + 4][j + 3] = D_8006BA70[i][j] | 0x100;
+            buf[i + 4][j + 3] = kDialogSaveDone[i][j] | 0x100;
         }
     }
-    func_8004C5B0(&buf[3][n + 2], (6 - n) * 2, 3, 5);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[3][n + 2], (6 - n) * 2, 3, 5);
+    if (gMenuBlinkTimer & 8) {
         buf[5][12] = 0x5C9;
     }
     dst += n + 2 + 48;
@@ -456,7 +456,7 @@ void func_80048B64(short n, unsigned short *dst) {
     }
 }
 
-void func_80048DA0(short n, unsigned short *dst) {
+void DialogBuildSaveFailed(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
 
@@ -467,11 +467,11 @@ void func_80048DA0(short n, unsigned short *dst) {
     }
     for (i = 0; i != 2; i++) {
         for (j = 0; j != 12; j++) {
-            buf[i + 3][j + 2] = D_8006BA7C[i][j] | 0x100;
+            buf[i + 3][j + 2] = kDialogSaveFailed[i][j] | 0x100;
         }
     }
-    func_8004C5B0(&buf[2][n + 1], (7 - n) * 2, 4, 5);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[2][n + 1], (7 - n) * 2, 4, 5);
+    if (gMenuBlinkTimer & 8) {
         buf[5][13] = 0x5C9;
     }
     dst += n + 1 + 32;
@@ -483,7 +483,7 @@ void func_80048DA0(short n, unsigned short *dst) {
     }
 }
 
-void func_80048FDC(short n, unsigned short *dst) {
+void DialogBuildNoCard(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
 
@@ -494,11 +494,11 @@ void func_80048FDC(short n, unsigned short *dst) {
     }
     for (i = 0; i != 2; i++) {
         for (j = 0; j != 12; j++) {
-            buf[i + 4][j + 2] = D_8006BA94[i][j] | 0x100;
+            buf[i + 4][j + 2] = kDialogNoCard[i][j] | 0x100;
         }
     }
-    func_8004C5B0(&buf[3][n + 1], (7 - n) * 2, 4, 5);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[3][n + 1], (7 - n) * 2, 4, 5);
+    if (gMenuBlinkTimer & 8) {
         buf[6][13] = 0x5C9;
     }
     dst += n + 1 + 48;
@@ -510,7 +510,7 @@ void func_80048FDC(short n, unsigned short *dst) {
     }
 }
 
-void func_80049218(short n, unsigned short *dst) {
+void DialogBuildCardBroken(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
 
@@ -521,11 +521,11 @@ void func_80049218(short n, unsigned short *dst) {
     }
     for (i = 0; i != 2; i++) {
         for (j = 0; j != 12; j++) {
-            buf[i + 3][j + 2] = D_8006BAAC[i][j] | 0x100;
+            buf[i + 3][j + 2] = kDialogCardBroken[i][j] | 0x100;
         }
     }
-    func_8004C5B0(&buf[2][n + 1], (7 - n) * 2, 4, 5);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[2][n + 1], (7 - n) * 2, 4, 5);
+    if (gMenuBlinkTimer & 8) {
         buf[5][13] = 0x5C9;
     }
     dst += n + 1 + 32;
@@ -537,7 +537,7 @@ void func_80049218(short n, unsigned short *dst) {
     }
 }
 
-void func_80049454(short n, unsigned short *dst) {
+void DialogBuildCardFull(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
 
@@ -548,11 +548,11 @@ void func_80049454(short n, unsigned short *dst) {
     }
     for (i = 0; i != 2; i++) {
         for (j = 0; j != 14; j++) {
-            buf[i + 4][j + 1] = D_8006BAC4[i][j] | 0x100;
+            buf[i + 4][j + 1] = kDialogCardFull[i][j] | 0x100;
         }
     }
-    func_8004C5B0(&buf[3][n], (8 - n) * 2, 4, 5);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[3][n], (8 - n) * 2, 4, 5);
+    if (gMenuBlinkTimer & 8) {
         buf[6][14] = 0x5C9;
     }
     dst += n + 48;
@@ -564,7 +564,7 @@ void func_80049454(short n, unsigned short *dst) {
     }
 }
 
-void func_80049680(short n, unsigned short *dst) {
+void DialogBuildFormatConfirm(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
 
@@ -575,12 +575,12 @@ void func_80049680(short n, unsigned short *dst) {
     }
     for (i = 0; i != 3; i++) {
         for (j = 0; j != 14; j++) {
-            buf[i + 3][j + 1] = D_8006BAE0[i][j] | 0x100;
+            buf[i + 3][j + 1] = kDialogFormatConfirm[i][j] | 0x100;
         }
     }
     buf[5][5] = 0x5D5;
-    func_8004C5B0(&buf[2][n], (8 - n) * 2, 5, 2);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[2][n], (8 - n) * 2, 5, 2);
+    if (gMenuBlinkTimer & 8) {
         buf[6][14] = 0x2C9;
     }
     dst += n + 32;
@@ -592,7 +592,7 @@ void func_80049680(short n, unsigned short *dst) {
     }
 }
 
-void func_800498B4(short n, unsigned short *dst) {
+void DialogBuildFormatDone(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
 
@@ -603,11 +603,11 @@ void func_800498B4(short n, unsigned short *dst) {
     }
     for (i = 0; i != 1; i++) {
         for (j = 0; j != 12; j++) {
-            buf[i + 4][j + 2] = D_8006BB0C[i][j] | 0x100;
+            buf[i + 4][j + 2] = kDialogFormatDone[i][j] | 0x100;
         }
     }
-    func_8004C5B0(&buf[3][n + 1], (7 - n) * 2, 3, 5);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[3][n + 1], (7 - n) * 2, 3, 5);
+    if (gMenuBlinkTimer & 8) {
         buf[7][13] = 0x5C9;
     }
     dst += n + 1 + 48;
@@ -619,7 +619,7 @@ void func_800498B4(short n, unsigned short *dst) {
     }
 }
 
-void func_80049AF0(short n, unsigned short *dst) {
+void DialogBuildFormatFailed(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
 
@@ -630,11 +630,11 @@ void func_80049AF0(short n, unsigned short *dst) {
     }
     for (i = 0; i != 2; i++) {
         for (j = 0; j != 14; j++) {
-            buf[i + 3][j + 1] = D_8006BB18[i][j] | 0x100;
+            buf[i + 3][j + 1] = kDialogFormatFailed[i][j] | 0x100;
         }
     }
-    func_8004C5B0(&buf[2][n], (8 - n) * 2, 4, 5);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[2][n], (8 - n) * 2, 4, 5);
+    if (gMenuBlinkTimer & 8) {
         buf[5][14] = 0x5C9;
     }
     dst += n + 32;
@@ -646,7 +646,7 @@ void func_80049AF0(short n, unsigned short *dst) {
     }
 }
 
-void func_80049D1C(short n, unsigned short *dst) {
+void DialogBuildCardUnformatted(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
 
@@ -657,11 +657,11 @@ void func_80049D1C(short n, unsigned short *dst) {
     }
     for (i = 0; i != 2; i++) {
         for (j = 0; j != 14; j++) {
-            buf[i + 4][j + 1] = D_8006BB34[i][j] | 0x100;
+            buf[i + 4][j + 1] = kDialogCardUnformatted[i][j] | 0x100;
         }
     }
-    func_8004C5B0(&buf[3][n], (8 - n) * 2, 3, 5);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[3][n], (8 - n) * 2, 3, 5);
+    if (gMenuBlinkTimer & 8) {
         buf[5][14] = 0x5C9;
     }
     dst += n + 48;
@@ -673,7 +673,7 @@ void func_80049D1C(short n, unsigned short *dst) {
     }
 }
 
-void func_80049F48(short n, unsigned short *dst) {
+void DialogBuildDeleteFailed(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
 
@@ -684,11 +684,11 @@ void func_80049F48(short n, unsigned short *dst) {
     }
     for (i = 0; i != 2; i++) {
         for (j = 0; j != 10; j++) {
-            buf[i + 3][j + 4] = D_8006BB50[i][j] | 0x100;
+            buf[i + 3][j + 4] = kDialogDeleteFailed[i][j] | 0x100;
         }
     }
-    func_8004C5B0(&buf[2][n + 3], (6 - n) * 2, 4, 2);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[2][n + 3], (6 - n) * 2, 4, 2);
+    if (gMenuBlinkTimer & 8) {
         buf[5][13] = 0x2C9;
     }
     dst += n + 3 + 32;
@@ -700,7 +700,7 @@ void func_80049F48(short n, unsigned short *dst) {
     }
 }
 
-void func_8004A184(short n, unsigned short *dst) {
+void DialogBuildDeleteDone(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
 
@@ -711,11 +711,11 @@ void func_8004A184(short n, unsigned short *dst) {
     }
     for (i = 0; i != 1; i++) {
         for (j = 0; j != 6; j++) {
-            buf[i + 4][j + 5] = D_8007F2FC[i][j] | 0x100;
+            buf[i + 4][j + 5] = kDialogDeleteDone[i][j] | 0x100;
         }
     }
-    func_8004C5B0(&buf[3][n + 4], (4 - n) * 2, 3, 5);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[3][n + 4], (4 - n) * 2, 3, 5);
+    if (gMenuBlinkTimer & 8) {
         buf[5][10] = 0x5C9;
     }
     dst += n + 4 + 48;
@@ -727,7 +727,7 @@ void func_8004A184(short n, unsigned short *dst) {
     }
 }
 
-void func_8004A3BC(short n, unsigned short *dst) {
+void DialogBuildRenameFailed(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
 
@@ -738,11 +738,11 @@ void func_8004A3BC(short n, unsigned short *dst) {
     }
     for (i = 0; i != 2; i++) {
         for (j = 0; j != 10; j++) {
-            buf[i + 3][j + 4] = D_8006BB64[i][j] | 0x100;
+            buf[i + 3][j + 4] = kDialogRenameFailed[i][j] | 0x100;
         }
     }
-    func_8004C5B0(&buf[2][n + 3], (6 - n) * 2, 4, 2);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[2][n + 3], (6 - n) * 2, 4, 2);
+    if (gMenuBlinkTimer & 8) {
         buf[5][13] = 0x2C9;
     }
     dst += n + 3 + 32;
@@ -754,7 +754,7 @@ void func_8004A3BC(short n, unsigned short *dst) {
     }
 }
 
-void func_8004A5F8(short n, unsigned short *dst) {
+void DialogBuildRenameDone(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
 
@@ -762,10 +762,10 @@ void func_8004A5F8(short n, unsigned short *dst) {
         ((short *)buf)[i] = -1;
     }
     for (i = 0; i < 10; i++) {
-        buf[4][i + 3] = D_8006BB78[i] | 0x100;
+        buf[4][i + 3] = kDialogRenameDone[i] | 0x100;
     }
-    func_8004C5B0(&buf[3][n + 2], (6 - n) * 2, 3, 5);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[3][n + 2], (6 - n) * 2, 3, 5);
+    if (gMenuBlinkTimer & 8) {
         buf[5][12] = 0x5C9;
     }
     dst += n + 2 + 48;
@@ -786,14 +786,14 @@ typedef struct {
     unsigned char b2;
     unsigned char pad3[0x25];
 } StageInfo;
-Unk800B5190 *func_8003D72C(short i);
-extern unsigned char D_8006BB84[][14];
-extern unsigned char D_8006BBB0[];
-extern StageInfo D_800696D8[];
-short D_8007F59C;
-short D_8007F5CC;
+Unk800B5190 *CardGetFileEntry(short i);
+extern unsigned char kDialogDeleteConfirm[][14];
+extern unsigned char kDialogStartWord[];
+extern StageInfo gStageDefs[];
+short gMenuCardFile;
+short gCardListShowBlocks;
 
-void func_8004A7C8(short n, unsigned short *dst) {
+void DialogBuildDeleteConfirm(short n, unsigned short *dst) {
     short buf[8][16];
     short i, j;
     Unk800B5190 *p;
@@ -805,21 +805,21 @@ void func_8004A7C8(short n, unsigned short *dst) {
     }
     for (i = 0; i != 3; i++) {
         for (j = 0; j != 14; j++) {
-            buf[i + 3][j + 1] = D_8006BB84[i][j] | 0x100;
+            buf[i + 3][j + 1] = kDialogDeleteConfirm[i][j] | 0x100;
         }
     }
     for (i = 0; i != 5; i++) {
-        buf[3][i + 8] = D_8006BBB0[i] | 0x500;
+        buf[3][i + 8] = kDialogStartWord[i] | 0x500;
     }
     buf[5][4] = 0x5D5;
-    p = func_8003D72C(D_8007F59C);
+    p = CardGetFileEntry(gMenuCardFile);
     for (i = 0; i != 8; i++) {
         buf[2][i + 2] = p->unk8[i] | 0x100;
     }
-    if (D_8007F5CC == 0) {
-        buf[2][13] = (D_800696D8[p->unk0].num % 10 + 0x10) | 0x500;
-        if (D_800696D8[p->unk0].num >= 10) {
-            buf[2][12] = (D_800696D8[p->unk0].num / 10 + 0x10) | 0x500;
+    if (gCardListShowBlocks == 0) {
+        buf[2][13] = (gStageDefs[p->unk0].num % 10 + 0x10) | 0x500;
+        if (gStageDefs[p->unk0].num >= 10) {
+            buf[2][12] = (gStageDefs[p->unk0].num / 10 + 0x10) | 0x500;
         }
     } else {
         buf[2][13] = (p->unk6 % 10 + 0x10) | 0x500;
@@ -828,16 +828,16 @@ void func_8004A7C8(short n, unsigned short *dst) {
         }
     }
     if (p->unk4 == 0) {
-        buf[2][14] = (D_800696D8[p->unk0].b2 + 0xD0) | 0x100;
+        buf[2][14] = (gStageDefs[p->unk0].b2 + 0xD0) | 0x100;
     }
     if (p->unk4 == 1) {
-        buf[2][14] = (D_800696D8[p->unk0].b2 + 0xD0) | 0x200;
+        buf[2][14] = (gStageDefs[p->unk0].b2 + 0xD0) | 0x200;
     }
     if (p->unk4 == 2) {
-        buf[2][14] = (D_800696D8[p->unk0].b2 + 0xD0) | 0x300;
+        buf[2][14] = (gStageDefs[p->unk0].b2 + 0xD0) | 0x300;
     }
-    func_8004C5B0(&buf[1][n], (8 - n) * 2, 6, 2);
-    if (D_8007F5A2 & 8) {
+    MenuPutFrame(&buf[1][n], (8 - n) * 2, 6, 2);
+    if (gMenuBlinkTimer & 8) {
         buf[6][14] = 0x2C9;
     }
     dst += n + 16;

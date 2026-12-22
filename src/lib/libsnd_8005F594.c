@@ -5,16 +5,16 @@ void _SsSetNrpnVabAttr4(short vab_id, short prog, short tone, VagAtr vagatr, sho
 {
     ADSR adsr;
 
-    func_80062014(vab_id, prog, tone, &vagatr);
-    func_8005F644(vagatr.adsr1, vagatr.adsr2, &adsr);
+    SsUtGetVagAtr(vab_id, prog, tone, &vagatr);
+    _SsUtResolveADSR(vagatr.adsr1, vagatr.adsr2, &adsr);
     adsr.ar_mode = 0;
     adsr.ar = data;
-    func_8005F6A0(&adsr, &vagatr.adsr1, &vagatr.adsr2);
-    func_80062ED4(vab_id, prog, tone, &vagatr);
+    _SsUtBuildADSR(&adsr, &vagatr.adsr1, &vagatr.adsr2);
+    SsUtSetVagAtr(vab_id, prog, tone, &vagatr);
 }
 
 /* _SsUtResolveADSR */
-void func_8005F644(u_short adsr1, u_short adsr2, ADSR *adsr)
+void _SsUtResolveADSR(u_short adsr1, u_short adsr2, ADSR *adsr)
 {
     adsr->ar_mode = adsr1 & 0x8000;
     adsr->sr_mode = adsr2 & 0x8000;
@@ -28,7 +28,7 @@ void func_8005F644(u_short adsr1, u_short adsr2, ADSR *adsr)
 }
 
 /* _SsUtBuildADSR */
-void func_8005F6A0(ADSR *adsr, u_short *adsr1, u_short *adsr2)
+void _SsUtBuildADSR(ADSR *adsr, u_short *adsr1, u_short *adsr2)
 {
     u_short a1, a2;
 
@@ -52,10 +52,10 @@ void _SsSetNrpnVabAttr5(short vab_id, short prog, short tone, VagAtr vagatr, sho
 {
     ADSR adsr;
 
-    func_80062014(vab_id, prog, tone, &vagatr);
-    func_8005F644(vagatr.adsr1, vagatr.adsr2, &adsr);
+    SsUtGetVagAtr(vab_id, prog, tone, &vagatr);
+    _SsUtResolveADSR(vagatr.adsr1, vagatr.adsr2, &adsr);
     adsr.ar_mode = 1;
     adsr.ar = data;
-    func_8005F6A0(&adsr, &vagatr.adsr1, &vagatr.adsr2);
-    func_80062ED4(vab_id, prog, tone, &vagatr);
+    _SsUtBuildADSR(&adsr, &vagatr.adsr1, &vagatr.adsr2);
+    SsUtSetVagAtr(vab_id, prog, tone, &vagatr);
 }

@@ -1,7 +1,7 @@
 # _remove_ChgclrPAD: clears 9 words in the kernel's ChangeClearPad handler
-glabel func_800519A4
+glabel _remove_ChgclrPAD
     .set at
-    sw      $ra, D_800B76B8         # no stack frame: $ra goes to a global
+    sw      $ra, _remove_ChgclrPAD_ra         # no stack frame: $ra goes to a global
     .set noat
     jal     EnterCriticalSection           # EnterCriticalSection
      nop
@@ -20,8 +20,8 @@ glabel func_800519A4
      nop
     jal     ExitCriticalSection           # ExitCriticalSection
      nop
-    lw      $ra, D_800B76B8
+    lw      $ra, _remove_ChgclrPAD_ra
     nop
     jr      $ra
      nop
-endlabel func_800519A4
+endlabel _remove_ChgclrPAD

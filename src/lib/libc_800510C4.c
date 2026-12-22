@@ -12,10 +12,10 @@ void *memchr(u_char *s, int c, int n)
     return 0;
 }
 
-extern char D_8006BD39[];   /* _ctype_ + 1 */
-extern int D_8006BDC8;      /* output column */
-extern int D_8006BDCC;      /* buffered byte count */
-extern char D_800B7678[];   /* output buffer */
+extern char _ctype_tab1[];   /* _ctype_ + 1 */
+extern int putchar_col;      /* output column */
+extern int putchar_cnt;      /* buffered byte count */
+extern char putchar_buf[];   /* output buffer */
 extern int write(int fd, char *buf, int n); /* write */
 
 /* putchar */
@@ -24,69 +24,69 @@ void putchar(char c)
     switch (c) {
     case '\n':
         putchar('\r');
-        D_8006BDC8 = 0;
+        putchar_col = 0;
         break;
     case '\t':
         do {
             putchar(' ');
-        } while (D_8006BDC8 & 7);
+        } while (putchar_col & 7);
         return;
     default:
-        if (D_8006BD39[(u_char)c] & 0x97)
-            D_8006BDC8++;
+        if (_ctype_tab1[(u_char)c] & 0x97)
+            putchar_col++;
         break;
     }
-    if (D_8006BDCC >= 0x20) {
-        write(1, D_800B7678, D_8006BDCC);
-        D_8006BDCC = 0;
+    if (putchar_cnt >= 0x20) {
+        write(1, putchar_buf, putchar_cnt);
+        putchar_cnt = 0;
     }
     {
-        int *p = &D_8006BDCC;
+        int *p = &putchar_cnt;
         int n = *p;
-        D_800B7678[n] = c;
+        putchar_buf[n] = c;
         *p = n + 1;
     }
 }
 
 /* flush */
-void func_80051210(void)
+void _putchar_flush(void)
 {
-    if (D_8006BDCC > 0) {
-        write(1, D_800B7678, D_8006BDCC);
-        D_8006BDCC = 0;
+    if (putchar_cnt > 0) {
+        write(1, putchar_buf, putchar_cnt);
+        putchar_cnt = 0;
     }
 }
 
-void func_8005124C(char c)
+void _putchar_nobuf(char c)
 {
     switch (c) {
     case '\n':
         putchar('\r');
-        D_8006BDC8 = 0;
+        putchar_col = 0;
         break;
     case '\t':
         do {
             putchar(' ');
-        } while (D_8006BDC8 & 7);
+        } while (putchar_col & 7);
         goto flush;
     default:
-        if (D_8006BD39[(u_char)c] & 0x97)
-            D_8006BDC8++;
+        if (_ctype_tab1[(u_char)c] & 0x97)
+            putchar_col++;
         break;
     }
-    if (D_8006BDCC >= 0x20) {
-        write(1, D_800B7678, D_8006BDCC);
-        D_8006BDCC = 0;
+    if (putchar_cnt >= 0x20) {
+        write(1, putchar_buf, putchar_cnt);
+        putchar_cnt = 0;
     }
     {
-        int n = D_8006BDCC;
-        D_800B7678[n] = c;
-        D_8006BDCC = n + 1;
+        int n = putchar_cnt;
+        putchar_buf[n] = c;
+        putchar_cnt = n + 1;
     }
 flush:
-    if (D_8006BDCC > 0) {
-        write(1, D_800B7678, D_8006BDCC);
-        D_8006BDCC = 0;
+    if (putchar_cnt > 0) {
+        write(1, putchar_buf, putchar_cnt);
+        putchar_cnt = 0;
     }
 }
 

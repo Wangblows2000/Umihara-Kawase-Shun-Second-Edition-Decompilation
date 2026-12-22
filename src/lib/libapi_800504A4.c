@@ -1,7 +1,7 @@
 #include "lib.h"
 
 /* libapi firstfile: installs a hook in the BIOS device table entry of the
-   device named by the path prefix, then calls the BIOS _firstfile */
+   device named by the path prefix, then calls the BIOS firstfile2 */
 
 typedef struct {
     char *name;
@@ -13,11 +13,11 @@ typedef struct {
 #define DCB_TABLE (*(DCB **)0x150)
 #define DCB_SIZE (*(u_long *)0x154)
 
-extern int (*D_800B7648)();        /* saved device firstfile */
-extern char D_800B7650[];          /* device name */
+extern int (*_saved_firstfile)();        /* saved device firstfile */
+extern char _firstfile_dev[];          /* device name */
 extern int strcmp(char *s1, char *s2); /* strcmp */
-extern void *_firstfile(char *name, void *dir); /* _firstfile (BIOS) */
-int func_80050640(int *a, int b, int c);
+extern void *firstfile2(char *name, void *dir); /* firstfile2 (BIOS) */
+int _firstfile_hook(int *a, int b, int c);
 
 /* firstfile */
 void *firstfile(char *name, void *dir)
@@ -30,7 +30,7 @@ void *firstfile(char *name, void *dir)
     int found;
 
     s = name;
-    d = D_800B7650;
+    d = _firstfile_dev;
     while (*s > ':')
         *d++ = *s++;
     *d = 0;
@@ -38,8 +38,8 @@ void *firstfile(char *name, void *dir)
     tbl = DCB_TABLE;
     n = DCB_SIZE / sizeof(DCB);
     for (p = tbl; p < tbl + n; p++) {
-        if (p->name != 0 && strcmp(p->name, D_800B7650) == 0) {
-            D_800B7648 = p->firstfile;
+        if (p->name != 0 && strcmp(p->name, _firstfile_dev) == 0) {
+            _saved_firstfile = p->firstfile;
             found = 1;
             goto done;
         }
@@ -52,16 +52,16 @@ done:
     tbl = DCB_TABLE;
     n = DCB_SIZE / sizeof(DCB);
     for (p = tbl; p < tbl + n; p++) {
-        if (p->name != 0 && strcmp(p->name, D_800B7650) == 0) {
-            p->firstfile = func_80050640;
+        if (p->name != 0 && strcmp(p->name, _firstfile_dev) == 0) {
+            p->firstfile = _firstfile_hook;
             break;
         }
     }
-    return _firstfile(name, dir);
+    return firstfile2(name, dir);
 }
 
 /* _firstfile_hook */
-int func_80050640(int *a, int b, int c)
+int _firstfile_hook(int *a, int b, int c)
 {
     DCB *p;
     DCB *tbl;
@@ -72,12 +72,12 @@ int func_80050640(int *a, int b, int c)
         *a = 1;
     tbl = DCB_TABLE;
     n = DCB_SIZE / sizeof(DCB);
-    f = D_800B7648;
+    f = _saved_firstfile;
     for (p = tbl; p < tbl + n; p++) {
-        if (p->name != 0 && strcmp(p->name, D_800B7650) == 0) {
+        if (p->name != 0 && strcmp(p->name, _firstfile_dev) == 0) {
             p->firstfile = f;
             break;
         }
     }
-    return D_800B7648(a, b, c);
+    return _saved_firstfile(a, b, c);
 }

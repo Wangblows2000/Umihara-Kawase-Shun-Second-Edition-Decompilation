@@ -1,10 +1,10 @@
 #include "snd_int.h"
 
 /* SpuMalloc: take the first free block that fits; the rest of it becomes a new free block */
-extern long D_8007E810; /* _spu_rev_reserve_wa */
-extern long D_8007E814; /* _spu_rev_offsetaddr */
-extern long D_8007E7C0; /* _spu_mem_mode_plus */
-extern long D_8007E7C8; /* _spu_mem_mode_unitM */
+extern long _spu_rev_reserve_wa; /* _spu_rev_reserve_wa */
+extern long _spu_rev_offsetaddr; /* _spu_rev_offsetaddr */
+extern long _spu_mem_mode_plus; /* _spu_mem_mode_plus */
+extern long _spu_mem_mode_unitM; /* _spu_mem_mode_unitM */
 void _spu_gcSPU(void); /* _spu_gcSPU */
 
 long SpuMalloc(long size)
@@ -17,23 +17,23 @@ long SpuMalloc(long size)
 
     i = 0;
     block = -1;
-    if (D_8007E810 == 0) {
+    if (_spu_rev_reserve_wa == 0) {
         rev_size = 0;
     } else {
-        rev_size = (0x10000 - D_8007E814) << D_8007E7C0;
+        rev_size = (0x10000 - _spu_rev_offsetaddr) << _spu_mem_mode_plus;
     }
-    if (size & ~D_8007E7C8) {
-        size += D_8007E7C8;
+    if (size & ~_spu_mem_mode_unitM) {
+        size += _spu_mem_mode_unitM;
     }
-    size >>= D_8007E7C0;
-    size <<= D_8007E7C0;
-    if (D_8007E880[0].addr & 0x40000000) {
+    size >>= _spu_mem_mode_plus;
+    size <<= _spu_mem_mode_plus;
+    if (_spu_memList[0].addr & 0x40000000) {
         block = 0;
     } else {
         _spu_gcSPU();
-        for (; i < D_8007E878; i++) {
-            if ((D_8007E880[i].addr & 0x40000000)
-                || ((D_8007E880[i].addr & 0x80000000) && D_8007E880[i].size >= (u_long)size)) {
+        for (; i < _spu_AllocBlockNum; i++) {
+            if ((_spu_memList[i].addr & 0x40000000)
+                || ((_spu_memList[i].addr & 0x80000000) && _spu_memList[i].size >= (u_long)size)) {
                 block = i;
                 break;
             }
@@ -42,36 +42,36 @@ long SpuMalloc(long size)
     if (block == -1) {
         return -1;
     }
-    if (D_8007E880[block].addr & 0x40000000) {
-        if (block >= D_8007E878) {
+    if (_spu_memList[block].addr & 0x40000000) {
+        if (block >= _spu_AllocBlockNum) {
             return -1;
         }
-        if (D_8007E880[block].size - rev_size < (u_long)size) {
+        if (_spu_memList[block].size - rev_size < (u_long)size) {
             return -1;
         }
-        D_8007E87C = block + 1;
-        D_8007E880[D_8007E87C].addr = ((D_8007E880[block].addr & 0x0FFFFFFF) + size) | 0x40000000;
-        D_8007E880[D_8007E87C].size = D_8007E880[block].size - size;
-        D_8007E880[block].size = size;
-        D_8007E880[block].addr &= 0x0FFFFFFF;
+        _spu_AllocLastNum = block + 1;
+        _spu_memList[_spu_AllocLastNum].addr = ((_spu_memList[block].addr & 0x0FFFFFFF) + size) | 0x40000000;
+        _spu_memList[_spu_AllocLastNum].size = _spu_memList[block].size - size;
+        _spu_memList[block].size = size;
+        _spu_memList[block].addr &= 0x0FFFFFFF;
         _spu_gcSPU();
-        return D_8007E880[block].addr;
+        return _spu_memList[block].addr;
     }
-    if ((u_long)size < D_8007E880[block].size) {
-        if (D_8007E87C < D_8007E878) {
-            new_addr = D_8007E880[block].addr + size;
-            new_size = D_8007E880[block].size - size;
-            tmp_addr = D_8007E880[D_8007E87C].addr;
-            tmp_size = D_8007E880[D_8007E87C].size;
-            D_8007E880[D_8007E87C].addr = new_addr | 0x80000000;
-            D_8007E880[D_8007E87C].size = new_size;
-            D_8007E880[D_8007E87C + 1].addr = tmp_addr;
-            D_8007E880[D_8007E87C + 1].size = tmp_size;
-            D_8007E87C++;
+    if ((u_long)size < _spu_memList[block].size) {
+        if (_spu_AllocLastNum < _spu_AllocBlockNum) {
+            new_addr = _spu_memList[block].addr + size;
+            new_size = _spu_memList[block].size - size;
+            tmp_addr = _spu_memList[_spu_AllocLastNum].addr;
+            tmp_size = _spu_memList[_spu_AllocLastNum].size;
+            _spu_memList[_spu_AllocLastNum].addr = new_addr | 0x80000000;
+            _spu_memList[_spu_AllocLastNum].size = new_size;
+            _spu_memList[_spu_AllocLastNum + 1].addr = tmp_addr;
+            _spu_memList[_spu_AllocLastNum + 1].size = tmp_size;
+            _spu_AllocLastNum++;
         }
     }
-    D_8007E880[block].size = size;
-    D_8007E880[block].addr &= 0x0FFFFFFF;
+    _spu_memList[block].size = size;
+    _spu_memList[block].addr &= 0x0FFFFFFF;
     _spu_gcSPU();
-    return D_8007E880[block].addr;
+    return _spu_memList[block].addr;
 }

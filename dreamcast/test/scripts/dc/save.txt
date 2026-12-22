@@ -1,0 +1,23 @@
+# play a little, save the replay on the VMU from the menu of the pause
+include ../new_game.txt
+pad right
+wait 60
+pad -
+press start 4 20
+press y 4 60
+press down 4 20
+press x 4 60
+press down 4 20
+press x 4 60
+shot save_0
+press x 4 60
+shot save_1
+wait 200
+shot save_2
+press x 4 90
+shot save_3
+wait 100
+press x 4 60
+shot save_4
+wait 200
+shot save_5

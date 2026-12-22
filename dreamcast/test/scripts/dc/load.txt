@@ -1,0 +1,21 @@
+# load the replay of save.txt with the replay menu of the title and play it
+include ../title_menu.txt
+press down 4 6
+press start 4 0
+wait 300
+press down 4 20
+press x 4 200
+shot load_0
+press down 4 20
+press down 4 20
+press x 4 60
+shot load_1
+press x 4 0
+until gStageFlags:u16&0x2000||gStageFlags:u16&0x1000 600
+until gStageFrameCount==20 600
+print gStageFlags:u16
+shot load_2
+until gStageFrameCount==80 600
+shot load_3
+wait 300
+shot load_4

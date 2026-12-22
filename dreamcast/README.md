@@ -95,7 +95,9 @@ Results, all in Flycast:
 
 - The four demos (7524 frames of play) are equal to the PlayStation version in all 3883 compared variables of every frame:
   player, rope, objects, gimmicks, camera, random numbers, score.
+- The same is true for 53 stages played with recorded inputs of 550 to 1030 frames each, one after the other without a
+  restart (47400 frames).
 - Title, menus, practice, replay list, pause, game over, name entry, exit pictures, staff roll and both movies were compared
-  by picture, music and sound by spectrum and level.
+  by picture, music and sound by spectrum and level. A replay was saved on a VMU, loaded after a restart and played.
 - **Not tested on a real Dreamcast.** Emulators do not model the caches, the bus, the speed of the PVR and the
   drive exactly.

@@ -808,7 +808,7 @@ static void script_add(const char *text, const char *dir) {
         }
         if (!strncmp(line, "include ", 8)) {
             size_t size;
-            char name[2048], path[4200];
+            char name[2048], path[4200], *sub;
             uint8_t *t;
             sscanf(line + 8, "%2047s", name);
             if (name[0] == '/')
@@ -816,7 +816,9 @@ static void script_add(const char *text, const char *dir) {
             else
                 snprintf(path, sizeof path, "%.2000s/%s", dir, name);
             t = read_file(path, &size);
-            script_add((char *)t, dir);
+            sub = strdup(path);
+            script_add((char *)t, dirname(sub));
+            free(sub);
             free(t);
             continue;
         }

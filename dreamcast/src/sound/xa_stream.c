@@ -156,8 +156,8 @@ static void *PlayerThread(void *param) {
         snd_stream_start(track->stream, OUTPUT_RATE, 1);
     }
     while (!track->quit) {
+        thd_sleep(DECODER_WAIT); /* first: the sound processor needs time to set the position back */
         snd_stream_poll(track->stream);
-        thd_sleep(DECODER_WAIT);
     }
     return NULL;
 }
@@ -177,8 +177,8 @@ static void Stop(void) {
     }
     gTrack->quit = 1;
     thd_join(gTrack->player, NULL);
+    snd_stream_destroy(gTrack->stream); /* silent before the reader ends, which may wait for the drive */
     thd_join(gTrack->reader, NULL);
-    snd_stream_destroy(gTrack->stream);
     fs_close(gTrack->file);
     free(gTrack->chunks);
     free(gTrack->output[0]);

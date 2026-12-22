@@ -74,8 +74,8 @@ static size_t StrSoundCallback(snd_stream_hnd_t stream, uintptr_t left, uintptr_
 static void *StrSoundRun(void *unused) {
     (void)unused;
     while (!gStrSoundStop) {
+        thd_sleep(POLL_WAIT); /* first: the sound processor needs time to set the position back */
         snd_stream_poll(gStrSoundStream);
-        thd_sleep(POLL_WAIT);
     }
     return NULL;
 }

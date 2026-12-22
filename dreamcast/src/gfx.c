@@ -175,6 +175,7 @@ static int gStatTiles, gStatPages, gStatEvicted, gStatPalettes;
 
 static asic_evt_handler_entry_t gRenderDoneHandler; /* that of KallistiOS */
 static volatile int gIsWaiting;
+static int gMemoryIsFree; /* the PVR has finished the last frame, and the next one is not sent yet */
 
 /* The handler of KallistiOS wakes the threads that wait for the end of the
    drawing, but they would run only at the next timer interrupt, up to 10 ms later. */
@@ -191,6 +192,15 @@ static void RenderWait(void) {
     pvr_wait_ready();
     pvr_wait_render_done();
     gIsWaiting = 0;
+}
+
+/* Before the first change of textures or palettes in a frame. Without changes the lists are made while the PVR still
+   draws the frame before. */
+static void MemoryWait(void) {
+    if (!gMemoryIsFree) {
+        RenderWait();
+        gMemoryIsFree = 1;
+    }
 }
 
 static void GfxShowDisplay(int on) {
@@ -420,6 +430,7 @@ static uint16_t *ClutTexels(int clut) {
 static void PaletteUpload(int bank, uint16_t *colors, int count, int blend) {
     int i;
 
+    MemoryWait();
     for (i = 0; i < count; i++) {
         pvr_set_pal_entry(bank * 16 + i, ColorTo8888(colors[i], blend));
     }
@@ -638,12 +649,14 @@ static void TileUpload(Texture *t, int column, int row) {
         }
         break;
     }
+    MemoryWait();
     pvr_sq_load((uint8_t *)t->memory + gTileOffset[tile] * size, buffer, size, PVR_DMA_VRAM64);
     t->valid[tile >> 5] |= bit;
     STAT_COUNT(gStatTiles);
 }
 
 static void TextureFree(Texture *t) {
+    MemoryWait();
     pvr_mem_free(t->memory);
     t->memory = NULL;
 }
@@ -856,6 +869,9 @@ static void BackgroundInvert(const Point *points, int count) {
 static void PlainAdd(const Point *points, int count, uint32_t rgb, int blend) {
     Material m;
 
+    if (rgb == 0 && blend != BLEND_NONE && blend != BLEND_AVERAGE) { /* adds or subtracts nothing */
+        return;
+    }
     switch (blend) {
     case BLEND_NONE:
         MaterialPlain(&m, PVR_BLEND_ONE, PVR_BLEND_ZERO);
@@ -1305,7 +1321,7 @@ void *GfxMovieTexture(int w, int h) {
             }
         }
     }
-    RenderWait(); /* the frame that shows this one may still be drawn */
+    MemoryWait(); /* the frame that shows this one may still be drawn */
     return gMovieTextures[gMovieFilled];
 }
 
@@ -1344,7 +1360,7 @@ void GfxMovieBackground(int r, int g, int b) {
 void GfxMovieEnd(void) {
     int i;
 
-    RenderWait();
+    MemoryWait();
     for (i = 0; i < 2; i++) {
         if (gMovieTextures[i] != NULL) {
             pvr_mem_free(gMovieTextures[i]);
@@ -1382,7 +1398,6 @@ static void MoviePictureAdd(int x, int y, int w, int h) {
 /* ---- Frame ---- */
 
 static void FrameBegin(void) {
-    RenderWait();
     gClearRequested = 0;
     gFrame++;
     gDepth = 1.0f;
@@ -1416,6 +1431,10 @@ static void FrameEnd(void) {
             PlainAdd(points, 4, 0, BLEND_NONE);
         }
     }
+    gIsWaiting = 1;
+    pvr_wait_ready(); /* the PVR has begun to draw the last frame, its lists are not written any more */
+    gIsWaiting = 0;
+    gMemoryIsFree = 0;
     pvr_scene_begin();
     ListSend(&gOpaque, PVR_LIST_OP_POLY);
     ListSend(&gCutout, PVR_LIST_PT_POLY);

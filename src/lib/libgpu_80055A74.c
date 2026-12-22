@@ -13,12 +13,12 @@ typedef struct {
     u_char r0, g0, b0;
     DR_ENV dr_env;
 } DRAWENV;
-extern int func_8005B018(void); /* GetVideoMode */
+extern int GetVideoMode(void); /* GetVideoMode */
 
 /* SetDefDrawEnv */
-DRAWENV *func_80055A74(DRAWENV *env, int x, int y, int w, int h)
+DRAWENV *SetDefDrawEnv(DRAWENV *env, int x, int y, int w, int h)
 {
-    int mode = func_8005B018();
+    int mode = GetVideoMode();
 
     env->clip.x = x;
     env->clip.y = y;

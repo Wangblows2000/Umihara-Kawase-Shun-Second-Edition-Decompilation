@@ -1,7 +1,7 @@
 #include "snd_int.h"
 
 extern SpuReverbAttr D_800BC840;
-long func_80062294(SpuReverbAttr *attr); /* SpuSetReverbModeParam */
+long SpuSetReverbModeParam(SpuReverbAttr *attr); /* SpuSetReverbModeParam */
 
 typedef struct {
     u_long mask;
@@ -9,7 +9,7 @@ typedef struct {
 } SPU_REV_ATTR;
 
 /* _spu_setReverbAttr */
-void func_80062774(SPU_REV_ATTR *attr)
+void _spu_setReverbAttr(SPU_REV_ATTR *attr)
 {
     u_long mask = attr->mask;
     int all = (mask == 0);
@@ -113,10 +113,10 @@ void func_80062774(SPU_REV_ATTR *attr)
 }
 
 /* SsUtSetReverbDepth */
-void func_80062C44(short ldepth, short rdepth)
+void SsUtSetReverbDepth(short ldepth, short rdepth)
 {
     D_800BC840.mask = 6;
     D_800BC840.depth.left = ldepth * 0x7FFF / 127;
     D_800BC840.depth.right = rdepth * 0x7FFF / 127;
-    func_80062294(&D_800BC840);
+    SpuSetReverbModeParam(&D_800BC840);
 }

@@ -9,12 +9,12 @@ extern short D_800B92FC;
 extern int D_800B92F8;
 extern void (*D_800BB78C)(void);
 
-extern void func_80059564(u_long mask, u_long start, u_long end); /* StSetMask */
+extern void StSetMask(u_long mask, u_long start, u_long end); /* StSetMask */
 
 /* StSetStream */
-void func_80059324(u_long mode, u_long start_frame, u_long end_frame, void (*func1)(void), void (*func2)(void))
+void StSetStream(u_long mode, u_long start_frame, u_long end_frame, void (*func1)(void), void (*func2)(void))
 {
-    func_80059564(1, start_frame, end_frame);
+    StSetMask(1, start_frame, end_frame);
     D_800B9328 = 0;
     D_800BB788 = func1;
     D_800B9300 = mode & 1;

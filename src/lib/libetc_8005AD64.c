@@ -8,24 +8,24 @@ extern volatile u_long *D_8007E77C; /* DMA channel registers (MADR) */
 extern char D_800114BC[];           /* "DMA bus error: code=%08x\n" */
 extern char D_800114D8[];           /* "MADR[%d]=%08x\n" */
 
-extern int func_80050974(char *fmt, ...);            /* printf */
-extern void *func_8005A504(int irq, void (*func)()); /* InterruptCallback */
+extern int printf(char *fmt, ...);            /* printf */
+extern void *InterruptCallback(int irq, void (*func)()); /* InterruptCallback */
 
-void func_8005ADB0(void);
-void *func_8005AF30(int ch, void (*func)(void));
+void trapIntrDMA(void);
+void *setIntrDMA(int ch, void (*func)(void));
 void func_8005AFDC(int *p, int n);
 
 /* startIntrDMA */
-void *func_8005AD64(void)
+void *startIntrDMA(void)
 {
     func_8005AFDC((int *)D_8007E75C, 8);
     *D_8007E758 = 0;
-    func_8005A504(3, func_8005ADB0);
-    return func_8005AF30;
+    InterruptCallback(3, trapIntrDMA);
+    return setIntrDMA;
 }
 
 /* trapIntrDMA */
-void func_8005ADB0(void)
+void trapIntrDMA(void)
 {
     int i;
     u_long mask;
@@ -40,9 +40,9 @@ void func_8005ADB0(void)
         }
     }
     if ((*D_8007E758 & 0xff000000) == 0x80000000 || (*D_8007E758 & 0x8000)) {
-        func_80050974(D_800114BC, *D_8007E758);
+        printf(D_800114BC, *D_8007E758);
         for (i = 0; i < 7; i++)
-            func_80050974(D_800114D8, i, D_8007E77C[i * 4]);
+            printf(D_800114D8, i, D_8007E77C[i * 4]);
     }
 }
 
@@ -54,7 +54,7 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005AD64", D_800114D8);
 /* setIntrDMA: only delay slots differ: the original fills the first beq and
    the j with `move v0,a3` taken from the return path (as GCC 2.8 reorg does);
    2.7.2 leaves the beq slot empty */
-void *func_8005AF30(int ch, void (*func)(void))
+void *setIntrDMA(int ch, void (*func)(void))
 {
     void (*old)(void) = D_8007E75C[ch];
 

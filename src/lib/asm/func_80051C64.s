@@ -4,7 +4,7 @@ glabel func_80051C64
     .set at
     sw      $ra, D_800B76D8         # no stack frame: $ra goes to a global
     .set noat
-    jal     func_80051564           # EnterCriticalSection
+    jal     EnterCriticalSection           # EnterCriticalSection
      nop
     bios_jal BIOS_B0, 0x56          # GetC0Table
     lw      $v0, 6 * 4($v0)         # exception handler
@@ -17,9 +17,9 @@ glabel func_80051C64
     addiu   $t2, $t2, 4
     bne     $t2, $t1, .Lexit_copy
      addiu  $v0, $v0, 4
-    jal     func_80051994           # FlushCache
+    jal     FlushCache           # FlushCache
      nop
-    jal     func_80051574           # ExitCriticalSection
+    jal     ExitCriticalSection           # ExitCriticalSection
      nop
     lw      $ra, D_800B76D8
     nop

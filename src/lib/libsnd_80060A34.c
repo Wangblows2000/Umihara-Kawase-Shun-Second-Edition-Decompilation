@@ -15,10 +15,10 @@ typedef struct {
     SpuExtAttr ext;
 } SpuCommonAttr;
 
-void func_80060AF4(SpuCommonAttr *attr); /* SpuSetCommonAttr */
+void SpuSetCommonAttr(SpuCommonAttr *attr); /* SpuSetCommonAttr */
 
 /* SsSetSerialAttr */
-void func_80060A34(char s_num, char attr, char mode)
+void SsSetSerialAttr(char s_num, char attr, char mode)
 {
     SpuCommonAttr c_attr;
 
@@ -42,12 +42,12 @@ void func_80060A34(char s_num, char attr, char mode)
             c_attr.ext.reverb = mode;
         }
     }
-    func_80060AF4(&c_attr);
+    SpuSetCommonAttr(&c_attr);
 }
 
 
 /* SpuSetCommonAttr (switch jump tables jtbl_800115EC/jtbl_8001160C are in asm/lib/rodata.s) */
-void func_80060AF4(SpuCommonAttr *attr)
+void SpuSetCommonAttr(SpuCommonAttr *attr)
 {
     short vol_l = 0;
     short vol_r = 0;

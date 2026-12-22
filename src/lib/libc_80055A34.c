@@ -1,7 +1,7 @@
 #include "lib.h"
 
 /* memcpy */
-char *func_80055A34(char *d, char *s, int n)
+char *memcpy(char *d, char *s, int n)
 {
     char *r;
 

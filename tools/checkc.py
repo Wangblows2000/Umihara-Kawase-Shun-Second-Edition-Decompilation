@@ -10,16 +10,18 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEF = re.compile(r"^[A-Za-z_][\w \t\*]*?\b(func_[0-9A-F]{8})\s*\([^;{]*\)\s*(?:\n[^{;]*;)*\s*\{", re.M)
+DEF = re.compile(r"^[A-Za-z_][\w \t\*]*?\b(\w+)\s*\([^;{]*\)\s*(?:\n[^{;]*;)*\s*\{", re.M)
 BLK = re.compile(r"#ifdef NON_MATCHING\n(.*?)#else\n(.*?)#endif\n", re.S)
 
 
 def jobs(paths, nm):
+    known = {l.split()[0] for l in open(os.path.join(ROOT, "funcs.txt"))}
     for p in paths:
         src = open(p).read()
         plain = BLK.sub("", src)
         for m in DEF.finditer(plain):
-            yield ("fdiff", p, m.group(1))
+            if m.group(1) in known:
+                yield ("fdiff", p, m.group(1))
         if nm:
             for b in BLK.finditer(src):
                 for f in re.findall(r'INCLUDE_ASM\("[^"]+",\s*(\w+)\)', b.group(2)):

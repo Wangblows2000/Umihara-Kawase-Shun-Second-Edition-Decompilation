@@ -1,7 +1,7 @@
 #include "snd_int.h"
 
 /* _SsSetNrpnVabAttr4 */
-void func_8005F594(short vab_id, short prog, short tone, VagAtr vagatr, short fn, u_char data)
+void _SsSetNrpnVabAttr4(short vab_id, short prog, short tone, VagAtr vagatr, short fn, u_char data)
 {
     ADSR adsr;
 
@@ -48,7 +48,7 @@ void func_8005F6A0(ADSR *adsr, u_short *adsr1, u_short *adsr2)
 }
 
 /* _SsSetNrpnVabAttr5 */
-void func_8005F744(short vab_id, short prog, short tone, VagAtr vagatr, short fn, u_char data)
+void _SsSetNrpnVabAttr5(short vab_id, short prog, short tone, VagAtr vagatr, short fn, u_char data)
 {
     ADSR adsr;
 

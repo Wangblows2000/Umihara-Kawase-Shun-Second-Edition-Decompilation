@@ -16,7 +16,7 @@ extern int D_800B932C;
 
 /* StGetNext */
 /* the sector status is volatile (the CD interrupt updates it) */
-int func_800594A4(u_long **addr, u_long **header)
+int StGetNext(u_long **addr, u_long **header)
 {
     volatile u_short *h = (volatile u_short *)&D_800B9338[D_800B9324];
 

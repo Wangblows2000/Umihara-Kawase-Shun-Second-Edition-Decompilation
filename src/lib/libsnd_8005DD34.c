@@ -42,13 +42,13 @@ void func_8005DD94(short sep_no)
 void func_8005DD94(short seq_no); /* _SsSndClose */
 
 /* SsSeqClose */
-void func_8005DF10(short seq_no)
+void SsSeqClose(short seq_no)
 {
     func_8005DD94(seq_no);
 }
 
 /* SsSepClose */
-void func_8005DF34(short sep_no)
+void SsSepClose(short sep_no)
 {
     func_8005DD94(sep_no);
 }

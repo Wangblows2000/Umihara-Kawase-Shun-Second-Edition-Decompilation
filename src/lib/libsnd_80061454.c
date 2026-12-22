@@ -46,13 +46,13 @@ void func_80061454(short sep_no, short seq_no)
 }
 
 /* SsSeqStop */
-void func_800615D4(short seq_no)
+void SsSeqStop(short seq_no)
 {
     func_80061454(seq_no, 0);
 }
 
 /* SsSepStop */
-void func_800615FC(short sep_no, short seq_no)
+void SsSepStop(short sep_no, short seq_no)
 {
     func_80061454(sep_no, seq_no);
 }

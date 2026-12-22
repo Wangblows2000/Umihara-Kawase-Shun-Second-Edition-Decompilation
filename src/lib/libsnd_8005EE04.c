@@ -4,7 +4,7 @@ void func_800630A4(void);
 void func_800630B4(void);
 
 /* _SsContDamper */
-void func_8005EE04(sep_no, seq_no, data)
+void _SsContDamper(sep_no, seq_no, data)
 short sep_no;
 short seq_no;
 u_char data;

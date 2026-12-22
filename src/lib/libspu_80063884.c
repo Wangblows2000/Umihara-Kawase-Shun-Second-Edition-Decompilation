@@ -1,9 +1,9 @@
 #include "lib.h"
 
-long func_800638B4(long addr1, long addr2);
+long _SpuGetAnyVoice(long addr1, long addr2);
 
 /* SpuGetNoiseVoice */
-long func_80063884(void)
+long SpuGetNoiseVoice(void)
 {
-    return func_800638B4(0xCA, 0xCB);
+    return _SpuGetAnyVoice(0xCA, 0xCB);
 }

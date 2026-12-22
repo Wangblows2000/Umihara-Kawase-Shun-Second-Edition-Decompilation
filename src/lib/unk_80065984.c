@@ -121,7 +121,7 @@ short func_80065B04(short seq_sep_no, short voll, short volr)
 }
 
 /* _SsVmGetSeqVol */
-short func_80066070(short seq_sep_no, short *voll, short *volr)
+short _SsVmGetSeqVol(short seq_sep_no, short *voll, short *volr)
 {
     SEQ_STRUCT *score = D_800BB870[seq_sep_no & 0xFF];
 

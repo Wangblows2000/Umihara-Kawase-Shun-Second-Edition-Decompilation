@@ -17,7 +17,7 @@ extern char D_8006BD39[]; /* _ctype_ + 1 */
 /* space for %c and %[diouxX] */
 #define BUF 40
 
-#define PUTC(ch) (void)func_80051114(ch) /* putchar */
+#define PUTC(ch) (void)putchar(ch) /* putchar */
 
 #define ARG() \
     _ulong = flags & LONGINT ? va_arg(argp, long) : \
@@ -35,7 +35,7 @@ extern char D_8006BD39[]; /* _ctype_ + 1 */
 #define HEXPREFIX 0x40 /* add 0x or 0X prefix */
 
 /* prnt */
-int func_800509B4(fd, fmt0, argp)
+int prnt(fd, fmt0, argp)
     int fd;
     u_char *fmt0;
     va_list argp;
@@ -176,16 +176,16 @@ rflag:  switch (*++fmt) {
             if (prec >= 0) {
                 /* can't use strlen; can only look for the NUL in the
                    first `prec' characters, and strlen() will go further */
-                char *p, *func_800510C4(); /* memchr */
+                char *p, *memchr(); /* memchr */
 
-                if (p = func_800510C4(t, 0, prec)) {
+                if (p = memchr(t, 0, prec)) {
                     size = p - t;
                     if (size > prec)
                         size = prec;
                 } else
                     size = prec;
             } else
-                size = func_80051374(t); /* strlen */
+                size = strlen(t); /* strlen */
             sign = '\0';
             goto pforw;
         case 'U':

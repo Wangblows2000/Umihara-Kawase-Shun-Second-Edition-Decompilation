@@ -3,12 +3,12 @@
 /* libspu SpuSetVoiceAttr */
 
 extern u_short D_8007E834[]; /* _spu_voice_centerNote */
-u_short func_8005CD44(short cen_hi, short cen_lo, short note_hi, short note_lo); /* _spu_note2pitch */
-long func_8005BC54(long mode, u_long addr); /* _spu_FsetRXXa */
+u_short _spu_note2pitch(short cen_hi, short cen_lo, short note_hi, short note_lo); /* _spu_note2pitch */
+long _spu_FsetRXXa(long mode, u_long addr); /* _spu_FsetRXXa */
 
 #define RAW ((volatile u_short *)D_8007E798)
 
-void func_8005C744(SpuVoiceAttr *arg)
+void SpuSetVoiceAttr(SpuVoiceAttr *arg)
 {
     volatile long i;
     volatile long j;
@@ -33,7 +33,7 @@ void func_8005C744(SpuVoiceAttr *arg)
         if (all || (mask & 0x40))
             D_8007E834[ch] = arg->sample_note;
         if (all || (mask & 0x20))
-            RAW[vNum + 2] = func_8005CD44(D_8007E834[ch] >> 8, D_8007E834[ch] & 0xFF,
+            RAW[vNum + 2] = _spu_note2pitch(D_8007E834[ch] >> 8, D_8007E834[ch] & 0xFF,
                                           arg->note >> 8, arg->note & 0xFF);
         if (all || (mask & 1)) {
             vmode = 0;
@@ -108,9 +108,9 @@ void func_8005C744(SpuVoiceAttr *arg)
             RAW[vNum + 1] = vol | vmode;
         }
         if (all || (mask & 0x80))
-            func_8005BC54(vNum | 3, arg->addr);
+            _spu_FsetRXXa(vNum | 3, arg->addr);
         if (all || (mask & 0x10000))
-            func_8005BC54(vNum | 7, arg->loop_addr);
+            _spu_FsetRXXa(vNum | 7, arg->loop_addr);
         if (all || (mask & 0x20000))
             RAW[vNum + 4] = arg->adsr1;
         if (all || (mask & 0x40000))

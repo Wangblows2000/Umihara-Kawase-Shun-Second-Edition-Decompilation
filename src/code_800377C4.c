@@ -108,7 +108,7 @@ void *func_800377C4(char *name, void *dest, int size)
             } while (--retry > 0);
             D_800AA3E0 = hdr;
             if (retry <= 0) break;
-            while (func_80056130(2, &hdr, 0) == 0) {
+            while (CdControl(2, &hdr, 0) == 0) {
             }
             if (retry <= 0) break;
             if (size == 0) {
@@ -126,10 +126,10 @@ void *func_800377C4(char *name, void *dest, int size)
             }
             rem = size % 2048;
             if (size >= 0x800) {
-                while (func_80058DD4(size / 2048, buf, 0x80) == 0) {
+                while (CdRead(size / 2048, buf, 0x80) == 0) {
                 }
                 if (retry <= 0) break;
-                while ((r = func_80058F70(0, res)) > 0) {
+                while ((r = CdReadSync(0, res)) > 0) {
                 }
                 if (r == -1) {
                     retry = 0;
@@ -138,21 +138,21 @@ void *func_800377C4(char *name, void *dest, int size)
             }
             if (rem > 0) {
                 if (size >= 0x800) {
-                    func_8005A074(func_8005A178(&hdr) + size / 2048, &hdr);
-                    while (func_80056130(2, &hdr, 0) == 0) {
+                    CdIntToPos(CdPosToInt(&hdr) + size / 2048, &hdr);
+                    while (CdControl(2, &hdr, 0) == 0) {
                     }
                     if (retry <= 0) break;
                 }
-                while (func_80058DD4(1, D_800A96A0, 0x80) == 0) {
+                while (CdRead(1, D_800A96A0, 0x80) == 0) {
                 }
                 if (retry <= 0) break;
-                while ((r = func_80058F70(1, res)) > 0) {
+                while ((r = CdReadSync(1, res)) > 0) {
                 }
                 if (r == -1) {
                     retry = 0;
                     break;
                 }
-                func_80050754(D_800A96A0, (char *)buf + (size - rem), rem + 1);
+                bcopy(D_800A96A0, (char *)buf + (size - rem), rem + 1);
             }
         } while (0);
         if (retry > 0) {
@@ -190,8 +190,8 @@ static inline int func_80037E3C_inl(void)
     return 1;
 }
 
-short func_80066E84(void *buf, int size, short vab);
-short func_80066A24(void *vh, int id, int spu);
+short SsVabTransBodyPartly(void *buf, int size, short vab);
+short SsVabOpenHead(void *vh, int id, int spu);
 /* Loads a VAB body from CD into SPU RAM through a 128KB bounce buffer. */
 short func_80037ADC(char *name, void *vh)
 {
@@ -224,17 +224,17 @@ short func_80037ADC(char *name, void *vh)
         D_800AA3E0 = hdr;
         if (retry > 0) {
             while (--retry > 0) {
-                if (func_80056130(2, &hdr, 0) != 0) {
+                if (CdControl(2, &hdr, 0) != 0) {
                     break;
                 }
             }
             if (retry > 0) {
                 size = hdr.size;
-                spu = func_8005B034(size);
+                spu = SpuMalloc(size);
                 if (spu == -1) {
                     func_80013AF8();
                 }
-                vab = func_80066A24(vh, -1, spu);
+                vab = SsVabOpenHead(vh, -1, spu);
                 if (vab == -1) {
                     func_80013AF8();
                 }
@@ -244,7 +244,7 @@ short func_80037ADC(char *name, void *vh)
                     } else {
                         chunk = 0x20000;
                     }
-                    while (func_80058DD4(0x40, buf, 0x80) == 0) {
+                    while (CdRead(0x40, buf, 0x80) == 0) {
                         if (--retry > 0) {
                             break;
                         }
@@ -252,23 +252,23 @@ short func_80037ADC(char *name, void *vh)
                     if (retry <= 0) {
                         break;
                     }
-                    while ((r = func_80058F70(1, res)) > 0) {
+                    while ((r = CdReadSync(1, res)) > 0) {
                     }
                     if (r == -1) {
                         retry = 0;
                         break;
                     }
-                    func_8005A074(func_8005A178(&hdr) + 0x40, &hdr);
+                    CdIntToPos(CdPosToInt(&hdr) + 0x40, &hdr);
                     while (--retry > 0) {
-                        if (func_80056130(2, &hdr, 0) != 0) {
+                        if (CdControl(2, &hdr, 0) != 0) {
                             break;
                         }
                     }
                     if (retry <= 0) {
                         break;
                     }
-                    r = func_80066E84(buf, chunk, vab);
-                    func_800670D4(1);
+                    r = SsVabTransBodyPartly(buf, chunk, vab);
+                    SsVabTransCompleted(1);
                     if (r == -1) {
                         func_80013AF8();
                     }
@@ -282,10 +282,10 @@ short func_80037ADC(char *name, void *vh)
             }
         }
         if (spu != -1) {
-            func_8005C2D4(spu);
+            SpuFree(spu);
         }
         if (vab >= 0) {
-            func_80066974(vab);
+            SsVabClose(vab);
         }
     }
     func_800234D0(buf);
@@ -337,16 +337,16 @@ void func_80037EEC(void *p)
 
 LoadHdr *func_80037FB4(LoadHdr *hdr, unsigned char *name)
 {
-    if (func_80050884(name, D_8007F2B0, 3) == 0) {
+    if (strncmp(name, D_8007F2B0, 3) == 0) {
         hdr->unk8 = 0;
         hdr->unk4 = D_800A94A0[name[3]];
-        func_8005A074(D_8007F428 + D_800AA3F8[name[3]], hdr);
-    } else if (func_80050884(name, D_8007F2B4, 4) != 0) {
-        return (LoadHdr *)func_80057D64(hdr, name);
+        CdIntToPos(D_8007F428 + D_800AA3F8[name[3]], hdr);
+    } else if (strncmp(name, D_8007F2B4, 4) != 0) {
+        return (LoadHdr *)CdSearchFile(hdr, name);
     } else {
         hdr->unk8 = 0;
         hdr->unk4 = D_800A95A0[name[4]];
-        func_8005A074(D_8007F420 + D_800A9420[name[4]], hdr);
+        CdIntToPos(D_8007F420 + D_800A9420[name[4]], hdr);
     }
     return hdr;
 }
@@ -406,8 +406,8 @@ void func_80038250(void)
     RECT r;
     short i;
 
-    D_8007F308 = func_80055B74(0, 0, 0x140, 0);
-    D_8007F31E = func_80055BB4(0, 0x1E0);
+    D_8007F308 = GetTPage(0, 0, 0x140, 0);
+    D_8007F31E = GetClut(0, 0x1E0);
     file = func_80037ECC(D_8001076C, 0);
     tim = func_80023164(file, 0);
     func_80037EEC(file);
@@ -416,14 +416,14 @@ void func_80038250(void)
     r.y = 0x1E0;
     r.w = 0x80;
     r.h = 1;
-    func_8005311C(&r, tim + 5);
+    LoadImage(&r, tim + 5);
     p += tim[2] / 2;
     r.x = 0x140;
     r.y = 0;
     r.w = p[4];
     r.h = p[5];
-    func_8005311C(&r, p + 6);
-    func_80052E70(0);
+    LoadImage(&r, p + 6);
+    DrawSync(0);
     func_80023690(tim);
     for (i = 0; i < 64; i++) {
         D_800696D8[i].unk17 = 0;
@@ -452,15 +452,15 @@ void func_80038398(char *name, TexEnt *list)
             r.y = list[i].cy;
             r.w = p[4];
             r.h = p[5];
-            func_8005311C(&r, tim + 5);
+            LoadImage(&r, tim + 5);
             p += tim[2] / 2;
         }
         r.x = list[i].x;
         r.y = list[i].y;
         r.w = p[4];
         r.h = p[5];
-        func_8005311C(&r, p + 6);
-        func_80052E70(0);
+        LoadImage(&r, p + 6);
+        DrawSync(0);
         func_80023690(tim);
     }
     func_80037EEC(file);
@@ -727,9 +727,9 @@ short func_80038DDC(void *data)
                 x = w;
             }
             r = func_80038CC8(x);
-            func_8005311C(r, q);
+            LoadImage(r, q);
             q += x;
-            clut = func_80055BB4(r->x, r->y);
+            clut = GetClut(r->x, r->y);
         }
     }
     q = p + 4;
@@ -748,7 +748,7 @@ short func_80038DDC(void *data)
             D_8007F43E++;
         } else {
             r = func_8003880C(w, h, mode);
-            func_8005311C(r, (char *)p + ofs);
+            LoadImage(r, (char *)p + ofs);
             if (D_8007F43E >= 0x100) {
                 func_80013AF8();
             }
@@ -760,7 +760,7 @@ short func_80038DDC(void *data)
             D_8007F43E++;
             x = r->x;
             y = r->y;
-            e->tpage = func_80055B74(mode, 0, x & 0xFFC0, r->y & 0xFF00);
+            e->tpage = GetTPage(mode, 0, x & 0xFFC0, r->y & 0xFF00);
             e->x = (x - (x & 0xFFC0)) * D_8007F2C8[mode];
             e->y = y & 0xFF;
             e->clut = clut;
@@ -777,7 +777,7 @@ void func_80039160(short n)
     r.y = 0;
     r.w = 0x200;
     r.h = 0x200;
-    func_80052FF4(&r, 0, 0, 0);
+    ClearImage(&r, 0, 0, 0);
     func_80038398("\\BGS.BIN;1", D_8006A8D8);
     func_80038398(D_8006A9FC[n], D_8006AA0C[n]);
     D_8007F438 = D_8006AA1C[n];
@@ -807,7 +807,7 @@ void func_80039210(void)
 
 void func_800392A4(void)
 {
-    func_80052E70(0);
+    DrawSync(0);
     if (D_8007F2BC != NULL) {
         func_800234D0(D_8007F2BC);
         D_8007F2BC = NULL;
@@ -869,7 +869,7 @@ void func_800392E8(char *old, char *str, short len, unsigned char *buf, RECT *r)
     }
     r->x += first * 10 / 4;
     r->w = n * 10 / 4;
-    func_8005311C(r, buf);
+    LoadImage(r, buf);
 }
 
 /* Writes n as 6 decimal digits, leading zeros as 0xFF (blank).

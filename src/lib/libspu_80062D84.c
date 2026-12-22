@@ -6,7 +6,7 @@ extern long D_8007E814;  /* _spu_rev_offsetaddr */
 long func_8005E454(u_long addr); /* _SpuIsInAllocateArea_ */
 
 /* SpuSetReverb */
-long func_80062D84(long on_off)
+long SpuSetReverb(long on_off)
 {
     switch (on_off) {
     case 0:

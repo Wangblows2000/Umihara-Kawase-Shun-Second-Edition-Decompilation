@@ -9,7 +9,7 @@ extern volatile long D_8007E830;      /* _spu_RQmask */
    same `sll/addu/lhu` tail as the RXX arm, so jump2 cross-jumps the two
    prologue arms down to just the base load. The vbits expression puts the
    addr2 operand first so its volatile load comes first. */
-long func_800635C4(long on_off, u_long bits, long addr1, long addr2)
+long _SpuSetAnyVoice(long on_off, u_long bits, long addr1, long addr2)
 {
     u_long vbits;
 

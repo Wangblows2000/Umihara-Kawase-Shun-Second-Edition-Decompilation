@@ -4,9 +4,9 @@
 extern long D_800BB86C;   /* VSync rate (_snd_seq_tick_env) */
 extern char D_800115AC[]; /* version error */
 extern char D_800115C4[]; /* "This is not SEQ Data." */
-int func_80050974(char *fmt, ...); /* printf */
+int printf(char *fmt, ...); /* printf */
 
-short func_80060544(short seq_no, short vab_id, u_char *addr)
+short _SsInitSoundSeq(short seq_no, short vab_id, u_char *addr)
 {
     SEQ_STRUCT *score;
     long i;
@@ -52,11 +52,11 @@ short func_80060544(short seq_no, short vab_id, u_char *addr)
         score->read_pos += 7;
         version = *score->read_pos++;
         if (version != 1) {
-            func_80050974(D_800115AC);
+            printf(D_800115AC);
             return -1;
         }
     } else {
-        func_80050974(D_800115C4);
+        printf(D_800115C4);
         return 0;
     }
     b0 = *score->read_pos++;

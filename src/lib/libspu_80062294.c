@@ -19,9 +19,9 @@ extern SPU_REV_ATTR D_8007E81C;    /* _spu_rev_attr.mode */
 extern long D_8007E9A8[];          /* _spu_rev_startaddr */
 extern SPU_REV_PARAM D_8007EE48[]; /* _spu_rev_param */
 long func_8005E454(u_long addr);   /* _SpuIsInAllocateArea_ */
-void func_80062774(SPU_REV_PARAM *param); /* _spu_setReverbAttr */
-long func_8005E224(u_long rev_mode);      /* SpuClearReverbWorkArea */
-void func_8005BC10(long idx, u_long val, long flag); /* _spu_FsetRXX */
+void _spu_setReverbAttr(SPU_REV_PARAM *param); /* _spu_setReverbAttr */
+long SpuClearReverbWorkArea(u_long rev_mode);      /* SpuClearReverbWorkArea */
+void _spu_FsetRXX(long idx, u_long val, long flag); /* _spu_FsetRXX */
 
 static inline void _spu_memcpy(void *dst, void *src, long n)
 {
@@ -34,7 +34,7 @@ static inline void _spu_memcpy(void *dst, void *src, long n)
 }
 
 /* SpuSetReverbModeParam */
-long func_80062294(SpuReverbAttr *attr)
+long SpuSetReverbModeParam(SpuReverbAttr *attr)
 {
     SPU_REV_PARAM rev;
     u_long mode;
@@ -140,13 +140,13 @@ long func_80062294(SpuReverbAttr *attr)
     D_8007E81C.depth_right = 0;
 set:
     if (fMode || fDelay || fFeedback) {
-        func_80062774(&rev);
+        _spu_setReverbAttr(&rev);
     }
     if (clear) {
-        func_8005E224(D_8007E81C.mode);
+        SpuClearReverbWorkArea(D_8007E81C.mode);
     }
     if (fMode) {
-        func_8005BC10(0xD1, D_8007E814, 0);
+        _spu_FsetRXX(0xD1, D_8007E814, 0);
         if (rev_on) {
             D_8007E798->spucnt |= 0x80;
         }

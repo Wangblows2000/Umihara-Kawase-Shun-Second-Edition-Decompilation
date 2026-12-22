@@ -1,5 +1,8 @@
 #include "lib.h"
 
+/* PsyQ prototype: differs from the compiler's built-in, so calls stay calls */
+extern char *memcpy(char *d, char *s, int n);
+
 /* PsyQ libgpu sys.c */
 
 typedef struct {
@@ -45,13 +48,13 @@ typedef struct {
 } GPU_QUEUE;
 extern volatile GPU_QUEUE D_800B7AF8[];
 extern int D_8007D0F8;
-int func_80054EB8();
-int func_8005A650(int mask);
+int _exeque();
+int SetIntrMask(int mask);
 int func_8005551C(int mode);
 extern u_char D_8007CFD8[], D_8007D034[];
 extern u_long D_8007D074[];
 extern u_long D_8007D088;
-extern void func_80052ED8(char *s, RECT_ *r);
+extern void checkRECT(char *s, RECT_ *r);
 extern short D_8007CFCC, D_8007CFCE;
 extern int D_8007D104, D_8007D108;
 extern volatile int D_8007D0F0, D_8007D0F4;
@@ -85,9 +88,9 @@ typedef struct {
 } GPU_CTL;
 extern GPU_CTL D_8007CFC8;
 extern char D_80010EB0[], D_80010EC8[];
-void func_80053EB4(void *dr, DRAWENV_ *env);
+void SetDrawEnv(void *dr, DRAWENV_ *env);
 extern char D_80010D88[], D_80010DB4[], D_80010DC8[], D_80010DE4[];
-extern void *func_8005A534(int dma, void (*func)());
+extern void *DMACallback(int dma, void (*func)());
 void func_800559FC(u_char *p, int c, int n);
 
 INCLUDE_RODATA("asm/nonmatchings/lib/libgpu_80052774", D_80010D1C);
@@ -144,20 +147,20 @@ HANDWRITTEN_ASM(libpress_80052774);
 extern char D_80010D54[], D_80010D74[];
 extern u_char D_8007CF80[];
 extern int D_8007D048[], D_8007D054[];
-int func_80052AF4(int mode)
+int ResetGraph(int mode)
 {
     u_char *p;
 
     switch (mode & 7) {
     case 0:
     case 3:
-        func_80050974(D_80010D54, D_8007CF80, &D_8007CFC8);
+        printf(D_80010D54, D_8007CF80, &D_8007CFC8);
     case 5:
         p = (u_char *)&D_8007CFC8;
         func_800559FC(p, 0, 0x80);
-        func_8005A4D4();
-        func_80055A24((u_long)D_8007CFC0 & 0xFFFFFF);
-        p[0] = func_80055118(mode);
+        ResetCallback();
+        GPU_cw((u_long)D_8007CFC0 & 0xFFFFFF);
+        p[0] = _reset(mode);
         p[1] = 1;
         *(short *)(p + 4) = *(short *)&D_8007D048[*(volatile u_char *)p];
         *(short *)(p + 6) = *(short *)&D_8007D054[*(volatile u_char *)p];
@@ -174,7 +177,7 @@ int func_80052AF4(int mode)
    instead of reusing (u_char)level. Compiler, not source: matches as is with
    the GCC 2.8 "no -fforce-mem for zero/sign_extend of a MEM" backport
    (optabs.c emit_unop_insn + expr.c NOP_EXPR), see DECOMP_GUIDE.md */
-int func_80052C68(int level)
+int SetGraphDebug(int level)
 {
     u_char *p = &D_8007CFCA;
     int old = *p;
@@ -186,7 +189,7 @@ int func_80052C68(int level)
 }
 
 /* SetGraphQueue */
-int func_80052CC4(int mode)
+int SetGraphQueue(int mode)
 {
     u_char *p = &D_8007CFC9;
     int old = *p;
@@ -196,20 +199,20 @@ int func_80052CC4(int mode)
     if (mode != *p) {
         D_8007CFC0->reset(1);
         *p = mode;
-        func_8005A534(2, 0);
+        DMACallback(2, 0);
     }
     return old;
 }
 
 /* GetGraphDebug */
-int func_80052D68(void)
+int GetGraphDebug(void)
 {
     return D_8007CFCA;
 }
 
 /* DrawSyncCallback */
 typedef void (*GPU_CB)();
-GPU_CB func_80052D78(GPU_CB func)
+GPU_CB DrawSyncCallback(GPU_CB func)
 {
     u_char *p = &D_8007CFCA;
     GPU_CB old;
@@ -222,7 +225,7 @@ GPU_CB func_80052D78(GPU_CB func)
 }
 
 /* SetDispMask */
-void func_80052DD8(int mask)
+void SetDispMask(int mask)
 {
     u_char *p = &D_8007CFCA;
 
@@ -234,7 +237,7 @@ void func_80052DD8(int mask)
 }
 
 /* DrawSync */
-int func_80052E70(int mode)
+int DrawSync(int mode)
 {
     if (D_8007CFCA >= 2) {
         D_8007CFC4(D_80010DF8, mode);
@@ -244,7 +247,7 @@ int func_80052E70(int mode)
 
 /* checkRECT: only the regs of the fn pointer and the 5th printf arg in the
    shared tail are swapped */
-void func_80052ED8(char *s, RECT_ *r)
+void checkRECT(char *s, RECT_ *r)
 {
     u_char *p = &D_8007CFCA;
 
@@ -265,37 +268,37 @@ void func_80052ED8(char *s, RECT_ *r)
 }
 
 /* ClearImage */
-int func_80052FF4(RECT_ *rect, u_char r, u_char g, u_char b)
+int ClearImage(RECT_ *rect, u_char r, u_char g, u_char b)
 {
-    func_80052ED8(D_80010E30, rect);
+    checkRECT(D_80010E30, rect);
     return D_8007CFC0->addque2(D_8007CFC0->clr, rect, 8, (b << 16) | (g << 8) | r);
 }
 
 /* ClearImage2 */
-int func_80053084(RECT_ *rect, u_char r, u_char g, u_char b)
+int ClearImage2(RECT_ *rect, u_char r, u_char g, u_char b)
 {
-    func_80052ED8(D_80010E3C, rect);
+    checkRECT(D_80010E3C, rect);
     return D_8007CFC0->addque2(D_8007CFC0->clr, rect, 8, 0x80000000 | (b << 16) | (g << 8) | r);
 }
 
 /* LoadImage */
-int func_8005311C(RECT_ *rect, u_long *p)
+int LoadImage(RECT_ *rect, u_long *p)
 {
-    func_80052ED8(D_80010E48, rect);
+    checkRECT(D_80010E48, rect);
     return D_8007CFC0->addque2(D_8007CFC0->dws, rect, 8, p);
 }
 
 /* StoreImage */
-int func_8005317C(RECT_ *rect, u_long *p)
+int StoreImage(RECT_ *rect, u_long *p)
 {
-    func_80052ED8(D_80010E54, rect);
+    checkRECT(D_80010E54, rect);
     return D_8007CFC0->addque2(D_8007CFC0->drs, rect, 8, p);
 }
 
 /* MoveImage */
-int func_800531DC(RECT_ *rect, int x, int y)
+int MoveImage(RECT_ *rect, int x, int y)
 {
-    func_80052ED8(D_80010E60, rect);
+    checkRECT(D_80010E60, rect);
     if (rect->w == 0 || rect->h == 0)
         return -1;
     D_8007D068[0] = *(u_long *)&rect->x;
@@ -305,7 +308,7 @@ int func_800531DC(RECT_ *rect, int x, int y)
 }
 
 /* ClearOTag */
-u_long *func_80053294(u_long *ot, int n)
+u_long *ClearOTag(u_long *ot, int n)
 {
     u_long *t;
 
@@ -324,7 +327,7 @@ u_long *func_80053294(u_long *ot, int n)
 }
 
 /* ClearOTagR */
-u_long *func_8005335C(u_long *ot, int n)
+u_long *ClearOTagR(u_long *ot, int n)
 {
     u_long *t;
 
@@ -339,7 +342,7 @@ u_long *func_8005335C(u_long *ot, int n)
 }
 
 /* DrawPrim */
-int func_80053408(u_long *p)
+int DrawPrim(u_long *p)
 {
     int len = ((u_char *)p)[3];
 
@@ -348,7 +351,7 @@ int func_80053408(u_long *p)
 }
 
 /* DrawOTag */
-int func_80053464(u_long *p)
+int DrawOTag(u_long *p)
 {
     if (D_8007CFCA >= 2) {
         D_8007CFC4(D_80010E9C, p);
@@ -357,36 +360,36 @@ int func_80053464(u_long *p)
 }
 
 /* PutDrawEnv */
-DRAWENV_ *func_800534D4(DRAWENV_ *env)
+DRAWENV_ *PutDrawEnv(DRAWENV_ *env)
 {
     u_char *p = &D_8007CFCA;
 
     if (*p >= 2)
         D_8007CFC4(D_80010EB0, env);
-    func_80053EB4(env->dr_env, env);
+    SetDrawEnv(env->dr_env, env);
     env->dr_env[0] |= 0xFFFFFF;
     D_8007CFC0->addque2(D_8007CFC0->cwc, env->dr_env, 0x40, 0);
-    func_80055A34(p + 0xE, env, 0x5C);
+    memcpy(p + 0xE, env, 0x5C);
     return env;
 }
 
 /* DrawOTagEnv */
-void func_80053594(u_long *ot, DRAWENV_ *env)
+void DrawOTagEnv(u_long *ot, DRAWENV_ *env)
 {
     u_char *p = &D_8007CFCA;
 
     if (*p >= 2)
         D_8007CFC4(D_80010EC8, ot, env);
-    func_80053EB4(env->dr_env, env);
+    SetDrawEnv(env->dr_env, env);
     env->dr_env[0] = (env->dr_env[0] & 0xFF000000) | ((u_long)ot & 0xFFFFFF);
     D_8007CFC0->addque2(D_8007CFC0->cwc, env->dr_env, 0x40, 0);
-    func_80055A34(p + 0xE, env, 0x5C);
+    memcpy(p + 0xE, env, 0x5C);
 }
 
 /* GetDrawEnv */
-void *func_8005366C(void *env)
+void *GetDrawEnv(void *env)
 {
-    func_80055A34(env, D_8007CFD8, 0x5C);
+    memcpy(env, D_8007CFD8, 0x5C);
     return env;
 }
 
@@ -394,7 +397,7 @@ void *func_8005366C(void *env)
 extern char D_80010EE4[];
 extern u_char D_8007D0C4[];
 extern u_short D_8007D09C[];
-DISPENV_ *func_800536A0(DISPENV_ *env)
+DISPENV_ *PutDispEnv(DISPENV_ *env)
 {
     int hs, he, vs, ve;
     int mode = 0x08000000;
@@ -410,7 +413,7 @@ DISPENV_ *func_800536A0(DISPENV_ *env)
     if (*(long *)&D_8007CFC8.disp.isinter != *(long *)&env->isinter
         || r->x != env->disp.x || r->y != env->disp.y
         || r->w != env->disp.w || r->h != env->disp.h) {
-        env->pad0 = func_8005B018();
+        env->pad0 = GetVideoMode();
         if (env->pad0 == 1)
             mode |= 8;
         if (env->isrgb24)
@@ -439,7 +442,7 @@ DISPENV_ *func_800536A0(DISPENV_ *env)
     if (r->x != env->screen.x || r->y != env->screen.y
         || r->w != env->screen.w || r->h != env->screen.h
         || env->pad0 == 8) {
-        env->pad0 = func_8005B018();
+        env->pad0 = GetVideoMode();
         vs = env->screen.y + (env->pad0 ? 0x13 : 0x10);
         ve = vs + (env->screen.h ? env->screen.h : 0xF0);
         if (env->disp.w <= 280)
@@ -469,36 +472,36 @@ DISPENV_ *func_800536A0(DISPENV_ *env)
         D_8007CFC0->ctl(0x06000000 | ((he & 0xFFF) << 12) | (hs & 0xFFF));
         D_8007CFC0->ctl(0x07000000 | ((ve & 0x3FF) << 10) | (vs & 0x3FF));
     }
-    func_80055A34(&D_8007CFC8.disp, env, 0x14);
+    memcpy(&D_8007CFC8.disp, env, 0x14);
     return env;
 }
 
 /* GetDispEnv */
-void *func_80053B98(void *env)
+void *GetDispEnv(void *env)
 {
-    func_80055A34(env, D_8007D034, 0x14);
+    memcpy(env, D_8007D034, 0x14);
     return env;
 }
 
 /* GetODE */
-int func_80053BCC(void)
+int GetODE(void)
 {
     return D_8007CFC0->status() >> 31;
 }
 
 /* SetDrawArea */
-void func_80053BFC(u_long *p, RECT_ *r)
+void SetDrawArea(u_long *p, RECT_ *r)
 {
     ((u_char *)p)[3] = 2;
-    p[1] = func_80054144(r->x, r->y);
-    p[2] = func_800541DC((short)(r->x + r->w - 1), (short)(r->y + r->h - 1));
+    p[1] = get_cs(r->x, r->y);
+    p[2] = get_ce((short)(r->x + r->w - 1), (short)(r->y + r->h - 1));
 }
 
 /* SetDrawOffset */
-void func_80053C7C(u_long *p, u_short *ofs)
+void SetDrawOffset(u_long *p, u_short *ofs)
 {
     ((u_char *)p)[3] = 2;
-    p[1] = func_80054274(((short *)ofs)[0], ((short *)ofs)[1]);
+    p[1] = get_ofs(((short *)ofs)[0], ((short *)ofs)[1]);
     p[2] = 0;
 }
 
@@ -509,11 +512,11 @@ void func_80053CBC(void *dr, DRAWENV_ *env)
     RECT_ r;
     int len;
 
-    p[1] = func_80054144(env->clip.x, env->clip.y);
-    p[2] = func_800541DC((short)(env->clip.w + env->clip.x - 1), (short)(env->clip.y + env->clip.h - 1));
-    p[3] = func_80054274(env->ofs[0], env->ofs[1]);
-    p[4] = func_80054124(env->dfe, env->dtd, env->tpage);
-    p[5] = func_80054290(&env->tw);
+    p[1] = get_cs(env->clip.x, env->clip.y);
+    p[2] = get_ce((short)(env->clip.w + env->clip.x - 1), (short)(env->clip.y + env->clip.h - 1));
+    p[3] = get_ofs(env->ofs[0], env->ofs[1]);
+    p[4] = get_mode(env->dfe, env->dtd, env->tpage);
+    p[5] = get_tw(&env->tw);
     p[6] = 0xE6000000;
     len = 7;
     if (env->isbg) {
@@ -533,17 +536,17 @@ void func_80053CBC(void *dr, DRAWENV_ *env)
 }
 
 /* SetDrawEnv */
-void func_80053EB4(void *dr, DRAWENV_ *env)
+void SetDrawEnv(void *dr, DRAWENV_ *env)
 {
     u_long *p = dr;
     RECT_ r;
     int len;
 
-    p[1] = func_80054144(env->clip.x, env->clip.y);
-    p[2] = func_800541DC((short)(env->clip.w + env->clip.x - 1), (short)(env->clip.y + env->clip.h - 1));
-    p[3] = func_80054274(env->ofs[0], env->ofs[1]);
-    p[4] = func_80054124(env->dfe, env->dtd, env->tpage);
-    p[5] = func_80054290(&env->tw);
+    p[1] = get_cs(env->clip.x, env->clip.y);
+    p[2] = get_ce((short)(env->clip.w + env->clip.x - 1), (short)(env->clip.y + env->clip.h - 1));
+    p[3] = get_ofs(env->ofs[0], env->ofs[1]);
+    p[4] = get_mode(env->dfe, env->dtd, env->tpage);
+    p[5] = get_tw(&env->tw);
     p[6] = 0xE6000000;
     len = 7;
     if (env->isbg) {
@@ -569,7 +572,7 @@ void func_80053EB4(void *dr, DRAWENV_ *env)
 }
 
 /* get_mode */
-u_long func_80054124(int dfe, int dtd, int tpage)
+u_long get_mode(int dfe, int dtd, int tpage)
 {
     return ((dtd) ? 0xE1000200 : 0xE1000000) | ((dfe) ? 0x400 : 0) | (tpage & 0x9FF);
 }
@@ -577,7 +580,7 @@ u_long func_80054124(int dfe, int dtd, int tpage)
 /* get_cs: with the cx/cy locals the y half matches (lh test, lhu value).
    For x, cse folds the first sext onto the incoming a0 copy, so x's raw
    value lands in a2 and its sext in a0 (target: raw a0, sext a2) */
-u_long func_80054144(short x, short y)
+u_long get_cs(short x, short y)
 {
     short cy;
 
@@ -587,7 +590,7 @@ u_long func_80054144(short x, short y)
 }
 
 /* get_ce: same problems as get_cs */
-u_long func_800541DC(short x, short y)
+u_long get_ce(short x, short y)
 {
     short cy;
 
@@ -597,13 +600,13 @@ u_long func_800541DC(short x, short y)
 }
 
 /* get_ofs */
-u_long func_80054274(int x, int y)
+u_long get_ofs(int x, int y)
 {
     return 0xE5000000 | ((y & 0x7FF) << 11) | (x & 0x7FF);
 }
 
 /* get_tw */
-u_long func_80054290(RECT_ *tw)
+u_long get_tw(RECT_ *tw)
 {
     u_long pat[4];
 
@@ -618,22 +621,22 @@ u_long func_80054290(RECT_ *tw)
 }
 
 /* _status */
-u_long func_80054310(void)
+u_long _status(void)
 {
     return *D_8007D0D0;
 }
 
 /* _otc */
-int func_80054328(u_long *ot, int n)
+int _otc(u_long *ot, int n)
 {
     *D_8007D0EC |= 0x08000000;
     *D_8007D0E8 = 0;
     *D_8007D0E0 = (u_long)&ot[n - 1];
     *D_8007D0E4 = n;
     *D_8007D0E8 = 0x11000002;
-    func_800553A4();
+    set_alarm();
     while (*D_8007D0E8 & 0x01000000) {
-        if (func_800553D8()) {
+        if (get_alarm()) {
             return -1;
         }
     }
@@ -643,7 +646,7 @@ int func_80054328(u_long *ot, int n)
 /* _clr */
 extern u_long D_800B79A8[];
 extern u_long D_800B79D0[];
-int func_80054408(RECT_ *rect, u_long color)
+int _clr(RECT_ *rect, u_long color)
 {
     rect->w = (rect->w < 0) ? 0 : ((rect->w > D_8007CFCC - 1) ? D_8007CFCC - 1 : rect->w);
     rect->h = (rect->h < 0) ? 0 : ((rect->h > D_8007CFCE - 1) ? D_8007CFCE - 1 : rect->h);
@@ -658,9 +661,9 @@ int func_80054408(RECT_ *rect, u_long color)
         D_800B79A8[7] = *(u_long *)&rect->x;
         D_800B79A8[8] = *(u_long *)&rect->w;
         D_800B79D0[0] = 0x3FFFFFF;
-        D_800B79D0[1] = func_80054BB4(3) | 0xE3000000;
-        D_800B79D0[2] = func_80054BB4(4) | 0xE4000000;
-        D_800B79D0[3] = func_80054BB4(5) | 0xE5000000;
+        D_800B79D0[1] = _param(3) | 0xE3000000;
+        D_800B79D0[2] = _param(4) | 0xE4000000;
+        D_800B79D0[3] = _param(5) | 0xE5000000;
     } else {
         D_800B79A8[0] = 0x5FFFFFF;
         D_800B79A8[1] = 0xE6000000;
@@ -669,19 +672,19 @@ int func_80054408(RECT_ *rect, u_long color)
         D_800B79A8[4] = *(u_long *)&rect->x;
         D_800B79A8[5] = *(u_long *)&rect->w;
     }
-    func_80054B6C(D_800B79A8);
+    _cwc(D_800B79A8);
     return 0;
 }
 
 /* _dws */
-int func_80054638(RECT_ *rect, u_long *p)
+int _dws(RECT_ *rect, u_long *p)
 {
     int size;
     int n;
     int nblk;
     int mode = 0;
 
-    func_800553A4();
+    set_alarm();
     rect->w = (rect->w < 0) ? 0 : ((rect->w > D_8007CFCC) ? D_8007CFCC : rect->w);
     rect->h = (rect->h < 0) ? 0 : ((rect->h > D_8007CFCE) ? D_8007CFCE : rect->h);
     size = (rect->w * rect->h + 1) / 2;
@@ -690,7 +693,7 @@ int func_80054638(RECT_ *rect, u_long *p)
     n = size % 16;
     nblk = size / 16;
     while (!(*D_8007D0D0 & 0x04000000)) {
-        if (func_800553D8())
+        if (get_alarm())
             return -1;
     }
     *D_8007D0D0 = 0x04000000;
@@ -710,13 +713,13 @@ int func_80054638(RECT_ *rect, u_long *p)
 }
 
 /* _drs */
-int func_80054874(RECT_ *rect, u_long *p)
+int _drs(RECT_ *rect, u_long *p)
 {
     int size;
     int n;
     int nblk;
 
-    func_800553A4();
+    set_alarm();
     rect->w = (rect->w < 0) ? 0 : ((rect->w > D_8007CFCC) ? D_8007CFCC : rect->w);
     rect->h = (rect->h < 0) ? 0 : ((rect->h > D_8007CFCE) ? D_8007CFCE : rect->h);
     size = (rect->w * rect->h + 1) / 2;
@@ -725,7 +728,7 @@ int func_80054874(RECT_ *rect, u_long *p)
     n = size % 16;
     nblk = size / 16;
     while (!(*D_8007D0D0 & 0x04000000)) {
-        if (func_800553D8())
+        if (get_alarm())
             return -1;
     }
     *D_8007D0D0 = 0x04000000;
@@ -734,7 +737,7 @@ int func_80054874(RECT_ *rect, u_long *p)
     *D_8007D0CC = *(u_long *)&rect->x;
     *D_8007D0CC = *(u_long *)&rect->w;
     while (!(*D_8007D0D0 & 0x08000000)) {
-        if (func_800553D8())
+        if (get_alarm())
             return -1;
     }
     for (n--; n != -1; n--)
@@ -749,20 +752,20 @@ int func_80054874(RECT_ *rect, u_long *p)
 }
 
 /* _ctl */
-void func_80054AF4(u_long v)
+void _ctl(u_long v)
 {
     *D_8007D0D0 = v;
     D_800B79F0[v >> 24] = v;
 }
 
 /* _getctl */
-int func_80054B18(int n)
+int _getctl(int n)
 {
     return D_800B79F0[n];
 }
 
 /* _cwb */
-int func_80054B2C(u_long *p, int n)
+int _cwb(u_long *p, int n)
 {
     int i = n - 1;
 
@@ -776,7 +779,7 @@ int func_80054B2C(u_long *p, int n)
 }
 
 /* _cwc */
-void func_80054B6C(u_long addr)
+void _cwc(u_long addr)
 {
     *D_8007D0D0 = 0x04000002;
     *D_8007D0D4 = addr;
@@ -785,41 +788,41 @@ void func_80054B6C(u_long addr)
 }
 
 /* _param */
-u_long func_80054BB4(u_long n)
+u_long _param(u_long n)
 {
     *D_8007D0D0 = n | 0x10000000;
     return *D_8007D0CC & 0xFFFFFF;
 }
 
 /* _addque */
-int func_80054BE4(int (*func)(), u_long *param, int size)
+int _addque(int (*func)(), u_long *param, int size)
 {
-    return func_80054C08(func, param, 0, size);
+    return _addque2(func, param, 0, size);
 }
 
 /* _addque2 */
-int func_80054C08(int (*func)(), u_long *param, int len, int arg)
+int _addque2(int (*func)(), u_long *param, int len, int arg)
 {
     u_char *p;
     int i;
 
-    func_800553A4();
+    set_alarm();
     while (((D_8007D0F0 + 1) & 0x3F) == D_8007D0F4) {
-        if (func_800553D8())
+        if (get_alarm())
             return -1;
-        func_80054EB8();
+        _exeque();
     }
-    D_8007D0F8 = func_8005A650(0);
+    D_8007D0F8 = SetIntrMask(0);
     p = (u_char *)&D_8007CFC8;
     *(int *)(p + 8) = 1;
     if (p[1] == 0 || (D_8007D0F0 == D_8007D0F4 && !(*D_8007D0DC & 0x01000000) && *(int *)(p + 0xC) == 0)) {
         while (!(*D_8007D0D0 & 0x04000000))
             ;
         func(param, arg);
-        func_8005A650(D_8007D0F8);
+        SetIntrMask(D_8007D0F8);
         return 0;
     }
-    func_8005A534(2, func_80054EB8);
+    DMACallback(2, _exeque);
     if (len) {
         for (i = 0; i < len / 4; i++)
             D_800B7AF8[D_8007D0F0].data[i] = param[i];
@@ -830,32 +833,32 @@ int func_80054C08(int (*func)(), u_long *param, int len, int arg)
     D_800B7AF8[D_8007D0F0].arg = arg;
     D_800B7AF8[D_8007D0F0].func = func;
     D_8007D0F0 = (D_8007D0F0 + 1) & 0x3F;
-    func_8005A650(D_8007D0F8);
-    func_80054EB8();
+    SetIntrMask(D_8007D0F8);
+    _exeque();
     return (D_8007D0F0 - D_8007D0F4) & 0x3F;
 }
 
 /* _exeque */
 extern int D_8007D0FC;
-int func_80054EB8(void)
+int _exeque(void)
 {
     u_char *p;
     void (*cb)();
 
     if (*D_8007D0DC & 0x01000000)
         return 1;
-    D_8007D0FC = func_8005A650(0);
+    D_8007D0FC = SetIntrMask(0);
     if (D_8007D0F0 != D_8007D0F4 && !(*D_8007D0DC & 0x01000000)) {
         do {
             if (((D_8007D0F4 + 1) & 0x3F) == D_8007D0F0 && D_8007CFC8.cb == 0)
-                func_8005A534(2, 0);
+                DMACallback(2, 0);
             while (!(*D_8007D0D0 & 0x04000000))
                 ;
             D_800B7AF8[D_8007D0F4].func(D_800B7AF8[D_8007D0F4].param, D_800B7AF8[D_8007D0F4].arg);
             D_8007D0F4 = (D_8007D0F4 + 1) & 0x3F;
         } while (D_8007D0F0 != D_8007D0F4 && !(*D_8007D0DC & 0x01000000));
     }
-    func_8005A650(D_8007D0FC);
+    SetIntrMask(D_8007D0FC);
     if (D_8007D0F0 == D_8007D0F4 && !(*D_8007D0DC & 0x01000000)) {
         if (D_8007CFC8.flag && (cb = D_8007CFC8.cb)) {
             p = (u_char *)&D_8007CFC8;
@@ -869,9 +872,9 @@ int func_80054EB8(void)
 /* Matches with the GCC 2.8 reorg.c find_dead_or_set_registers backport;
    stock 2.7.2 cc1 fills one beqz delay slot differently (li v0,3). */
 /* _reset */
-int func_80055118(int mode)
+int _reset(int mode)
 {
-    D_8007D100 = func_8005A650(0);
+    D_8007D100 = SetIntrMask(0);
     D_8007D0F0 = D_8007D0F4 = 0;
     switch (mode & 7) {
     case 0:
@@ -890,57 +893,57 @@ int func_80055118(int mode)
         *D_8007D0D0 = 0x01000000;
         break;
     }
-    func_8005A650(D_8007D100);
+    SetIntrMask(D_8007D100);
     if (mode & 7)
         return 0;
     return func_8005551C(mode);
 }
 
 /* _sync */
-int func_80055268(int mode)
+int _sync(int mode)
 {
     int n;
 
     if (mode == 0) {
-        func_800553A4();
+        set_alarm();
         while (D_8007D0F0 != D_8007D0F4) {
-            func_80054EB8();
-            if (func_800553D8())
+            _exeque();
+            if (get_alarm())
                 return -1;
         }
         while ((*D_8007D0DC & 0x01000000) || !(*D_8007D0D0 & 0x04000000)) {
-            if (func_800553D8())
+            if (get_alarm())
                 return -1;
         }
         return 0;
     }
     n = (D_8007D0F0 - D_8007D0F4) & 0x3F;
     if (n)
-        func_80054EB8();
+        _exeque();
     return (((*D_8007D0DC & 0x01000000) || !(*D_8007D0D0 & 0x04000000)) && n == 0) ? 1 : n;
 }
 
 /* set_alarm */
-void func_800553A4(void)
+void set_alarm(void)
 {
-    D_8007D104 = func_8005A2B4(-1) + 0xF0;
+    D_8007D104 = VSync(-1) + 0xF0;
     D_8007D108 = 0;
 }
 
 /* get_alarm: matches with the GCC 2.8 MEM post-increment backport (scratch
    gcc-2.7.2.3-gcc28-backports.patch); stock 2.7.2 lacks the old-value copy */
-int func_800553D8(void)
+int get_alarm(void)
 {
-    if (D_8007D104 < func_8005A2B4(-1) || D_8007D108++ > 0xF0000) {
+    if (D_8007D104 < VSync(-1) || D_8007D108++ > 0xF0000) {
         *D_8007D0D0;
-        func_80050974(D_80010EFC, (D_8007D0F0 - D_8007D0F4) & 0x3F, *D_8007D0D0, *D_8007D0DC, *D_8007D0D4);
-        D_8007D100 = func_8005A650(0);
+        printf(D_80010EFC, (D_8007D0F0 - D_8007D0F4) & 0x3F, *D_8007D0D0, *D_8007D0DC, *D_8007D0D4);
+        D_8007D100 = SetIntrMask(0);
         D_8007D0F0 = D_8007D0F4 = 0;
         *D_8007D0DC = 0x401;
         *D_8007D0EC |= 0x800;
         *D_8007D0D0 = 0x02000000;
         *D_8007D0D0 = 0x01000000;
-        func_8005A650(D_8007D100);
+        SetIntrMask(D_8007D100);
         return -1;
     }
     return 0;
@@ -963,17 +966,17 @@ int func_8005551C(int mode)
 }
 
 /* LoadImage2 (set_alarm inlined) */
-int func_800555BC(RECT_ *rect, u_long *p)
+int LoadImage2(RECT_ *rect, u_long *p)
 {
-    func_80052ED8(D_80010F30, rect);
-    D_8007D104 = func_8005A2B4(-1) + 0xF0;
+    checkRECT(D_80010F30, rect);
+    D_8007D104 = VSync(-1) + 0xF0;
     D_8007D108 = 0;
     while ((*D_8007D0DC & 0x01000000) || !(*D_8007D0D0 & 0x04000000)) {
-        if (func_800553D8()) {
+        if (get_alarm()) {
             return -1;
         }
     }
-    func_8005A534(2, func_800559D4);
+    DMACallback(2, func_800559D4);
     D_8007CFC0->dws(rect, p);
     return 0;
 }
@@ -981,15 +984,15 @@ int func_800555BC(RECT_ *rect, u_long *p)
 /* StoreImage2 (set_alarm inlined) */
 int func_800556A8(RECT_ *rect, u_long *p)
 {
-    func_80052ED8(D_80010E54, rect);
-    D_8007D104 = func_8005A2B4(-1) + 0xF0;
+    checkRECT(D_80010E54, rect);
+    D_8007D104 = VSync(-1) + 0xF0;
     D_8007D108 = 0;
     while ((*D_8007D0DC & 0x01000000) || !(*D_8007D0D0 & 0x04000000)) {
-        if (func_800553D8()) {
+        if (get_alarm()) {
             return -1;
         }
     }
-    func_8005A534(2, func_800559D4);
+    DMACallback(2, func_800559D4);
     D_8007CFC0->drs(rect, p);
     return 0;
 }
@@ -997,15 +1000,15 @@ int func_800556A8(RECT_ *rect, u_long *p)
 /* MoveImage2 (set_alarm inlined) */
 int func_80055794(RECT_ *rect, int x, int y)
 {
-    func_80052ED8(D_80010E60, rect);
-    D_8007D104 = func_8005A2B4(-1) + 0xF0;
+    checkRECT(D_80010E60, rect);
+    D_8007D104 = VSync(-1) + 0xF0;
     D_8007D108 = 0;
     while ((*D_8007D0DC & 0x01000000) || !(*D_8007D0D0 & 0x04000000)) {
-        if (func_800553D8()) {
+        if (get_alarm()) {
             return -1;
         }
     }
-    func_8005A534(2, func_800559D4);
+    DMACallback(2, func_800559D4);
     if (rect->w == 0 || rect->h == 0)
         return -1;
     D_8007D068[0] = *(u_long *)&rect->x;
@@ -1021,21 +1024,21 @@ int func_800558D8(u_long *p)
     if (D_8007CFCA >= 2) {
         D_8007CFC4(D_80010E9C, p);
     }
-    D_8007D104 = func_8005A2B4(-1) + 0xF0;
+    D_8007D104 = VSync(-1) + 0xF0;
     D_8007D108 = 0;
     while ((*D_8007D0DC & 0x01000000) || !(*D_8007D0D0 & 0x04000000)) {
-        if (func_800553D8()) {
+        if (get_alarm()) {
             return -1;
         }
     }
-    func_8005A534(2, func_800559D4);
+    DMACallback(2, func_800559D4);
     D_8007CFC0->cwc(p);
     return 0;
 }
 
 void func_800559D4(void)
 {
-    func_8005A534(2, func_80054EB8);
+    DMACallback(2, _exeque);
 }
 
 /* memset2 */

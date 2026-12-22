@@ -1,7 +1,7 @@
 #include "lib.h"
 
 /* strcpy */
-char *func_80050834(char *d, char *s)
+char *strcpy(char *d, char *s)
 {
     char *r;
 

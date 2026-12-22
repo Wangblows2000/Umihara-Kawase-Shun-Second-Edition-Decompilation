@@ -1,15 +1,15 @@
 #include "snd_int.h"
 
-void func_80062E94(void); /* SsUtReverbOff */
+void SsUtReverbOff(void); /* SsUtReverbOff */
 void func_800630A4(void);
 
 /* _SsContResetAll */
-void func_8005F264(short sep_no, short seq_no)
+void _SsContResetAll(short sep_no, short seq_no)
 {
     SEQ_STRUCT *score = &D_800BB870[sep_no][seq_no];
     int ch;
 
-    func_80062E94();
+    SsUtReverbOff();
     func_800630A4();
     ch = score->channel;
     score->programs[ch] = ch;

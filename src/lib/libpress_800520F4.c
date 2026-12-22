@@ -29,28 +29,28 @@ extern char D_80010CE8[]; /* "MDEC_in_sync" */
 extern char D_80010CF8[]; /* "MDEC_out_sync" */
 extern char D_80010D08[]; /* "%s timeout:\n" */
 
-extern int func_80050974(char *fmt, ...);        /* printf */
-extern int func_8005A4D4(void);                  /* ResetCallback */
-extern void *func_8005A534(int dma, void *func); /* DMACallback */
+extern int printf(char *fmt, ...);        /* printf */
+extern int ResetCallback(void);                  /* ResetCallback */
+extern void *DMACallback(int dma, void *func); /* DMACallback */
 
-void func_800523A8(int option);
-void func_80052498(u_long *adr, u_long size);
-void func_80052528(u_long *adr, u_long size);
-int func_800525B4(void);
-int func_80052648(void);
-u_long func_800526DC(void);
+void MDEC_reset(int option);
+void MDEC_in(u_long *adr, u_long size);
+void MDEC_out(u_long *adr, u_long size);
+int MDEC_in_sync(void);
+int MDEC_out_sync(void);
+u_long MDEC_status(void);
 int func_800526F4(char *s);
 
 /* DecDCTReset */
-void func_800520F4(int mode)
+void DecDCTReset(int mode)
 {
     if (mode == 0)
-        func_8005A4D4();
-    func_800523A8(mode);
+        ResetCallback();
+    MDEC_reset(mode);
 }
 
 /* DecDCTGetEnv */
-DECDCTENV *func_80052128(DECDCTENV *env)
+DECDCTENV *DecDCTGetEnv(DECDCTENV *env)
 {
     u_long *d, *s;
     int i;
@@ -71,7 +71,7 @@ DECDCTENV *func_80052128(DECDCTENV *env)
 }
 
 /* DecDCTPutEnv */
-DECDCTENV *func_800521B4(DECDCTENV *env)
+DECDCTENV *DecDCTPutEnv(DECDCTENV *env)
 {
     u_long *d, *s;
     int i;
@@ -84,13 +84,13 @@ DECDCTENV *func_800521B4(DECDCTENV *env)
     s = env->iq_c;
     for (i = 15; i != -1; i--)
         *d++ = *s++;
-    func_80052498(D_8006BDF8, 32);
-    func_80052498(D_8006BE7C, 32);
+    MDEC_in(D_8006BDF8, 32);
+    MDEC_in(D_8006BE7C, 32);
     return env;
 }
 
 /* DecDCTin */
-void func_8005224C(u_long *buf, int mode)
+void DecDCTin(u_long *buf, int mode)
 {
     if (mode & 1)
         *buf &= ~0x08000000;
@@ -100,45 +100,45 @@ void func_8005224C(u_long *buf, int mode)
         *buf |= 0x02000000;
     else
         *buf &= ~0x02000000;
-    func_80052498(buf, *(u_short *)buf);
+    MDEC_in(buf, *(u_short *)buf);
 }
 
 /* DecDCTout */
-void func_800522C8(u_long *buf, u_long size)
+void DecDCTout(u_long *buf, u_long size)
 {
-    func_80052528(buf, size);
+    MDEC_out(buf, size);
 }
 
 /* DecDCTinSync */
-int func_800522E8(int mode)
+int DecDCTinSync(int mode)
 {
     if (mode != 0)
-        return (func_800526DC() >> 29) & 1;
-    return func_800525B4();
+        return (MDEC_status() >> 29) & 1;
+    return MDEC_in_sync();
 }
 
 /* DecDCToutSync */
-int func_80052324(int mode)
+int DecDCToutSync(int mode)
 {
     if (mode != 0)
-        return (func_800526DC() >> 24) & 1;
-    return func_80052648();
+        return (MDEC_status() >> 24) & 1;
+    return MDEC_out_sync();
 }
 
 /* DecDCTinCallback */
-void *func_80052360(void (*func)())
+void *DecDCTinCallback(void (*func)())
 {
-    return func_8005A534(0, func);
+    return DMACallback(0, func);
 }
 
 /* DecDCToutCallback */
-void *func_80052384(void (*func)())
+void *DecDCToutCallback(void (*func)())
 {
-    return func_8005A534(1, func);
+    return DMACallback(1, func);
 }
 
 /* MDEC_reset */
-void func_800523A8(int option)
+void MDEC_reset(int option)
 {
     switch (option) {
     case 0:
@@ -146,8 +146,8 @@ void func_800523A8(int option)
         *D_8006BF10 = 0;
         *D_8006BF1C = 0;
         *D_8006BF3C = 0x60000000;
-        func_80052498(D_8006BDF8, 32);
-        func_80052498(D_8006BE7C, 32);
+        MDEC_in(D_8006BDF8, 32);
+        MDEC_in(D_8006BE7C, 32);
         break;
     case 1:
         *D_8006BF3C = 0x80000000;
@@ -157,15 +157,15 @@ void func_800523A8(int option)
         *D_8006BF3C = 0x60000000;
         break;
     default:
-        func_80050974(D_80010CCC, option);
+        printf(D_80010CCC, option);
         break;
     }
 }
 
 /* MDEC_in */
-void func_80052498(u_long *adr, u_long size)
+void MDEC_in(u_long *adr, u_long size)
 {
-    func_800525B4();
+    MDEC_in_sync();
     *D_8006BF40 |= 0x88;
     *D_8006BF08 = (u_long)(adr + 1);
     *D_8006BF0C = ((size >> 5) << 16) | 0x20;
@@ -174,9 +174,9 @@ void func_80052498(u_long *adr, u_long size)
 }
 
 /* MDEC_out */
-void func_80052528(u_long *adr, u_long size)
+void MDEC_out(u_long *adr, u_long size)
 {
-    func_80052648();
+    MDEC_out_sync();
     *D_8006BF40 |= 0x88;
     *D_8006BF1C = 0;
     *D_8006BF14 = (u_long)adr;
@@ -185,7 +185,7 @@ void func_80052528(u_long *adr, u_long size)
 }
 
 /* MDEC_in_sync */
-int func_800525B4(void)
+int MDEC_in_sync(void)
 {
     volatile int cnt = 0x100000;
 
@@ -199,7 +199,7 @@ int func_800525B4(void)
 }
 
 /* MDEC_out_sync */
-int func_80052648(void)
+int MDEC_out_sync(void)
 {
     volatile int cnt = 0x100000;
 
@@ -213,7 +213,7 @@ int func_80052648(void)
 }
 
 /* MDEC_status */
-u_long func_800526DC(void)
+u_long MDEC_status(void)
 {
     return *D_8006BF3C;
 }
@@ -221,7 +221,7 @@ u_long func_800526DC(void)
 /* timeout */
 int func_800526F4(char *s)
 {
-    func_80050974(D_80010D08, s);
+    printf(D_80010D08, s);
     *D_8006BF3C = 0x80000000;
     *D_8006BF10 = 0;
     *D_8006BF1C = 0;

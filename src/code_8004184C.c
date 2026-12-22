@@ -133,14 +133,14 @@ short func_8004184C(short arg) {
     DRAWENV *draw2;
     short ret;
 
-    func_80052DD8(0);
-    func_80052E70(0);
-    func_80055B34(&D_8007FF68[0], 0, 0, 0x140, 0xF0);
-    func_80055B34(&D_8007FF68[1], 0, 0xF0, 0x140, 0xF0);
+    SetDispMask(0);
+    DrawSync(0);
+    SetDefDispEnv(&D_8007FF68[0], 0, 0, 0x140, 0xF0);
+    SetDefDispEnv(&D_8007FF68[1], 0, 0xF0, 0x140, 0xF0);
     draw = &D_8007FEB0[0];
-    func_80055A74(draw, 0, 8, 0x140, 0xE0);
+    SetDefDrawEnv(draw, 0, 8, 0x140, 0xE0);
     draw2 = &D_8007FEB0[1];
-    func_80055A74(draw2, 0, 0xF8, 0x140, 0xE0);
+    SetDefDrawEnv(draw2, 0, 0xF8, 0x140, 0xE0);
     draw->r0 = 0;
     draw->g0 = 100;
     draw->b0 = 0x80;
@@ -149,8 +149,8 @@ short func_8004184C(short arg) {
     draw2->b0 = 0x80;
     D_8007FEB0[1].isbg = 0;
     D_8007FEB0[0].isbg = 0;
-    func_80053294(&D_8007FC30[0], 0x50);
-    func_80053294(&D_8007FC30[1], 0x50);
+    ClearOTag(&D_8007FC30[0], 0x50);
+    ClearOTag(&D_8007FC30[1], 0x50);
     pa[0] = a;
     pa[1] = b;
     D_8007F58C = pa;
@@ -168,10 +168,10 @@ short func_8004184C(short arg) {
     } else {
         D_8007F590 = 1;
     }
-    func_80052DD8(1);
+    SetDispMask(1);
     D_8007F2E4 = 0;
     while ((ret = func_80041A14()) == -2);
-    func_80052E70(0);
+    DrawSync(0);
     func_80023690(D_8007F568);
     func_80023690(D_8007F584);
     return ret;
@@ -271,15 +271,15 @@ short num;
     rect.y = D_8006B6A0[idx].y + D_8006B6A0[idx].h;
     rect.w = 40;
     rect.h = 80;
-    func_8005311C(&rect, buf);
-    func_80052E70(0);
+    LoadImage(&rect, buf);
+    DrawSync(0);
     rect.x = D_8006B6A0[idx].x + D_8006B6A0[idx].w / 2 + 40;
     src = D_8007F57C + n * 0x1900;
     rect.y = D_8006B6A0[idx].y + D_8006B6A0[idx].h;
     rect.w = 40;
     rect.h = 80;
-    func_8005311C(&rect, src);
-    func_80052E70(0);
+    LoadImage(&rect, src);
+    DrawSync(0);
 }
 
 typedef struct {
@@ -316,15 +316,15 @@ typedef struct {
 extern short D_8006A0D8[];
 void func_80043074(SVEC3 a, SVEC3 b, SVEC3 c, SVEC3 d, QUAD4 *p);
 void func_80042CDC(SVEC3 a, SVEC3 b, SVEC3 c, SVEC3 d, SVEC3 n, Pos10 l, QUAD4 *p);
-void func_80055CD4(void *);
-void func_80055C84(void *, int);
-unsigned short func_80055BB4(int, int);
-unsigned short func_80055B74(int, int, int, int);
-void func_80055BD4(void *, void *);
+void SetPolyFT4(void *);
+void SetShadeTex(void *, int);
+unsigned short GetClut(int, int);
+unsigned short GetTPage(int, int, int, int);
+void AddPrim(void *, void *);
 
 extern SVEC3 D_8007F2E8[];
 extern SVEC3 D_8007F2F0[];
-void *func_80050794(void *, int, int);
+void *memset(void *, int, int);
 void func_80042610(Panel *o, int x, int y, int z, short size);
 extern short D_800B7370[];
 short D_8007F56C;
@@ -346,7 +346,7 @@ short id;
 
     xs = D_8007F2E8[0];
     ys = D_8007F2F0[0];
-    func_80050794(&zs, 0, 6);
+    memset(&zs, 0, 6);
     sz = -60;
     x2 = y2 = z2 = 0;
     switch (D_8007F2E4 & 0xF000) {
@@ -486,9 +486,9 @@ void func_80042610(Panel *o, int x, int y, int z, short size) {
             vb.x = vd.x = bx + dx * (j * 2 + 2) / 4;
             vb.z = vd.z = bz + dz * (j * 2 + 2) / 4;
             vc.y = vd.y = by + size * ((i + 1) << 1) / 4;
-            func_80055CD4(p);
-            p->tpage = func_80055B74(1, 0, D_8006B6A0[o->pos.idx].x, D_8006B6A0[o->pos.idx].y);
-            func_80055C84(p, 0);
+            SetPolyFT4(p);
+            p->tpage = GetTPage(1, 0, D_8006B6A0[o->pos.idx].x, D_8006B6A0[o->pos.idx].y);
+            SetShadeTex(p, 0);
             func_80042CDC(va, vb, vc, vd, n, o->pos, p);
             t = D_8006A0D8[o->ang] / 512;
             if (flag) {
@@ -518,9 +518,9 @@ void func_80042610(Panel *o, int x, int y, int z, short size) {
             p2->x1 -= h;
             p2->x2 -= h;
             p2->x3 -= h;
-            p2->clut = func_80055BB4(0x300, 0x1FF);
-            func_80055BD4(&D_8007FC30[D_8007F364].ot[2], p);
-            func_80055BD4(&D_8007FC30[D_8007F364].ot[1], p2);
+            p2->clut = GetClut(0x300, 0x1FF);
+            AddPrim(&D_8007FC30[D_8007F364].ot[2], p);
+            AddPrim(&D_8007FC30[D_8007F364].ot[1], p2);
         }
     }
 }

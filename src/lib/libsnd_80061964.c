@@ -9,12 +9,12 @@ typedef struct {
 
 extern SndSeqTickEnv D_8007EE08; /* _snd_seq_tick_env */
 extern long D_800BB86C;          /* VSync rate */
-extern int func_8005B018(void);  /* GetVideoMode */
+extern int GetVideoMode(void);  /* GetVideoMode */
 
 /* SsSetTickMode */
-void func_80061964(long tick_mode)
+void SsSetTickMode(long tick_mode)
 {
-    long vmode = func_8005B018();
+    long vmode = GetVideoMode();
 
     if (tick_mode & 0x1000) {
         D_8007EE08.manual_tick = 1;

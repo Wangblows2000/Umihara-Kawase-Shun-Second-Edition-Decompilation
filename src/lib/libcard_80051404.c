@@ -1,11 +1,11 @@
 #include "lib.h"
 
-extern void func_80051454(void);                     /* _new_card */
-extern int func_80051444(long chan, long block, unsigned char *buf); /* _card_write */
+extern void _new_card(void);                     /* _new_card */
+extern int _card_write(long chan, long block, unsigned char *buf); /* _card_write */
 
 /* _card_clear */
-int func_80051404(long chan)
+int _card_clear(long chan)
 {
-    func_80051454();
-    return func_80051444(chan, 0x3F, 0);
+    _new_card();
+    return _card_write(chan, 0x3F, 0);
 }

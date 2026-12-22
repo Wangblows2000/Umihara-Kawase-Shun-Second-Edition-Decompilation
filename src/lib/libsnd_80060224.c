@@ -3,7 +3,7 @@
 extern long D_800BB86C; /* VBLANK rate */
 
 /* _SsGetMetaEvent: tempo change */
-void func_80060224(short sep_no, short seq_no)
+void _SsGetMetaEvent(short sep_no, short seq_no)
 {
     SEQ_STRUCT *score = &D_800BB870[sep_no][seq_no];
     long tempo, hi;

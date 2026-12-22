@@ -14,7 +14,7 @@ extern u_long D_800B933C;   /* ring size */
 extern int D_800B9324;
 
 /* StFreeRing */
-int func_800593B4(u_long *base)
+int StFreeRing(u_long *base)
 {
     int i, idx;
     short n;

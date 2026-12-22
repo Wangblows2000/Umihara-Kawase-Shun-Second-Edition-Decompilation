@@ -63,29 +63,29 @@ extern StageInfo D_800696D8[];
 extern Entry12 D_800B3130[];
 extern char D_8001087C[];
 extern unsigned char D_8006ACC4[]; /* 0x100-byte memory card file header */
-int func_80050454();
+int write();
 
 int func_8003BCC4(void);
-int func_80050424();
-int func_80050444();
-int func_80050464();
+int open();
+int read();
+int close();
 int func_8003B654();
-int func_80050404();
-int func_80050494();
-int func_800513E4();
-int func_80051CE4();
+int TestEvent();
+int erase();
+int _card_info();
+int _card_format();
 
-int func_800513E4();
-int func_800513F4();
-int func_80051404();
+int _card_info();
+int _card_load();
+int _card_clear();
 void func_8003B900();
 
 static inline void cardA_reset(void)
 {
-    func_80050404(D_8007F4AC);
-    func_80050404(D_8007F4B0);
-    func_80050404(D_8007F4B4);
-    func_80050404(D_8007F4B8);
+    TestEvent(D_8007F4AC);
+    TestEvent(D_8007F4B0);
+    TestEvent(D_8007F4B4);
+    TestEvent(D_8007F4B8);
 }
 
 static inline short cardA_wait(void)
@@ -93,18 +93,18 @@ static inline short cardA_wait(void)
     short r;
 
     do {
-        if (func_80050404(D_8007F4AC) == 1) {
+        if (TestEvent(D_8007F4AC) == 1) {
             if (!D_8007F4CC) {
                 r = 0;
                 continue;
             }
-        } else if (func_80050404(D_8007F4B0) == 1) {
+        } else if (TestEvent(D_8007F4B0) == 1) {
             r = 1;
             continue;
-        } else if (func_80050404(D_8007F4B4) == 1) {
+        } else if (TestEvent(D_8007F4B4) == 1) {
             r = 2;
             continue;
-        } else if (func_80050404(D_8007F4B8) != 1) {
+        } else if (TestEvent(D_8007F4B8) != 1) {
             r = -1;
             continue;
         }
@@ -116,25 +116,25 @@ static inline short cardA_wait(void)
 
 static inline void cardB_reset(void)
 {
-    func_80050404(D_8007F4BC);
-    func_80050404(D_8007F4C0);
-    func_80050404(D_8007F4C4);
-    func_80050404(D_8007F4C8);
+    TestEvent(D_8007F4BC);
+    TestEvent(D_8007F4C0);
+    TestEvent(D_8007F4C4);
+    TestEvent(D_8007F4C8);
 }
 
 static inline int cardB_wait(void)
 {
     for (;;) {
-        if (func_80050404(D_8007F4BC) == 1) {
+        if (TestEvent(D_8007F4BC) == 1) {
             return 0;
         }
-        if (func_80050404(D_8007F4C0) == 1) {
+        if (TestEvent(D_8007F4C0) == 1) {
             return 1;
         }
-        if (func_80050404(D_8007F4C4) == 1) {
+        if (TestEvent(D_8007F4C4) == 1) {
             return 2;
         }
-        if (func_80050404(D_8007F4C8) == 1) {
+        if (TestEvent(D_8007F4C8) == 1) {
             return 3;
         }
     }
@@ -158,11 +158,11 @@ typedef struct {
 } CardHdr;
 
 char D_8007F2DC[8];
-struct DIRENTRY *func_800504A4(char *name, struct DIRENTRY *d);
-struct DIRENTRY *func_80050474(struct DIRENTRY *d);
-int func_80050884(char *a, char *b, int n);
-int func_800507C4(char *a, char *b);
-int func_80050434();
+struct DIRENTRY *firstfile(char *name, struct DIRENTRY *d);
+struct DIRENTRY *nextfile(struct DIRENTRY *d);
+int strncmp(char *a, char *b, int n);
+int strcmp(char *a, char *b);
+int lseek();
 
 static inline unsigned char card_char(unsigned char c)
 {
@@ -187,10 +187,10 @@ void func_8003B900(void)
 
     blocks = 0;
     n = 0;
-    if (func_800504A4(D_8007F2DC, &de) == &de) {
+    if (firstfile(D_8007F2DC, &de) == &de) {
         do {
             blocks += (de.size + 0x1FFF) / 0x2000;
-            if (func_80050884(de.name, "BISLPS-00643", 12) == 0 && func_800507C4(de.name, "BISLPS-00643") != 0) {
+            if (strncmp(de.name, "BISLPS-00643", 12) == 0 && strcmp(de.name, "BISLPS-00643") != 0) {
                 for (i = 0; i < 8; i++) {
                     c = de.name[12 + i];
                     if (c < 0x20) {
@@ -208,19 +208,19 @@ void func_8003B900(void)
                 }
                 n++;
             }
-        } while (func_80050474(&de) == &de);
+        } while (nextfile(&de) == &de);
     }
     for (i = 0; i < n; i++) {
         D_800B5190[i].unk0 = 0;
         D_800B5190[i].unk4 = 0;
-        fd = func_80050424(func_8003B654(D_800B5190[i].unk8, -1), 1);
+        fd = open(func_8003B654(D_800B5190[i].unk8, -1), 1);
         if (fd != -1) {
-            if (func_80050434(fd, 0x100, 0) != -1 && func_80050444(fd, &hdr, 0x80) == 0x80) {
+            if (lseek(fd, 0x100, 0) != -1 && read(fd, &hdr, 0x80) == 0x80) {
                 D_800B5190[i].unk0 = hdr.unk4;
                 D_800B5190[i].unk4 = (hdr.unk6 >> 8) & 3;
                 D_800B3170[i] = hdr.unk6 & 0x400;
             }
-            func_80050464(fd);
+            close(fd);
         }
         if (D_800B3170[i] != 0) {
             q = D_800B5190[i].unk8;
@@ -251,27 +251,27 @@ int func_8003BCC4(void)
     short first;
 
     cardA_reset();
-    func_800513E4(0);
+    _card_info(0);
     r = cardA_wait();
     D_8007F4A0 = r;
     cardB_reset();
-    func_80051404(0);
+    _card_clear(0);
     cardB_wait();
     cardA_reset();
-    func_800513F4(0);
+    _card_load(0);
     r = cardA_wait();
     first = r;
     if (first == 0) {
         return 0;
     }
     cardA_reset();
-    func_800513E4(0);
+    _card_info(0);
     r = cardA_wait();
     cardB_reset();
-    func_80051404(0);
+    _card_clear(0);
     cardB_wait();
     cardA_reset();
-    func_800513F4(0);
+    _card_load(0);
     r = cardA_wait();
     if (r != first) {
         return -1;
@@ -293,14 +293,14 @@ int func_8003C124(void)
     short first;
 
     cardA_reset();
-    func_800513E4(0);
+    _card_info(0);
     r = cardA_wait();
     D_8007F4A0 = r;
     cardB_reset();
-    func_80051404(0);
+    _card_clear(0);
     cardB_wait();
     cardA_reset();
-    func_800513F4(0);
+    _card_load(0);
     r = cardA_wait();
     D_8007F4A6 = 0;
     first = r;
@@ -309,13 +309,13 @@ int func_8003C124(void)
         return 0;
     }
     cardA_reset();
-    func_800513E4(0);
+    _card_info(0);
     r = cardA_wait();
     cardB_reset();
-    func_80051404(0);
+    _card_clear(0);
     cardB_wait();
     cardA_reset();
-    func_800513F4(0);
+    _card_load(0);
     r = cardA_wait();
     if (r != first) {
         return -1;
@@ -336,25 +336,25 @@ short func_8003C590(void)
     short r;
 
     if (!D_8007F4A8) {
-        func_80050404(D_8007F4AC);
-        func_80050404(D_8007F4B0);
-        func_80050404(D_8007F4B4);
-        func_80050404(D_8007F4B8);
-        func_800513E4(0);
+        TestEvent(D_8007F4AC);
+        TestEvent(D_8007F4B0);
+        TestEvent(D_8007F4B4);
+        TestEvent(D_8007F4B8);
+        _card_info(0);
         D_8007F4A8 = 1;
     }
-    if (func_80050404(D_8007F4AC) == 1) {
+    if (TestEvent(D_8007F4AC) == 1) {
         if (!D_8007F4CC) {
             r = 0;
             goto end;
         }
-    } else if (func_80050404(D_8007F4B0) == 1) {
+    } else if (TestEvent(D_8007F4B0) == 1) {
         r = 1;
         goto end;
-    } else if (func_80050404(D_8007F4B4) == 1) {
+    } else if (TestEvent(D_8007F4B4) == 1) {
         r = 2;
         goto end;
-    } else if (func_80050404(D_8007F4B8) != 1) {
+    } else if (TestEvent(D_8007F4B8) != 1) {
         r = -1;
         goto end;
     }
@@ -380,18 +380,18 @@ int func_8003C6A4(void)
 
     if (D_8007F4A8) {
         do {
-            if (func_80050404(D_8007F4AC) == 1) {
+            if (TestEvent(D_8007F4AC) == 1) {
                 if (!D_8007F4CC) {
                     r = 0;
                     continue;
                 }
-            } else if (func_80050404(D_8007F4B0) == 1) {
+            } else if (TestEvent(D_8007F4B0) == 1) {
                 r = 1;
                 continue;
-            } else if (func_80050404(D_8007F4B4) == 1) {
+            } else if (TestEvent(D_8007F4B4) == 1) {
                 r = 2;
                 continue;
-            } else if (func_80050404(D_8007F4B8) != 1) {
+            } else if (TestEvent(D_8007F4B8) != 1) {
                 r = -1;
                 continue;
             }
@@ -404,7 +404,7 @@ int func_8003C6A4(void)
         D_8007F4A2 = func_8003C124();
     } while (D_8007F4A2 < 0);
     if (D_8007F4A2 == 4) {
-        t = func_80051CE4(0);
+        t = _card_format(0);
         D_8007F4CC = 1;
         t = t != 1;
     } else {
@@ -420,8 +420,8 @@ int func_8003C6A4(void)
  * registers only with one more loop level around this code. */
 extern char D_800B3110[];
 extern unsigned char D_8006ADC4[][2];
-int func_80050834();
-int func_80050484();
+int strcpy();
+int rename();
 
 static inline unsigned char card_ord(unsigned char c)
 {
@@ -460,22 +460,22 @@ short func_8003C790(unsigned char *name, short slot)
     if (p == 0) {
         return 1;
     }
-    func_80050834(D_800B3110, p);
+    strcpy(D_800B3110, p);
     p = func_8003B654(D_800B5190[slot].unk8, D_800B3170[slot]);
     if (p == 0) {
         return 1;
     }
-    ret = func_80050484(p, D_800B3110) != 1;
+    ret = rename(p, D_800B3110) != 1;
     if (ret) {
         return ret;
     }
-    fd = func_80050424(D_800B3110, 3);
+    fd = open(D_800B3110, 3);
     if (fd == -1) {
         return 1;
     }
     ret = 1;
     do {
-        if (func_80050444(fd, buf, 0x100) != 0x100) {
+        if (read(fd, buf, 0x100) != 0x100) {
             break;
         }
         for (i = 0; i < 8; i++) {
@@ -490,10 +490,10 @@ short func_8003C790(unsigned char *name, short slot)
             buf[0x24 + i * 2] = D_8006ADC4[0][0];
             buf[0x25 + i * 2] = D_8006ADC4[0][1];
         }
-        if (func_80050434(fd, 0, 0) == -1) {
+        if (lseek(fd, 0, 0) == -1) {
             break;
         }
-        if (func_80050454(fd, buf, 0x100) != 0x100) {
+        if (write(fd, buf, 0x100) != 0x100) {
             break;
         }
             size = 0x80;
@@ -506,10 +506,10 @@ short func_8003C790(unsigned char *name, short slot)
                     n = 0x100;
                 }
                 len = (n + 0x7F) & ~0x7F;
-                if (func_80050434(fd, off + 0x100, 0) == -1) {
+                if (lseek(fd, off + 0x100, 0) == -1) {
                     break;
                 }
-                if (func_80050444(fd, buf, len) != len) {
+                if (read(fd, buf, len) != len) {
                     break;
                 }
                 if (off == 0) {
@@ -530,10 +530,10 @@ short func_8003C790(unsigned char *name, short slot)
                 }
                 if (flag) {
                     len = (n + 0x7F) & ~0x7F;
-                    if (func_80050434(fd, off + 0x100, 0) == -1) {
+                    if (lseek(fd, off + 0x100, 0) == -1) {
                         break;
                     }
-                    if (func_80050454(fd, buf, len) != len) {
+                    if (write(fd, buf, len) != len) {
                         break;
                     }
                 }
@@ -543,7 +543,7 @@ short func_8003C790(unsigned char *name, short slot)
                 ret = 0;
             }
     } while (0);
-    func_80050464(fd);
+    close(fd);
     return ret;
 }
 
@@ -599,15 +599,15 @@ short func_8003CB48(unsigned char *name, short slot)
     }
     size = func_8003EAD8(slot)[1] * 2 + 2;
     blocks = (size + 0x20FF) >> 13;
-    fd = func_80050424(p, 2);
+    fd = open(p, 2);
     fd0 = fd;
     if (fd == -1) {
-        fd = func_80050424(p, (blocks << 16) | 0x200);
+        fd = open(p, (blocks << 16) | 0x200);
         if (fd == fd0) {
             return 1;
         }
-        func_80050464(fd);
-        fd = func_80050424(p, 2);
+        close(fd);
+        fd = open(p, 2);
         if (fd == fd0) {
             return -1;
         }
@@ -627,7 +627,7 @@ short func_8003CB48(unsigned char *name, short slot)
     sum = 0;
     err = 1;
     k = func_8003E9E4(slot);
-    if (func_80050454(fd, D_8006ABC4, 0x100) == 0x100) {
+    if (write(fd, D_8006ABC4, 0x100) == 0x100) {
         for (off = 0; off < size; off += n) {
             n = size - off;
             if (n > 0x200) {
@@ -654,7 +654,7 @@ short func_8003CB48(unsigned char *name, short slot)
                 }
             }
             n = (n + 0x7F) & ~0x7F;
-            if (func_80050454(fd, buf, n) != n) {
+            if (write(fd, buf, n) != n) {
                 break;
             }
         }
@@ -662,7 +662,7 @@ short func_8003CB48(unsigned char *name, short slot)
             err = 0;
         }
     }
-    if (func_80050464(fd) == -1) {
+    if (close(fd) == -1) {
         err = 1;
     }
     if (err) {
@@ -682,7 +682,7 @@ short func_8003CB48(unsigned char *name, short slot)
  *   `if` with a dead store leaves behind. The exact wording is not known.
  * - `for (i = sum = 0; ...)`: the first test is against r, known 0. */
 extern short D_800B3190[];
-int func_80050434();
+int lseek();
 
 static inline Unk800B5190 *card_entry(short i)
 {
@@ -703,18 +703,18 @@ short func_8003CF88(short slot)
 
     if (D_8007F4A8) {
         do {
-            if (func_80050404(D_8007F4AC) == 1) {
+            if (TestEvent(D_8007F4AC) == 1) {
                 if (!D_8007F4CC) {
                     r = 0;
                     continue;
                 }
-            } else if (func_80050404(D_8007F4B0) == 1) {
+            } else if (TestEvent(D_8007F4B0) == 1) {
                 r = 1;
                 continue;
-            } else if (func_80050404(D_8007F4B4) == 1) {
+            } else if (TestEvent(D_8007F4B4) == 1) {
                 r = 2;
                 continue;
-            } else if (func_80050404(D_8007F4B8) != 1) {
+            } else if (TestEvent(D_8007F4B8) != 1) {
                 r = -1;
                 continue;
             }
@@ -737,12 +737,12 @@ short func_8003CF88(short slot)
     if (slot >= D_8007F4A6 || !(p = func_8003B654(card_entry(slot)->unk8, D_800B3170[slot]))) {
         return -1;
     }
-    fd = func_80050424(p, 1);
+    fd = open(p, 1);
     err = -1;
     if (fd == -1) {
         return 3;
     }
-    if (func_80050434(fd, 0x100, 0) != -1 && func_80050444(fd, D_800B3190, 0x80) == 0x80) {
+    if (lseek(fd, 0x100, 0) != -1 && read(fd, D_800B3190, 0x80) == 0x80) {
         n = D_800B3190[1] * 2 + 2;
         size = n;
         if (size <= 0) {
@@ -751,7 +751,7 @@ short func_8003CF88(short slot)
         if (n > 0 && n <= 0x2000) {
             if (size > 0x80) {
                 len = (size - 1) & 0xFFFF80;
-                if (func_80050444(fd, &D_800B3190[0x40], len) != len) {
+                if (read(fd, &D_800B3190[0x40], len) != len) {
                     goto close;
                 }
             }
@@ -762,7 +762,7 @@ short func_8003CF88(short slot)
         }
     }
 close:
-    if (func_80050464(fd) == -1) {
+    if (close(fd) == -1) {
         err = -1;
     }
     return err ? 4 : 0;
@@ -809,28 +809,28 @@ short func_8003D238(void)
     }
     save.sum = sum;
     D_8006ACC4[3] = 1;
-    fd = func_80050424(D_8001087C, 2);
+    fd = open(D_8001087C, 2);
     fd0 = fd;
     if (fd == -1) {
-        fd = func_80050424(D_8001087C, 0x10200);
+        fd = open(D_8001087C, 0x10200);
         if (fd == fd0) {
             return 1;
         }
-        func_80050464(fd);
-        fd = func_80050424(D_8001087C, 2);
+        close(fd);
+        fd = open(D_8001087C, 2);
         if (fd == fd0) {
             return -1;
         }
     }
     err = 1;
-    if (func_80050454(fd, D_8006ACC4, 0x100) == 0x100) {
-        if (func_80050454(fd, &save, 0x580) != 0x580) {
+    if (write(fd, D_8006ACC4, 0x100) == 0x100) {
+        if (write(fd, &save, 0x580) != 0x580) {
             err = 1;
         } else {
             err = 0;
         }
     }
-    if (func_80050464(fd) == -1) {
+    if (close(fd) == -1) {
         err = 1;
     }
     if (err) {
@@ -862,19 +862,19 @@ short func_8003D4D8(void)
     if (r != 0) {
         return -1;
     }
-    fd = func_80050424(D_8001087C, 1);
+    fd = open(D_8001087C, 1);
     if (fd == -1) {
         return 3;
     }
     err = 4;
-    if (func_80050444(fd, hdr, 0x100) == 0x100 && hdr[3] == 1) {
-        if (func_80050444(fd, &save, 0x580) != 0x580) {
+    if (read(fd, hdr, 0x100) == 0x100 && hdr[3] == 1) {
+        if (read(fd, &save, 0x580) != 0x580) {
             err = 4;
         } else {
             err = 0;
         }
     }
-    if (func_80050464(fd) == -1) {
+    if (close(fd) == -1) {
         err = 4;
     }
     if (err) {
@@ -939,7 +939,7 @@ int func_8003D7D0(short i)
     if (i < D_8007F4A6) {
         r = func_8003B654(D_800B5190[i].unk8, D_800B3170[i]);
         if (r) {
-            return func_80050494(r) != 1;
+            return erase(r) != 1;
         }
     }
     return 1;
@@ -947,15 +947,15 @@ int func_8003D7D0(short i)
 
 short func_8003D844(void)
 {
-    if (func_80050404(D_8007F4AC) == 1) {
+    if (TestEvent(D_8007F4AC) == 1) {
         if (!D_8007F4CC) {
             return 0;
         }
-    } else if (func_80050404(D_8007F4B0) == 1) {
+    } else if (TestEvent(D_8007F4B0) == 1) {
         return 1;
-    } else if (func_80050404(D_8007F4B4) == 1) {
+    } else if (TestEvent(D_8007F4B4) == 1) {
         return 2;
-    } else if (func_80050404(D_8007F4B8) != 1) {
+    } else if (TestEvent(D_8007F4B8) != 1) {
         return -1;
     }
     D_8007F4CC = 0;
@@ -967,18 +967,18 @@ short func_8003D8D0(void)
     short r;
 
     do {
-        if (func_80050404(D_8007F4AC) == 1) {
+        if (TestEvent(D_8007F4AC) == 1) {
             if (!D_8007F4CC) {
                 r = 0;
                 continue;
             }
-        } else if (func_80050404(D_8007F4B0) == 1) {
+        } else if (TestEvent(D_8007F4B0) == 1) {
             r = 1;
             continue;
-        } else if (func_80050404(D_8007F4B4) == 1) {
+        } else if (TestEvent(D_8007F4B4) == 1) {
             r = 2;
             continue;
-        } else if (func_80050404(D_8007F4B8) != 1) {
+        } else if (TestEvent(D_8007F4B8) != 1) {
             r = -1;
             continue;
         }
@@ -990,25 +990,25 @@ short func_8003D8D0(void)
 
 void func_8003D970(void)
 {
-    func_80050404(D_8007F4AC);
-    func_80050404(D_8007F4B0);
-    func_80050404(D_8007F4B4);
-    func_80050404(D_8007F4B8);
+    TestEvent(D_8007F4AC);
+    TestEvent(D_8007F4B0);
+    TestEvent(D_8007F4B4);
+    TestEvent(D_8007F4B8);
 }
 
 int func_8003D9B8(void)
 {
     for (;;) {
-        if (func_80050404(D_8007F4BC) == 1) {
+        if (TestEvent(D_8007F4BC) == 1) {
             return 0;
         }
-        if (func_80050404(D_8007F4C0) == 1) {
+        if (TestEvent(D_8007F4C0) == 1) {
             return 1;
         }
-        if (func_80050404(D_8007F4C4) == 1) {
+        if (TestEvent(D_8007F4C4) == 1) {
             return 2;
         }
-        if (func_80050404(D_8007F4C8) == 1) {
+        if (TestEvent(D_8007F4C8) == 1) {
             return 3;
         }
     }
@@ -1016,10 +1016,10 @@ int func_8003D9B8(void)
 
 void func_8003DA28(void)
 {
-    func_80050404(D_8007F4BC);
-    func_80050404(D_8007F4C0);
-    func_80050404(D_8007F4C4);
-    func_80050404(D_8007F4C8);
+    TestEvent(D_8007F4BC);
+    TestEvent(D_8007F4C0);
+    TestEvent(D_8007F4C4);
+    TestEvent(D_8007F4C8);
 }
 
 unsigned char func_8003DA70(unsigned char c)
@@ -1048,18 +1048,18 @@ void func_8003DB00(void)
 
     if (D_8007F4A8) {
         do {
-            if (func_80050404(D_8007F4AC) == 1) {
+            if (TestEvent(D_8007F4AC) == 1) {
                 if (!D_8007F4CC) {
                     r = 0;
                     continue;
                 }
-            } else if (func_80050404(D_8007F4B0) == 1) {
+            } else if (TestEvent(D_8007F4B0) == 1) {
                 r = 1;
                 continue;
-            } else if (func_80050404(D_8007F4B4) == 1) {
+            } else if (TestEvent(D_8007F4B4) == 1) {
                 r = 2;
                 continue;
-            } else if (func_80050404(D_8007F4B8) != 1) {
+            } else if (TestEvent(D_8007F4B8) != 1) {
                 r = -1;
                 continue;
             }

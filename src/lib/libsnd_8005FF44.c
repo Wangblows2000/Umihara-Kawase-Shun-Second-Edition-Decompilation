@@ -4,7 +4,7 @@ void func_800658A0(short seq_sep, short vab_id, short prog, short note); /* _SsV
 extern void (*D_800BB7E8[])(short, short, u_char); /* _SsFCALL control change entries */
 
 /* _SsSetPitchBend */
-void func_8005FF44(short sep_no, short seq_no)
+void _SsSetPitchBend(short sep_no, short seq_no)
 {
     SEQ_STRUCT *score = &D_800BB870[sep_no][seq_no];
     u_char data;
@@ -16,7 +16,7 @@ void func_8005FF44(short sep_no, short seq_no)
 }
 
 /* _SsSetControlChange */
-void func_8005FFF4(short sep_no, short seq_no, u_char control)
+void _SsSetControlChange(short sep_no, short seq_no, u_char control)
 {
     SEQ_STRUCT *score = &D_800BB870[sep_no][seq_no];
     u_char data;

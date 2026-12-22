@@ -169,7 +169,7 @@ def main():
             open(os.path.join(SNAP, f), "w").write(r.stdout)
         names = set()
         for t in new_tus:
-            names |= set(re.findall(r"\bfunc_[0-9A-F]{8}\b", open(f"src/{t}.c").read()))
+            names |= set(re.findall(r"\b\w+\b", open(f"src/{t}.c").read()))
             os.remove(os.path.join(SNAP, "src", t + ".c"))
             shutil.rmtree(os.path.join(SNAP, "asm", "nonmatchings", t), ignore_errors=True)
         for t in head_tus:

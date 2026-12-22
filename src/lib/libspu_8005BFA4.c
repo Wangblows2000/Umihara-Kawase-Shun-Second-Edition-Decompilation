@@ -1,9 +1,9 @@
 #include "lib.h"
 
-void *func_8005A534(int dma, void (*func)());
+void *DMACallback(int dma, void (*func)());
 
 /* _SpuDataCallback */
-void func_8005BFA4(void (*func)())
+void _SpuDataCallback(void (*func)())
 {
-    func_8005A534(4, func);
+    DMACallback(4, func);
 }

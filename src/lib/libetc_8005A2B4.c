@@ -9,14 +9,14 @@ extern volatile int D_8007D61C;     /* last Vcount */
 extern volatile int D_8007E748;     /* Vcount */
 extern char D_8001143C[];           /* "VSync: timeout\n" */
 
-extern void func_80057D04(char *s);              /* puts */
-extern int func_80051584(int val);              /* ChangeClearPad */
-extern int func_8005A4C4(int rcnt, int flag);   /* ChangeClearRCnt */
+extern void puts(char *s);              /* puts */
+extern int ChangeClearPad(int val);              /* ChangeClearPad */
+extern int ChangeClearRCnt(int rcnt, int flag);   /* ChangeClearRCnt */
 
-void func_8005A42C(int count, int timeout);
+void v_wait(int count, int timeout);
 
 /* VSync */
-int func_8005A2B4(int mode)
+int VSync(int mode)
 {
     volatile u_long rcnt;
     u_long stat;
@@ -30,9 +30,9 @@ int func_8005A2B4(int mode)
     if (mode < 0)
         return D_8007E748;
     if (mode != 1) {
-        func_8005A42C(mode > 0 ? D_8007D61C + (mode - 1) : D_8007D61C, mode > 0 ? mode - 1 : 0);
+        v_wait(mode > 0 ? D_8007D61C + (mode - 1) : D_8007D61C, mode > 0 ? mode - 1 : 0);
         stat = *D_8007D610;
-        func_8005A42C(D_8007E748 + 1, 1);
+        v_wait(D_8007E748 + 1, 1);
         if (stat & 0x400000) {
             while (((stat ^ *D_8007D610) & 0x80000000) == 0)
                 ;
@@ -46,15 +46,15 @@ int func_8005A2B4(int mode)
 }
 
 /* v_wait */
-void func_8005A42C(int count, int timeout)
+void v_wait(int count, int timeout)
 {
     volatile int t = timeout << 15;
 
     while (D_8007E748 < count) {
         if (--t == -1) {
-            func_80057D04(D_8001143C);
-            func_80051584(0);
-            func_8005A4C4(3, 0);
+            puts(D_8001143C);
+            ChangeClearPad(0);
+            ChangeClearRCnt(3, 0);
             return;
         }
     }
@@ -62,4 +62,4 @@ void func_8005A42C(int count, int timeout)
 
 INCLUDE_RODATA("asm/nonmatchings/lib/libetc_8005A2B4", D_8001143C);
 
-BIOS_CALL(func_8005A4C4, BIOS_C0, 0x0A); /* ChangeClearRCnt */
+BIOS_CALL(ChangeClearRCnt, BIOS_C0, 0x0A); /* ChangeClearRCnt */

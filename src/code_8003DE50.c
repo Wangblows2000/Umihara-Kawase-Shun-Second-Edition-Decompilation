@@ -487,43 +487,43 @@ int func_8003EEA4(void) {
     D_8007F4F0 = (int)buf2;
     D_8007F4F4 = (int)buf3;
     D_8007F4F8 = (int)buf4;
-    while (func_80057D64(fp, "\\XING119.STR;1") == 0) {
+    while (CdSearchFile(fp, "\\XING119.STR;1") == 0) {
     }
     rect.x = 0;
     rect.y = 0;
     rect.w = 320;
     rect.h = 480;
-    func_80052FF4(&rect, 0, 0, 0);
+    ClearImage(&rect, 0, 0, 0);
     func_8003F37C(&D_800B7280, 0x40, 0x14, 0x40, 0x104);
     func_8003F3D4(fp, func_8003F13C);
     func_8003F444(&D_800B7280);
     s = &D_800B7280;
     D_8007F504 = 0;
     do {
-        func_8005224C(*(s->vlcbuf + s->vlcid), 2);
-        func_800522C8(*(s->imgbuf + s->imgid), s->slice.w * s->slice.h / 2);
+        DecDCTin(*(s->vlcbuf + s->vlcid), 2);
+        DecDCTout(*(s->imgbuf + s->imgid), s->slice.w * s->slice.h / 2);
         func_8003F444(s);
         func_8003F4C8(s, 0);
-        func_8005A2B4(0);
+        VSync(0);
         y = (s->rectid == 0);
         y *= 240;
-        func_80055B34(&disp, 0, y, 320, 240);
-        func_80055A74(&draw, 0, y, 320, 240);
+        SetDefDispEnv(&disp, 0, y, 320, 240);
+        SetDefDrawEnv(&draw, 0, y, 320, 240);
         draw.isbg = 0;
-        func_800536A0(&disp);
-        func_800534D4(&draw);
-        func_80052DD8(1);
+        PutDispEnv(&disp);
+        PutDrawEnv(&draw);
+        SetDispMask(1);
     } while (D_8007F504 != 1);
-    func_80052384(0);
-    func_800591B4();
-    func_800563A0(9, 0, 0);
+    DecDCToutCallback(0);
+    StUnSetRing();
+    CdControlB(9, 0, 0);
     if (D_8007F504 == 0) {
-        func_80052AF4(0);
-        func_8005A2B4(10);
+        ResetGraph(0);
+        VSync(10);
         return 0;
     }
     for (i = 0; i < 60; i++) {
-        func_8005A2B4(0);
+        VSync(0);
         if (D_8007F358[1] & 0x800) {
             return 0;
         }
@@ -540,14 +540,14 @@ void func_8003F13C(void) {
     D_800B7280.imgid = D_800B7280.imgid ? 0 : 1;
     D_800B7280.slice.x += D_800B7280.slice.w;
     if (D_800B7280.slice.x < D_800B7280.rect[D_800B7280.rectid].x + D_800B7280.rect[D_800B7280.rectid].w) {
-        func_800522C8(D_800B7280.imgbuf[D_800B7280.imgid], D_800B7280.slice.w * D_800B7280.slice.h / 2);
+        DecDCTout(D_800B7280.imgbuf[D_800B7280.imgid], D_800B7280.slice.w * D_800B7280.slice.h / 2);
     } else {
         D_800B7280.isdone = 1;
         D_800B7280.rectid = D_800B7280.rectid ? 0 : 1;
         D_800B7280.slice.x = D_800B7280.rect[D_800B7280.rectid].x;
         D_800B7280.slice.y = D_800B7280.rect[D_800B7280.rectid].y;
     }
-    func_8005311C(&snap_rect, D_800B7280.imgbuf[id]);
+    LoadImage(&snap_rect, D_800B7280.imgbuf[id]);
 }
 
 int func_8003F24C(Stream *dec) {
@@ -556,7 +556,7 @@ int func_8003F24C(Stream *dec) {
     int cnt = 0x800000;
     RECT rect;
 
-    while (func_800594A4(&addr, &sector)) {
+    while (StGetNext(&addr, &sector)) {
         if (--cnt == 0) {
             return 0;
         }
@@ -569,12 +569,12 @@ int func_8003F24C(Stream *dec) {
         rect.y = 8;
         rect.w = 320;
         rect.h = 224;
-        func_80052FF4(&rect, 0xFF, 0xFF, 0xFF);
+        ClearImage(&rect, 0xFF, 0xFF, 0xFF);
         rect.x = 0;
         rect.y = 248;
         rect.w = 320;
         rect.h = 224;
-        func_80052FF4(&rect, 0xFF, 0xFF, 0xFF);
+        ClearImage(&rect, 0xFF, 0xFF, 0xFF);
         D_8007F4FC = sector->width;
         D_8007F500 = sector->height;
     }
@@ -605,10 +605,10 @@ void func_8003F37C(Stream *s, short a1, short a2, short a3, short a4) {
 void func_8003F3D4(int arg0, int arg1) {
     D_8007F500 = 0;
     D_8007F4FC = 0;
-    func_800520F4(0);
-    func_80052384(arg1);
-    func_80055DF4(D_8007F4E8, 0x20);
-    func_80059324(0, 1, -1, 0, 0);
+    DecDCTReset(0);
+    DecDCToutCallback(arg1);
+    StSetRing(D_8007F4E8, 0x20);
+    StSetStream(0, 1, -1, 0, 0);
     func_8003F588(arg0);
 }
 
@@ -622,8 +622,8 @@ void func_8003F444(Stream *s) {
         }
     }
     s->vlcid = s->vlcid == 0;
-    func_800527A4(r, s->vlcbuf[s->vlcid]);
-    func_800593B4(r);
+    DecDCTvlc(r, s->vlcbuf[s->vlcid]);
+    StFreeRing(r);
 }
 
 void func_8003F4C8(Stream *dec) {
@@ -631,7 +631,7 @@ void func_8003F4C8(Stream *dec) {
 
     while (dec->isdone == 0) {
         if (--cnt == 0) {
-            func_80050974("time out in decoding !\n");
+            printf("time out in decoding !\n");
             dec->isdone = 1;
             dec->rectid = dec->rectid == 0;
             dec->slice.x = dec->rect[dec->rectid].x;
@@ -643,20 +643,20 @@ void func_8003F4C8(Stream *dec) {
 
 void func_8003F588(int arg0) {
     do {
-        while (func_80056130(2, arg0, 0) == 0) {
+        while (CdControl(2, arg0, 0) == 0) {
         }
-    } while (func_800590A4(0x1C0) == 0);
+    } while (CdRead2(0x1C0) == 0);
 }
 
 void func_8003F5D0(void) {
     if (D_8007F33A) {
-        func_800536A0(&D_8007FF68[D_8007F31C]);
+        PutDispEnv(&D_8007FF68[D_8007F31C]);
         D_8007F31C = !D_8007F31C;
-        func_800534D4(&D_8007FEB0[D_8007F31C]);
-        func_80053464(&D_8007FC30[D_8007F364]);
+        PutDrawEnv(&D_8007FEB0[D_8007F31C]);
+        DrawOTag(&D_8007FC30[D_8007F364]);
         func_8003F80C();
     }
-    D_8007F35C = func_8005A250(0);
+    D_8007F35C = PadRead(0);
     if (D_8007F35C & 0x10) {
         D_8007F35C |= 0x40;
     }
@@ -676,22 +676,22 @@ void func_8003F6AC(void) {
     D_8007F520 = buf + 0x12800;
     D_8007F33A = 0;
     D_8007F530 = 0;
-    func_8005A564(func_8003F5D0);
-    func_80055B34(&D_8007FF68[0], 0, 0, 0x140, 0xF0);
-    func_80055B34(&D_8007FF68[1], 0, 0xF0, 0x140, 0xF0);
-    func_80055A74(&D_8007FEB0[0], 0, 8, 0x140, 0xE0);
-    func_80055A74(&D_8007FEB0[1], 0, 0xF8, 0x140, 0xE0);
+    VSyncCallback(func_8003F5D0);
+    SetDefDispEnv(&D_8007FF68[0], 0, 0, 0x140, 0xF0);
+    SetDefDispEnv(&D_8007FF68[1], 0, 0xF0, 0x140, 0xF0);
+    SetDefDrawEnv(&D_8007FEB0[0], 0, 8, 0x140, 0xE0);
+    SetDefDrawEnv(&D_8007FEB0[1], 0, 0xF8, 0x140, 0xE0);
     D_8007F31C = 0;
     D_8007F364 = 0;
     D_8007FEB0[1].isbg = 0;
     D_8007FEB0[0].isbg = 0;
-    func_80053294(&D_8007FC30[0], 0x50);
-    func_80053294(&D_8007FC30[1], 0x50);
+    ClearOTag(&D_8007FC30[0], 0x50);
+    ClearOTag(&D_8007FC30[1], 0x50);
     D_8007F33A = 1;
     while (func_8003F9C0()) {
     }
     D_8007F33A = 0;
-    func_8005A564(func_8001164C);
+    VSyncCallback(func_8001164C);
 }
 
 typedef struct {
@@ -723,28 +723,28 @@ typedef struct {
 extern SPRT D_800B72B8[];
 extern DR_MODE D_800B72E8[];
 extern DECENV D_800B7308;
-unsigned short func_80055B74();
+unsigned short GetTPage();
 
 /* Draws the 16x64 strip of the slice the other movie player just finished
  * (D_800B7340 is its DECENV.rectid; `* 64` keeps the int-wide load). */
 void func_8003F80C(void) {
-    short v = func_8005A2B4(1);
+    short v = VSync(1);
 
     if (D_8007F530 != v) {
         D_8007F530 = v;
         D_8007F364 = D_8007F364 == 0;
-        func_80053294(&D_8007FC30[D_8007F364], 0x50);
-        func_80055D14(&D_800B72B8[D_8007F364]);
-        func_80055C84(&D_800B72B8[D_8007F364], 1);
+        ClearOTag(&D_8007FC30[D_8007F364], 0x50);
+        SetSprt(&D_800B72B8[D_8007F364]);
+        SetShadeTex(&D_800B72B8[D_8007F364], 1);
         D_800B72B8[D_8007F364].x0 = 0x34;
         D_800B72B8[D_8007F364].y0 = 0x8A;
         D_800B72B8[D_8007F364].w = 0x10;
         D_800B72B8[D_8007F364].h = 0x40;
         D_800B72B8[D_8007F364].u0 = 0;
         D_800B72B8[D_8007F364].v0 = ((D_800B7308.rectid - 1) & 3) * 64;
-        func_80055D54(&D_800B72E8[D_8007F364], 0, 0, func_80055B74(2, 0, 0x200, 0x100), 0);
-        func_80055BD4(&D_8007FC30[D_8007F364], &D_800B72B8[D_8007F364]);
-        func_80055BD4(&D_8007FC30[D_8007F364], &D_800B72E8[D_8007F364]);
+        SetDrawMode(&D_800B72E8[D_8007F364], 0, 0, GetTPage(2, 0, 0x200, 0x100), 0);
+        AddPrim(&D_8007FC30[D_8007F364], &D_800B72B8[D_8007F364]);
+        AddPrim(&D_8007FC30[D_8007F364], &D_800B72E8[D_8007F364]);
         func_8004E178();
     }
 }

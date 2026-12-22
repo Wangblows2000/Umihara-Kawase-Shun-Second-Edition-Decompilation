@@ -1,7 +1,7 @@
 #include "lib.h"
 
 /* bcopy */
-char *func_80050754(char *s, char *d, int n)
+char *bcopy(char *s, char *d, int n)
 {
     char *r;
 

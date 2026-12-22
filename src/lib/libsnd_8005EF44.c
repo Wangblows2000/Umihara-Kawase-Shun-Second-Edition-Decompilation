@@ -4,7 +4,7 @@ typedef void (*SsMarkCallbackProc)(short sep_no, short seq_no, short data);
 extern SsMarkCallbackProc D_800BB8F0[][16]; /* _SsMarkCallback */
 
 /* _SsContNrpn1 */
-void func_8005EF44(short sep_no, short seq_no, u_char data)
+void _SsContNrpn1(short sep_no, short seq_no, u_char data)
 {
     SEQ_STRUCT *score = &D_800BB870[sep_no][seq_no];
 
@@ -20,7 +20,7 @@ void func_8005EF44(short sep_no, short seq_no, u_char data)
 }
 
 /* _SsContNrpn2 */
-void func_8005F044(short sep_no, short seq_no, u_char data)
+void _SsContNrpn2(short sep_no, short seq_no, u_char data)
 {
     SEQ_STRUCT *score = &D_800BB870[sep_no][seq_no];
 

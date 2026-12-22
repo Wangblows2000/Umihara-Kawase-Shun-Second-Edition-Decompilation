@@ -1,11 +1,11 @@
 #include "lib.h"
 
-void func_8005BE44(long mode); /* _SpuInit */
+void _SpuInit(long mode); /* _SpuInit */
 
 /* SpuInit */
-void func_8005E204(void)
+void SpuInit(void)
 {
-    func_8005BE44(0);
+    _SpuInit(0);
 }
 
 extern long D_8007E9A8[]; /* _spu_rev_startaddr */
@@ -16,11 +16,11 @@ extern long D_8007E800;   /* _spu_EVdma */
 extern u_char D_8007EA08[]; /* _spu_zerobuf */
 
 long func_8005E454(u_long addr); /* _SpuIsInAllocateArea_ */
-long func_8005B8A8();           /* _spu_t */
+long _spu_t();           /* _spu_t */
 void func_8005E3C4(long ev);
 
 /* SpuClearReverbWorkArea */
-long func_8005E224(u_long rev_mode)
+long SpuClearReverbWorkArea(u_long rev_mode)
 {
     void (*volatile cb)(void) = 0;
     long mode_fix = 0;
@@ -54,9 +54,9 @@ long func_8005E224(u_long rev_mode)
             n = size;
             more = 0;
         }
-        func_8005B8A8(2, addr);
-        func_8005B8A8(1);
-        func_8005B8A8(3, D_8007EA08, n);
+        _spu_t(2, addr);
+        _spu_t(1);
+        _spu_t(3, D_8007EA08, n);
         func_8005E3C4(D_8007E800);
         size -= 0x400;
         addr += 0x400;

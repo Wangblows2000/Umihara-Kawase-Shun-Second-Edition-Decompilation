@@ -15,10 +15,10 @@ typedef struct {
     SpuExtAttr ext;
 } SpuCommonAttr;
 
-void func_80060AF4(SpuCommonAttr *attr); /* SpuSetCommonAttr */
+void SpuSetCommonAttr(SpuCommonAttr *attr); /* SpuSetCommonAttr */
 
 /* SsSetSerialVol */
-void func_80061634(char s_num, short voll, short volr)
+void SsSetSerialVol(char s_num, short voll, short volr)
 {
     SpuCommonAttr attr;
 
@@ -44,5 +44,5 @@ void func_80061634(char s_num, short voll, short volr)
         attr.ext.volume.left = voll * 258;
         attr.ext.volume.right = volr * 258;
     }
-    func_80060AF4(&attr);
+    SpuSetCommonAttr(&attr);
 }

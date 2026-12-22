@@ -30,10 +30,10 @@ void *func_8006712C(void (*func)())
     return old;
 }
 
-void *func_8005A534(int dma, void (*func)());
+void *DMACallback(int dma, void (*func)());
 
 /* DsDataCallback */
 void func_80067140(void (*func)())
 {
-    func_8005A534(3, func);
+    DMACallback(3, func);
 }

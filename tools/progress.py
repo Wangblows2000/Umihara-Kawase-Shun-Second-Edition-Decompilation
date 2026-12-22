@@ -20,15 +20,13 @@ nonm = {l.split()[2][:-len(".NON_MATCHING")] for l in nm.splitlines()
         if l.split()[-1].endswith(".NON_MATCHING")}
 hand = set()
 for f in glob.glob(os.path.join(ROOT, "src", "lib", "asm", "*.s")):
-    hand |= set(re.findall(r"^glabel (func_\w+)", open(f).read(), re.M))
+    hand |= set(re.findall(r"^(?:glabel|dlabel) (\w+)", open(f).read(), re.M))
 for f in glob.glob(os.path.join(ROOT, "src", "lib", "*.c")):
-    hand |= set(re.findall(r"^BIOS_CALL\((func_\w+)", open(f).read(), re.M))
+    hand |= set(re.findall(r"^BIOS_CALL\((\w+)", open(f).read(), re.M))
 rows = []
 for line in open(os.path.join(ROOT, "funcs.txt")):
     n, v, s = line.split()
     v, s = int(v, 16), int(s, 16)
-    if not n.startswith("func_"):
-        continue
     rows.append((n, v, s, "asm" if n in nonm else "handwritten" if n in hand else "matching"))
 
 

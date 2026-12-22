@@ -5,7 +5,7 @@ extern u_short D_8007E8A0[]; /* _spu_ftable */
 
 /* _spu_note2pitch: the table lookup in place (`idx = D_8007E888[idx]`) gives
    idx the refs that put it ahead of q = ns / 12 in global-alloc (gccdbg g) */
-u_short func_8005CD44(short cen_hi, short cen_lo, short note_hi, short note_lo)
+u_short _spu_note2pitch(short cen_hi, short cen_lo, short note_hi, short note_lo)
 {
     short ns, idx, octave;
     u_short fine;
@@ -34,7 +34,7 @@ u_short func_8005CD44(short cen_hi, short cen_lo, short note_hi, short note_lo)
 /* _spu_pitch2note: `/ 128` and `% 128` share one zero
    extension of f; `(u_short)f & 0x7E` is narrowed by the front end and masks f
    itself. `fine + 1 + f` gives fine + (f + 1), `f++` keeps f in one register */
-long func_8005CE14(short note, long fine, u_short pitch)
+long _spu_pitch2note(short note, long fine, u_short pitch)
 {
     long i;
     long bit = 0;
@@ -83,7 +83,7 @@ void func_8005D3C4(short sep_no, short seq_no); /* _SsSndPause */
 void func_8005DD34(short sep_no, short seq_no); /* _SsSndReplay */
 void func_80061454(short sep_no, short seq_no); /* _SsSndStop */
 
-void func_8005CF44(void)
+void SsSeqCalledTbyT(void)
 {
     int i, j;
 
@@ -128,7 +128,7 @@ void func_8005CF44(void)
 
 /* volume fade step (flags 0x10/0x20) */
 void func_80065B04(short seq_sep_no, u_short voll, u_short volr, short flag); /* _SsVmSetSeqVol */
-void func_80066070(short seq_sep_no, short *voll, short *volr); /* _SsVmGetSeqVol */
+void _SsVmGetSeqVol(short seq_sep_no, short *voll, short *volr); /* _SsVmGetSeqVol */
 
 void func_8005D1B4(short sep_no, short seq_no)
 {
@@ -144,7 +144,7 @@ void func_8005D1B4(short sep_no, short seq_no)
         d -= score->unk4A;
         if (d != 0) {
             score->unk4A += d;
-            func_80066070(sep_no | (seq_no << 8), &voll, &volr);
+            _SsVmGetSeqVol(sep_no | (seq_no << 8), &voll, &volr);
             l = (u_short)voll + d;
             if (l >= 0x80) {
                 l = 0x7F;
@@ -165,5 +165,5 @@ void func_8005D1B4(short sep_no, short seq_no)
             }
         }
     }
-    func_80066070(sep_no | (seq_no << 8), &score->unk5C, &score->unk5E);
+    _SsVmGetSeqVol(sep_no | (seq_no << 8), &score->unk5C, &score->unk5E);
 }

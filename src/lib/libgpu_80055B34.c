@@ -10,7 +10,7 @@ typedef struct {
 } DISPENV;
 
 /* SetDefDispEnv */
-DISPENV *func_80055B34(DISPENV *env, int x, int y, int w, int h)
+DISPENV *SetDefDispEnv(DISPENV *env, int x, int y, int w, int h)
 {
     env->disp.x = x;
     env->disp.y = y;

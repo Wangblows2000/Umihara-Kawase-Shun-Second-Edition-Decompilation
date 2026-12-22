@@ -46,12 +46,6 @@ short D_8007F364; /* current OT */
 extern SprDef D_80080390[];
 extern OTBUF D_8007FCBC[];
 
-#define SetSprt func_80055D14
-#define SetShadeTex func_80055C84
-#define SetSemiTrans func_80055C54
-#define GetClut func_80055BB4
-#define AddPrim func_80055BD4
-#define SetDrawMode func_80055D54
 void SetSprt();
 void SetShadeTex();
 void SetSemiTrans();
@@ -832,11 +826,11 @@ typedef struct {
 } SprDefS;
 
 extern OTBUF D_8007FCB0[];
-void func_80055CD4(void *);
+void SetPolyFT4(void *);
 
 extern short D_8007F438;
 extern OTBUF D_8007FCB8[];
-unsigned short func_80055B74(int, int, int, int);
+unsigned short GetTPage(int, int, int, int);
 
 /* `ot = D_8007FCBC` (a user variable set in the inner loop) is what keeps
  * loop.c from hoisting the base out of branch 1's outer loop; v = vy is the
@@ -962,7 +956,7 @@ void func_800316F4(short x, short y, short w, short h, int flags)
             }
         }
         d = (SPRT *)(D_8007F408 + D_8007F40C);
-        SetDrawMode(d, 0, 0, func_80055B74(1, 0, 0x200, 0x100), 0);
+        SetDrawMode(d, 0, 0, GetTPage(1, 0, 0x200, 0x100), 0);
         AddPrim(&D_8007FCBC[D_8007F364], d);
         D_8007F40C += 3;
     }
@@ -996,11 +990,11 @@ void func_80031D7C(short x, short y, short w, short h, int flags)
     if (flags & 1) {
         c = 0xD;
     }
-    func_80055CD4(&p);
+    SetPolyFT4(&p);
     SetShadeTex(&p, 0);
     SetSemiTrans(&p, 0);
     p.clut = GetClut(c << 4, 0x1E2);
-    p.tpage = func_80055B74(0, 0, 0x200, 0);
+    p.tpage = GetTPage(0, 0, 0x200, 0);
     ox = D_800A4070[0];
     oy = D_800A40F8[0];
     sx = D_800A4070[0] - 0xA0;
@@ -1123,11 +1117,11 @@ void func_80032320(short x, short y, short w, short k)
     if (k > 16) {
         k = 16;
     }
-    func_80055CD4(&p);
+    SetPolyFT4(&p);
     SetShadeTex(&p, 1);
     SetSemiTrans(&p, 0);
     p.clut = GetClut(0x70, 0x1E2);
-    p.tpage = func_80055B74(0, 0, 0x200, 0);
+    p.tpage = GetTPage(0, 0, 0x200, 0);
     y0 = y - 0x10;
     y1 = y0 + k;
     p.u0 = 0;
@@ -1259,11 +1253,11 @@ void func_80032880(short x, short y, short h, short v, short ang, short flags)
         vb = 0;
         c = 0xE;
     }
-    func_80055CD4(&p);
+    SetPolyFT4(&p);
     SetShadeTex(&p, 0);
     SetSemiTrans(&p, 0);
     p.clut = GetClut(0, c + 0x1E2);
-    p.tpage = func_80055B74(1, 0, 0x200, 0x100);
+    p.tpage = GetTPage(1, 0, 0x200, 0x100);
     cx = D_800A4070[0];
     cy = D_800A40F8[0];
     vo = v;
@@ -1375,7 +1369,7 @@ void func_80032EF8(short x, short y, int ang, short idx, short shade)
     if ((unsigned)(D_8007F40C + 10) < 0x601) {
         sx = D_800A4070[0];
         sy = D_800A40F8[0];
-        func_80055CD4(&p);
+        SetPolyFT4(&p);
         SetShadeTex(&p, 0);
         SetSemiTrans(&p, 0);
         d = (SprDefS *)&D_80080390[idx];

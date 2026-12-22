@@ -1,5 +1,5 @@
 #include "lib.h"
 
-HANDWRITTEN_ASM(func_800503C4);
+HANDWRITTEN_ASM(_96_init);
 
-BIOS_CALL(func_800503DC, BIOS_A0, 0x72); /* _96_remove */
+BIOS_CALL(_96_remove, BIOS_A0, 0x72); /* _96_remove */

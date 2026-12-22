@@ -1,7 +1,7 @@
 #include "snd_int.h"
 
 /* _SsContRpn2 */
-void func_8005F1F4(short sep_no, short seq_no, u_char data)
+void _SsContRpn2(short sep_no, short seq_no, u_char data)
 {
     SEQ_STRUCT *score = &D_800BB870[sep_no][seq_no];
 

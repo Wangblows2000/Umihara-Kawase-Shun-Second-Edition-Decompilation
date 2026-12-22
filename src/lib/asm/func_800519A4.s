@@ -3,7 +3,7 @@ glabel func_800519A4
     .set at
     sw      $ra, D_800B76B8         # no stack frame: $ra goes to a global
     .set noat
-    jal     func_80051564           # EnterCriticalSection
+    jal     EnterCriticalSection           # EnterCriticalSection
      nop
     bios_jal BIOS_B0, 0x57          # GetB0Table
     li      $t2, 9
@@ -16,9 +16,9 @@ glabel func_800519A4
     addiu   $t2, $t2, -1
     bnez    $t2, .Lchgclr_clear
      nop
-    jal     func_80051994           # FlushCache
+    jal     FlushCache           # FlushCache
      nop
-    jal     func_80051574           # ExitCriticalSection
+    jal     ExitCriticalSection           # ExitCriticalSection
      nop
     lw      $ra, D_800B76B8
     nop

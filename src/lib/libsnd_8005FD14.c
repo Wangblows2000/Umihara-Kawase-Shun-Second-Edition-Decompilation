@@ -1,7 +1,7 @@
 #include "snd_int.h"
 
 /* _SsSetNrpnVabAttr13 */
-void func_8005FD14(short vab_id, short prog, short tone, VagAtr vagatr, short fn, int data)
+void _SsSetNrpnVabAttr13(short vab_id, short prog, short tone, VagAtr vagatr, short fn, int data)
 {
     ADSR adsr;
 

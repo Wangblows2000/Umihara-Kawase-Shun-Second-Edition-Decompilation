@@ -574,10 +574,10 @@ extern short D_800A4070;
 extern OTBUF D_8007FCB0[];
 int *D_8007F408;
 
-void func_80055CB4();
-void func_80055C84();
-void func_80055C54();
-void func_80055BD4();
+void SetPolyFT3();
+void SetShadeTex();
+void SetSemiTrans();
+void AddPrim();
 
 /* Three-point sparkle: a POLY_FT3 rotated by a around the sprite centre. */
 void func_80035560(short x, short y, short a, short idx, u16 col)
@@ -606,9 +606,9 @@ void func_80035560(short x, short y, short a, short idx, u16 col)
         sx = D_800A4030[0x20];
         sy = D_800A40B8[0x20];
         x += 10;
-        func_80055CB4(&p);
-        func_80055C84(&p, 0);
-        func_80055C54(&p, 0);
+        SetPolyFT3(&p);
+        SetShadeTex(&p, 0);
+        SetSemiTrans(&p, 0);
         e = &D_80080390[idx];
         p.r0 = col;
         p.g0 = col;
@@ -643,7 +643,7 @@ void func_80035560(short x, short y, short a, short idx, u16 col)
         p.y2 = py2;
         d = (POLY_FT3 *)(D_8007F408 + D_8007F40C);
         *d = p;
-        func_80055BD4(&D_8007FCB0[D_8007F364], d);
+        AddPrim(&D_8007FCB0[D_8007F364], d);
         D_8007F40C += 8;
     }
 }
@@ -675,7 +675,7 @@ typedef struct {
     u16 tpage, clut;
 } SprDef4;
 
-void func_80055CD4();
+void SetPolyFT4();
 
 static inline short func_80035998_lit(short a, short b)
 {
@@ -710,9 +710,9 @@ void func_80035998(short x, short y, short h, short a, short idx, short flip)
     u8 col;
     POLY_FT4 *d;
 
-    func_80055CD4(&p);
-    func_80055C84(&p, 0);
-    func_80055C54(&p, 0);
+    SetPolyFT4(&p);
+    SetShadeTex(&p, 0);
+    SetSemiTrans(&p, 0);
     s = (SprDef4 *)&D_80080390[idx];
     p.clut = s->clut;
     p.tpage = s->tpage;
@@ -772,7 +772,7 @@ void func_80035998(short x, short y, short h, short a, short idx, short flip)
             p.y3 = y3;
             d = (POLY_FT4 *)(D_8007F408 + D_8007F40C);
             *d = p;
-            func_80055BD4(&D_8007FC30[D_8007F364].ot[z], d);
+            AddPrim(&D_8007FC30[D_8007F364].ot[z], d);
             D_8007F40C += 10;
         }
     }
@@ -903,7 +903,7 @@ extern short D_800696C8[];
 extern short D_800A4030[];
 extern OTBUF D_8007FCE4[];
 short func_8002302C(short a, short *m);
-void func_80055D34();
+void SetTile();
 /* `x = nx` after the AddPrim call gives that copy a later LUID than the a1
  * arg copy, so sched1 fills the D_8007F364 load slot with it and the a1 copy
  * lands before the last `sb ..0x25` (optimize_reg_copy_1 then rewrites the
@@ -912,7 +912,7 @@ void func_80055D34();
  * do-while from being rotated, and `ybot + dh` is hoisted by loop.c into the
  * spilled word. ty in case 1 must not share case 0's register (else the TILE
  * tails cross-jump). Camera x is D_800A4030[0x20]. */
-void func_80055CD4();
+void SetPolyFT4();
 
 void func_8003631C(void)
 {
@@ -961,9 +961,9 @@ void func_8003631C(void)
                 }
                 p = (WPoly *)(D_8007F408 + D_8007F40C);
                 D_8007F40C += 0x14;
-                func_80055CD4(p);
-                func_80055C84(p, 1);
-                func_80055C54(p, 1);
+                SetPolyFT4(p);
+                SetShadeTex(p, 1);
+                SetSemiTrans(p, 1);
                 nx = x + w;
                 p->tpage = D_8007F414->tpage;
                 p->clut = D_8007F414->clut;
@@ -983,7 +983,7 @@ void func_8003631C(void)
                 p->v2 = D_8007F414->v + h;
                 p->u3 = D_8007F414->u + w;
                 p->v3 = D_8007F414->v + h;
-                func_80055BD4(&D_8007FCE4[D_8007F364], p);
+                AddPrim(&D_8007FCE4[D_8007F364], p);
                 x = nx;
                 sx += w;
             } while (nx < 0x148);
@@ -992,9 +992,9 @@ void func_8003631C(void)
         if (ty < 0xE0 && (unsigned)(D_8007F40C + 8) < 0x601) {
             t = (TILE *)(D_8007F408 + D_8007F40C);
             D_8007F40C += 8;
-            func_80055D34(t);
-            func_80055C84(t, 0);
-            func_80055C54(t, 1);
+            SetTile(t);
+            SetShadeTex(t, 0);
+            SetSemiTrans(t, 1);
             t->r0 = 0;
             t->g0 = 0x8B;
             t->b0 = 0x83;
@@ -1002,7 +1002,7 @@ void func_8003631C(void)
             t->y0 = ty;
             t->w = 0x140;
             t->h = 0xE0 - ty;
-            func_80055BD4(&D_8007FCE4[D_8007F364], t);
+            AddPrim(&D_8007FCE4[D_8007F364], t);
         }
         break;
     case 1:
@@ -1040,9 +1040,9 @@ void func_8003631C(void)
                 if ((unsigned)(D_8007F40C + 0x14) < 0x601) {
                 p = (WPoly *)(D_8007F408 + D_8007F40C);
                 D_8007F40C += 0x14;
-                func_80055CD4(p);
-                func_80055C84(p, 1);
-                func_80055C54(p, 1);
+                SetPolyFT4(p);
+                SetShadeTex(p, 1);
+                SetSemiTrans(p, 1);
                 p->tpage = D_8007F414->tpage;
                 p->clut = D_8007F414->clut;
                 nx = xx + w;
@@ -1062,7 +1062,7 @@ void func_8003631C(void)
                 p->v2 = D_8007F414->v + h;
                 p->u3 = D_8007F414->u + w - 1;
                 p->v3 = D_8007F414->v + h;
-                func_80055BD4(&D_8007FCE4[D_8007F364], p);
+                AddPrim(&D_8007FCE4[D_8007F364], p);
                 xx = nx;
                 sx += w;
                 } else {
@@ -1074,9 +1074,9 @@ void func_8003631C(void)
         if (sy < 0xE0 && (unsigned)(D_8007F40C + 8) < 0x601) {
             t = (TILE *)(D_8007F408 + D_8007F40C);
             D_8007F40C += 8;
-            func_80055D34(t);
-            func_80055C84(t, 0);
-            func_80055C54(t, 1);
+            SetTile(t);
+            SetShadeTex(t, 0);
+            SetSemiTrans(t, 1);
             t->r0 = 0;
             t->g0 = 0x53;
             t->b0 = 0x79;
@@ -1084,7 +1084,7 @@ void func_8003631C(void)
             t->y0 = sy;
             t->w = 0x140;
             t->h = 0xE0 - sy;
-            func_80055BD4(&D_8007FCE4[D_8007F364], t);
+            AddPrim(&D_8007FCE4[D_8007F364], t);
         }
         break;
     }
@@ -1249,8 +1249,8 @@ extern char D_800A9F20[][32]; /* cache slot names */
 extern int D_800A9EA0[];
 extern int D_800AA320[];
 
-int func_800507C4(char *a, char *b);
-void func_80050904(void *dst, void *src, int n);
+int strcmp(char *a, char *b);
+void strncpy(void *dst, void *src, int n);
 
 int func_800371E0(char *name)
 {
@@ -1259,19 +1259,19 @@ int func_800371E0(char *name)
     int b;
 
     for (i = 0; i < 0x20; i++) {
-        if (D_800AA3A0[i] == 2 && func_800507C4(D_800A9F20[i], name) == 0) {
+        if (D_800AA3A0[i] == 2 && strcmp(D_800A9F20[i], name) == 0) {
             a = D_800A9EA0[i];
             b = D_800AA320[i];
             for (; i > 0; i--) {
                 D_800A9EA0[i] = D_800A9EA0[i - 1];
                 D_800AA320[i] = D_800AA320[i - 1];
                 D_800AA3A0[i] = D_800AA3A0[i - 1];
-                func_80050904(D_800A9F20[i], D_800A9F20[i - 1], 0x20);
+                strncpy(D_800A9F20[i], D_800A9F20[i - 1], 0x20);
             }
             D_800A9EA0[0] = a;
             D_800AA320[0] = b;
             D_800AA3A0[0] = 1;
-            func_80050904(D_800A9F20[0], name, 0x20);
+            strncpy(D_800A9F20[0], name, 0x20);
             return a;
         }
     }
@@ -1320,12 +1320,12 @@ int func_80037388(int size, char *name)
         D_800A9EA0[i] = D_800A9EA0[i - 1];
         D_800AA320[i] = D_800AA320[i - 1];
         D_800AA3A0[i] = D_800AA3A0[i - 1];
-        func_80050904(D_800A9F20[i], D_800A9F20[i - 1], 0x20);
+        strncpy(D_800A9F20[i], D_800A9F20[i - 1], 0x20);
     }
     D_800A9EA0[0] = p;
     D_800AA320[0] = size;
     D_800AA3A0[0] = 1;
-    func_80050904(D_800A9F20[0], name, 0x20);
+    strncpy(D_800A9F20[0], name, 0x20);
     return p;
 }
 
@@ -1344,12 +1344,12 @@ extern int D_800A95A0[];
 int D_8007F420;
 int D_8007F428;
 
-void func_80055E24();
-void func_8005604C();
+void CdInit();
+void CdSetDebug();
 void *func_80037ECC(char *name, void *dest);
 void func_80037EEC();
 void *func_800377C4(char *name, void *dest, int flag);
-int func_8005A178();
+int CdPosToInt();
 
 static inline void func_800375AC_clear(void)
 {
@@ -1366,13 +1366,13 @@ void func_800375AC(void)
     short n;
     short i;
 
-    func_80055E24();
-    func_8005604C(0);
+    CdInit();
+    CdSetDebug(0);
     func_800375AC_clear();
     D_8007F234 = func_80037ECC("\\U3PLY.BIN;1", 0);
 
     p = func_800377C4("\\U3MAP.BIN;1", 0, 0x200);
-    D_8007F428 = func_8005A178(D_800AA3E0);
+    D_8007F428 = CdPosToInt(D_800AA3E0);
     n = p[0] >> 2;
     if (n > 0x40) {
         n = 0x40;
@@ -1384,7 +1384,7 @@ void func_800375AC(void)
     func_80037EEC(p);
 
     p = func_800377C4("\\U3TEKI.BIN;1", 0, 0x200);
-    D_8007F420 = func_8005A178(D_800AA3E0);
+    D_8007F420 = CdPosToInt(D_800AA3E0);
     n = p[0] >> 2;
     if (n > 0x40) {
         n = 0x40;

@@ -15,12 +15,12 @@ typedef struct {
 
 extern int (*D_800B7648)();        /* saved device firstfile */
 extern char D_800B7650[];          /* device name */
-extern int func_800507C4(char *s1, char *s2); /* strcmp */
-extern void *func_80050744(char *name, void *dir); /* _firstfile (BIOS) */
+extern int strcmp(char *s1, char *s2); /* strcmp */
+extern void *_firstfile(char *name, void *dir); /* _firstfile (BIOS) */
 int func_80050640(int *a, int b, int c);
 
 /* firstfile */
-void *func_800504A4(char *name, void *dir)
+void *firstfile(char *name, void *dir)
 {
     char *s;
     char *d;
@@ -38,7 +38,7 @@ void *func_800504A4(char *name, void *dir)
     tbl = DCB_TABLE;
     n = DCB_SIZE / sizeof(DCB);
     for (p = tbl; p < tbl + n; p++) {
-        if (p->name != 0 && func_800507C4(p->name, D_800B7650) == 0) {
+        if (p->name != 0 && strcmp(p->name, D_800B7650) == 0) {
             D_800B7648 = p->firstfile;
             found = 1;
             goto done;
@@ -52,12 +52,12 @@ done:
     tbl = DCB_TABLE;
     n = DCB_SIZE / sizeof(DCB);
     for (p = tbl; p < tbl + n; p++) {
-        if (p->name != 0 && func_800507C4(p->name, D_800B7650) == 0) {
+        if (p->name != 0 && strcmp(p->name, D_800B7650) == 0) {
             p->firstfile = func_80050640;
             break;
         }
     }
-    return func_80050744(name, dir);
+    return _firstfile(name, dir);
 }
 
 /* _firstfile_hook */
@@ -74,7 +74,7 @@ int func_80050640(int *a, int b, int c)
     n = DCB_SIZE / sizeof(DCB);
     f = D_800B7648;
     for (p = tbl; p < tbl + n; p++) {
-        if (p->name != 0 && func_800507C4(p->name, D_800B7650) == 0) {
+        if (p->name != 0 && strcmp(p->name, D_800B7650) == 0) {
             p->firstfile = f;
             break;
         }

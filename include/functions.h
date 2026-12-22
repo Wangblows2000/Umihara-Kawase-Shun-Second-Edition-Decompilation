@@ -5,7 +5,7 @@
  * style implicit int) when the return type is still unknown. */
 
 /* PsyQ libgpu (identified) */
-/* func_800534D4 = PutDrawEnv, func_800536A0 = PutDispEnv,
- * func_80053464 = DrawOTag, func_8005A250 = PadRead (unconfirmed names) */
+/* PutDrawEnv = PutDrawEnv, PutDispEnv = PutDispEnv,
+ * DrawOTag = DrawOTag, PadRead = PadRead (unconfirmed names) */
 
 #endif /* FUNCTIONS_H */

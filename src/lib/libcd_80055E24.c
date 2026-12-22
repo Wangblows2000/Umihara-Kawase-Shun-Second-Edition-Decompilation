@@ -10,58 +10,58 @@ extern void *D_8007D128;    /* CD_cbread */
 extern int D_8007D12C;
 extern char D_80010F3C[];   /* "CdInit: Init failed\n" */
 
-extern int func_80050974(char *fmt, ...);     /* printf */
-extern int func_800575A8(void);               /* CD_initintr */
-extern int func_800576E4(void);               /* CD_init */
-extern void func_80055F74(u_long ev, u_long spec); /* DeliverEvent */
+extern int printf(char *fmt, ...);     /* printf */
+extern int CD_initvol(void);               /* CD_initintr */
+extern int CD_init(void);               /* CD_init */
+extern void DeliverEvent(u_long ev, u_long spec); /* DeliverEvent */
 
-int func_80055EB4(void);
-void func_80055EF0(void);
-void func_80055F18(void);
-void func_80055F40(void);
+int CdReset(void);
+void _cbsync(void);
+void _cbready(void);
+void _cbread(void);
 
 /* CdInit */
-int func_80055E24(void)
+int CdInit(void)
 {
     int i = 4;
 
-    while (func_80055EB4() != 1) {
+    while (CdReset() != 1) {
         if (--i == -1) {
-            func_80050974(D_80010F3C);
+            printf(D_80010F3C);
             return 0;
         }
     }
-    D_8007D1C0 = (CdlCB)func_80055EF0;
-    D_8007D1C4 = (CdlCB)func_80055F18;
-    D_8007D128 = func_80055F40;
+    D_8007D1C0 = (CdlCB)_cbsync;
+    D_8007D1C4 = (CdlCB)_cbready;
+    D_8007D128 = _cbread;
     D_8007D12C = 0;
     return 1;
 }
 
 /* CdReset */
-int func_80055EB4(void)
+int CdReset(void)
 {
-    if (func_800576E4())
+    if (CD_init())
         return 0;
-    return func_800575A8() == 0;
+    return CD_initvol() == 0;
 }
 
 /* _cbsync */
-void func_80055EF0(void)
+void _cbsync(void)
 {
-    func_80055F74(0xF0000003, 0x20);
+    DeliverEvent(0xF0000003, 0x20);
 }
 
 /* _cbready */
-void func_80055F18(void)
+void _cbready(void)
 {
-    func_80055F74(0xF0000003, 0x40);
+    DeliverEvent(0xF0000003, 0x40);
 }
 
 /* _cbread */
-void func_80055F40(void)
+void _cbread(void)
 {
-    func_80055F74(0xF0000003, 0x40);
+    DeliverEvent(0xF0000003, 0x40);
 }
 
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80055E24", D_80010F3C);

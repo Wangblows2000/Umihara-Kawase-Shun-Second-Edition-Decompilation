@@ -1,7 +1,7 @@
 #include "snd_int.h"
 
 /* _SsSetProgramChange */
-void func_800604D4(short sep_no, short seq_no, u_char prog)
+void _SsSetProgramChange(short sep_no, short seq_no, u_char prog)
 {
     SEQ_STRUCT *score = &D_800BB870[sep_no][seq_no];
 

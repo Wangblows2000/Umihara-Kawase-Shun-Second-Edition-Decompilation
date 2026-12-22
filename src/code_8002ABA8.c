@@ -57,7 +57,7 @@ extern short D_800A4070[];
 extern short D_800A40F8[];
 
 void *func_80023B98(void *ot, short x, short y, short flags, SprDef *d);
-void func_80055C84(void *p, int abe);
+void SetShadeTex(void *p, int abe);
 void *func_80024468(void *ot, short x, short y, short flags, SprDef *d, short ang, short sc);
 void func_8003AD78(short id);
 void func_8003A7EC(void *p, short a);
@@ -151,7 +151,7 @@ void func_8002ACF0(Obj *o) {
         if (v < 0) {
             v = 0;
         }
-        func_80055C84(prim, 0);
+        SetShadeTex(prim, 0);
         prim[4] = v - 0x80;
         prim[5] = -0x80 - v / 2;
         prim[6] = -0x80 - v;
@@ -494,12 +494,12 @@ typedef struct {
 extern Pat24 D_80010634;
 extern short D_8007F3F0;
 extern short D_800A4140[][0x200];
-void func_80055D14(void *p);
-void func_80055C54(void *p, int abr);
-unsigned short func_80055BB4(int x, int y);
-void func_80055BD4(void *ot, void *p);
-unsigned short func_80055B74(int tp, int abr, int x, int y);
-void func_80055D54(void *p, int dfe, int dtd, int tpage, void *tw);
+void SetSprt(void *p);
+void SetSemiTrans(void *p, int abr);
+unsigned short GetClut(int x, int y);
+void AddPrim(void *ot, void *p);
+unsigned short GetTPage(int tp, int abr, int x, int y);
+void SetDrawMode(void *p, int dfe, int dtd, int tpage, void *tw);
 
 void func_8002B994(Obj *o) {
     short cols[8];
@@ -586,17 +586,17 @@ void func_8002B994(Obj *o) {
                             s = (SPRT *)((int)s + p);
                         }
                         D_8007F3F0 = D_8007F3F0 + 10;
-                        func_80055D14(s);
-                        func_80055C84(s, 1);
-                        func_80055C54(s, 0);
+                        SetSprt(s);
+                        SetShadeTex(s, 1);
+                        SetSemiTrans(s, 0);
                         s->x0 = x;
                         s->y0 = sy;
                         s->w = 0x14;
                         s->h = h;
                         s->u0 = 0x66;
                         s->v0 = best * 15 / 2;
-                        s->clut = func_80055BB4(0xB0, 0x1E2);
-                        func_80055BD4(&D_8007FC30[D_8007F364].ot[32], s);
+                        s->clut = GetClut(0xB0, 0x1E2);
+                        AddPrim(&D_8007FC30[D_8007F364].ot[32], s);
                     }
                 }
             }
@@ -617,8 +617,8 @@ void func_8002B994(Obj *o) {
                 s = (SPRT *)((int)s + p);
             }
             D_8007F3F0 = D_8007F3F0 + 6;
-            func_80055D54(s, 0, 0, func_80055B74(0, 0, 0x240, 0), 0);
-            func_80055BD4(&D_8007FC30[D_8007F364].ot[32], s);
+            SetDrawMode(s, 0, 0, GetTPage(0, 0, 0x240, 0), 0);
+            AddPrim(&D_8007FC30[D_8007F364].ot[32], s);
         }
     }
 }
@@ -1154,7 +1154,7 @@ void func_8002DAD8(Obj *o) {
     y = ((o->unk8 >> 8) - (cy = D_800A40F8[0] - 16)) * 60 / 64 + 0x62;
     prim = func_80024468(getot(32), x, y, o->unk0, &p[(o->unk1C >> 8) + 1], o->unk2E, o->unk30);
     v = 16 - (unsigned char)((unsigned short)o->unk2C >> 4);
-    func_80055C84(prim, 0);
+    SetShadeTex(prim, 0);
     prim[4] = v - 0x80;
     prim[5] = -0x80 - v * 2;
     prim[6] = -0x80 - v * 2;

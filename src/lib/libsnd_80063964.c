@@ -20,19 +20,19 @@ extern char D_800BC970;
 extern short D_800BC920;
 extern long D_800BC938;
 extern short D_800BC922;
-void func_80063D14(long flag);             /* _spu_setInTransfer */
+void _spu_setInTransfer(long flag);             /* _spu_setInTransfer */
 long func_80063CB4(long num, char *top);   /* SpuInitMalloc */
-void func_8005C744(SpuVoiceAttr *attr);    /* SpuSetVoiceAttr */
+void SpuSetVoiceAttr(SpuVoiceAttr *attr);    /* SpuSetVoiceAttr */
 void func_80065124(long flag);
 void func_800630C4(void);                  /* _SsVmFlush */
 
-void func_80063964(char voice_count)
+void _SsVmInit(char voice_count)
 {
     u_short i;
     long n;
     SpuVoiceAttr attr;
 
-    func_80063D14(0);
+    _spu_setInTransfer(0);
     D_800BC8D8 = 0;
     func_80063CB4(32, D_800BCA08);
     for (i = 0; i < 0xC0; i++) {
@@ -83,7 +83,7 @@ void func_80063964(char voice_count)
         D_800BC110[i].unk32 = 0;
         D_800BC110[i].unk26 = 0;
         attr.voice = 1 << i;
-        func_8005C744(&attr);
+        SpuSetVoiceAttr(&attr);
         D_800BC940.voice = i;
         func_80065124(1);
     }

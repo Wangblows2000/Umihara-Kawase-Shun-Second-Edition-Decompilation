@@ -2,24 +2,24 @@
 
 /* libapi: memory card / pad setup wrappers */
 
-extern int func_80051564(void);  /* EnterCriticalSection */
-extern void func_80051574(void); /* ExitCriticalSection */
-extern int func_80051584(int);   /* ChangeClearPad */
-extern int func_8005A2B4(int);   /* VSync */
-extern void func_80051A14(long); /* InitCARD2 */
-extern void func_80051A24(void); /* StartCARD2 */
-extern void func_80051A34(void); /* StopCARD2 */
+extern int EnterCriticalSection(void);  /* EnterCriticalSection */
+extern void ExitCriticalSection(void); /* ExitCriticalSection */
+extern int ChangeClearPad(int);   /* ChangeClearPad */
+extern int VSync(int);   /* VSync */
+extern void InitCARD2(long); /* InitCARD2 */
+extern void StartCARD2(void); /* StartCARD2 */
+extern void StopCARD2(void); /* StopCARD2 */
 extern void func_80051A44(void); /* _patch_card_b0 */
 extern void func_80051B20(void); /* _patch_card */
 extern void func_80051BB4(void); /* _patch_card2 */
 extern void func_80051C24(void); /* _copy_memcard_patch */
 extern void func_80051C64(void); /* _ExitCard */
-extern void func_80051894(void *, void *, void *, void *); /* InitPAD2 */
-extern void func_800518A4(void); /* StartPAD2 */
-extern void func_800518B4(void); /* StopPAD2 */
-extern void func_800518C4(void *, void *, void *, void *); /* PAD_init2 */
-extern int func_800518D4(int, void *); /* SysEnqIntRP */
-extern int func_800518E4(int, void *); /* SysDeqIntRP */
+extern void InitPAD2(void *, void *, void *, void *); /* InitPAD2 */
+extern void StartPAD2(void); /* StartPAD2 */
+extern void StopPAD2(void); /* StopPAD2 */
+extern void PAD_init2(void *, void *, void *, void *); /* PAD_init2 */
+extern int SysEnqIntRP(int, void *); /* SysEnqIntRP */
+extern int SysDeqIntRP(int, void *); /* SysDeqIntRP */
 extern void func_800518F4(void);
 extern void func_80051908(void);
 extern void func_8005191C(void); /* _patch_pad */
@@ -45,50 +45,50 @@ int func_800517E8(void);
 int func_80051850(void);
 
 /* InitCARD */
-void func_80051464(long val)
+void InitCARD(long val)
 {
     int s;
 
-    func_80051584(0);
-    func_8005A2B4(0);
-    s = func_80051564();
+    ChangeClearPad(0);
+    VSync(0);
+    s = EnterCriticalSection();
     if (func_800515A0() == 0)
         val = 0;
-    func_80051A14(val);
+    InitCARD2(val);
     func_80051C24();
     func_80051B20();
     func_80051BB4();
     func_80051A44();
     if (s == 1)
-        func_80051574();
+        ExitCriticalSection();
 }
 
 /* StartCARD */
-int func_800514F4(void)
+int StartCARD(void)
 {
     int s;
 
-    s = func_80051564();
-    func_80051A24();
-    func_80051584(0);
+    s = EnterCriticalSection();
+    StartCARD2();
+    ChangeClearPad(0);
     if (s == 1)
-        func_80051574();
+        ExitCriticalSection();
     return 0;
 }
 
 /* StopCARD */
-int func_8005153C(void)
+int StopCARD(void)
 {
-    func_80051A34();
+    StopCARD2();
     func_80051C64();
     return 0;
 }
 
-HANDWRITTEN_ASM(func_80051564);
+HANDWRITTEN_ASM(EnterCriticalSection);
 
-HANDWRITTEN_ASM(func_80051574);
+HANDWRITTEN_ASM(ExitCriticalSection);
 
-HANDWRITTEN_ASM(func_80051584);
+HANDWRITTEN_ASM(ChangeClearPad);
 
 int func_800515A0(void)
 {
@@ -96,45 +96,45 @@ int func_800515A0(void)
 }
 
 /* PAD_init */
-void func_800515B0(void *a, void *b, void *c, void *d)
+void PAD_init(void *a, void *b, void *c, void *d)
 {
     func_800519A4();
-    func_80051564();
+    EnterCriticalSection();
     func_8005191C();
-    func_80051574();
-    func_80051584(0);
+    ExitCriticalSection();
+    ChangeClearPad(0);
     func_80051738();
-    func_800518C4(a, b, c, d);
+    PAD_init2(a, b, c, d);
     D_8006BDE8 = 1;
 }
 
 /* InitPAD */
-void func_80051640(void *a, void *b, void *c, void *d)
+void InitPAD(void *a, void *b, void *c, void *d)
 {
     func_800519A4();
-    func_80051564();
+    EnterCriticalSection();
     func_8005191C();
-    func_80051574();
-    func_80051584(0);
+    ExitCriticalSection();
+    ChangeClearPad(0);
     func_80051738();
-    func_80051894(a, b, c, d);
+    InitPAD2(a, b, c, d);
     D_8006BDE8 = 1;
 }
 
 /* StartPAD */
-int func_800516D0(void)
+int StartPAD(void)
 {
-    func_800518A4();
-    func_80051584(0);
+    StartPAD2();
+    ChangeClearPad(0);
     func_800518F4();
     return 1;
 }
 
 /* StopPAD */
-void func_80051700(void)
+void StopPAD(void)
 {
     func_80051908();
-    func_800518B4();
+    StopPAD2();
     func_800517B0();
     D_8006BDE8 = 0;
 }
@@ -152,22 +152,22 @@ static inline void intrq_unlink(INTRQ *q)
 /* _patch_pad_intr */
 int func_80051738(void)
 {
-    func_80051564();
+    EnterCriticalSection();
     D_800B7698.func1 = func_800517E8;
     D_800B7698.func2 = func_80051850;
     intrq_unlink(&D_800B7698);
-    func_800518E4(1, &D_800B7698);
-    func_800518D4(1, &D_800B7698);
-    func_80051574();
+    SysDeqIntRP(1, &D_800B7698);
+    SysEnqIntRP(1, &D_800B7698);
+    ExitCriticalSection();
     return 1;
 }
 
 /* _remove_pad_intr */
 int func_800517B0(void)
 {
-    func_80051564();
-    func_800518E4(1, &D_800B7698);
-    func_80051574();
+    EnterCriticalSection();
+    SysDeqIntRP(1, &D_800B7698);
+    ExitCriticalSection();
     return 1;
 }
 

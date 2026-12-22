@@ -5,7 +5,7 @@ extern short D_800BC0F2; /* _snd_seq_t_max */
 extern long D_800BB868;  /* _snd_openflag */
 
 /* SsSetTableSize */
-void func_80061744(char *table, short s_max, short t_max)
+void SsSetTableSize(char *table, short s_max, short t_max)
 {
     long i, j;
 

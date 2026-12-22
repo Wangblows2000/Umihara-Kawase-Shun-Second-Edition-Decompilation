@@ -1,7 +1,7 @@
 #include "snd_int.h"
 
 /* _SsSetNrpnVabAttr12 */
-void func_8005FC34(vab_id, prog, tone, vagatr, fn, data)
+void _SsSetNrpnVabAttr12(vab_id, prog, tone, vagatr, fn, data)
 short vab_id;
 short prog;
 short tone;

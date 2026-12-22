@@ -1,9 +1,9 @@
 #include "snd_int.h"
 
-void func_8005BFD4(void); /* _spu_gcSPU */
+void _spu_gcSPU(void); /* _spu_gcSPU */
 
 /* _spu_gcSPU */
-void func_8005BFD4(void)
+void _spu_gcSPU(void)
 {
     long i, j;
     u_long addr, size;
@@ -72,7 +72,7 @@ void func_8005BFD4(void)
 }
 
 /* SpuFree; 1 diff: maspsx puts the load-delay nop of the memList (symbol) load after the loop label, ASPSX puts it before */
-void func_8005C2D4(u_long addr)
+void SpuFree(u_long addr)
 {
     long i = 0;
 
@@ -88,7 +88,7 @@ void func_8005C2D4(u_long addr)
         } while (i < D_8007E878);
     }
 end:
-    func_8005BFD4();
+    _spu_gcSPU();
 }
 
 

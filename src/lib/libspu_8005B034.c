@@ -5,9 +5,9 @@ extern long D_8007E810; /* _spu_rev_reserve_wa */
 extern long D_8007E814; /* _spu_rev_offsetaddr */
 extern long D_8007E7C0; /* _spu_mem_mode_plus */
 extern long D_8007E7C8; /* _spu_mem_mode_unitM */
-void func_8005BFD4(void); /* _spu_gcSPU */
+void _spu_gcSPU(void); /* _spu_gcSPU */
 
-long func_8005B034(long size)
+long SpuMalloc(long size)
 {
     long i;
     long block;
@@ -30,7 +30,7 @@ long func_8005B034(long size)
     if (D_8007E880[0].addr & 0x40000000) {
         block = 0;
     } else {
-        func_8005BFD4();
+        _spu_gcSPU();
         for (; i < D_8007E878; i++) {
             if ((D_8007E880[i].addr & 0x40000000)
                 || ((D_8007E880[i].addr & 0x80000000) && D_8007E880[i].size >= (u_long)size)) {
@@ -54,7 +54,7 @@ long func_8005B034(long size)
         D_8007E880[D_8007E87C].size = D_8007E880[block].size - size;
         D_8007E880[block].size = size;
         D_8007E880[block].addr &= 0x0FFFFFFF;
-        func_8005BFD4();
+        _spu_gcSPU();
         return D_8007E880[block].addr;
     }
     if ((u_long)size < D_8007E880[block].size) {
@@ -72,6 +72,6 @@ long func_8005B034(long size)
     }
     D_8007E880[block].size = size;
     D_8007E880[block].addr &= 0x0FFFFFFF;
-    func_8005BFD4();
+    _spu_gcSPU();
     return D_8007E880[block].addr;
 }

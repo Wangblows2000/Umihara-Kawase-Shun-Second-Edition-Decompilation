@@ -50,22 +50,22 @@ extern char D_800112F0[]; /* "CD_newmedia: sarching dir..\n" */
 extern char D_80011310[]; /* "\t%08x,%04x,%04x,%s\n" */
 extern char D_80011324[]; /* "CD_newmedia: %d dir entries found\n" */
 
-extern int func_80050974(char *fmt, ...);             /* printf */
+extern int printf(char *fmt, ...);             /* printf */
 extern char *strcpy(char *dst, const char *src);      /* inlined: builtins on */
 extern char *strcpy(char *dst, const char *src);      /* builtin */
-extern int func_800507C4(char *s1, char *s2);         /* strcmp */
-extern int func_80050884(char *s1, char *s2, int n);  /* strncmp */
-extern char *func_80055A34(char *d, char *s, int n);  /* memcpy */
-extern int func_80056130(u_char com, u_char *param, u_char *result); /* CdControl */
-extern CdlLOC *func_8005A074(int i, CdlLOC *p);       /* CdIntToPos */
-extern int func_80058DD4(int sectors, u_long *buf, int mode); /* CdRead */
-extern int func_80058F70(int mode, u_char *result);   /* CdReadSync */
+extern int strcmp(char *s1, char *s2);         /* strcmp */
+extern int strncmp(char *s1, char *s2, int n);  /* strncmp */
+extern char *memcpy(char *d, char *s, int n);  /* memcpy */
+extern int CdControl(u_char com, u_char *param, u_char *result); /* CdControl */
+extern CdlLOC *CdIntToPos(int i, CdlLOC *p);       /* CdIntToPos */
+extern int CdRead(int sectors, u_long *buf, int mode); /* CdRead */
+extern int CdReadSync(int mode, u_char *result);   /* CdReadSync */
 
 int func_8005803C(char *s1, char *s2);
-int func_8005805C(void);
+int CD_newmedia(void);
 int func_80058320(int dir, char *name);
-int func_800583C4(int dir);
-int func_80058660(int sectors, int lba, u_long *buf);
+int CD_cachefile(int dir);
+int cd_read(int sectors, int lba, u_long *buf);
 
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_800111DC);
 
@@ -94,14 +94,14 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011310);
 INCLUDE_RODATA("asm/nonmatchings/lib/libcd_80057D64", D_80011324);
 
 /* CdSearchFile */
-CdlFILE *func_80057D64(CdlFILE *fp, char *name)
+CdlFILE *CdSearchFile(CdlFILE *fp, char *name)
 {
     char tmp[32];
     char *p, *q;
     int i, dir;
 
     if (D_8007D4EC != D_8007D1D4) {
-        if (!func_8005805C())
+        if (!CD_newmedia())
             return 0;
         D_8007D4EC = D_8007D1D4;
     }
@@ -128,69 +128,69 @@ CdlFILE *func_80057D64(CdlFILE *fp, char *name)
     }
     if (i >= 8) {
         if (D_8007D1C8 > 0)
-            func_80050974(D_800111DC, name, i);
+            printf(D_800111DC, name, i);
         return 0;
     }
     if (tmp[0] == 0) {
         if (D_8007D1C8 > 0)
-            func_80050974(D_800111F8, name);
+            printf(D_800111F8, name);
         return 0;
     }
     *q = 0;
-    if (func_800583C4(dir) == 0) {
+    if (CD_cachefile(dir) == 0) {
         if (D_8007D1C8 > 0)
-            func_80050974(D_80011210);
+            printf(D_80011210);
         return 0;
     }
     if (D_8007D1C8 > 1)
-        func_80050974(D_8001122C, tmp);
+        printf(D_8001122C, tmp);
     for (i = 0; i < 64; i++) {
         if (D_800B9378[i].name[0] == 0)
             break;
         if (func_8005803C(D_800B9378[i].name, tmp)) {
             if (D_8007D1C8 > 1)
-                func_80050974(D_8001124C, tmp);
+                printf(D_8001124C, tmp);
             *fp = D_800B9378[i];
             return &D_800B9378[i];
         }
     }
     if (D_8007D1C8 > 0)
-        func_80050974(D_80011258, tmp);
+        printf(D_80011258, tmp);
     return 0;
 }
 
 /* _cmp */
 int func_8005803C(char *s1, char *s2)
 {
-    return func_80050884(s1, s2, 12) == 0;
+    return strncmp(s1, s2, 12) == 0;
 }
 
 /* CD_newmedia */
-int func_8005805C(void)
+int CD_newmedia(void)
 {
     u_char *buf = D_800BAF78;
     u_char *cp;
     int i, n;
     int ptbl;
 
-    if ((n = func_80058660(1, 16, (u_long *)buf)) != 1) {
+    if ((n = cd_read(1, 16, (u_long *)buf)) != 1) {
         if (D_8007D1C8 > 0)
-            func_80050974(D_80011268);
+            printf(D_80011268);
         return 0;
     }
-    if (func_80050884((char *)buf + 1, D_80011294, 5)) {
+    if (strncmp((char *)buf + 1, D_80011294, 5)) {
         if (D_8007D1C8 > 0)
-            func_80050974(D_8001129C);
+            printf(D_8001129C);
         return 0;
     }
     *(B4 *)&ptbl = *(B4 *)&buf[0x8C];
-    if (func_80058660(1, ptbl, (u_long *)buf) != n) {
+    if (cd_read(1, ptbl, (u_long *)buf) != n) {
         if (D_8007D1C8 > 0)
-            func_80050974(D_800112CC, ptbl);
+            printf(D_800112CC, ptbl);
         return 0;
     }
     if (D_8007D1C8 > 1)
-        func_80050974(D_800112F0);
+        printf(D_800112F0);
     cp = buf;
     i = 0;
     while (cp < buf + 2048) {
@@ -199,11 +199,11 @@ int func_8005805C(void)
         *(B4 *)&D_800B9978[i].pos = *(B4 *)(cp + 2);
         D_800B9978[i].parent = cp[6];
         D_800B9978[i].id = i + 1;
-        func_80055A34(D_800B9978[i].name, (char *)cp + 8, cp[0]);
+        memcpy(D_800B9978[i].name, (char *)cp + 8, cp[0]);
         D_800B9978[i].name[cp[0]] = 0;
         cp += cp[0] + 8 + (cp[0] & 1);
         if (D_8007D1C8 > 1)
-            func_80050974(D_80011310, D_800B9978[i].pos, D_800B9978[i].id,
+            printf(D_80011310, D_800B9978[i].pos, D_800B9978[i].id,
                           D_800B9978[i].parent, D_800B9978[i].name);
         if (++i >= 128)
             break;
@@ -212,7 +212,7 @@ int func_8005805C(void)
         D_800B9978[i].parent = 0;
     D_8007D4E8 = 0;
     if (D_8007D1C8 > 1)
-        func_80050974(D_80011324, i);
+        printf(D_80011324, i);
     return 1;
 }
 
@@ -224,14 +224,14 @@ int func_80058320(int dir, char *name)
     for (i = 0; i < 128; i++) {
         if (D_800B9978[i].parent == 0)
             break;
-        if (D_800B9978[i].parent == dir && func_800507C4(name, D_800B9978[i].name) == 0)
+        if (D_800B9978[i].parent == dir && strcmp(name, D_800B9978[i].name) == 0)
             return i + 1;
     }
     return -1;
 }
 
 /* CD_cachefile */
-int func_800583C4(int dir)
+int CD_cachefile(int dir)
 {
     u_char *cp;
     int i;
@@ -239,20 +239,20 @@ int func_800583C4(int dir)
 
     if (dir == D_8007D4E8)
         return 1;
-    if (func_80058660(1, (D_800B9978 + dir - 1)->pos, (u_long *)D_800BAF78) != 1) {
+    if (cd_read(1, (D_800B9978 + dir - 1)->pos, (u_long *)D_800BAF78) != 1) {
         if (D_8007D1C8 > 0)
-            func_80050974("CD_cachefile: dir not found\n");
+            printf("CD_cachefile: dir not found\n");
         return -1;
     }
     if (D_8007D1C8 > 1)
-        func_80050974("CD_cachefile: searching...\n");
+        printf("CD_cachefile: searching...\n");
     cp = D_800BAF78;
     i = 0;
     while (cp < D_800BAF78 + 2048) {
         if (*cp == 0)
             break;
         *(B4 *)&pos = *(B4 *)(cp + 2);
-        func_8005A074(pos, &D_800B9378[i].pos);
+        CdIntToPos(pos, &D_800B9378[i].pos);
         *(B4 *)&D_800B9378[i].size = *(B4 *)(cp + 10);
         switch (i) {
         case 0:
@@ -262,12 +262,12 @@ int func_800583C4(int dir)
             strcpy(D_800B9378[1].name, "..");
             break;
         default:
-            func_80055A34(D_800B9378[i].name, (char *)cp + 33, cp[32]);
+            memcpy(D_800B9378[i].name, (char *)cp + 33, cp[32]);
             D_800B9378[i].name[cp[32]] = 0;
             break;
         }
         if (D_8007D1C8 > 1)
-            func_80050974("\t(%02x:%02x:%02x) %8d %s\n", D_800B9378[i].pos.minute, D_800B9378[i].pos.second,
+            printf("\t(%02x:%02x:%02x) %8d %s\n", D_800B9378[i].pos.minute, D_800B9378[i].pos.second,
                           D_800B9378[i].pos.sector, D_800B9378[i].size, D_800B9378[i].name);
         cp += cp[0];
         if (++i >= 64)
@@ -277,17 +277,17 @@ int func_800583C4(int dir)
     if (i < 64)
         D_800B9378[i].name[0] = 0;
     if (D_8007D1C8 > 1)
-        func_80050974("CD_cachefile: %d files found\n", i);
+        printf("CD_cachefile: %d files found\n", i);
     return 1;
 }
 
 /* cd_read */
-int func_80058660(int sectors, int lba, u_long *buf)
+int cd_read(int sectors, int lba, u_long *buf)
 {
     CdlLOC p;
 
-    func_8005A074(lba, &p);
-    func_80056130(2, (u_char *)&p, 0);
-    func_80058DD4(sectors, buf, 0x80);
-    return func_80058F70(0, 0) == 0;
+    CdIntToPos(lba, &p);
+    CdControl(2, (u_char *)&p, 0);
+    CdRead(sectors, buf, 0x80);
+    return CdReadSync(0, 0) == 0;
 }

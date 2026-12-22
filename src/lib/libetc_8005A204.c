@@ -5,31 +5,31 @@
 extern int D_800BB7B0;
 extern u_long D_800BB7A0;
 
-extern int func_8005A4D4(void);                    /* ResetCallback */
-extern int func_800515B0(int mode, u_long *buf);   /* PAD_init */
-extern int func_80051584(int val);                 /* ChangeClearPad */
-extern void func_8005A2A4(void);                   /* PAD_dr */
-extern void func_80051700(void);                   /* StopPAD */
+extern int ResetCallback(void);                    /* ResetCallback */
+extern int PAD_init(int mode, u_long *buf);   /* PAD_init */
+extern int ChangeClearPad(int val);                 /* ChangeClearPad */
+extern void PAD_dr(void);                   /* PAD_dr */
+extern void StopPAD(void);                   /* StopPAD */
 
 /* PadInit */
-void func_8005A204(int mode)
+void PadInit(int mode)
 {
     D_800BB7B0 = mode;
     D_800BB7A0 = -1;
-    func_8005A4D4();
-    func_800515B0(0x20000001, &D_800BB7A0);
-    func_80051584(0);
+    ResetCallback();
+    PAD_init(0x20000001, &D_800BB7A0);
+    ChangeClearPad(0);
 }
 
 /* PadRead */
-u_long func_8005A250(int id)
+u_long PadRead(int id)
 {
-    func_8005A2A4();
+    PAD_dr();
     return ~D_800BB7A0;
 }
 
 /* PadStop */
-void func_8005A278(void)
+void PadStop(void)
 {
-    func_80051700();
+    StopPAD();
 }

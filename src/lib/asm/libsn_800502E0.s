@@ -6,17 +6,17 @@
 .section .text, "ax"
 
 # __main: called at the start of main; nothing to do without C++ constructors
-glabel func_800502E0
+glabel __main
     jr      $ra
      nop
-endlabel func_800502E0
+endlabel __main
 
 # __SN_ENTRY_POINT (SN Systems startup code): clears .bss, sets up the stack,
 # the heap and $gp, then calls main
 
 .set BSS_END, 0x800BCB20            # first free byte after .bss
 
-glabel D_800502E8
+glabel __SN_ENTRY_POINT
     la      $v0, D_8007F308         # start of .bss
     lui     $v1, %hi(BSS_END)
     addiu   $v1, $v1, %lo(BSS_END)
@@ -50,7 +50,7 @@ glabel D_800502E8
     .set noat
     la      $gp, _gp
     addu    $fp, $sp, $zero
-    jal     func_800503A4           # InitHeap(start + 4, size)
+    jal     InitHeap           # InitHeap(start + 4, size)
      addi   $a0, $a0, 4
     lw      $ra, D_8007F628
     nop
@@ -59,4 +59,4 @@ glabel D_800502E8
     break   0, 1                    # main must not return
 .Lram_size:
     .word   0x200000, 0x200000, 0x200000, 0x200000
-endlabel D_800502E8
+endlabel __SN_ENTRY_POINT

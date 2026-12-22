@@ -1,18 +1,18 @@
 #include "snd_int.h"
 
-short func_80066A94(u_char *addr, short vabid, long (*alloc)(), long sb);
+short _SsVabOpenHeadWithMode(u_char *addr, short vabid, long (*alloc)(), long sb);
 long func_80066A8C();
 
 /* SsVabOpenHead */
-short func_80066A24(u_char *addr, short vabid, long sb)
+short SsVabOpenHead(u_char *addr, short vabid, long sb)
 {
-    return func_80066A94(addr, vabid, func_80066A8C, sb);
+    return _SsVabOpenHeadWithMode(addr, vabid, func_80066A8C, sb);
 }
 
 /* SsVabOpenHeadSticky */
-short func_80066A58(u_char *addr, short vabid, long sb)
+short SsVabOpenHeadSticky(u_char *addr, short vabid, long sb)
 {
-    return func_80066A94(addr, vabid, func_80066A8C, sb);
+    return _SsVabOpenHeadWithMode(addr, vabid, func_80066A8C, sb);
 }
 
 /* _SsVabDummy */
@@ -49,11 +49,11 @@ extern SVM_PROG *D_800BC858[];  /* _svm_vab_pg */
 extern VagAtr *D_800BC8E0[];    /* _svm_vab_tn */
 extern long D_800BC9C0[];       /* _svm_vab_start */
 extern long D_800BC978[];       /* _svm_vab_total */
-long func_80063D3C(void);       /* _spu_getInTransfer */
-void func_80063D14(long mode);  /* _spu_setInTransfer */
+long _spu_getInTransfer(void);       /* _spu_getInTransfer */
+void _spu_setInTransfer(long mode);  /* _spu_setInTransfer */
 
 /* _SsVabOpenHeadWithMode: the original keeps the constant 1 of the in-transfer test in s1 and branches straight to the epilogue */
-short func_80066A94(u_char *addr, short vabid, long (*alloc)(), long sb)
+short _SsVabOpenHeadWithMode(u_char *addr, short vabid, long (*alloc)(), long sb)
 {
     long vag_lens[256];
     u_long form;
@@ -69,10 +69,10 @@ short func_80066A94(u_char *addr, short vabid, long (*alloc)(), long sb)
     u_long spu_addr;
 
     vab_id = 16;
-    if (func_80063D3C() == 1) {
+    if (_spu_getInTransfer() == 1) {
         return -1;
     }
-    func_80063D14(1);
+    _spu_setInTransfer(1);
     if (vabid < 16) {
         if (vabid == -1) {
             for (i = 0; i < 16; i++) {
@@ -93,7 +93,7 @@ short func_80066A94(u_char *addr, short vabid, long (*alloc)(), long sb)
     }
     if (vab_id >= 16) {
     fail:
-        func_80063D14(0);
+        _spu_setInTransfer(0);
         return -1;
     }
     p = addr;
@@ -104,7 +104,7 @@ short func_80066A94(u_char *addr, short vabid, long (*alloc)(), long sb)
     form = hdr->form;
     if ((form >> 8) != 0x564142) {
         D_800BC960[vab_id] = 0;
-        func_80063D14(0);
+        _spu_setInTransfer(0);
         D_800BC9B8--;
         return -1;
     }
@@ -115,7 +115,7 @@ short func_80066A94(u_char *addr, short vabid, long (*alloc)(), long sb)
     }
     if (hdr->ps > D_800BC922) {
         D_800BC960[vab_id] = 0;
-        func_80063D14(0);
+        _spu_setInTransfer(0);
         D_800BC9B8--;
         return -1;
     }
@@ -152,7 +152,7 @@ short func_80066A94(u_char *addr, short vabid, long (*alloc)(), long sb)
     }
     if (spu_addr + n > 0x80000) {
         D_800BC960[vab_id] = 0;
-        func_80063D14(0);
+        _spu_setInTransfer(0);
         D_800BC9B8--;
         return -1;
     }

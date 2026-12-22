@@ -23,13 +23,13 @@ extern void (*D_800BC7F0)(int);  /* _autovol */
 extern void (*D_800BC668)(int);  /* _autopan */
 extern u_char D_800BC650[];      /* _svm_sreg_dirty */
 extern u_short D_800BC670[];     /* _svm_sreg_buf, 8 per voice */
-void func_80063944(int vNum, short *envx);           /* SpuGetVoiceEnvelope */
-long func_80063594(long on_off, long voice_bit);     /* SpuSetNoiseVoice */
-void func_8005C354(long on_off, u_long voice_bit);   /* SpuSetKey */
-void func_8005C744(SpuVoiceAttr *attr);              /* SpuSetVoiceAttr */
-long func_80063914(void);                            /* SpuGetReverbVoice */
-long func_800638E4(long on_off, long voice_bit);     /* SpuSetReverbVoice */
-long func_80063884(void);                            /* SpuGetNoiseVoice */
+void SpuGetVoiceEnvelope(int vNum, short *envx);           /* SpuGetVoiceEnvelope */
+long SpuSetNoiseVoice(long on_off, long voice_bit);     /* SpuSetNoiseVoice */
+void SpuSetKey(long on_off, u_long voice_bit);   /* SpuSetKey */
+void SpuSetVoiceAttr(SpuVoiceAttr *attr);              /* SpuSetVoiceAttr */
+long SpuGetReverbVoice(void);                            /* SpuGetReverbVoice */
+long SpuSetReverbVoice(long on_off, long voice_bit);     /* SpuSetReverbVoice */
+long SpuGetNoiseVoice(void);                            /* SpuGetNoiseVoice */
 
 /* _SsVmFlush */
 void func_800630C4(void)
@@ -45,7 +45,7 @@ void func_800630C4(void)
     D_800BC7F4 = (D_800BC7F4 + 1) & 0xF;
     D_800BC7F8[D_800BC7F4] = 0;
     for (i = 0; i < D_800BC934; i++) {
-        func_80063944(i, &D_800BC110[i].unk6);
+        SpuGetVoiceEnvelope(i, &D_800BC110[i].unk6);
         if ((u_short)D_800BC110[i].unk6 == 0) {
             D_800BC7F8[D_800BC7F4] |= 1 << i;
         }
@@ -65,7 +65,7 @@ void func_800630C4(void)
                         lo = 0;
                         hi = 1 << (i - 16);
                     }
-                    func_80063594(0, (hi << 16) | lo);
+                    SpuSetNoiseVoice(0, (hi << 16) | lo);
                 }
                 D_800BC110[i].unk1D = 0;
             }
@@ -103,17 +103,17 @@ void func_800630C4(void)
             attr.adsr2 = D_800BC670[i * 8 + 5];
         }
         if (attr.mask != 0) {
-            func_8005C744(&attr);
+            SpuSetVoiceAttr(&attr);
         }
         D_800BC650[i] = 0;
     }
-    func_8005C354(0, ((D_800BC83A & 0xFF) << 16) | D_800BC838);
-    func_8005C354(1, ((D_800BC102 & 0xFF) << 16) | D_800BC100);
+    SpuSetKey(0, ((D_800BC83A & 0xFF) << 16) | D_800BC838);
+    SpuSetKey(1, ((D_800BC102 & 0xFF) << 16) | D_800BC100);
     vmask = 0xFFFFFF >> (24 - D_800BC934);
     bits = ((D_800BC106 << 16) | D_800BC104) & vmask;
-    func_800638E4(8, bits | (func_80063914() & ~vmask));
+    SpuSetReverbVoice(8, bits | (SpuGetReverbVoice() & ~vmask));
     bits = ((D_800BC10A << 16) | D_800BC108) & vmask;
-    func_80063594(8, bits | (func_80063884() & ~vmask));
+    SpuSetNoiseVoice(8, bits | (SpuGetNoiseVoice() & ~vmask));
     D_800BC838 = 0;
     D_800BC83A = 0;
     D_800BC100 = 0;

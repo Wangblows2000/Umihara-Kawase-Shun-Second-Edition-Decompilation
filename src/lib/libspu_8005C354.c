@@ -7,7 +7,7 @@ extern long D_8007E864;      /* _spu_env */
 extern volatile u_short D_800BB7B8[]; /* _spu_RQ */
 
 /* SpuSetKey */
-void func_8005C354(long on_off, u_long voice_bit)
+void SpuSetKey(long on_off, u_long voice_bit)
 {
     u_long hi;
 

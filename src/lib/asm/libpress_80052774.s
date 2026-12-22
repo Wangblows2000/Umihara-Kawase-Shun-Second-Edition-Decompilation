@@ -17,7 +17,7 @@
 
 # int DecDCTvlcSize(int size): sets how many words one DecDCTvlc call may
 # decode (0 = no limit) and returns the old value (in halfwords)
-glabel func_80052774
+glabel DecDCTvlcSize
     la      $t0, D_8006BF48
     addi    $at, $a0, -1
     blez    $at, .Lno_limit
@@ -29,7 +29,7 @@ glabel func_80052774
     li      $at, 0xFFFFFF
     jr      $ra
      sw     $at, 0($t0)
-endlabel func_80052774
+endlabel DecDCTvlcSize
 
 # Drops the bits counted in $v1 above 16: loads the next halfword behind them.
 #   $v0 = bit buffer, $v1 = bits used, $a0 = source
@@ -52,7 +52,7 @@ endlabel func_80052774
 #   $v0 bit buffer        $v1 bits used        $t4 quantizer << 10
 #   $t5 block: 0 = version 2, 1 Cr, 2 Cb, 3-6 Y
 #   $t6 end of this call  $t7, $t8, $t9 last DC of Cr, Cb, Y
-glabel func_800527A4
+glabel DecDCTvlc
     la      $t0, D_8006BF48
     la      $a2, D_8006C778
     la      $a3, D_8007C778
@@ -265,4 +265,4 @@ glabel func_800527A4
     sw      $t9, VLC_DC_Y($t0)
     jr      $ra
      addi   $v0, $zero, 1
-endlabel func_800527A4
+endlabel DecDCTvlc

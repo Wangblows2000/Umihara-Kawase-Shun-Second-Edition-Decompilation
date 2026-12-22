@@ -92,7 +92,7 @@ extern MusicEnt D_8006BCE0[];
 extern OTBUF D_8007FC30[];
 
 void func_80013B04();
-void func_80053294();
+void ClearOTag();
 
 short D_8007F364;
 short D_8007F618;
@@ -106,9 +106,9 @@ void *func_80037ECC(char *name, void *dest);
 void func_80037EEC();
 void *func_80023164(void *file, void *dest);
 void func_80023690();
-void func_8005317C(RECT16 *r, void *p);
-int func_8005311C(RECT16 *r, void *p);
-void func_80052E70(int a);
+void StoreImage(RECT16 *r, void *p);
+int LoadImage(RECT16 *r, void *p);
+void DrawSync(int a);
 void func_8004F9BC(void *data, int cx, int cy, int x, int y);
 
 unsigned int D_8007F320;
@@ -133,21 +133,21 @@ SPRT **D_8007F5E4;
 unsigned short D_8007F31E;
 void func_8004F90C(SPRT *p, short x, short y, unsigned char u, unsigned char v,
                    short clut, short w, short h);
-void func_80055BD4();
+void AddPrim();
 
 typedef struct {
     unsigned int tag;
     unsigned int code[2];
 } DrMode12;
 DrMode12 **D_8007F5F8;
-unsigned short func_80055BB4();
-unsigned short func_80055B74();
-void func_80055D54();
-void func_80052DD8();
+unsigned short GetClut();
+unsigned short GetTPage();
+void SetDrawMode();
+void SetDispMask();
 void func_80023790();
 unsigned char func_800237F4();
-void func_80055B34();
-void func_80055A74();
+void SetDefDispEnv();
+void SetDefDrawEnv();
 extern short D_800B75E0[];
 short func_8004F764(RGB3 a, RGB3 b);
 int func_8004E010(short mode);
@@ -161,8 +161,8 @@ typedef struct {
 } TILE16;
 extern TILE16 D_800B75C0[];
 short D_8007F308;
-void func_80055D34();
-void func_80055CD4();
+void SetTile();
+void SetPolyFT4();
 typedef struct {
     short c[4];
 } RankStr;
@@ -174,8 +174,8 @@ void func_8004EB38(short a, short x, short y, short s);
 extern unsigned char D_8006BC20[];
 void func_8003AD78(short id);
 
-void func_80055D14();
-void func_80055C84();
+void SetSprt();
+void SetShadeTex();
 
 void func_8004D6A0(void)
 {
@@ -240,17 +240,17 @@ short func_8004D818(unsigned char r, unsigned char g, unsigned char bl, int scor
     int sc;
     short y;
 
-    func_80052DD8(0);
-    func_80052E70(0);
+    SetDispMask(0);
+    DrawSync(0);
     func_80023790();
-    func_80055B34(&D_8007FF68[0], 0, 0, 0x140, 0xF0);
-    func_80055B34(&D_8007FF68[1], 0, 0xF0, 0x140, 0xF0);
-    func_80055A74(&D_8007FEB0[0], 0, 8, 0x140, 0xE0);
-    func_80055A74(&D_8007FEB0[1], 0, 0xF8, 0x140, 0xE0);
+    SetDefDispEnv(&D_8007FF68[0], 0, 0, 0x140, 0xF0);
+    SetDefDispEnv(&D_8007FF68[1], 0, 0xF0, 0x140, 0xF0);
+    SetDefDrawEnv(&D_8007FEB0[0], 0, 8, 0x140, 0xE0);
+    SetDefDrawEnv(&D_8007FEB0[1], 0, 0xF8, 0x140, 0xE0);
     D_8007FEB0[1].isbg = 1;
     D_8007FEB0[0].isbg = 1;
-    func_80053294(&D_8007FC30[0], 0x50);
-    func_80053294(&D_8007FC30[1], 0x50);
+    ClearOTag(&D_8007FC30[0], 0x50);
+    ClearOTag(&D_8007FC30[1], 0x50);
     dmp[0] = dm[0];
     dmp[1] = dm[1];
     D_8007F5F8 = dmp;
@@ -314,16 +314,16 @@ short func_8004D818(unsigned char r, unsigned char g, unsigned char bl, int scor
         rc.y = 0;
         rc.w = 8;
         rc.h = 0x10;
-        func_8005311C(&rc, buf);
+        LoadImage(&rc, buf);
     } else {
         func_8003B0D4(4);
-        func_80052DD8(1);
+        SetDispMask(1);
         do {
             func_8003B1D4();
         } while ((short)func_8004E010(0) == 0);
         func_8003B0D4(-1);
     }
-    func_80052E70(0);
+    DrawSync(0);
     return 0;
 }
 
@@ -339,17 +339,17 @@ short func_8004DD3C(void)
     RGB3 a;
     RGB3 b;
 
-    func_80052DD8(0);
-    func_80052E70(0);
+    SetDispMask(0);
+    DrawSync(0);
     func_80023790();
-    func_80055B34(&D_8007FF68[0], 0, 0, 0x140, 0xF0);
-    func_80055B34(&D_8007FF68[1], 0, 0xF0, 0x140, 0xF0);
-    func_80055A74(&D_8007FEB0[0], 0, 8, 0x140, 0xE0);
-    func_80055A74(&D_8007FEB0[1], 0, 0xF8, 0x140, 0xE0);
+    SetDefDispEnv(&D_8007FF68[0], 0, 0, 0x140, 0xF0);
+    SetDefDispEnv(&D_8007FF68[1], 0, 0xF0, 0x140, 0xF0);
+    SetDefDrawEnv(&D_8007FEB0[0], 0, 8, 0x140, 0xE0);
+    SetDefDrawEnv(&D_8007FEB0[1], 0, 0xF8, 0x140, 0xE0);
     D_8007FEB0[1].isbg = 1;
     D_8007FEB0[0].isbg = 1;
-    func_80053294(&D_8007FC30[0], 0x50);
-    func_80053294(&D_8007FC30[1], 0x50);
+    ClearOTag(&D_8007FC30[0], 0x50);
+    ClearOTag(&D_8007FC30[1], 0x50);
     dmp[0] = dm[0];
     dmp[1] = dm[1];
     D_8007F5F8 = dmp;
@@ -380,7 +380,7 @@ short func_8004DD3C(void)
     D_8007F570 = 0;
     D_8007F320 = 0;
     D_8007F354 = 0;
-    func_80052DD8(1);
+    SetDispMask(1);
     n = 600;
     r = 0;
     do {
@@ -389,16 +389,16 @@ short func_8004DD3C(void)
             break;
         }
     } while (--n >= 0);
-    func_80052E70(0);
+    DrawSync(0);
     return r;
 }
 
 int func_8004E010(short mode)
 {
-    func_80052E70(0);
+    DrawSync(0);
     func_80013B04();
     D_8007F364 = (D_8007F364 + 1) & 1;
-    func_80053294(&D_8007FC30[D_8007F364], 0x50);
+    ClearOTag(&D_8007FC30[D_8007F364], 0x50);
     D_8007F5EC = 0;
     D_8007F5E8 = 0;
     func_8004E820(0x46, 8);
@@ -421,7 +421,7 @@ int func_8004E010(short mode)
             D_8007F5EE++;
         }
         if (D_8007F5EE == 0x78) {
-            func_80052E70(0);
+            DrawSync(0);
             return 1;
         }
     } else if (D_8007F320 & 0x800) {
@@ -553,8 +553,8 @@ void func_8004E4A0(short x, short y)
     }
     p0 = &D_800B75F0.p[0];
     p1 = &D_800B75F0.p[1];
-    func_80055CD4(p0);
-    func_80055CD4(p1);
+    SetPolyFT4(p0);
+    SetPolyFT4(p1);
     p0->r0 = 0x80;
     p0->g0 = 0x80;
     p0->b0 = 0x80;
@@ -563,8 +563,8 @@ void func_8004E4A0(short x, short y)
     p1->b0 = 0;
     p0->tpage = D_8007F308;
     p1->tpage = D_8007F308;
-    p0->clut = func_80055BB4(0, 0x1FD);
-    p1->clut = func_80055BB4(0, 0x1FD);
+    p0->clut = GetClut(0, 0x1FD);
+    p1->clut = GetClut(0, 0x1FD);
     u = (c % 16) * 16;
     w = (c / 16) * 16 + 0xC0;
     p0->u0 = u;
@@ -612,8 +612,8 @@ void func_8004E4A0(short x, short y)
     p1->y2 = r2.unk2 + y + 3;
     p1->x3 = r3.unk0 + x + 3;
     p1->y3 = r3.unk2 + y + 3;
-    func_80055BD4(&D_8007FC30[D_8007F364].ot[4], p0);
-    func_80055BD4(&D_8007FC30[D_8007F364].ot[4], p1);
+    AddPrim(&D_8007FC30[D_8007F364].ot[4], p0);
+    AddPrim(&D_8007FC30[D_8007F364].ot[4], p1);
     D_8007F5E8++;
 }
 
@@ -623,7 +623,7 @@ void func_8004E820(int x, int y)
     int yy;
     RECT16 r;
 
-    func_80055D34(&D_800B75C0[D_8007F364]);
+    SetTile(&D_800B75C0[D_8007F364]);
     D_800B75C0[D_8007F364].r0 = 0;
     D_800B75C0[D_8007F364].g0 = 0;
     D_800B75C0[D_8007F364].b0 = 0;
@@ -631,9 +631,9 @@ void func_8004E820(int x, int y)
     D_800B75C0[D_8007F364].y0 = y;
     D_800B75C0[D_8007F364].w = 0xF0;
     D_800B75C0[D_8007F364].h = 0x58;
-    func_80055BD4(&D_8007FC30[D_8007F364].ot[2], &D_800B75C0[D_8007F364]);
-    func_80055D54(&D_8007F5F8[D_8007F364][D_8007F5E8], 0, 0, func_80055B74(0, 0, 0, 0), 0);
-    func_80055BD4(&D_8007FC30[D_8007F364].ot[2], &D_8007F5F8[D_8007F364][D_8007F5E8]);
+    AddPrim(&D_8007FC30[D_8007F364].ot[2], &D_800B75C0[D_8007F364]);
+    SetDrawMode(&D_8007F5F8[D_8007F364][D_8007F5E8], 0, 0, GetTPage(0, 0, 0, 0), 0);
+    AddPrim(&D_8007FC30[D_8007F364].ot[2], &D_8007F5F8[D_8007F364][D_8007F5E8]);
     x += 8;
     yy = y + 0x10;
     D_8007F5E8++;
@@ -651,8 +651,8 @@ void func_8004E820(int x, int y)
     func_8004EB38(3, x, y + 0x40, s);
     s = (D_8007F5E0 == 4) ? D_8007F5FE : 0;
     func_8004EB38(4, x, y + 0x50, s);
-    func_80055D54(&D_8007F5F8[D_8007F364][D_8007F5E8], 0, 0, D_8007F308, 0);
-    func_80055BD4(&D_8007FC30[D_8007F364].ot[10], &D_8007F5F8[D_8007F364][D_8007F5E8]);
+    SetDrawMode(&D_8007F5F8[D_8007F364][D_8007F5E8], 0, 0, D_8007F308, 0);
+    AddPrim(&D_8007FC30[D_8007F364].ot[10], &D_8007F5F8[D_8007F364][D_8007F5E8]);
     D_8007F5E8++;
 }
 
@@ -784,7 +784,7 @@ void func_8004F034(short x, short y, short *str)
                 func_8004F90C(p, x, y - h, u, vv,
                               D_8007F31E + (((unsigned short)*str >> 8) & 0xF), w, h);
             }
-            func_80055BD4(&D_8007FC30[D_8007F364].ot[10], &D_8007F5E4[D_8007F364][D_8007F5EC]);
+            AddPrim(&D_8007FC30[D_8007F364].ot[10], &D_8007F5E4[D_8007F364][D_8007F5EC]);
             D_8007F5EC++;
         }
     }
@@ -792,17 +792,17 @@ void func_8004F034(short x, short y, short *str)
 
 void func_8004F228(void)
 {
-    func_8004F90C(&D_8007F5E4[D_8007F364][D_8007F5EC], 0, 0, 0, 0, func_80055BB4(0, 0x1FF), 0xFF, 0xE0);
-    func_80055BD4(&D_8007FC30[D_8007F364].ot[1], &D_8007F5E4[D_8007F364][D_8007F5EC]);
+    func_8004F90C(&D_8007F5E4[D_8007F364][D_8007F5EC], 0, 0, 0, 0, GetClut(0, 0x1FF), 0xFF, 0xE0);
+    AddPrim(&D_8007FC30[D_8007F364].ot[1], &D_8007F5E4[D_8007F364][D_8007F5EC]);
     D_8007F5EC++;
-    func_80055D54(&D_8007F5F8[D_8007F364][D_8007F5E8], 0, 0, func_80055B74(1, 0, 0x200, 0), 0);
-    func_80055BD4(&D_8007FC30[D_8007F364].ot[1], &D_8007F5F8[D_8007F364][D_8007F5E8]);
+    SetDrawMode(&D_8007F5F8[D_8007F364][D_8007F5E8], 0, 0, GetTPage(1, 0, 0x200, 0), 0);
+    AddPrim(&D_8007FC30[D_8007F364].ot[1], &D_8007F5F8[D_8007F364][D_8007F5E8]);
     D_8007F5E8++;
-    func_8004F90C(&D_8007F5E4[D_8007F364][D_8007F5EC], 0xFF, 0, 0, 0, func_80055BB4(0, 0x1FF), 0x40, 0xE0);
-    func_80055BD4(&D_8007FC30[D_8007F364].ot[1], &D_8007F5E4[D_8007F364][D_8007F5EC]);
+    func_8004F90C(&D_8007F5E4[D_8007F364][D_8007F5EC], 0xFF, 0, 0, 0, GetClut(0, 0x1FF), 0x40, 0xE0);
+    AddPrim(&D_8007FC30[D_8007F364].ot[1], &D_8007F5E4[D_8007F364][D_8007F5EC]);
     D_8007F5EC++;
-    func_80055D54(&D_8007F5F8[D_8007F364][D_8007F5E8], 0, 0, func_80055B74(1, 0, 0x280, 0), 0);
-    func_80055BD4(&D_8007FC30[D_8007F364].ot[1], &D_8007F5F8[D_8007F364][D_8007F5E8]);
+    SetDrawMode(&D_8007F5F8[D_8007F364][D_8007F5E8], 0, 0, GetTPage(1, 0, 0x280, 0), 0);
+    AddPrim(&D_8007FC30[D_8007F364].ot[1], &D_8007F5F8[D_8007F364][D_8007F5E8]);
     D_8007F5E8++;
 }
 
@@ -847,13 +847,13 @@ void func_8004F5B4(void)
     r.y = 0x1E0;
     r.w = 0x10;
     r.h = 1;
-    func_8005317C(&r, buf);
+    StoreImage(&r, buf);
     buf[1] = 0;
     r.x = 0;
     r.y = 0x1FD;
     r.w = 0x10;
     r.h = 1;
-    func_8005311C(&r, buf);
+    LoadImage(&r, buf);
 }
 
 ShortPair func_8004F69C(ShortPair v, short ang)
@@ -915,8 +915,8 @@ short func_8004F86C(short x, short y, RGB3 a, RGB3 b)
 void func_8004F90C(SPRT *p, short x, short y, unsigned char u, unsigned char v,
                    short clut, short w, short h)
 {
-    func_80055D14(p);
-    func_80055C84(p, 0);
+    SetSprt(p);
+    SetShadeTex(p, 0);
     p->r0 = 0x80;
     p->g0 = 0x80;
     p->b0 = 0x80;
@@ -949,8 +949,8 @@ void func_8004F9BC(void *data, int cx, int cy, int x, int y)
         r.y = cy;
         r.w = w;
         r.h = h;
-        func_8005311C(&r, data);
-        func_80052E70(0);
+        LoadImage(&r, data);
+        DrawSync(0);
         sz = (w * 2) * h;
         blk = (TimBlock *)((char *)data + sz);
         iw = blk->w;
@@ -960,7 +960,7 @@ void func_8004F9BC(void *data, int cx, int cy, int x, int y)
         r.w = iw;
         r.h = ih;
         data = blk + 1;
-        func_8005311C(&r, data);
+        LoadImage(&r, data);
     } else {
         iw = tim->cw;
         ih = tim->ch;
@@ -968,9 +968,9 @@ void func_8004F9BC(void *data, int cx, int cy, int x, int y)
         r.y = y;
         r.w = iw;
         r.h = ih;
-        func_8005311C(&r, tim + 1);
+        LoadImage(&r, tim + 1);
     }
-    func_80052E70(0);
+    DrawSync(0);
     func_80023690(tim);
 }
 
@@ -988,13 +988,13 @@ void func_8004FAD0(short i)
     r.y = 0x1F2;
     r.w = 0x100;
     r.h = 1;
-    func_8005311C(&r, tim->clut);
+    LoadImage(&r, tim->clut);
     r.x = 0x280;
     r.y = 0;
     r.w = D_8007F61E;
     r.h = D_8007F620;
-    func_8005311C(&r, tim->data);
-    func_80052E70(0);
+    LoadImage(&r, tim->data);
+    DrawSync(0);
     func_80023690(tim);
     tim = (Tim8 *)func_80023164((char *)arc + arc[1], 0);
     D_8007F622 = tim->iw;
@@ -1003,13 +1003,13 @@ void func_8004FAD0(short i)
     r.y = 0x1F3;
     r.w = 0x100;
     r.h = 1;
-    func_8005311C(&r, tim->clut);
+    LoadImage(&r, tim->clut);
     r.x = 0x340;
     r.y = 0;
     r.w = D_8007F622;
     r.h = D_8007F61C;
-    func_8005311C(&r, tim->data);
-    func_80052E70(0);
+    LoadImage(&r, tim->data);
+    DrawSync(0);
     func_80023690(tim);
     func_80037EEC(arc);
 }
@@ -1039,19 +1039,19 @@ int func_8004FC30(int idx)
     unsigned int trg;
 
     func_80023790();
-    func_80055B34(&D_8007FF68[0], 0, 0, 0x140, 0xF0);
-    func_80055B34(&D_8007FF68[1], 0, 0xF0, 0x140, 0xF0);
-    func_80055A74(&D_8007FEB0[0], 0, 8, 0x140, 0xE0);
-    func_80055A74(&D_8007FEB0[1], 0, 0xF8, 0x140, 0xE0);
+    SetDefDispEnv(&D_8007FF68[0], 0, 0, 0x140, 0xF0);
+    SetDefDispEnv(&D_8007FF68[1], 0, 0xF0, 0x140, 0xF0);
+    SetDefDrawEnv(&D_8007FEB0[0], 0, 8, 0x140, 0xE0);
+    SetDefDrawEnv(&D_8007FEB0[1], 0, 0xF8, 0x140, 0xE0);
     D_8007FEB0[1].isbg = 1;
     D_8007FEB0[0].isbg = 1;
-    func_80053294(&D_8007FC30[0], 0x50);
-    func_80053294(&D_8007FC30[1], 0x50);
+    ClearOTag(&D_8007FC30[0], 0x50);
+    ClearOTag(&D_8007FC30[1], 0x50);
     D_8007F364 = 0;
     func_8004FAD0(idx);
     for (i = 0; i < 2; i++) {
         for (j = 0; j < 4; j++) {
-            func_80055D54(&dm[i][j], 0, 0, D_8006BD08[0][j], 0);
+            SetDrawMode(&dm[i][j], 0, 0, D_8006BD08[0][j], 0);
             sp[i][j].tag = 0x04000000;
             sp[i][j].code = 0x65;
             sp[i][j].clut = 0x7C80;
@@ -1073,7 +1073,7 @@ int func_8004FC30(int idx)
     for (i = 0; i < 2; i++) {
         for (j = 0; j < 2; j++) {
             D_8007F61A = D_8007F61C >> 1;
-            func_80055D54(&dm2[i][j], 0, 0, D_8006BD28[j], 0);
+            SetDrawMode(&dm2[i][j], 0, 0, D_8006BD28[j], 0);
             sp2[i][j].tag = 0x04000000;
             sp2[i][j].code = 0x67;
             sp2[i][j].clut = 0x7CC0;
@@ -1085,7 +1085,7 @@ int func_8004FC30(int idx)
             (&sp2[i][j])->h = D_8007F61A;
         }
     }
-    func_80052DD8(1);
+    SetDispMask(1);
     spd = D_8006BCE0[idx].unk6;
     wait = D_8006BCE0[idx].unk4;
     t = 0x78;
@@ -1096,10 +1096,10 @@ int func_8004FC30(int idx)
     }
     pad = 0xFFFF;
     for (;;) {
-        func_80052E70(0);
+        DrawSync(0);
         func_80013B04();
         D_8007F364 = (D_8007F364 + 1) & 1;
-        func_80053294(&D_8007FC30[D_8007F364], 0x50);
+        ClearOTag(&D_8007FC30[D_8007F364], 0x50);
         trg = D_8007F35C & ~pad;
         pad = D_8007F35C;
         if (trg & 0x8C0) {
@@ -1147,20 +1147,20 @@ int func_8004FC30(int idx)
                 i = 0x80;
             }
             *(int *)&sp2[D_8007F364][0].r0 = *(int *)&sp2[D_8007F364][1].r0 = 0x66000000 | (i << 16) | (i << 8) | i;
-            func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &sp2[D_8007F364][0]);
-            func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &dm2[D_8007F364][0]);
-            func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &sp2[D_8007F364][1]);
-            func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &dm2[D_8007F364][1]);
+            AddPrim(&D_8007FC30[D_8007F364].ot[79], &sp2[D_8007F364][0]);
+            AddPrim(&D_8007FC30[D_8007F364].ot[79], &dm2[D_8007F364][0]);
+            AddPrim(&D_8007FC30[D_8007F364].ot[79], &sp2[D_8007F364][1]);
+            AddPrim(&D_8007FC30[D_8007F364].ot[79], &dm2[D_8007F364][1]);
         }
         for (i = 0; i < 4; i++) {
             sp[D_8007F364][i].y0 = -scroll + D_8006BD30[i];
             if (sp[D_8007F364][i].y0 < 0xE0 && sp[D_8007F364][i].y0 + sp[D_8007F364][i].h >= 0) {
-                func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &sp[D_8007F364][i]);
-                func_80055BD4(&D_8007FC30[D_8007F364].ot[79], &dm[D_8007F364][i]);
+                AddPrim(&D_8007FC30[D_8007F364].ot[79], &sp[D_8007F364][i]);
+                AddPrim(&D_8007FC30[D_8007F364].ot[79], &dm[D_8007F364][i]);
             }
         }
     }
-    func_80052E70(0);
-    func_80052DD8(0);
+    DrawSync(0);
+    SetDispMask(0);
     return 0;
 }

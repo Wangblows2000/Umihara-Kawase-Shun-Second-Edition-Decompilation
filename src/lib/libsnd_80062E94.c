@@ -1,17 +1,17 @@
 #include "snd_int.h"
 
-long func_80062D84(long on_off); /* SpuSetReverb */
+long SpuSetReverb(long on_off); /* SpuSetReverb */
 
 /* SsUtReverbOff */
-void func_80062E94(void)
+void SsUtReverbOff(void)
 {
-    func_80062D84(0);
+    SpuSetReverb(0);
 }
 
 /* SsUtReverbOn */
-void func_80062EB4(void)
+void SsUtReverbOn(void)
 {
-    func_80062D84(1);
+    SpuSetReverb(1);
 }
 
 extern u_char D_800BC960[]; /* _svm_vab_used */

@@ -57,11 +57,11 @@ extern int D_800B9370;       /* stream mode */
 extern void (*D_800BB78C)(void); /* StSetStream func2 */
 extern volatile u_short *D_800BB790; /* current sector header, as halfwords */
 
-extern int func_800560E8(int mode, u_char *result);  /* CdReady */
+extern int CdReady(int mode, u_char *result);  /* CdReady */
 extern void func_80059234(void);                     /* data_ready_callback */
 extern void func_80059464(int start, u_long n);      /* init_ring_status */
 
-extern int func_80050974(char *fmt, ...); /* printf */
+extern int printf(char *fmt, ...); /* printf */
 
 #define DMA_MADR(ch) ((volatile u_long *)(0x1F801080 + (ch) * 16))
 /* `<< 4`, not `* 16`: a shift is expanded into a register, so every CHCR
@@ -100,7 +100,7 @@ void func_80059584(void)
         D_8007D600 = 1;
         return;
     }
-    if (func_800560E8(1, result) == 5)
+    if (CdReady(1, result) == 5)
         return;
     stat = result[0];
     stat2 = result[1];
@@ -281,7 +281,7 @@ void func_80059ECC(int ch, u_long madr, u_long bs, u_long bc, u_long chcr, u_cha
     i = 0;
     while (DMA_CHCR(ch) & 0x1000000) {
         if (i == 0x10000) {
-            func_80050974(D_8001141C, DMA_CHCR(ch));
+            printf(D_8001141C, DMA_CHCR(ch));
             break;
         }
         i++;
@@ -313,7 +313,7 @@ void func_80059ECC(int ch, u_long madr, u_long bs, u_long bc, u_long chcr, u_cha
 }
 
 /* CdIntToPos */
-CdlLOC *func_8005A074(int i, CdlLOC *p)
+CdlLOC *CdIntToPos(int i, CdlLOC *p)
 {
     int min, sec, sector;
 
@@ -329,7 +329,7 @@ CdlLOC *func_8005A074(int i, CdlLOC *p)
 }
 
 /* CdPosToInt */
-int func_8005A178(CdlLOC *p)
+int CdPosToInt(CdlLOC *p)
 {
     return (DECODE_BCD(p->minute) * 60 + DECODE_BCD(p->second)) * 75 + DECODE_BCD(p->sector) - 150;
 }

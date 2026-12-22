@@ -4,7 +4,7 @@ extern short D_8007E820;
 extern short D_8007E822;
 
 /* SpuSetReverbDepth */
-long func_80060F54(SpuReverbAttr *attr)
+long SpuSetReverbDepth(SpuReverbAttr *attr)
 {
     u_long mask = attr->mask;
     int all = (mask == 0);

@@ -19,7 +19,7 @@ glabel func_80051A44
     lw      $v0, 0x5B * 4($v0)      # ChangeClearPad handler
     nop
     addi    $v1, $v0, 0x1988
-    jal     func_80051994           # FlushCache
+    jal     FlushCache           # FlushCache
      sw     $zero, 0($v1)
     lw      $ra, D_800B76C8
     nop
@@ -90,7 +90,7 @@ glabel func_80051B20
     .set at
     sw      $ra, D_800B76C8
     .set noat
-    jal     func_80051564           # EnterCriticalSection
+    jal     EnterCriticalSection           # EnterCriticalSection
      nop
     bios_jal BIOS_B0, 0x56          # GetC0Table
     lw      $v0, 6 * 4($v0)         # exception handler
@@ -114,7 +114,7 @@ glabel func_80051B20
     bne     $t2, $t1, .Lcopy_hook1
      addiu  $v0, $v0, 4
     lui     $at, %hi(CARD_RESUME)
-    jal     func_80051994           # FlushCache
+    jal     FlushCache           # FlushCache
      sw     $v0, %lo(CARD_RESUME)($at)
     lw      $ra, D_800B76C8
     nop
@@ -127,7 +127,7 @@ glabel func_80051BB4
     .set at
     sw      $ra, D_800B76C8
     .set noat
-    jal     func_80051564           # EnterCriticalSection
+    jal     EnterCriticalSection           # EnterCriticalSection
      nop
     bios_jal BIOS_B0, 0x57          # GetB0Table
     lw      $v0, 0x5B * 4($v0)      # ChangeClearPad handler
@@ -142,7 +142,7 @@ glabel func_80051BB4
     addiu   $t2, $t2, 4
     bne     $t2, $t1, .Lcopy_hook2
      addiu  $v0, $v0, 4
-    jal     func_80051994           # FlushCache
+    jal     FlushCache           # FlushCache
      nop
     lw      $ra, D_800B76C8
     nop

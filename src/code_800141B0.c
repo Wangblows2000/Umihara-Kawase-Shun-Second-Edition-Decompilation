@@ -24,7 +24,7 @@ short D_8007F3A4;
 short D_8007F3A6;
 void *func_80037ECC(char *name, void *dest);
 RECT *func_80038CC8(short);
-int func_8005311C(RECT *, void *);
+int LoadImage(RECT *, void *);
 extern s16 D_80067784[];
 extern s16 D_800677AC[];
 short func_8001BF00(short, short);
@@ -178,15 +178,15 @@ extern s16 D_800675A0[][2];
 extern short D_800A4070[];
 extern short D_800A40F8[];
 void func_80019CF0(Player *o);
-void func_80055BD4(void *ot, void *p); /* AddPrim */
+void AddPrim(void *ot, void *p); /* AddPrim */
 
-void func_80055CD4(void *); /* SetPolyFT4 */
-void func_80055D14(void *); /* SetSprt */
-void func_80055C84(void *, int); /* SetSemiTrans */
-void func_80055C54(void *, int); /* SetShadeTex */
-u16 func_80055BB4(int, int); /* GetClut */
-u16 func_80055B74(int, int, int, int); /* GetTPage */
-void func_80055D54(DR_MODE *, int, int, int, RECT *); /* SetDrawMode */
+void SetPolyFT4(void *); /* SetPolyFT4 */
+void SetSprt(void *); /* SetSprt */
+void SetShadeTex(void *, int); /* SetSemiTrans */
+void SetSemiTrans(void *, int); /* SetShadeTex */
+u16 GetClut(int, int); /* GetClut */
+u16 GetTPage(int, int, int, int); /* GetTPage */
+void SetDrawMode(DR_MODE *, int, int, int, RECT *); /* SetDrawMode */
 
 /* VSync callback: flip display/draw buffers, kick OT, sample pad */
 
@@ -1591,7 +1591,7 @@ void func_80016DD0(Player *o) {
         if (off < 0) {
             off = ((SprEnt *)(D_8007F3B0 + 8))[off & 0xFFFF].off;
         }
-        func_8005311C(&img.rect, D_8007F3B0 + off);
+        LoadImage(&img.rect, D_8007F3B0 + off);
     }
     e = &((SprEnt *)(D_8007F3AC + 8))[D_800671A0[o->unk20]];
     w = e->rect.w;
@@ -1654,7 +1654,7 @@ void func_80016DD0(Player *o) {
         if (off < 0) {
             off = ((SprEnt *)(D_8007F3AC + 8))[off & 0xFFFF].off;
         }
-        func_8005311C(&img.rect, D_8007F3AC + off);
+        LoadImage(&img.rect, D_8007F3AC + off);
     }
     func_80019CF0(o);
     if (o->unk6A == 0) {
@@ -1663,9 +1663,9 @@ void func_80016DD0(Player *o) {
         s = o->unk6A + 0x20;
     }
     if (D_800673A0[o->unk20] >= 0 && D_800673A0[o->unk22] >= 0) {
-        func_80055BD4(&D_8007FC30[D_8007F364].ot[s], &o->ft4b[D_8007F364]);
+        AddPrim(&D_8007FC30[D_8007F364].ot[s], &o->ft4b[D_8007F364]);
     }
-    func_80055BD4(&D_8007FC30[D_8007F364].ot[s], &o->ft4a[D_8007F364]);
+    AddPrim(&D_8007FC30[D_8007F364].ot[s], &o->ft4a[D_8007F364]);
 }
 
 void func_80017894(void) {
@@ -1680,11 +1680,11 @@ void func_80017894(void) {
     D_8007F3B0 = (char *)D_8007F234 + D_8007F234[1];
     D_8007F390 = (char *)D_8007F234 + D_8007F234[2];
     r = *func_80038CC8(((short *)D_8007F3AC)[1]);
-    func_8005311C(&r, D_8007F3AC + ((int *)D_8007F3AC)[1]);
+    LoadImage(&r, D_8007F3AC + ((int *)D_8007F3AC)[1]);
     D_8007F3A0 = r.x;
     D_8007F3A2 = r.y;
     r = *func_80038CC8(0x10);
-    func_8005311C(&r, D_8007F390 + 0x14);
+    LoadImage(&r, D_8007F390 + 0x14);
     D_8007F3A4 = r.x;
     D_8007F3A6 = r.y;
     p = D_8007F390 + (*(int *)(D_8007F390 + 8) / 2 * 2 + 8);
@@ -1692,7 +1692,7 @@ void func_80017894(void) {
     r.y = 0x130;
     r.w = *(short *)(p + 8);
     r.h = *(short *)(p + 0xA);
-    func_8005311C(&r, p + 0xC);
+    LoadImage(&r, p + 0xC);
     func_80013DA0(&D_80081430);
 }
 
@@ -1726,10 +1726,10 @@ void func_800179FC(void) {
     }
     ((P_TAG *)&D_80081390[D_8007F364])->len = 9;
     D_80081390[D_8007F364].code = 0x2C;
-    func_80055C84(&D_80081390[D_8007F364], 0);
-    func_80055C54(&D_80081390[D_8007F364], 0);
-    D_800813E0[D_8007F364].clut = D_80081390[D_8007F364].clut = func_80055BB4(0, 0x1F1);
-    D_800813E0[D_8007F364].tpage = D_80081390[D_8007F364].tpage = func_80055B74(1, 0, 0x240, 0);
+    SetShadeTex(&D_80081390[D_8007F364], 0);
+    SetSemiTrans(&D_80081390[D_8007F364], 0);
+    D_800813E0[D_8007F364].clut = D_80081390[D_8007F364].clut = GetClut(0, 0x1F1);
+    D_800813E0[D_8007F364].tpage = D_80081390[D_8007F364].tpage = GetTPage(1, 0, 0x240, 0);
     D_80081390[D_8007F364].u0 = 0xE;
     D_80081390[D_8007F364].v0 = 0x81;
     D_80081390[D_8007F364].u1 = 0x29;
@@ -1765,8 +1765,8 @@ void func_800179FC(void) {
     D_80081390[D_8007F364].b0 = c;
     ((P_TAG *)&D_800813E0[D_8007F364])->len = 9;
     D_800813E0[D_8007F364].code = 0x2C;
-    func_80055C84(&D_800813E0[D_8007F364], 0);
-    func_80055C54(&D_800813E0[D_8007F364], 0);
+    SetShadeTex(&D_800813E0[D_8007F364], 0);
+    SetSemiTrans(&D_800813E0[D_8007F364], 0);
     D_800813E0[D_8007F364].u0 = 0x2A;
     D_800813E0[D_8007F364].v0 = 0x81;
     D_800813E0[D_8007F364].u1 = 0x2D;
@@ -1795,6 +1795,6 @@ void func_800179FC(void) {
     D_800813E0[D_8007F364].r0 = c;
     D_800813E0[D_8007F364].g0 = c;
     D_800813E0[D_8007F364].b0 = c;
-    func_80055BD4(&D_8007FC30[D_8007F364].ot[z + 4], &D_800813E0[D_8007F364]);
-    func_80055BD4(&D_8007FC30[D_8007F364].ot[z + 4], &D_80081390[D_8007F364]);
+    AddPrim(&D_8007FC30[D_8007F364].ot[z + 4], &D_800813E0[D_8007F364]);
+    AddPrim(&D_8007FC30[D_8007F364].ot[z + 4], &D_80081390[D_8007F364]);
 }

@@ -1,7 +1,7 @@
 #include "snd_int.h"
 
 /* _SsContBankChange */
-void func_8005E774(short sep_no, short seq_no)
+void _SsContBankChange(short sep_no, short seq_no)
 {
     SEQ_STRUCT *score = &D_800BB870[sep_no][seq_no];
     u_char *p = score->read_pos;

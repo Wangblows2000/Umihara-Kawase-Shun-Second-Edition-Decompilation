@@ -22,6 +22,17 @@ LINE = re.compile(r"^\s*/\* [0-9A-F]+ (8[0-9A-F]{7}) ")
 WHOLE = {"asm/header.s", "asm/data/57864.data.s"}
 
 
+def names():
+    """{splat name: our name} from symbol_addrs.txt"""
+    out = {}
+    for ln in open(os.path.join(ROOT, "symbol_addrs.txt")):
+        g = re.match(r"\s*(\w+)\s*=\s*0x([0-9A-Fa-f]{8});", ln)
+        if g:
+            for pre in ("func_", "D_", "jtbl_"):
+                out[pre + g.group(2).upper()] = g.group(1)
+    return out
+
+
 def ref_maps():
     maps = {}
     for sec, path in (("t", "ref/text_full.s"), ("r", "ref/rodata_full.s")):
@@ -88,6 +99,7 @@ def run_splat():
     cfg = cfg.replace("asm_path: asm", "asm_path: build/splat/asm")
     cfg = cfg.replace("  platform: psx", "  platform: psx\n  generate_asm_macros_files: False")
     cfg = cfg.replace("ld_script_path: slps_025.49.ld", "ld_script_path: build/splat/splat.ld")
+    cfg = re.sub(r"(undefined_\w+_auto_path): ", r"\1: build/splat/", cfg)
     cfgp = os.path.join(tmp, "cfg.yaml")
     open(cfgp, "w").write(cfg)
     subprocess.check_call([sys.executable, "-m", "splat", "split", cfgp],
@@ -95,10 +107,12 @@ def run_splat():
     sa = os.path.join(tmp, "asm")
     os.makedirs(os.path.join(ROOT, "ref"), exist_ok=True)
     os.makedirs(os.path.join(ROOT, "asm", "data"), exist_ok=True)
-    shutil.copy(os.path.join(sa, "1D4C.s"), os.path.join(ROOT, "ref", "text_full.s"))
-    shutil.copy(os.path.join(sa, "data", "800.rodata.s"), os.path.join(ROOT, "ref", "rodata_full.s"))
-    shutil.copy(os.path.join(sa, "header.s"), os.path.join(ROOT, "asm", "header.s"))
-    shutil.copy(os.path.join(sa, "data", "57864.data.s"), os.path.join(ROOT, "asm", "data", "57864.data.s"))
+    ren = names()
+    for src, dst in (("1D4C.s", "ref/text_full.s"), ("data/800.rodata.s", "ref/rodata_full.s"),
+                     ("header.s", "asm/header.s"), ("data/57864.data.s", "asm/data/57864.data.s")):
+        txt = open(os.path.join(sa, src)).read()
+        txt = re.sub(r"\b(?:func|D|jtbl)_[0-9A-F]{8}\b", lambda g: ren.get(g.group(0), g.group(0)), txt)
+        open(os.path.join(ROOT, dst), "w").write(txt)
 
 
 def unpack(local=False):

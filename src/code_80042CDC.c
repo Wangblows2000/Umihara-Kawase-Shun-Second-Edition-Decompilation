@@ -92,9 +92,9 @@ typedef struct {
     unsigned char u3, v3;
     unsigned short pad2;
 } QUAD4; /* POLY_FT4 */
-unsigned short func_80055BB4(int, int);
-unsigned short func_80055B74(int, int, int, int);
-void func_80055D54(DR_MODE *, int, int, int, RECT *);
+unsigned short GetClut(int, int);
+unsigned short GetTPage(int, int, int, int);
+void SetDrawMode(DR_MODE *, int, int, int, RECT *);
 short D_8007F31E;
 extern char D_8007F2F8[];
 void func_8004F90C(SPRT *p, short x, short y, int u, int v, short clut, int w, int h);
@@ -155,7 +155,7 @@ void *func_80037ECC(char *name, void *dest);
 void func_80037EEC(void *p);
 void *func_80023164(void *file, void *dest);
 void func_8004F9BC();
-void *func_80050794(void *, int, int);
+void *memset(void *, int, int);
 
 short func_80022B44(short x, short y, short z);
 void func_80043074(SVEC3 a, SVEC3 b, SVEC3 c, SVEC3 d, QUAD4 *p);
@@ -205,7 +205,7 @@ void func_80042CDC(SVEC3 a, SVEC3 b, SVEC3 c, SVEC3 d, SVEC3 n, SVEC3 l, int unu
     } else {
         len = 0;
     }
-    p->clut = func_80055BB4(0x300, (short)len + 0x1E0);
+    p->clut = GetClut(0x300, (short)len + 0x1E0);
     func_80043074(a, b, c, d, p);
 }
 
@@ -346,8 +346,8 @@ void func_800439A4(short id) {
     buf[1] = t % 10 + 0x1110;
     buf[2] = 0;
     func_80043DE0(0x10B, 0x93, buf);
-    func_80055D54(&D_8007F58C[D_8007F364][D_8007F578], 0, 0, D_8007F308, 0);
-    func_80055BD4(&D_8007FC30[D_8007F364].ot[3], &D_8007F58C[D_8007F364][D_8007F578]);
+    SetDrawMode(&D_8007F58C[D_8007F364][D_8007F578], 0, 0, D_8007F308, 0);
+    AddPrim(&D_8007FC30[D_8007F364].ot[3], &D_8007F58C[D_8007F364][D_8007F578]);
     D_8007F578++;
 }
 
@@ -382,7 +382,7 @@ void func_80043DE0(short x, short y, unsigned short *str) {
             func_8004F90C(&D_8007F574[D_8007F364][D_8007F580], x, y - h,
                           u & 0xFE, vv & 0xFF,
                           D_8007F31E + ((*str >> 8) & 0xF), w, h);
-            func_80055BD4(&D_8007FC30[D_8007F364].ot[3], &D_8007F574[D_8007F364][D_8007F580]);
+            AddPrim(&D_8007FC30[D_8007F364].ot[3], &D_8007F574[D_8007F364][D_8007F580]);
             D_8007F580++;
         } else {
             func_80013A34(D_8007F2F8);
@@ -394,18 +394,18 @@ void func_80043DE0(short x, short y, unsigned short *str) {
 
 void func_80043FE8(void) {
     func_8004F90C(&D_8007F574[D_8007F364][D_8007F580], 0, 0, 0, 0,
-                  func_80055BB4(0, 0x1FF), 0xFF, 0xE0);
-    func_80055BD4(&D_8007FC30[D_8007F364], &D_8007F574[D_8007F364][D_8007F580]);
+                  GetClut(0, 0x1FF), 0xFF, 0xE0);
+    AddPrim(&D_8007FC30[D_8007F364], &D_8007F574[D_8007F364][D_8007F580]);
     D_8007F580++;
-    func_80055D54(&D_8007F58C[D_8007F364][D_8007F578], 0, 0, func_80055B74(1, 0, 0x200, 0), 0);
-    func_80055BD4(&D_8007FC30[D_8007F364], &D_8007F58C[D_8007F364][D_8007F578]);
+    SetDrawMode(&D_8007F58C[D_8007F364][D_8007F578], 0, 0, GetTPage(1, 0, 0x200, 0), 0);
+    AddPrim(&D_8007FC30[D_8007F364], &D_8007F58C[D_8007F364][D_8007F578]);
     D_8007F578++;
     func_8004F90C(&D_8007F574[D_8007F364][D_8007F580], 0xFF, 0, 0, 0,
-                  func_80055BB4(0, 0x1FF), 0x40, 0xE0);
-    func_80055BD4(&D_8007FC30[D_8007F364], &D_8007F574[D_8007F364][D_8007F580]);
+                  GetClut(0, 0x1FF), 0x40, 0xE0);
+    AddPrim(&D_8007FC30[D_8007F364], &D_8007F574[D_8007F364][D_8007F580]);
     D_8007F580++;
-    func_80055D54(&D_8007F58C[D_8007F364][D_8007F578], 0, 0, func_80055B74(1, 0, 0x280, 0), 0);
-    func_80055BD4(&D_8007FC30[D_8007F364], &D_8007F58C[D_8007F364][D_8007F578]);
+    SetDrawMode(&D_8007F58C[D_8007F364][D_8007F578], 0, 0, GetTPage(1, 0, 0x280, 0), 0);
+    AddPrim(&D_8007FC30[D_8007F364], &D_8007F58C[D_8007F364][D_8007F578]);
     D_8007F578++;
 }
 
@@ -414,7 +414,7 @@ void func_80044294(void) {
     MenuPos b;
     short i;
 
-    func_80050794(a, 0, sizeof(a));
+    memset(a, 0, sizeof(a));
     b = D_800108FC;
     for (i = 0; i != 5; i++) {
         D_8007F594[i].unk0 = a[i][0];
@@ -473,18 +473,18 @@ void func_80044404(void) {
         rect.y = j + 0x1E0;
         rect.w = 0x100;
         rect.h = 1;
-        func_8005311C(&rect, buf);
-        func_80052E70(0);
+        LoadImage(&rect, buf);
+        DrawSync(0);
     }
 }
 
 void func_80044608(void) {
     D_8007F580 = 0;
     D_8007F578 = 0;
-    func_80052E70(0);
+    DrawSync(0);
     func_80013B04();
     D_8007F364 = (D_8007F364 + 1) & 1;
-    func_80053294(&D_8007FC30[D_8007F364], 0x50);
+    ClearOTag(&D_8007FC30[D_8007F364], 0x50);
     func_80043FE8();
     func_80041E4C(D_800B7370[D_8007F588]);
     func_800439A4(D_8007F58A);
@@ -549,9 +549,9 @@ extern unsigned short D_8006B76C[];
 extern unsigned char D_8006B768[];
 extern unsigned char D_800B75A0[];
 void func_8004C6FC(void);
-void func_80052DD8(int);
+void SetDispMask(int);
 void func_8004C784(short);
-void func_80052E70(int);
+void DrawSync(int);
 short func_80045488(short flag, short mode);
 short func_80045CBC(short flag);
 short func_80046960(short flag);
@@ -603,7 +603,7 @@ short func_80044794(short mode, void (*cb)(void)) {
     func_8004C6FC();
     state = 0;
     D_8007F5CC = 0;
-    func_80052DD8(1);
+    SetDispMask(1);
     k = 0;
     D_8007F5D8 = cb;
     for (;;) {
@@ -634,7 +634,7 @@ short func_80044794(short mode, void (*cb)(void)) {
             case -1:
                 func_8004C784(1);
                 func_8004C034();
-                func_80052E70(0);
+                DrawSync(0);
                 return -1;
             }
             switch (state) {
@@ -666,7 +666,7 @@ short func_80044794(short mode, void (*cb)(void)) {
             case -1:
                 func_8004C784(2);
                 func_8004C034();
-                func_80052E70(0);
+                DrawSync(0);
                 return -1;
             }
             if (state == 1) {
@@ -684,29 +684,29 @@ short func_80044794(short mode, void (*cb)(void)) {
             case -1:
                 func_8004C784(3);
                 func_8004C034();
-                func_80052E70(0);
+                DrawSync(0);
                 return 2;
             case -2:
                 func_8004C784(3);
                 func_8004C034();
-                func_80052E70(0);
+                DrawSync(0);
                 return 3;
             }
             switch (state) {
             case -1:
                 func_8004C784(mode);
                 func_8004C034();
-                func_80052E70(0);
+                DrawSync(0);
                 return -1;
             case 0:
                 func_8004C784(mode);
                 func_8004C034();
-                func_80052E70(0);
+                DrawSync(0);
                 return 0;
             case 1:
                 func_8004C784(mode);
                 func_8004C034();
-                func_80052E70(0);
+                DrawSync(0);
                 return 1;
             case 2:
                 state = 6;
@@ -717,7 +717,7 @@ short func_80044794(short mode, void (*cb)(void)) {
             case 4:
                 func_8004C784(mode);
                 func_8004C034();
-                func_80052E70(0);
+                DrawSync(0);
                 return 4;
             }
             break;
@@ -727,12 +727,12 @@ short func_80044794(short mode, void (*cb)(void)) {
         case -1:
             func_8004C784(mode);
             func_8004C034();
-            func_80052E70(0);
+            DrawSync(0);
             return 0;
         case 0:
             func_8004C784(mode);
             func_8004C034();
-            func_80052E70(0);
+            DrawSync(0);
             return 0;
         case 1:
             sub = 0;
@@ -746,7 +746,7 @@ short func_80044794(short mode, void (*cb)(void)) {
                 case 1:
                     func_8004C760();
                     func_8004C034();
-                    func_80052E70(0);
+                    DrawSync(0);
                     return 1;
                 case 2:
                     sel = func_80045CBC(2);
@@ -879,7 +879,7 @@ short func_80044794(short mode, void (*cb)(void)) {
                 case 1:
                     func_8004C760();
                     func_8004C034();
-                    func_80052E70(0);
+                    DrawSync(0);
                     return 1;
                 case 2:
                     sel = func_80045CBC(2);
@@ -922,7 +922,7 @@ short func_80044794(short mode, void (*cb)(void)) {
                 case 1:
                     func_8004C760();
                     func_8004C034();
-                    func_80052E70(0);
+                    DrawSync(0);
                     return 1;
                 }
                 if (sel == -1 || sel == 0) {

@@ -171,8 +171,8 @@ static inline void func_80039800_sprt(SPRT *p, short x, short y, short w, short 
 {
     p->len = 4;
     p->code = 0x64;
-    func_80055C84(p, 1);
-    func_80055C54(p, 0);
+    SetShadeTex(p, 1);
+    SetSemiTrans(p, 0);
     p->x0 = x;
     p->y0 = y;
     p->u0 = u;
@@ -195,8 +195,8 @@ static inline void func_80039800_glyph(unsigned char *dst, unsigned short c)
     r.y = (c & 0xF0) >> 1;
     r.w = 3;
     r.h = 8;
-    func_8005317C(&r, buf);
-    func_80052E70(0);
+    StoreImage(&r, buf);
+    DrawSync(0);
     for (j = 0; j < 0x30; j += 6) {
         for (i = 0; i < 5; i++) {
             *dst++ = buf[j + i + odd];
@@ -226,7 +226,7 @@ static inline void func_80039800_num(short n)
     r.w = 0;
     r.h = 8;
     func_800392E8(a, b, 4, work, &r);
-    func_80052E70(0);
+    DrawSync(0);
 }
 
 void func_80039800(void)
@@ -235,7 +235,7 @@ void func_80039800(void)
     short j;
 
     for (i = 0; i < 2; i++) {
-        func_80055D54(&D_800AAC58[i], 0, 0, D_8007F308, 0);
+        SetDrawMode(&D_800AAC58[i], 0, 0, D_8007F308, 0);
         func_80039800_sprt(&D_800AA4E8[i], 0x28, 0x40, 0x14, 8, 0xB0, 0, 3);
         func_80039800_sprt(&D_800AA510[i], 0x3C, 0x40, 0x3C, 8, 0xC4, 0, 1);
         func_80039800_sprt(&D_800AA6C8[i], 0xD2, 0x40, 0x46, 8, 0xB0, 8, 1);
@@ -246,8 +246,8 @@ void func_80039800(void)
             (D_800AA830[i] + j)->code = 0x64;
             (D_800AA830[i] + j)->w = 16;
             (D_800AA830[i] + j)->h = 16;
-            func_80055C84(&D_800AA830[i][j], 1);
-            func_80055C54(&D_800AA830[i][j], 0);
+            SetShadeTex(&D_800AA830[i][j], 1);
+            SetSemiTrans(&D_800AA830[i][j], 0);
             D_800AA830[i][j].y0 = 0x68;
         }
     }
@@ -349,7 +349,7 @@ void func_80039E00(void)
                     }
                     D_800AA830[D_8007F364][i].x0 = x;
                     D_800AA830[D_8007F364][i].clut = D_8007F31E + ((unsigned short)(c & 0xF00) >> 8);
-                    func_80055BD4(&D_8007FD68[D_8007F364], &D_800AA830[D_8007F364][i]);
+                    AddPrim(&D_8007FD68[D_8007F364], &D_800AA830[D_8007F364][i]);
                 }
                 if (c & 0x8000) {
                     x += 16;
@@ -362,12 +362,12 @@ void func_80039E00(void)
             D_8007F44A = 0;
         }
     }
-    func_80055BD4(&D_8007FD68[D_8007F364], &D_800AA4E8[D_8007F364]);
-    func_80055BD4(&D_8007FD68[D_8007F364], &D_800AA510[D_8007F364]);
-    func_80055BD4(&D_8007FD68[D_8007F364], &D_800AA6C8[D_8007F364]);
-    func_80055BD4(&D_8007FD68[D_8007F364], &D_800AA4C0[D_8007F364]);
-    func_80055BD4(&D_8007FD68[D_8007F364], &D_800AA498[D_8007F364]);
-    func_80055BD4(&D_8007FD68[D_8007F364], &D_800AAC58[D_8007F364]);
+    AddPrim(&D_8007FD68[D_8007F364], &D_800AA4E8[D_8007F364]);
+    AddPrim(&D_8007FD68[D_8007F364], &D_800AA510[D_8007F364]);
+    AddPrim(&D_8007FD68[D_8007F364], &D_800AA6C8[D_8007F364]);
+    AddPrim(&D_8007FD68[D_8007F364], &D_800AA4C0[D_8007F364]);
+    AddPrim(&D_8007FD68[D_8007F364], &D_800AA498[D_8007F364]);
+    AddPrim(&D_8007FD68[D_8007F364], &D_800AAC58[D_8007F364]);
 }
 
 void func_8003A348(unsigned char *dst, unsigned short c)
@@ -383,8 +383,8 @@ void func_8003A348(unsigned char *dst, unsigned short c)
     r.y = (c & 0xF0) >> 1;
     r.w = 3;
     r.h = 8;
-    func_8005317C(&r, buf);
-    func_80052E70(0);
+    StoreImage(&r, buf);
+    DrawSync(0);
     for (j = 0; j < 0x30; j += 6) {
         for (i = 0; i < 5; i++) {
             *dst++ = buf[j + i + odd];
@@ -396,8 +396,8 @@ void func_8003A43C(SPRT *p, short x, short y, short w, short h, unsigned short u
 {
     p->len = 4;
     p->code = 0x64;
-    func_80055C84(p, 1);
-    func_80055C54(p, 0);
+    SetShadeTex(p, 1);
+    SetSemiTrans(p, 0);
     p->u0 = u;
     p->v0 = v;
     p->x0 = x;
@@ -478,7 +478,7 @@ void func_8003A6AC(short n)
     r.h = 8;
     r.w = 0;
     func_800392E8(a, b, 4, work, &r);
-    func_80052E70(0);
+    DrawSync(0);
 }
 
 void func_8003A78C(Player *p, short n)
@@ -544,13 +544,13 @@ void func_8003A8D4(void)
     D_8007F494 = 0;
     D_8007F46C = 0;
     D_8007F488 = 0;
-    func_8005E1C4();
+    SsInit();
     mix[0] = mix[2] = 0x80;
     mix[1] = mix[3] = 0;
-    func_800564EC(mix);
-    func_80060A34(0, 0, 1);
-    func_80060A34(0, 1, 0);
-    func_80061634(0, 0x64, 0x64);
+    CdMix(mix);
+    SsSetSerialAttr(0, 0, 1);
+    SsSetSerialAttr(0, 1, 0);
+    SsSetSerialVol(0, 0x64, 0x64);
     p = func_80037ECC(D_800107B8, 0);
     D_8007F482 = p[0] / 4 - 1;
     if (D_8007F482 >= 25) {
@@ -558,7 +558,7 @@ void func_8003A8D4(void)
     }
     base = p[0];
     D_8007F48C = p[D_8007F482] - base - D_8007F482 * 64 + 0x40;
-    D_8007F484 = func_8005B034(D_8007F48C);
+    D_8007F484 = SpuMalloc(D_8007F48C);
     if (D_8007F484 == -1) {
         func_80013AF8();
     }
@@ -567,9 +567,9 @@ void func_8003A8D4(void)
     }
     for (i = 0; i < D_8007F482; i++) {
         if ((int)(D_800AAC70[i + 1] - D_800AAC70[i]) > 0) {
-            func_8005C634(D_800AAC70[i]);
-            func_8005C5D4((char *)p + p[i] + 0x40, D_800AAC70[i + 1] - D_800AAC70[i]);
-            func_8005C694(1);
+            SpuSetTransferStartAddr(D_800AAC70[i]);
+            SpuWrite((char *)p + p[i] + 0x40, D_800AAC70[i + 1] - D_800AAC70[i]);
+            SpuIsTransferCompleted(1);
         }
     }
     func_80037EEC(p);
@@ -577,16 +577,16 @@ void func_8003A8D4(void)
         D_8007F49C[i] = D_8007F498[i] = 0;
     }
     D_8007F496 = 0;
-    func_80066944(0x16);
-    func_80061744(D_800AACD0, 1, 1);
-    func_80061964(0x1000);
-    func_80061204();
-    func_80062CD4(0);
-    func_80062E54(0);
-    func_80062254(0);
-    func_80062EB4();
-    func_80060EC4(0, 0);
-    func_80062C44(0, 0);
+    SsSetReservedVoice(0x16);
+    SsSetTableSize(D_800AACD0, 1, 1);
+    SsSetTickMode(0x1000);
+    SsStart();
+    SsUtSetReverbType(0);
+    SsUtSetReverbFeedback(0);
+    SsUtSetReverbDelay(0);
+    SsUtReverbOn();
+    SsSetRVol(0, 0);
+    SsUtSetReverbDepth(0, 0);
 }
 
 void func_8003ABC8(short n)
@@ -596,11 +596,11 @@ void func_8003ABC8(short n)
 
     if (D_8007F468 != 0) {
         D_8007F46C = 1;
-        func_80062E94();
-        func_80060EC4(0, 0);
-        func_800615D4(D_8007F470);
-        func_8005DF10(D_8007F470);
-        func_80066974(D_8007F46E);
+        SsUtReverbOff();
+        SsSetRVol(0, 0);
+        SsSeqStop(D_8007F470);
+        SsSeqClose(D_8007F470);
+        SsVabClose(D_8007F46E);
         D_8007F468 = 0;
         D_8007F2D0 = 0;
         D_8007F46C = 0;
@@ -614,22 +614,22 @@ void func_8003ABC8(short n)
     q = (char *)p + p[0];
     D_8007F474 = (char *)p + p[1];
     D_8007F46E = func_80037ADC(D_8006AA34[n], q);
-    D_8007F470 = func_8005E4E4(D_8007F474, D_8007F46E);
-    func_80062CD4(D_8006AA54[n]);
-    func_80062E54(0);
-    func_80062254(0);
+    D_8007F470 = SsSeqOpen(D_8007F474, D_8007F46E);
+    SsUtSetReverbType(D_8006AA54[n]);
+    SsUtSetReverbFeedback(0);
+    SsUtSetReverbDelay(0);
     if (D_8006AA54[n] != 0) {
         D_8007F2D0 = 0x5A;
-        func_80062EB4();
+        SsUtReverbOn();
     } else {
         D_8007F2D0 = 0;
-        func_80062E94();
+        SsUtReverbOff();
     }
-    func_80060EC4(0, 0);
-    func_80062C44(0, 0);
-    func_80060E74(0x7F, 0x7F);
-    func_80061B44(0, 0x61, 0x61);
-    func_80060894(D_8007F470, 1, 0);
+    SsSetRVol(0, 0);
+    SsUtSetReverbDepth(0, 0);
+    SsSetMVol(0x7F, 0x7F);
+    SsSeqSetVol(0, 0x61, 0x61);
+    SsSeqPlay(D_8007F470, 1, 0);
     D_8007F46C = 0;
     D_8007F494 = n;
 }
@@ -650,7 +650,7 @@ void func_8003AD78(short id)
         for (i = 0; i < 2; i++) {
             v = i + 0x16;
             if (D_8007F498[i] == 12) {
-                func_8005C354(0, 1 << v);
+                SpuSetKey(0, 1 << v);
             }
         }
         return;
@@ -672,7 +672,7 @@ void func_8003AD78(short id)
     }
     if (i >= 2) {
         for (i = 0; i < 2; i++) {
-            if (func_8005C514(1 << (short)(D_8007F496 + 0x16)) != 1) {
+            if (SpuGetKeyStatus(1 << (short)(D_8007F496 + 0x16)) != 1) {
                 break;
             }
             if (++D_8007F496 >= 2) {
@@ -719,7 +719,7 @@ void func_8003AD78(short id)
     attr.sl = 0xF;
     attr.adsr1 = 0;
     attr.adsr2 = 0;
-    func_8005C5A4(&attr);
+    SpuSetKeyOnWithAttr(&attr);
 }
 
 void func_8003B0D4(short n)
@@ -728,22 +728,22 @@ void func_8003B0D4(short n)
     unsigned char param[8];
     int pos;
 
-    func_800563A0(8, 0, 0);
+    CdControlB(8, 0, 0);
     if (n >= 0) {
         param[0] = 1;
         param[1] = D_8006ABA4[n][0];
-        while (!func_80057D64(file, D_8006AB90[n])) {
+        while (!CdSearchFile(file, D_8006AB90[n])) {
         }
-        pos = func_8005A178(file);
+        pos = CdPosToInt(file);
         D_8007F490 = pos;
         D_8007F47C = pos;
         D_8007F480 = 0;
         D_8007F478 = pos + D_8006ABB0[n];
-        while (!func_800563A0(2, file, 0)) {
+        while (!CdControlB(2, file, 0)) {
         }
-        while (!func_800563A0(0xD, param, 0)) {
+        while (!CdControlB(0xD, param, 0)) {
         }
-        while (!func_800590A4(0x48)) {
+        while (!CdRead2(0x48)) {
         }
     }
 }
@@ -753,8 +753,8 @@ static inline void func_8003B488_inl(void)
 {
     char buf[8];
 
-    func_8005A074(D_8007F490, buf);
-    if (func_80056130(0x1B, buf, 0) == 1) {
+    CdIntToPos(D_8007F490, buf);
+    if (CdControl(0x1B, buf, 0) == 1) {
         D_8007F47C = D_8007F490;
     }
 }
@@ -768,17 +768,17 @@ void func_8003B1D4(void)
     if (D_8007F480 >= 0) {
         if (++D_8007F480 >= 0x20) {
             D_8007F480 = 0;
-            v = func_800560C8(1, res);
+            v = CdSync(1, res);
             if (v == 5 || (v == 2 && (D_8007F47C > D_8007F478 || D_8007F47C < D_8007F490))) {
                 func_8003B488_inl();
             } else if (v == 2) {
-                if (func_80055FA4() == 0x11) {
-                    pos = func_8005A178(&res[5]);
+                if (CdLastCom() == 0x11) {
+                    pos = CdPosToInt(&res[5]);
                     if (pos > 0) {
                         D_8007F47C = pos;
                     }
                 }
-                func_8005626C(0x11, 0);
+                CdControlF(0x11, 0);
             }
         }
     }
@@ -792,32 +792,32 @@ void func_8003B2D0(void)
     for (i = 0; i < 2; i++) {
         m = 1 << (short)(i + 0x16);
         do {
-            func_8005C354(0, m);
-        } while (func_8005C514(m));
+            SpuSetKey(0, m);
+        } while (SpuGetKeyStatus(m));
     }
 }
 
 void func_8003B340(void)
 {
-    func_80061B44(0, 0x61, 0x61);
+    SsSeqSetVol(0, 0x61, 0x61);
 }
 
 void func_8003B368(short a)
 {
     if (a) {
-        func_80061B44(0, 0x61, 0x61);
+        SsSeqSetVol(0, 0x61, 0x61);
     } else {
-        func_80061B44(0, 0x48, 0x48);
+        SsSeqSetVol(0, 0x48, 0x48);
     }
 }
 
 void func_8003B3A4(void)
 {
-    func_8005CF44();
+    SsSeqCalledTbyT();
     if (D_8007F2D0 != 0) {
         if (--D_8007F2D0 == 0) {
-            func_80060EC4(0x7F, 0x7F);
-            func_80062C44(D_8006AA5C[D_8007F494], D_8006AA5C[D_8007F494]);
+            SsSetRVol(0x7F, 0x7F);
+            SsUtSetReverbDepth(D_8006AA5C[D_8007F494], D_8006AA5C[D_8007F494]);
         }
     }
 }
@@ -831,7 +831,7 @@ void func_8003B40C(short a)
         a = 2;
     }
     if (D_8007F494 >= 0) {
-        func_8005E004(D_8007F470, -0x78, D_8007F2D4[a]);
+        SsSeqSetCrescendo(D_8007F470, -0x78, D_8007F2D4[a]);
     }
 }
 
@@ -844,33 +844,33 @@ void func_8003B488(void)
 {
     char buf[8];
 
-    func_8005A074(D_8007F490, buf);
-    if (func_80056130(0x1B, buf, 0) == 1) {
+    CdIntToPos(D_8007F490, buf);
+    if (CdControl(0x1B, buf, 0) == 1) {
         D_8007F47C = D_8007F490;
     }
 }
 
 void func_8003B4D4(void)
 {
-    D_8007F4AC = func_800503F4(0xF4000001, 4, 0x2000, 0);
-    D_8007F4B0 = func_800503F4(0xF4000001, 0x8000, 0x2000, 0);
-    D_8007F4B4 = func_800503F4(0xF4000001, 0x100, 0x2000, 0);
-    D_8007F4B8 = func_800503F4(0xF4000001, 0x2000, 0x2000, 0);
-    D_8007F4BC = func_800503F4(0xF0000011, 4, 0x2000, 0);
-    D_8007F4C0 = func_800503F4(0xF0000011, 0x8000, 0x2000, 0);
-    D_8007F4C4 = func_800503F4(0xF0000011, 0x100, 0x2000, 0);
-    D_8007F4C8 = func_800503F4(0xF0000011, 0x2000, 0x2000, 0);
-    func_80051464(1);
-    func_800514F4();
-    func_800503B4();
-    func_80050414(D_8007F4AC);
-    func_80050414(D_8007F4B0);
-    func_80050414(D_8007F4B4);
-    func_80050414(D_8007F4B8);
-    func_80050414(D_8007F4BC);
-    func_80050414(D_8007F4C0);
-    func_80050414(D_8007F4C4);
-    func_80050414(D_8007F4C8);
+    D_8007F4AC = OpenEvent(0xF4000001, 4, 0x2000, 0);
+    D_8007F4B0 = OpenEvent(0xF4000001, 0x8000, 0x2000, 0);
+    D_8007F4B4 = OpenEvent(0xF4000001, 0x100, 0x2000, 0);
+    D_8007F4B8 = OpenEvent(0xF4000001, 0x2000, 0x2000, 0);
+    D_8007F4BC = OpenEvent(0xF0000011, 4, 0x2000, 0);
+    D_8007F4C0 = OpenEvent(0xF0000011, 0x8000, 0x2000, 0);
+    D_8007F4C4 = OpenEvent(0xF0000011, 0x100, 0x2000, 0);
+    D_8007F4C8 = OpenEvent(0xF0000011, 0x2000, 0x2000, 0);
+    InitCARD(1);
+    StartCARD();
+    _bu_init();
+    EnableEvent(D_8007F4AC);
+    EnableEvent(D_8007F4B0);
+    EnableEvent(D_8007F4B4);
+    EnableEvent(D_8007F4B8);
+    EnableEvent(D_8007F4BC);
+    EnableEvent(D_8007F4C0);
+    EnableEvent(D_8007F4C4);
+    EnableEvent(D_8007F4C8);
     D_8007F4A6 = 0;
     D_8007F4A8 = 0;
     D_8007F4A0 = 0;
@@ -914,7 +914,7 @@ unsigned char *func_8003B654(unsigned char *src, short port)
         }
         D_800B30F0[0x11 + i] = 0;
     }
-    if (func_800507C4(D_800B30F0, D_8001087C) == 0) {
+    if (strcmp(D_800B30F0, D_8001087C) == 0) {
         return 0;
     }
     if ((unsigned short)(port + 1) >= 2) {

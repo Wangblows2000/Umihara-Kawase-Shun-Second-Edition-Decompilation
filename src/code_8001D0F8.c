@@ -53,8 +53,8 @@ typedef struct {
 
 void *func_80037ECC(char *name, void *dest);
 void func_80037EEC(void *);
-int func_8005311C(RECT *, void *); /* LoadImage */
-void func_80052E70(int);            /* DrawSync */
+int LoadImage(RECT *, void *); /* LoadImage */
+void DrawSync(int);            /* DrawSync */
 extern char *D_800684F4[];
 
 typedef struct {
@@ -99,9 +99,9 @@ extern u16 D_800931B0[];
 extern s16 D_800933B0[];
 void func_80013AF8(void);
 extern Prim12 D_800A33B0[];
-u16 func_80055BB4(int, int); /* GetClut */
-u16 func_80055B74(int, int, int, int); /* GetTPage */
-void func_80055D54(void *, int, int, int, void *); /* SetDrawMode */
+u16 GetClut(int, int); /* GetClut */
+u16 GetTPage(int, int, int, int); /* GetTPage */
+void SetDrawMode(void *, int, int, int, void *); /* SetDrawMode */
 typedef struct {
     u8 data[0x2284];
 } BgPrims;
@@ -111,13 +111,13 @@ typedef struct {
 extern BgPrims D_80088688[];
 extern FgPrims D_8008CB90[];
 void *func_8002198C(short, short, Byte4 *, void *);
-void func_80055CF4(void *); /* SetSprt16 */
-void func_80055C84(void *, int); /* SetSemiTrans */
-void func_80055C54(void *, int); /* SetShadeTex */
+void SetSprt16(void *); /* SetSprt16 */
+void SetShadeTex(void *, int); /* SetSemiTrans */
+void SetSemiTrans(void *, int); /* SetShadeTex */
 void *func_80021C24(short, short, Byte4 *, void *);
-void func_80055D14(void *); /* SetSprt */
+void SetSprt(void *); /* SetSprt */
 void func_80021F2C(void);
-void func_80055C14(void *, void *, void *); /* AddPrims */
+void AddPrims(void *, void *, void *); /* AddPrims */
 extern u16 D_800683F4[][2];
 short func_80020CB4(short, short, short, short, short *);
 extern Prim12 D_800A3FB0[];
@@ -2139,15 +2139,15 @@ void func_80021124(void)
         D_80084A68[i].tp = 0;
     }
     for (i = 0; i < 0xFF; i++) {
-        D_800931B0[i] = func_80055BB4((i & 0xF) << 4, (i & 0xF0) / 16 + 0x1E2);
+        D_800931B0[i] = GetClut((i & 0xF) << 4, (i & 0xF0) / 16 + 0x1E2);
     }
     for (i = 0; i < 0xFF; i++) {
         m = ((i >> 6) & 3) - 1;
         if (m < 0) {
             m = 0;
         }
-        func_80055D54(&D_800A33B0[i], 0, 0,
-                      func_80055B74(m, 0, ((i & 0x3E) << 5) + 0x200, (i & 1) << 8), 0);
+        SetDrawMode(&D_800A33B0[i], 0, 0,
+                      GetTPage(m, 0, ((i & 0x3E) << 5) + 0x200, (i & 1) << 8), 0);
     }
 }
 
@@ -2166,7 +2166,7 @@ void func_800212B0(short id)
         r.y = 0x1E1;
         r.w = 0x100;
         r.h = 1;
-        func_8005311C(&r, tim + 5);
+        LoadImage(&r, tim + 5);
         pix = (u8 *)(tim + 5);
         if (tim[1] & 8) {
             pix = (u8 *)((tim[2] / 4) * 4 + (int)tim + 0x14);
@@ -2177,42 +2177,42 @@ void func_800212B0(short id)
             r.y = i;
             r.w = 0x80;
             r.h = 1;
-            func_8005311C(&r, row);
+            LoadImage(&r, row);
             r.x = 0x180;
             r.y = i + 0x100;
             r.w = 0x20;
             r.h = 1;
-            func_8005311C(&r, row + 0x100);
+            LoadImage(&r, row + 0x100);
         }
-        func_80052E70(0);
+        DrawSync(0);
         func_80037EEC(tim);
     }
     for (i = 0; i < 2; i++) {
-        func_80055D54(&D_800A3FB0[i], 0, 0, func_80055B74(1, 0, 0x180, 0), 0);
+        SetDrawMode(&D_800A3FB0[i], 0, 0, GetTPage(1, 0, 0x180, 0), 0);
         D_800A3FE0[i].len = 4;
         D_800A3FE0[i].code = 0x64;
-        func_80055C84(&D_800A3FE0[i], 1);
-        func_80055C54(&D_800A3FE0[i], 0);
+        SetShadeTex(&D_800A3FE0[i], 1);
+        SetSemiTrans(&D_800A3FE0[i], 0);
         D_800A3FE0[i].u0 = 0;
         D_800A3FE0[i].v0 = 0;
         D_800A3FE0[i].w = 0x100;
         D_800A3FE0[i].h = 0xE0;
         D_800A3FE0[i].x0 = 0;
         D_800A3FE0[i].y0 = 0;
-        D_800A3FE0[i].clut = func_80055BB4(0, 0x1E1);
-        func_80055D54(&D_800A3FC8[i], 0, 0, func_80055B74(1, 0, 0x180, 0x100), 0);
+        D_800A3FE0[i].clut = GetClut(0, 0x1E1);
+        SetDrawMode(&D_800A3FC8[i], 0, 0, GetTPage(1, 0, 0x180, 0x100), 0);
         t = &D_800A4008[i];
         t->len = 4;
         t->code = 0x64;
-        func_80055C84(t, 1);
-        func_80055C54(t, 0);
+        SetShadeTex(t, 1);
+        SetSemiTrans(t, 0);
         t->u0 = 0;
         t->v0 = 0;
         t->w = 0x40;
         t->h = 0xE0;
         t->x0 = 0x100;
         t->y0 = 0;
-        t->clut = func_80055BB4(0, 0x1E1);
+        t->clut = GetClut(0, 0x1E1);
     }
 }
 
@@ -2320,9 +2320,9 @@ void *func_8002198C(short cx, short cy, Byte4 *map, void *buf)
     Byte4 *line;
     Byte4 *e;
 
-    func_80055CF4(&s);
-    func_80055C84(&s, 1);
-    func_80055C54(&s, 0);
+    SetSprt16(&s);
+    SetShadeTex(&s, 1);
+    SetSemiTrans(&s, 0);
     prev = 0x80FFFFFF;
     cur = 0;
     ty = -(cy & 0xF);
@@ -2389,9 +2389,9 @@ void *func_80021C24(short cx, short cy, Byte4 *map, void *buf)
     Byte4 *line;
     Byte4 *e;
 
-    func_80055D14(&s);
-    func_80055C84(&s, 1);
-    func_80055C54(&s, 0);
+    SetSprt(&s);
+    SetShadeTex(&s, 1);
+    SetSemiTrans(&s, 0);
     prev = 0x80FFFFFF;
     cur = 0;
     j = 0;
@@ -2504,7 +2504,7 @@ typedef struct {
 extern short D_800A4030[];
 extern short D_800A40B8[];
 extern short D_8009F3B0[][0x1000];
-void func_80055BD4(void *, void *); /* AddPrim */
+void AddPrim(void *, void *); /* AddPrim */
 
 void func_80021F2C(void)
 {
@@ -2541,8 +2541,8 @@ void func_80021F2C(void)
                 ((BgSprt *)p)->sp = e->p.s.sp;
                 ((BgSprt *)p)->sp.x0 = ((BgSprt *)p)->sp.x0 - D_800A4030[a] + 0xA0;
                 ((BgSprt *)p)->sp.y0 = ((BgSprt *)p)->sp.y0 - D_800A40B8[a] + 0x70;
-                func_80055BD4(&D_8007FC30[D_8007F364].ot[ot + 4], &((BgSprt *)p)->sp);
-                func_80055BD4(&D_8007FC30[D_8007F364].ot[ot + 4], &((BgSprt *)p)->dm);
+                AddPrim(&D_8007FC30[D_8007F364].ot[ot + 4], &((BgSprt *)p)->sp);
+                AddPrim(&D_8007FC30[D_8007F364].ot[ot + 4], &((BgSprt *)p)->dm);
                 break;
             case 2:
                 a = e->v[0];
@@ -2602,7 +2602,7 @@ void func_80021F2C(void)
                 ((PolyFT3 *)p)->y1 = ((PolyFT3 *)p)->y1 - D_800A40B8[b] + 0x70;
                 ((PolyFT3 *)p)->x2 = ((PolyFT3 *)p)->x2 - D_800A4030[c] + 0xA0;
                 ((PolyFT3 *)p)->y2 = ((PolyFT3 *)p)->y2 - D_800A40B8[c] + 0x70;
-                func_80055BD4(&D_8007FC30[D_8007F364].ot[ot + 4], p);
+                AddPrim(&D_8007FC30[D_8007F364].ot[ot + 4], p);
                 break;
             case 3:
                 a = e->v[0];
@@ -2665,7 +2665,7 @@ void func_80021F2C(void)
                 ((PolyFT4 *)p)->y2 = ((PolyFT4 *)p)->y2 - D_800A40B8[w] + 0x70;
                 ((PolyFT4 *)p)->x3 = ((PolyFT4 *)p)->x3 - D_800A4030[c] + 0xA0;
                 ((PolyFT4 *)p)->y3 = ((PolyFT4 *)p)->y3 - D_800A40B8[c] + 0x70;
-                func_80055BD4(&D_8007FC30[D_8007F364].ot[ot + 4], p);
+                AddPrim(&D_8007FC30[D_8007F364].ot[ot + 4], p);
                 break;
             }
             n += e->size;
@@ -2676,10 +2676,10 @@ void func_80021F2C(void)
 
 void func_80022810(void)
 {
-    func_80055BD4(&D_8007FC30[D_8007F364], &D_800A3FE0[D_8007F364]);
-    func_80055BD4(&D_8007FC30[D_8007F364], &D_800A3FB0[D_8007F364]);
-    func_80055BD4(&D_8007FC30[D_8007F364], &D_800A4008[D_8007F364]);
-    func_80055BD4(&D_8007FC30[D_8007F364], &D_800A3FC8[D_8007F364]);
+    AddPrim(&D_8007FC30[D_8007F364], &D_800A3FE0[D_8007F364]);
+    AddPrim(&D_8007FC30[D_8007F364], &D_800A3FB0[D_8007F364]);
+    AddPrim(&D_8007FC30[D_8007F364], &D_800A4008[D_8007F364]);
+    AddPrim(&D_8007FC30[D_8007F364], &D_800A3FC8[D_8007F364]);
 }
 
 void func_800228E4(void)
@@ -2687,9 +2687,9 @@ void func_800228E4(void)
     void *p;
 
     p = func_8002198C(D_8007F3D4, D_8007F3D6, D_80081A68, &D_80088688[D_8007F364]);
-    func_80055C14(&D_8007FC30[D_8007F364].ot[36], p, &D_80088688[D_8007F364]);
+    AddPrims(&D_8007FC30[D_8007F364].ot[36], p, &D_80088688[D_8007F364]);
     p = func_80021C24((D_8007F3D4 + 0xA0) * 14 / 16 - 0x84, (D_8007F3D6 + 0x70) * 14 / 16 - 0x62, D_80084A68, &D_8008CB90[D_8007F364]);
-    func_80055C14(&D_8007FC30[D_8007F364].ot[28], p, &D_8008CB90[D_8007F364]);
+    AddPrims(&D_8007FC30[D_8007F364].ot[28], p, &D_8008CB90[D_8007F364]);
     func_80021F2C();
 }
 

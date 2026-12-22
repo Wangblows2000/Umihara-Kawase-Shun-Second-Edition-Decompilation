@@ -12,10 +12,10 @@ typedef struct {
 
 extern SndSeqTickEnv D_8007EE08; /* _snd_seq_tick_env */
 
-extern void func_80051564(void);                                   /* EnterCriticalSection */
-extern void func_80051574(void);                                   /* ExitCriticalSection */
-extern void (*func_8005A504(int irq, void (*f)()))();              /* InterruptCallback */
-extern int func_8005A564(void (*f)());                             /* VSyncCallback */
+extern void EnterCriticalSection(void);                                   /* EnterCriticalSection */
+extern void ExitCriticalSection(void);                                   /* ExitCriticalSection */
+extern void (*InterruptCallback(int irq, void (*f)()))();              /* InterruptCallback */
+extern int VSyncCallback(void (*f)());                             /* VSyncCallback */
 extern long func_800612E4(u_long spec, u_short target, long mode); /* SetRCnt */
 extern long func_8006141C(u_long spec);                            /* ResetRCnt */
 
@@ -23,7 +23,7 @@ void func_80061244(void);
 void func_80061290(void);
 
 /* _SsStart */
-void func_80060FD4(long mode)
+void _SsStart(long mode)
 {
     int wait;
     u_long spec;
@@ -67,34 +67,34 @@ void func_80060FD4(long mode)
         break;
     }
     if (D_8007EE08.vsync_tick != 0) {
-        func_80051564();
-        func_8005A564(D_8007EE08.tick_cb);
+        EnterCriticalSection();
+        VSyncCallback(D_8007EE08.tick_cb);
     } else {
-        func_80051564();
+        EnterCriticalSection();
         func_8006141C(spec);
         func_800612E4(spec, target, 0x1000);
         if (D_8007EE08.alarm_tick == 0) {
-            D_8007EE08.vsync_cb = func_8005A504(0, NULL);
-            func_8005A504(D_8007EE08.alarm_tick, func_80061244);
+            D_8007EE08.vsync_cb = InterruptCallback(0, NULL);
+            InterruptCallback(D_8007EE08.alarm_tick, func_80061244);
         } else if (D_8007EE08.unk11 == 0) {
-            func_8005A504(D_8007EE08.alarm_tick, D_8007EE08.tick_cb);
+            InterruptCallback(D_8007EE08.alarm_tick, D_8007EE08.tick_cb);
         } else {
-            func_8005A504(D_8007EE08.alarm_tick, func_80061290);
+            InterruptCallback(D_8007EE08.alarm_tick, func_80061290);
         }
     }
-    func_80051574();
+    ExitCriticalSection();
 }
 
 /* SsStart */
-void func_80061204(void)
+void SsStart(void)
 {
-    func_80060FD4(1);
+    _SsStart(1);
 }
 
 /* SsStart2 */
-void func_80061224(void)
+void SsStart2(void)
 {
-    func_80060FD4(0);
+    _SsStart(0);
 }
 
 extern long D_8007EE1C;

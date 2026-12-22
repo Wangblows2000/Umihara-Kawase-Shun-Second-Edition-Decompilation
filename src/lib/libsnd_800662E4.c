@@ -34,9 +34,9 @@ extern VagAtr *D_800BC8E0[];
 extern ProgAtr *D_800BC924;     /* _svm_pg */
 extern VabHdr *D_800BC92C;     /* _svm_vh */
 extern SVM_CUR1 D_800BC941;
-void func_8005C2D4(long addr); /* SpuFree */
-long func_80063D3C(void);
-void func_80063D14(long mode);
+void SpuFree(long addr); /* SpuFree */
+long _spu_getInTransfer(void);
+void _spu_setInTransfer(long mode);
 
 extern char D_800BC934;            /* spuVmMaxVoice */
 extern unsigned int D_8007E9D8;    /* _snd_vmask */
@@ -155,7 +155,7 @@ short func_80066884(short vab_id, short prog)
 extern char D_800BC934; /* reserved voices */
 
 /* SsSetReservedVoice */
-char func_80066944(char voices)
+char SsSetReservedVoice(char voices)
 {
     if (voices < 1 || voices > 24)
         return -1;
@@ -164,7 +164,7 @@ char func_80066944(char voices)
 }
 
 /* SsVabClose */
-void func_80066974(short vab_id)
+void SsVabClose(short vab_id)
 {
     long used;
 
@@ -173,11 +173,11 @@ void func_80066974(short vab_id)
     }
     used = D_800BC960[vab_id];
     if (used < 3 && used != 0) {
-        func_8005C2D4(D_800BC9C0[vab_id]);
+        SpuFree(D_800BC9C0[vab_id]);
         D_800BC960[vab_id] = 0;
         D_800BC9B8--;
-        if (func_80063D3C() == 1) {
-            func_80063D14(0);
+        if (_spu_getInTransfer() == 1) {
+            _spu_setInTransfer(0);
         }
     }
 }

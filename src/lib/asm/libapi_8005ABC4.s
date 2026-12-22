@@ -6,7 +6,7 @@
 .set JB_GP, 0x2C
 
 # int setjmp(jmp_buf buf)
-glabel func_8005ABC4
+glabel setjmp
     sw      $ra, JB_PC($a0)
     sw      $gp, JB_GP($a0)
     sw      $sp, JB_SP($a0)
@@ -22,10 +22,10 @@ glabel func_8005ABC4
     addu    $v0, $zero, $zero
     jr      $ra
      nop
-endlabel func_8005ABC4
+endlabel setjmp
 
 # void longjmp(jmp_buf buf, int val)
-glabel func_8005AC00
+glabel longjmp
     lw      $ra, JB_PC($a0)
     lw      $gp, JB_GP($a0)
     lw      $sp, JB_SP($a0)
@@ -41,4 +41,4 @@ glabel func_8005AC00
     addu    $v0, $a1, $zero
     jr      $ra
      nop
-endlabel func_8005AC00
+endlabel longjmp

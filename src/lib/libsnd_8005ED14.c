@@ -4,7 +4,7 @@ long func_800662E4(short seq_sep_no, short vab_id, short prog, u_short vol, u_sh
 void func_80065984(short vab_id, short prog, u_char data);
 
 /* _SsContExpression */
-void func_8005ED14(sep_no, seq_no, data)
+void _SsContExpression(sep_no, seq_no, data)
 short sep_no;
 short seq_no;
 u_char data;

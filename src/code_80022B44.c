@@ -122,8 +122,8 @@ extern short D_8006A0D8[];  /* sine table, 1024 entries */
 void *func_80037ECC(char *name, void *dest);
 void func_80037EEC(void *p);
 void *func_80023164(void *file, void *dest);
-void *func_800513B4(unsigned int size);
-void func_800513C0(void *p);
+void *malloc(unsigned int size);
+void free(void *p);
 
 static inline short func_80022B44_hypot(short a, short b)
 {
@@ -296,15 +296,15 @@ void func_8002339C(void)
     hi = 0x200000;
     do {
         mid = ((lo + hi) >> 1) & ~3;
-        p = func_800513B4(mid);
+        p = malloc(mid);
         if (p != NULL) {
-            func_800513C0(p);
+            free(p);
             lo = mid;
         } else {
             hi = mid;
         }
     } while (lo < hi - 4);
-    p = func_800513B4(lo);
+    p = malloc(lo);
     if (p == NULL) {
         func_80013AF8();
     }
@@ -443,8 +443,8 @@ void func_80023790(void)
     r.y = 0;
     r.w = 0x140;
     r.h = 0x1E0;
-    func_80052FF4(&r, 0, 0, 0);
-    func_8005A2B4(0);
+    ClearImage(&r, 0, 0, 0);
+    VSync(0);
 }
 
 void func_800237DC(void)
@@ -480,7 +480,7 @@ char D_8007F294;
 short D_8007F3F6;
 void func_80026A04(short i);
 void func_80026A44(void);
-void func_80052E70(int);
+void DrawSync(int);
 short func_80038DDC(void *p);
 
 static inline short func_80023850_load(short *tbl, short idx)
@@ -535,7 +535,7 @@ void func_80023850(void)
             D_8006880C[i].unk2 = func_80023850_load(tbl, k);
         }
     }
-    func_80052E70(0);
+    DrawSync(0);
     D_8007F384 = &D_80080390[D_8006880C[1].unk2];
     D_8007F3F6 = 0;
     for (i = 0; i < 0x10; i++) {
@@ -575,9 +575,9 @@ void *func_80023B98(void *ot, short x, short y, short flags, SprDef *d)
     }
     D_8007F3F0 = idx + 0x14;
     p = (POLY_FT4 *)&D_800A4140[D_8007F364][idx];
-    func_80055CD4(p);
-    func_80055C84(p, 1);
-    func_80055C54(p, 0);
+    SetPolyFT4(p);
+    SetShadeTex(p, 1);
+    SetSemiTrans(p, 0);
     if (flags & 1) {
         p->x0 = sx;
         p->y0 = sy;
@@ -615,7 +615,7 @@ void *func_80023B98(void *ot, short x, short y, short flags, SprDef *d)
     }
     p->tpage = d->tpage;
     p->clut = d->clut;
-    func_80055BD4(ot, p);
+    AddPrim(ot, p);
     return p;
 }
 
@@ -642,9 +642,9 @@ void *func_80023DE8(void *ot, short x, short y, short flags, SprDef *d, short ro
     }
     D_8007F3F0 = idx + 0x14;
     p = (POLY_FT4 *)&D_800A4140[D_8007F364][idx];
-    func_80055CD4(p);
-    func_80055C84(p, 1);
-    func_80055C54(p, 0);
+    SetPolyFT4(p);
+    SetShadeTex(p, 1);
+    SetSemiTrans(p, 0);
     p->u0 = d->u;
     p->v0 = d->v;
     p->u1 = d->u + w - 1;
@@ -707,7 +707,7 @@ void *func_80023DE8(void *ot, short x, short y, short flags, SprDef *d, short ro
     }
     p->tpage = d->tpage;
     p->clut = d->clut;
-    func_80055BD4(ot, p);
+    AddPrim(ot, p);
     return p;
 }
 
@@ -735,9 +735,9 @@ void *func_800240E0(void *ot, short x, short y, short flags, SprDef *d, short an
     }
     D_8007F3F0 = idx + 0x14;
     p = (POLY_FT4 *)&D_800A4140[D_8007F364][idx];
-    func_80055CD4(p);
-    func_80055C84(p, 1);
-    func_80055C54(p, 0);
+    SetPolyFT4(p);
+    SetShadeTex(p, 1);
+    SetSemiTrans(p, 0);
     p->u0 = d->u;
     p->v0 = d->v;
     p->u1 = d->u + w - 1;
@@ -768,7 +768,7 @@ void *func_800240E0(void *ot, short x, short y, short flags, SprDef *d, short an
     p->y3 = y + (c * y1 + s * dx) / 1024;
     p->tpage = d->tpage;
     p->clut = d->clut;
-    func_80055BD4(ot, p);
+    AddPrim(ot, p);
     return p;
 }
 
@@ -796,9 +796,9 @@ void *func_80024468(void *ot, short x, short y, short flags, SprDef *d, short an
     }
     D_8007F3F0 = idx + 0x14;
     p = (POLY_FT4 *)&D_800A4140[D_8007F364][idx];
-    func_80055CD4(p);
-    func_80055C84(p, 1);
-    func_80055C54(p, 0);
+    SetPolyFT4(p);
+    SetShadeTex(p, 1);
+    SetSemiTrans(p, 0);
     p->u0 = d->u;
     p->v0 = d->v;
     p->u1 = d->u + w - 1;
@@ -829,7 +829,7 @@ void *func_80024468(void *ot, short x, short y, short flags, SprDef *d, short an
     p->y3 = y + (c * y1 + s * dx) / 1024;
     p->tpage = d->tpage;
     p->clut = d->clut;
-    func_80055BD4(ot, p);
+    AddPrim(ot, p);
     return p;
 }
 
@@ -902,9 +902,9 @@ void *func_80024864(void *ot, short x, short y, short flags, SprDef *d, short a,
     }
     D_8007F3F0 = idx + 0x14;
     p = (POLY_FT4 *)&D_800A4140[D_8007F364][idx];
-    func_80055CD4(p);
-    func_80055C84(p, 1);
-    func_80055C54(p, 0);
+    SetPolyFT4(p);
+    SetShadeTex(p, 1);
+    SetSemiTrans(p, 0);
     p->x0 = x0;
     p->y0 = y0;
     p->x1 = x1;
@@ -923,7 +923,7 @@ void *func_80024864(void *ot, short x, short y, short flags, SprDef *d, short a,
     p->v3 = v2;
     p->tpage = d->tpage;
     p->clut = d->clut;
-    func_80055BD4(ot, p);
+    AddPrim(ot, p);
     return p;
 }
 
@@ -951,16 +951,16 @@ SPRT *func_80024C44(void *ot, short x, short y, short shade, SprDef *d)
     D_8007F3F0 = idx + 0x10;
     s = (SPRT *)&D_800A4140[D_8007F364][idx];
     m = (DR_MODE *)&D_800A4140[D_8007F364][(short)(idx + 10)];
-    func_80055D14(s);
+    SetSprt(s);
     if (shade == 0x80) {
-        func_80055C84(s, 1);
+        SetShadeTex(s, 1);
     } else {
-        func_80055C84(s, 0);
+        SetShadeTex(s, 0);
         s->r0 = shade;
         s->g0 = shade;
         s->b0 = shade;
     }
-    func_80055C54(s, 0);
+    SetSemiTrans(s, 0);
     s->x0 = sx;
     s->y0 = sy;
     s->w = w;
@@ -968,9 +968,9 @@ SPRT *func_80024C44(void *ot, short x, short y, short shade, SprDef *d)
     s->u0 = d->u;
     s->v0 = d->v;
     s->clut = d->clut;
-    func_80055D54(m, 0, 0, d->tpage, 0);
-    func_80055BD4(ot, s);
-    func_80055BD4(ot, m);
+    SetDrawMode(m, 0, 0, d->tpage, 0);
+    AddPrim(ot, s);
+    AddPrim(ot, m);
     return s;
 }
 

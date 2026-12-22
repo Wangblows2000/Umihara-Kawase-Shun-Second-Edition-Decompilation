@@ -3,7 +3,7 @@
 void func_80061E94(short sep_no, short seq_no, short vol, long v_time); /* _SsSndCrescendo */
 
 /* SsSepSetCrescendo */
-void func_8005DF64(short sep_no, short seq_no, short vol, long v_time)
+void SsSepSetCrescendo(short sep_no, short seq_no, short vol, long v_time)
 {
     func_80061E94(sep_no, seq_no, vol, v_time);
     D_800BB870[sep_no][seq_no].flags |= 0x10;
@@ -11,7 +11,7 @@ void func_8005DF64(short sep_no, short seq_no, short vol, long v_time)
 }
 
 /* SsSeqSetCrescendo */
-void func_8005E004(short seq_no, short vol, long v_time)
+void SsSeqSetCrescendo(short seq_no, short vol, long v_time)
 {
     func_80061E94(seq_no, 0, vol, v_time);
     D_800BB870[seq_no]->flags |= 0x10;

@@ -218,7 +218,7 @@ short D_8007F3B8;
 short D_8007F364;
 extern SprTab D_80067BEC[];
 extern SprTab D_800679EC[];
-void func_80055BD4(void *ot, void *p);
+void AddPrim(void *ot, void *p);
 extern u8 D_80067CF4[][8];
 
 int func_8001AD60(Player *o);
@@ -849,7 +849,7 @@ void func_80019AB4(Player *o, short x, short y, short a, short b, short ot) {
     setXY0(&o->spr1[D_8007F364], sx, sy);
     setWH(&o->spr1[D_8007F364], w, h);
     setUV0(&o->spr1[D_8007F364], u - 0x80, v + 0x30);
-    func_80055BD4(&D_8007FC30[D_8007F364].ot[ot], &o->spr1[D_8007F364]);
+    AddPrim(&D_8007FC30[D_8007F364].ot[ot], &o->spr1[D_8007F364]);
     t = &D_800679EC[i];
     u = t->u;
     v = t->v;
@@ -860,8 +860,8 @@ void func_80019AB4(Player *o, short x, short y, short a, short b, short ot) {
     setXY0(&o->spr0[D_8007F364], sx, sy);
     setWH(&o->spr0[D_8007F364], w, h);
     setUV0(&o->spr0[D_8007F364], u - 0x80, v + 0x30);
-    func_80055BD4(&D_8007FC30[D_8007F364].ot[ot], &o->spr0[D_8007F364]);
-    func_80055BD4(&D_8007FC30[D_8007F364].ot[ot], &o->dm[D_8007F364]);
+    AddPrim(&D_8007FC30[D_8007F364].ot[ot], &o->spr0[D_8007F364]);
+    AddPrim(&D_8007FC30[D_8007F364].ot[ot], &o->dm[D_8007F364]);
 }
 
 /* func_80019CF0: draws the rope as a chain of line segments. The line pointer is
@@ -957,7 +957,7 @@ void func_80019CF0(Player *o) {
                         p->g0 = 0x64;
                         p->b0 = 0x64;
                     }
-                    func_80055BD4(&D_8007FC30[D_8007F364].ot[0x21], p++);
+                    AddPrim(&D_8007FC30[D_8007F364].ot[0x21], p++);
                     if (--cnt <= 0 || next == e) {
                         break;
                     }

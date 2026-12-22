@@ -4,7 +4,7 @@ void func_80063D54(short seq_sep_no, short vab_id, short prog, short note, short
 void func_80064270(short seq_sep_no, short vab_id, short prog, short note); /* _SsVmKeyOff */
 
 /* _SsNoteOn */
-void func_800603F4(short sep_no, short seq_no, u_char note, u_char vollr)
+void _SsNoteOn(short sep_no, short seq_no, u_char note, u_char vollr)
 {
     SEQ_STRUCT *score = &D_800BB870[sep_no][seq_no];
     u_char ch = score->channel;

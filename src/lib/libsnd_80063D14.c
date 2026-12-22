@@ -3,7 +3,7 @@
 extern long D_8007E7CC; /* _spu_inTransfer */
 
 /* _spu_setInTransfer */
-void func_80063D14(long mode)
+void _spu_setInTransfer(long mode)
 {
     if (mode == 1) {
         D_8007E7CC = 0;
@@ -15,7 +15,7 @@ void func_80063D14(long mode)
 extern long D_8007E7CC; /* _spu_inTransfer */
 
 /* _spu_getInTransfer */
-long func_80063D3C(void)
+long _spu_getInTransfer(void)
 {
     return D_8007E7CC != 1;
 }

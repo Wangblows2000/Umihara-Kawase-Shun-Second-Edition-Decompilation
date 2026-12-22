@@ -35,17 +35,17 @@ extern volatile int D_800BB77C;
 extern void (*D_800BB788)(void);
 
 extern void func_80059464(int start, u_long n);   /* init_ring_status */
-extern void func_80051564(void);                  /* EnterCriticalSection */
-extern void func_80051574(void);                  /* ExitCriticalSection */
+extern void EnterCriticalSection(void);                  /* EnterCriticalSection */
+extern void ExitCriticalSection(void);                  /* ExitCriticalSection */
 extern void *func_80067140(void *func);           /* DsDataCallback */
 extern void *func_80067118(void *func);           /* DsReadyCallback */
-extern void *func_8005654C(void *func);           /* CdDataCallback */
-extern void *func_8005611C(void *func);           /* CdReadyCallback */
-extern int func_8005A178(CdlLOC *p);              /* CdPosToInt */
-extern CdlLOC *func_8005A074(int i, CdlLOC *p);   /* CdIntToPos */
+extern void *CdDataCallback(void *func);           /* CdDataCallback */
+extern void *CdReadyCallback(void *func);           /* CdReadyCallback */
+extern int CdPosToInt(CdlLOC *p);              /* CdPosToInt */
+extern CdlLOC *CdIntToPos(int i, CdlLOC *p);   /* CdIntToPos */
 
 /* StClearRing */
-void func_80059154(void)
+void StClearRing(void)
 {
     D_800B9324 = 0;
     D_800B9320 = 0;
@@ -60,19 +60,19 @@ void func_80059154(void)
 /* StUnSetRing */
 /* volatile registers: reorg leaves the stores out of the jal slot, so the
    assembler fills it and keeps the load-delay nop */
-void func_800591B4(void)
+void StUnSetRing(void)
 {
-    func_80051564();
+    EnterCriticalSection();
     if (D_8007D1E0 == 1) {
         func_80067140(0);
         func_80067118(0);
     } else {
-        func_8005654C(0);
-        func_8005611C(0);
+        CdDataCallback(0);
+        CdReadyCallback(0);
     }
     *D_8007D548 = 0;
     *D_8007D554 = 0;
-    func_80051574();
+    ExitCriticalSection();
 }
 
 /* data_ready_callback */
@@ -95,6 +95,6 @@ int func_800592C0(CdlLOC *loc)
 {
     if (D_800B9370 != 0)
         return -1;
-    func_8005A074(func_8005A178(&D_800BB778) + 1, loc);
+    CdIntToPos(CdPosToInt(&D_800BB778) + 1, loc);
     return D_800BB77C;
 }

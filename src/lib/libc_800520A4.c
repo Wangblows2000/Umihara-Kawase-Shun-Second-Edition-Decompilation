@@ -1,7 +1,7 @@
 #include "lib.h"
 
 /* bzero */
-char *func_800520A4(char *s, int n)
+char *bzero(char *s, int n)
 {
     char *r;
 
@@ -14,4 +14,4 @@ char *func_800520A4(char *s, int n)
     return r;
 }
 
-BIOS_CALL(func_800520D4, BIOS_B0, 0x4F); /* _card_read */
+BIOS_CALL(_card_read, BIOS_B0, 0x4F); /* _card_read */

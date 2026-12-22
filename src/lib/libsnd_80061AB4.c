@@ -3,7 +3,7 @@
 void func_80065B04(short seq_sep_no, u_short voll, u_short volr, short mode); /* _SsVmSetSeqVol */
 
 /* SsSepSetVol */
-void func_80061AB4(short sep_no, short seq_no, short voll, short volr)
+void SsSepSetVol(short sep_no, short seq_no, short voll, short volr)
 {
     SEQ_STRUCT *score = &D_800BB870[sep_no][seq_no];
 
@@ -16,7 +16,7 @@ void func_80061AB4(short sep_no, short seq_no, short voll, short volr)
 }
 
 /* SsSeqSetVol */
-void func_80061B44(short seq_no, short voll, short volr)
+void SsSeqSetVol(short seq_no, short voll, short volr)
 {
     SEQ_STRUCT *score = D_800BB870[seq_no];
 
@@ -41,10 +41,10 @@ void func_80061BAC(short sep_no, short seq_no, short voll, short volr)
     }
 }
 
-void func_80066070(short seq_sep_no, short *voll, short *volr); /* _SsVmGetSeqVol */
+void _SsVmGetSeqVol(short seq_sep_no, short *voll, short *volr); /* _SsVmGetSeqVol */
 
 /* SsSepGetVol */
-void func_80061C3C(short sep_no, short seq_no, short *voll, short *volr)
+void SsSepGetVol(short sep_no, short seq_no, short *voll, short *volr)
 {
-    func_80066070(sep_no | (seq_no << 8), voll, volr);
+    _SsVmGetSeqVol(sep_no | (seq_no << 8), voll, volr);
 }

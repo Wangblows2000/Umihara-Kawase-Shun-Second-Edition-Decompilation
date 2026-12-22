@@ -49,9 +49,9 @@ void func_80026FB8(Obj *o, int a);
 short func_80022D34(int dx, int dy);
 void func_8003AD78(short id);
 short func_8002E224(Obj *o);
-void func_8005317C(RECT *r, void *p);
-int func_8005311C(RECT *r, void *p);
-void func_80052E70(int a);
+void StoreImage(RECT *r, void *p);
+int LoadImage(RECT *r, void *p);
+void DrawSync(int a);
 
 void func_8002F20C(Obj *o) {
     int d;
@@ -350,13 +350,13 @@ void func_8002FBDC(void) {
     r.y = 0x1E3;
     r.w = 8;
     r.h = 1;
-    func_8005317C(&r, D_800A8050);
+    StoreImage(&r, D_800A8050);
     r.x = 0xE8;
     r.y = 0x1E3;
     r.w = 8;
     r.h = 1;
-    func_8005317C(&r, D_800A80D0);
-    func_80052E70(0);
+    StoreImage(&r, D_800A80D0);
+    DrawSync(0);
     for (i = 0; i < 8; i++) {
         for (j = 0; j < 8; j++) {
             D_800A8050[i][j] = D_800A8050[0][(i + j) & 7];
@@ -374,20 +374,20 @@ void func_8002FD04(void) {
     r.w = 8;
     r.h = 1;
     D_8007F400 = (D_8007F400 + 0xA0) & 0x7FF;
-    func_8005311C(&r, D_800A8050[7 - (D_8007F400 >> 8)]);
+    LoadImage(&r, D_800A8050[7 - (D_8007F400 >> 8)]);
     r.x = 0xD8;
     r.y = 0x1E3;
     r.w = 8;
     r.h = 1;
-    func_8005311C(&r, D_800A8050[D_8007F400 >> 8]);
+    LoadImage(&r, D_800A8050[D_8007F400 >> 8]);
     r.x = 0xE8;
     r.y = 0x1E3;
     r.w = 8;
     r.h = 1;
-    func_8005311C(&r, D_800A80D0[7 - (D_8007F400 >> 8)]);
+    LoadImage(&r, D_800A80D0[7 - (D_8007F400 >> 8)]);
     r.x = 0xF8;
     r.y = 0x1E3;
     r.w = 8;
     r.h = 1;
-    func_8005311C(&r, D_800A80D0[D_8007F400 >> 8]);
+    LoadImage(&r, D_800A80D0[D_8007F400 >> 8]);
 }

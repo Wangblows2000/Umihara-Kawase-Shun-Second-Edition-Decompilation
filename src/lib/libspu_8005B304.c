@@ -16,9 +16,9 @@ extern volatile u_long *D_8007E7A0; /* DMA bcr */
 extern volatile u_long *D_8007E7A4; /* DMA chcr */
 extern long D_8007E7E8; /* _spu_dma_mode */
 extern void (*volatile D_8007E7D0)(void); /* _spu_transferCallback */
-void func_8005BDDC(void); /* _spu_Fw1ts */
-void func_8005BDB4(void); /* _spu_FsetDelayR */
-void func_80055F74(u_long ev, u_long spec); /* DeliverEvent */
+void _spu_Fw1ts(void); /* _spu_Fw1ts */
+void _spu_FsetDelayR(void); /* _spu_FsetDelayR */
+void DeliverEvent(u_long ev, u_long spec); /* DeliverEvent */
 
 /* _spu_init */
 extern volatile u_long *D_8007E7A8; /* DPCR */
@@ -31,10 +31,10 @@ extern u_char D_8007E7D8[]; /* _spu_dummy (16 bytes of zero) */
 extern volatile u_short D_800BB7B8[]; /* _spu_RQ */
 extern char D_800114EC[]; /* "SPU:T/O [%s]\n" */
 extern char D_800114FC[]; /* "wait (reset)" */
-int func_80050974(char *fmt, ...); /* printf */
-void func_8005B584(u_char *addr, u_long size); /* _spu_writeByIO */
+int printf(char *fmt, ...); /* printf */
+void _spu_writeByIO(u_char *addr, u_long size); /* _spu_writeByIO */
 
-long func_8005B304(long flag)
+long _spu_init(long flag)
 {
     u_long i;
     long j;
@@ -46,13 +46,13 @@ long func_8005B304(long flag)
     D_8007E798->mvolL = 0;
     D_8007E798->mvolR = 0;
     D_8007E798->spucnt = 0;
-    func_8005BDDC();
+    _spu_Fw1ts();
     D_8007E798->mvolL = 0;
     D_8007E798->mvolR = 0;
     i = 0;
     while (D_8007E798->spustat & 0x7FF) {
         if (++i > 0xF00) {
-            func_80050974(D_800114EC, D_800114FC);
+            printf(D_800114EC, D_800114FC);
             break;
         }
     }
@@ -80,7 +80,7 @@ long func_8005B304(long flag)
         D_8007E798->cd_volR = 0;
         D_8007E798->ex_volL = 0;
         D_8007E798->ex_volR = 0;
-        func_8005B584(D_8007E7D8, 0x10);
+        _spu_writeByIO(D_8007E7D8, 0x10);
         for (j = 0; j < 24; j++) {
             D_8007E798->voice[j].volL = 0;
             D_8007E798->voice[j].volR = 0;
@@ -91,16 +91,16 @@ long func_8005B304(long flag)
         }
         D_8007E798->key_on[0] = 0xFFFF;
         D_8007E798->key_on[1] = 0xFF;
-        func_8005BDDC();
-        func_8005BDDC();
-        func_8005BDDC();
-        func_8005BDDC();
+        _spu_Fw1ts();
+        _spu_Fw1ts();
+        _spu_Fw1ts();
+        _spu_Fw1ts();
         D_8007E798->key_off[0] = 0xFFFF;
         D_8007E798->key_off[1] = 0xFF;
-        func_8005BDDC();
-        func_8005BDDC();
-        func_8005BDDC();
-        func_8005BDDC();
+        _spu_Fw1ts();
+        _spu_Fw1ts();
+        _spu_Fw1ts();
+        _spu_Fw1ts();
     }
     D_8007E7CC = 1;
     D_8007E798->spucnt = 0xC000;
@@ -113,7 +113,7 @@ extern u_short D_8007E7B0; /* _spu_tsa */
 extern char D_800114EC[]; /* "SPU:T/O [%s]\n" */
 extern char D_8001150C[]; /* "wait (wrdy H -> L)" */
 extern char D_80011520[]; /* "wait (dmaf clear/W)" */
-int func_80050974(char *fmt, ...); /* printf */
+int printf(char *fmt, ...); /* printf */
 
 INCLUDE_RODATA("asm/nonmatchings/lib/libspu_8005B304", D_800114EC);
 
@@ -124,7 +124,7 @@ INCLUDE_RODATA("asm/nonmatchings/lib/libspu_8005B304", D_8001150C);
 INCLUDE_RODATA("asm/nonmatchings/lib/libspu_8005B304", D_80011520);
 
 /* _spu_writeByIO */
-void func_8005B584(u_char *addr, u_long size)
+void _spu_writeByIO(u_char *addr, u_long size)
 {
     u_short *p = (u_short *)addr;
     u_short stat;
@@ -134,7 +134,7 @@ void func_8005B584(u_char *addr, u_long size)
 
     stat = D_8007E798->spustat & 0x7FF;
     D_8007E798->trans_addr = D_8007E7B0;
-    func_8005BDDC();
+    _spu_Fw1ts();
     while (size) {
         n = 0x40;
         if (size <= 0x40) {
@@ -145,16 +145,16 @@ void func_8005B584(u_char *addr, u_long size)
         }
         cnt = D_8007E798->spucnt;
         D_8007E798->spucnt = (cnt & ~0x30) | 0x10;
-        func_8005BDDC();
+        _spu_Fw1ts();
         i = 0;
         while (D_8007E798->spustat & 0x400) {
             if (++i > 0xF00) {
-                func_80050974(D_800114EC, D_8001150C);
+                printf(D_800114EC, D_8001150C);
                 break;
             }
         }
-        func_8005BDDC();
-        func_8005BDDC();
+        _spu_Fw1ts();
+        _spu_Fw1ts();
         size -= n;
     }
     cnt = D_8007E798->spucnt;
@@ -162,19 +162,19 @@ void func_8005B584(u_char *addr, u_long size)
     i = 0;
     while ((D_8007E798->spustat & 0x7FF) != stat) {
         if (++i > 0xF00) {
-            func_80050974(D_800114EC, D_80011520);
+            printf(D_800114EC, D_80011520);
             break;
         }
     }
 }
 
 /* _spu_FiDMA; 4 diffs: reorg steals i++ into the loop branch slot and emits a compensating i-- on the exit path, the original does not */
-void func_8005B744(void)
+void _spu_FiDMA(void)
 {
     u_long i;
 
     if (!D_8007E7E8)
-        func_8005BDDC();
+        _spu_Fw1ts();
     D_8007E798->spucnt &= ~0x30;
     i = 0;
     while (D_8007E798->spucnt & 0x30) {
@@ -185,17 +185,17 @@ void func_8005B744(void)
         D_8007E7D0();
         return;
     }
-    func_80055F74(0xF0000009, 0x20);
+    DeliverEvent(0xF0000009, 0x20);
 }
 
 /* _spu_FwriteByDMA? (read) */
-void func_8005B800(u_long addr, long trans_addr, long size)
+void _spu_r_(u_long addr, long trans_addr, long size)
 {
     D_8007E798->trans_addr = trans_addr;
-    func_8005BDDC();
+    _spu_Fw1ts();
     D_8007E798->spucnt |= 0x30;
-    func_8005BDDC();
-    func_8005BDB4();
+    _spu_Fw1ts();
+    _spu_FsetDelayR();
     *D_8007E79C = addr;
     *D_8007E7A0 = (size << 16) | 0x10;
     D_8007E7E8 = 1;
@@ -206,9 +206,9 @@ void func_8005B800(u_long addr, long trans_addr, long size)
 extern u_short D_8007E7B0; /* _spu_tsa */
 extern u_long D_8007E7EC;  /* _spu_transfer_addr */
 extern u_long D_8007E7F0;  /* _spu_transfer_size (blocks) */
-void func_8005BD8C(void);  /* _spu_FsetDelayW */
+void _spu_FsetDelayW(void);  /* _spu_FsetDelayW */
 
-long func_8005B8A8(long mode, ...)
+long _spu_t(long mode, ...)
 {
     va_list ap;
     u_long i;
@@ -256,9 +256,9 @@ long func_8005B8A8(long mode, ...)
             }
         }
         if (D_8007E7E8 == 1) {
-            func_8005BDB4();
+            _spu_FsetDelayR();
         } else {
-            func_8005BD8C();
+            _spu_FsetDelayW();
         }
         arg = va_arg(ap, u_long);
         D_8007E7EC = arg;
@@ -278,17 +278,17 @@ long func_8005B8A8(long mode, ...)
 
 extern long D_8007E7B4; /* _spu_transMode */
 extern u_short D_8007E7B0; /* _spu_tsa */
-void func_8005B584(u_char *addr, u_long size); /* _spu_writeByIO */
+void _spu_writeByIO(u_char *addr, u_long size); /* _spu_writeByIO */
 
 /* _spu_write */
-u_long func_8005BB28(u_char *addr, u_long size)
+u_long _spu_write(u_char *addr, u_long size)
 {
     if (D_8007E7B4 == 0) {
-        func_8005B8A8(2, D_8007E7B0 << D_8007E7C0);
-        func_8005B8A8(1);
-        func_8005B8A8(3, addr, size);
+        _spu_t(2, D_8007E7B0 << D_8007E7C0);
+        _spu_t(1);
+        _spu_t(3, addr, size);
     } else {
-        func_8005B584(addr, size);
+        _spu_writeByIO(addr, size);
     }
     return size;
 }
@@ -296,16 +296,16 @@ u_long func_8005BB28(u_char *addr, u_long size)
 extern u_short D_8007E7B0; /* _spu_tsa */
 
 /* _spu_write */
-long func_8005BBAC(u_char *addr, long size)
+long _spu_read(u_char *addr, long size)
 {
-    func_8005B8A8(2, D_8007E7B0 << D_8007E7C0);
-    func_8005B8A8(0);
-    func_8005B8A8(3, addr, size);
+    _spu_t(2, D_8007E7B0 << D_8007E7C0);
+    _spu_t(0);
+    _spu_t(3, addr, size);
     return size;
 }
 
 /* _spu_FsetRXX */
-void func_8005BC10(long idx, u_long val, long flag)
+void _spu_FsetRXX(long idx, u_long val, long flag)
 {
     if (!flag) {
         ((volatile u_short *)D_8007E798)[idx] = val;
@@ -317,7 +317,7 @@ void func_8005BC10(long idx, u_long val, long flag)
 /* _spu_FsetRXXa; 3 diffs: maspsx puts a nop between the remu's mfhi and the
    beqz reading it (the original has none), and the original copies the
    shifted value to v1 for the -1 return */
-long func_8005BC54(long flag, u_long addr)
+long _spu_FsetRXXa(long flag, u_long addr)
 {
     u_long a = addr;
     u_short v;
@@ -341,7 +341,7 @@ long func_8005BC54(long flag, u_long addr)
 }
 
 /* _spu_FgetRXXa */
-long func_8005BCF8(long idx, long flag)
+long _spu_FgetRXXa(long idx, long flag)
 {
     u_short v = ((volatile u_short *)D_8007E798)[idx];
 
@@ -354,7 +354,7 @@ long func_8005BCF8(long idx, long flag)
 extern volatile u_long *D_8007E7A8;
 
 /* _spu_FsetPCR */
-void func_8005BD34(long flag)
+void _spu_FsetPCR(long flag)
 {
     *D_8007E7A8 &= 0xFFF8FFFF;
     if (flag) {
@@ -367,19 +367,19 @@ void func_8005BD34(long flag)
 extern volatile u_long *D_8007E7AC;
 
 /* _spu_FsetDelayW */
-void func_8005BD8C(void)
+void _spu_FsetDelayW(void)
 {
     *D_8007E7AC = (*D_8007E7AC & 0xF0FFFFFF) | 0x20000000;
 }
 
 /* _spu_FsetDelayR */
-void func_8005BDB4(void)
+void _spu_FsetDelayR(void)
 {
     *D_8007E7AC = (*D_8007E7AC & 0xF0FFFFFF) | 0x22000000;
 }
 
 /* _spu_Fw1ts; cc1 leaves a dead volatile load of i before the loop test (3 diffs) */
-void func_8005BDDC(void)
+void _spu_Fw1ts(void)
 {
     volatile int i;
     volatile int x;

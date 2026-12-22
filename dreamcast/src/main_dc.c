@@ -32,6 +32,9 @@ int main(int argc, char **argv) {
 
     (void)argc;
     (void)argv;
+    /* The renderer frees a texture when the video memory is full, which is normal. KallistiOS would send an error message
+       to the serial port each time, and that takes several milliseconds. */
+    dbglog_set_level(DBG_CRITICAL);
     GfxInit();
     TimerInit();
     attributes.stack_size = GAME_STACK;

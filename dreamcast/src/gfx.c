@@ -572,52 +572,63 @@ static void TileConvertPal8(uint16_t *src, uint32_t *dest) {
     }
 }
 
-/* x and y in a block for the 16 texels */
-static const uint8_t kTexelOrder[16][2] = {
-    {0, 0}, {0, 1}, {1, 0}, {1, 1}, {0, 2}, {0, 3}, {1, 2}, {1, 3},
-    {2, 0}, {2, 1}, {3, 0}, {3, 1}, {2, 2}, {2, 3}, {3, 2}, {3, 3},
-};
+/* Two texels below each other, as they stand in the texture. */
+#define TEXEL_PAIR(upper, lower) (all &= (upper) & (lower), (upper) | (lower) << 16)
 
-/* Kinds that are stored with colors. Returns 1 if no texel is transparent. */
-static int TileConvertColors(TextureKind kind, uint16_t *src, uint16_t *colors, uint16_t *dest) {
-    uint16_t line[TILE_SIZE][TILE_SIZE];
+/* Kinds that are stored with colors. Returns 1 if no texel is transparent. The tile is read in the order of the
+   texture, 4 x 4 texels at a time. */
+static int TileConvertColors(TextureKind kind, const uint16_t *src, const uint16_t *colors, uint32_t *dest) {
     uint32_t all = 0x8000;
-    int x, y, i, j;
+    int i, half;
 
-    for (y = 0; y < TILE_SIZE; y++) {
-        uint16_t *p = src + y * AREA_WIDTH;
+    for (i = 0; i < 16; i++) {
+        const uint16_t *p = src + (kBlockOrder[i][0] * 4 >> kTexelShift[kind]) + kBlockOrder[i][1] * 4 * AREA_WIDTH;
 
         switch (kind) {
         case TEXTURE_CLUT8:
-            for (x = 0; x < TILE_SIZE; x += 2) {
-                uint32_t texels = *p++;
+            for (half = 0; half < 2; half++, p++) {
+                uint32_t row0 = p[0], row1 = p[AREA_WIDTH], row2 = p[AREA_WIDTH * 2], row3 = p[AREA_WIDTH * 3];
+                uint32_t upper, lower;
 
-                all &= line[y][x] = colors[texels & 0xFF];
-                all &= line[y][x + 1] = colors[texels >> 8];
+                upper = colors[row0 & 0xFF], lower = colors[row1 & 0xFF];
+                *dest++ = TEXEL_PAIR(upper, lower);
+                upper = colors[row0 >> 8], lower = colors[row1 >> 8];
+                *dest++ = TEXEL_PAIR(upper, lower);
+                upper = colors[row2 & 0xFF], lower = colors[row3 & 0xFF];
+                *dest++ = TEXEL_PAIR(upper, lower);
+                upper = colors[row2 >> 8], lower = colors[row3 >> 8];
+                *dest++ = TEXEL_PAIR(upper, lower);
             }
             break;
-        case TEXTURE_CLUT4:
-            for (x = 0; x < TILE_SIZE; x += 4) {
-                uint32_t texels = *p++;
+        case TEXTURE_CLUT4: {
+            uint32_t rows[4];
 
-                all &= line[y][x] = colors[texels & 0xF];
-                all &= line[y][x + 1] = colors[texels >> 4 & 0xF];
-                all &= line[y][x + 2] = colors[texels >> 8 & 0xF];
-                all &= line[y][x + 3] = colors[texels >> 12];
+            for (half = 0; half < 4; half++) {
+                rows[half] = p[half * AREA_WIDTH];
             }
-            break;
-        default:
-            for (x = 0; x < TILE_SIZE; x++) {
-                all &= line[y][x] = ColorTo1555(*p++);
+            for (half = 0; half < 2; half++) {
+                int column = half * 8;
+                uint32_t upper, lower;
+
+                upper = colors[rows[0] >> column & 0xF], lower = colors[rows[1] >> column & 0xF];
+                *dest++ = TEXEL_PAIR(upper, lower);
+                upper = colors[rows[0] >> (column + 4) & 0xF], lower = colors[rows[1] >> (column + 4) & 0xF];
+                *dest++ = TEXEL_PAIR(upper, lower);
+                upper = colors[rows[2] >> column & 0xF], lower = colors[rows[3] >> column & 0xF];
+                *dest++ = TEXEL_PAIR(upper, lower);
+                upper = colors[rows[2] >> (column + 4) & 0xF], lower = colors[rows[3] >> (column + 4) & 0xF];
+                *dest++ = TEXEL_PAIR(upper, lower);
             }
             break;
         }
-    }
-    for (i = 0; i < 16; i++) {
-        uint16_t *p = &line[kBlockOrder[i][1] * 4][kBlockOrder[i][0] * 4];
+        default:
+            for (half = 0; half < 8; half++) { /* 2 texels below each other */
+                const uint16_t *q = p + (half & 1) + (half >> 2) * 2 + (half >> 1 & 1) * 2 * AREA_WIDTH;
+                uint32_t upper = ColorTo1555(q[0]), lower = ColorTo1555(q[AREA_WIDTH]);
 
-        for (j = 0; j < 16; j++) {
-            *dest++ = p[kTexelOrder[j][1] * TILE_SIZE + kTexelOrder[j][0]];
+                *dest++ = TEXEL_PAIR(upper, lower);
+            }
+            break;
         }
     }
     return all != 0;
@@ -642,7 +653,7 @@ static void TileUpload(Texture *t, int column, int row) {
         TileConvertPal8(src, buffer);
         break;
     default:
-        if (TileConvertColors(t->kind, src, t->colors, (uint16_t *)buffer)) {
+        if (TileConvertColors(t->kind, src, t->colors, buffer)) {
             t->opaque[tile >> 5] |= bit;
         } else {
             t->opaque[tile >> 5] &= ~bit;

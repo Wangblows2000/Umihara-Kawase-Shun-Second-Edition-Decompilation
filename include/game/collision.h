@@ -43,6 +43,9 @@ short MapProbeBox12(int x, int y, u_char *out, short *pos);
 /* ---- pixel_collision.c ---- */
 /* declared by the callers:
      int MapTestBox4(short x, short y);   boss_update.c needs it without parameters */
+#ifdef DREAMCAST /* the SH-4 code needs the real types in every file */
+int MapTestBox4(short x, short y);
+#endif
 short MapTestBox12(short x, short y);
 
 /* result of MapTestPoint and RopeProbeLure: 0 = free, TILE_HIT_OUTSIDE = left or right of the map,

@@ -56,11 +56,13 @@ void main(void) {
     u_short result; /* signed values; the code needs an unsigned variable */
     OTBUF *ot;
 
+#ifndef DREAMCAST /* done by the start code there */
     _96_remove();
     _96_init();
     PadInit(0);
     ResetGraph(0);
     SetGraphDebug(0);
+#endif
     HeapInit();
     FileSystemInit();
     CardInit();

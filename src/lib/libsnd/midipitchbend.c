@@ -3,7 +3,11 @@
 #include "libsnd/libsnd_int.h"
 
 /* _SsFCALL.control[2] and following: the code has this address, not that of _SsFCALL */
+#ifdef DREAMCAST
+#define _SsFCALL_control2 (&_SsFCALL.control[2])
+#else
 extern void (*_SsFCALL_control2[])();
+#endif
 
 void _SsSetPitchBend(short sep_no, short seq_no)
 {

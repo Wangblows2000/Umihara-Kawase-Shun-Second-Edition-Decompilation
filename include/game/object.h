@@ -153,10 +153,18 @@ extern ObjectDef gObjectDefPuff; /* gObjectDefs[OBJ_TYPE_PUFF] */
 
 void ObjectSystemInit(void);
 /* (short x, short y, short facingLeft, short type); no parameters here because callers pass int values: */
+#ifdef DREAMCAST /* the SH-4 code needs the conversion in the caller */
+void ObjectSpawnFromMap(short x, short y, short facingLeft, short type);
+#else
 void ObjectSpawnFromMap();
+#endif
 Object *ObjectSpawn(int x, int y, short type, short flags, short from);
 /* (int x, int y, short type, short flags); no parameters here because callers pass int values: */
+#ifdef DREAMCAST /* the SH-4 code needs the conversion in the caller */
+Object *ObjectSpawnChild(int x, int y, short type, short flags);
+#else
 Object *ObjectSpawnChild();
+#endif
 Object *ObjectSpawnInPuff(int x, int y, short type);
 void ObjectRemove(Object *obj);
 void ObjectDrawAll(void);
@@ -222,6 +230,9 @@ void ObjectSplashByDef(Object *obj, int oldY);
 /* declared by the callers:
      short ObjectRandom(void);   (object_common.c: RandomNext() for the callbacks)
          boss_update.c needs an int result */
+#ifdef DREAMCAST /* the SH-4 code needs the real types in every file */
+short ObjectRandom(void);
+#endif
 
 extern short kSlipperySlopeAccel[]; /* [16] by slope bits, on slippery ground */
 extern char kObjectNoiseParams[];   /* parameters of MathNestedSine for ObjectNoise */

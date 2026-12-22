@@ -35,12 +35,19 @@ void *SpriteDrawRotatedScaled(void *ot, short x, short y, short flags, SpriteDef
 void *SpriteDrawPinched(void *ot, short x, short y, short flags, SpriteDef *sprite, short pinch, short scale);
 /* (void *ot, short x, short y, short flags, SpriteDef *sprite, short quarters); no parameters here because callers
    pass int values: */
+#ifdef DREAMCAST /* the SH-4 code needs the conversion in the caller */
+void *SpriteDrawQuarterTurn(void *ot, short x, short y, short flags, SpriteDef *sprite, short quarters);
+#else
 void *SpriteDrawQuarterTurn();
+#endif
 /* object_spawn.c: SpriteDrawPinched with SPRITE_SCALE_ONE */
 void SpriteDrawTaperedFullSize(void *ot, short x, short y, short flags, SpriteDef *sprite, short pinch);
 /* declared by the callers:
      SPRT *SpriteDrawShaded(void *ot, short x, short y, short shade, SpriteDef *sprite);   (shade: SPRITE_SHADE_NORMAL)
          enemy_update.c needs the parameters (void *, short, short, int, SpriteDef *) and no result */
+#ifdef DREAMCAST /* the SH-4 code needs the real types in every file */
+SPRT *SpriteDrawShaded(void *ot, short x, short y, short shade, SpriteDef *sprite);
+#endif
 
 void SpriteInit(SPRT *sprt, short x, short y, u_char u, u_char v, short clut, short w, short h); /* ranking.c */
 

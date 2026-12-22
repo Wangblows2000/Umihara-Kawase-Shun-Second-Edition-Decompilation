@@ -25,7 +25,9 @@ short gHookClutX;
 short gHookClutY;
 
 extern short gCameraCenterY[]; /* an array only in some files, see map.h */
+#ifndef DREAMCAST /* the headers have the real types there */
 int MathAtan2(); /* does not match with the short parameters and result of the definition */
+#endif
 
 /* Place of the current body and arm cel in VRAM (8 bits per pixel) and in the texture page at 0x180, 0x100 */
 #define BODY_CEL_X 0x1A0

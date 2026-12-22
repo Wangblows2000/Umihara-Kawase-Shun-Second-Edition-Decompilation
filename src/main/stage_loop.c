@@ -19,6 +19,9 @@
 #include "game/sprite.h"
 #include "game/stage.h"
 #include "game/util.h"
+#ifdef DREAMCAST
+#include "platform_dc.h"
+#endif
 
 #define MUSIC_NOT_LOADED (-1) /* gStageMusic */
 
@@ -130,6 +133,7 @@ int StageLoop(short mode) {
     short recordedPad;
     char *file;
     int pad;
+    short fadeSpeed; /* what the missing argument of MusicFadeOut is in the original */
 
     gStageFlags = 0;
     gStaffRollImage = 0;
@@ -176,6 +180,7 @@ int StageLoop(short mode) {
     ClearOTag(gOrderingTables[1].ot, OT_LENGTH);
     StageInitStub();
     MapDrawInit();
+    fadeSpeed = 2;
     for (;;) {
         if (!(gStageFlags & STAGE_FLAG_MODE_MASK)) {
             i = gStageDefs[gStageIndex].lessonReplay;
@@ -185,13 +190,18 @@ int StageLoop(short mode) {
 
                 StageLoop((i & STAGE_MODE_NUMBER_MASK) | STAGE_MODE_LESSON);
                 SetDispMask(0);
+                fadeSpeed = 1;
                 gStageIndex = savedStage;
                 gStageFlags = 0;
                 gStageRunFlags = savedRunFlags;
             }
         }
         if (gStageMusic != gStageDefs[gStageIndex].music) {
+#ifdef DREAMCAST
+            MusicFadeOut(fadeSpeed);
+#else
             MusicFadeOut(); /* the original passes no speed here */
+#endif
         }
         BackgroundLoadTextures(gStageDefs[gStageIndex].area);
         gStageFrameCount = 0;
@@ -703,6 +713,7 @@ int StageLoop(short mode) {
                     break;
                 }
                 picture = gStageDefs[gStageIndex].exitPictures[exit];
+                fadeSpeed = gStageIndex;
                 if (picture != 0) {
                     ScreenClear();
                     switch (picture) {
@@ -724,6 +735,7 @@ int StageLoop(short mode) {
                     }
                     MusicFadeOut(2);
                     SetDispMask(0);
+                    fadeSpeed = 1;
                     gStageMusic = MUSIC_NOT_LOADED;
                 }
                 gStageIndex = i;
@@ -845,7 +857,11 @@ void FrameSwap(void) {
 /* Stops the program after an error that cannot be repaired: the write to an
    address without memory raises an exception, else the loop never ends. */
 void FatalError(void) {
+#ifdef DREAMCAST
+    PlatformFatalError();
+#else
     *(short *)-2 = 0;
+#endif
     for (;;) {
     }
 }

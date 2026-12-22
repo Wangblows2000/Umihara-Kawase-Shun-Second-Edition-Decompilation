@@ -1,0 +1,904 @@
+# made by mkstages.py
+until gTitleState==1 3000
+trace stages
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 00.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 0
+until gStageFrameCount==200 400
+shot stage00_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 01.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 1
+until gStageFrameCount==200 400
+shot stage01_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 02.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 2
+until gStageFrameCount==200 400
+shot stage02_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 03.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 3
+until gStageFrameCount==200 400
+shot stage03_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 04.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 4
+until gStageFrameCount==200 400
+shot stage04_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 05.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 5
+until gStageFrameCount==200 400
+shot stage05_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 06.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 6
+until gStageFrameCount==200 400
+shot stage06_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 07.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 7
+until gStageFrameCount==200 400
+shot stage07_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 08.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 8
+until gStageFrameCount==200 400
+shot stage08_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 09.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 9
+until gStageFrameCount==200 400
+shot stage09_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 11.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 11
+until gStageFrameCount==200 400
+shot stage11_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 12.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 12
+until gStageFrameCount==200 400
+shot stage12_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 13.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 13
+until gStageFrameCount==200 400
+shot stage13_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 14.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 14
+until gStageFrameCount==200 400
+shot stage14_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 15.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 15
+until gStageFrameCount==200 400
+shot stage15_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 18.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 18
+until gStageFrameCount==200 400
+shot stage18_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 19.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 19
+until gStageFrameCount==200 400
+shot stage19_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 20.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 20
+until gStageFrameCount==200 400
+shot stage20_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 21.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 21
+until gStageFrameCount==200 400
+shot stage21_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 22.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 22
+until gStageFrameCount==200 400
+shot stage22_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 23.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 23
+until gStageFrameCount==200 400
+shot stage23_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 24.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 24
+until gStageFrameCount==200 400
+shot stage24_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 25.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 25
+until gStageFrameCount==200 400
+shot stage25_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 27.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 27
+until gStageFrameCount==200 400
+shot stage27_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 28.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 28
+until gStageFrameCount==200 400
+shot stage28_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 29.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 29
+until gStageFrameCount==200 400
+shot stage29_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 30.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 30
+until gStageFrameCount==200 400
+shot stage30_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 31.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 31
+until gStageFrameCount==200 400
+shot stage31_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 32.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 32
+until gStageFrameCount==200 400
+shot stage32_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 33.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 33
+until gStageFrameCount==200 400
+shot stage33_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 34.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 34
+until gStageFrameCount==200 400
+shot stage34_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 35.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 35
+until gStageFrameCount==200 400
+shot stage35_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 36.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 36
+until gStageFrameCount==200 400
+shot stage36_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 37.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 37
+until gStageFrameCount==200 400
+shot stage37_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 38.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 38
+until gStageFrameCount==200 400
+shot stage38_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 39.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 39
+until gStageFrameCount==200 400
+shot stage39_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 40.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 40
+until gStageFrameCount==200 400
+shot stage40_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 41.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 41
+until gStageFrameCount==200 400
+shot stage41_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 42.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 42
+until gStageFrameCount==200 400
+shot stage42_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 43.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 43
+until gStageFrameCount==200 400
+shot stage43_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 44.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 44
+until gStageFrameCount==200 400
+shot stage44_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 45.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 45
+until gStageFrameCount==200 400
+shot stage45_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 46.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 46
+until gStageFrameCount==200 400
+shot stage46_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 47.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 47
+until gStageFrameCount==200 400
+shot stage47_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 48.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 48
+until gStageFrameCount==200 400
+shot stage48_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 49.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 49
+until gStageFrameCount==200 400
+shot stage49_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 50.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 50
+until gStageFrameCount==200 400
+shot stage50_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 51.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 51
+until gStageFrameCount==200 400
+shot stage51_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 52.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 52
+until gStageFrameCount==200 400
+shot stage52_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 53.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 53
+until gStageFrameCount==200 400
+shot stage53_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 54.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 54
+until gStageFrameCount==200 400
+shot stage54_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 55.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 55
+until gStageFrameCount==200 400
+shot stage55_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000
+until gTitleState==1 3000
+pokefile gReplayLoadBuffer 56.bin
+poke kDemoReplays+0:u32 gReplayLoadBuffer
+poke kDemoReplays+4:u32 gReplayLoadBuffer
+poke kDemoReplays+8:u32 gReplayLoadBuffer
+poke kDemoReplays+12:u32 gReplayLoadBuffer
+poke gTitleSlideOffset 0
+until gTitleState==2 60
+poke gTitleTimer 600
+until gStageFlags&0x2000 1200
+until gStageFrameCount==1 1500
+log stage 56
+until gStageFrameCount==200 400
+shot stage56_200
+until gStageEndTimer==5||gTitleSlideOffset==177 4800
+if gStageEndTimer==5 press start 2
+until gTitleSlideOffset==177 3000

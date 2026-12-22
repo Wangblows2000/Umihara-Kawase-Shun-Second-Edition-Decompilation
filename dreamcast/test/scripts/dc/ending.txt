@@ -1,0 +1,26 @@
+# ending: exit 0 of stage 0 leads to the staff roll, then the movie with the name entry
+include ../title_menu.txt
+press start 4 0
+until gStageFlags:u16==0x8100 1200
+poke gStageDefs+0x8:s8 -2        # exits[0] = STAGE_EXIT_ENDING
+until gStageFrameCount==10 1200
+press start 4 0
+until gStageFlags:u16==0x8001 1500
+press start 4 0
+until gStageFlags:u16==0x8000 600
+until gStageFrameCount==30 600
+poke gPlayer+0x5C:s16 1          # doorTimer
+until gStageFlags&0x200 600
+wav ending
+wait 300
+shot staff_roll_a
+wait 1000
+shot staff_roll_b
+until gTvMovieCount>0 9000
+wait 300
+shot tv_movie_a
+wait 600
+shot tv_movie_b
+wait 600
+shot tv_movie_c
+wav off

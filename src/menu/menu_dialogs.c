@@ -123,8 +123,13 @@ void DialogBuildRenameConfirm(short closed, u_short *dst) {
     for (i = 0; i < MENU_MAP_HEIGHT * MENU_MAP_WIDTH; i++) {
         ((short *)map)[i] = MENU_CELL_UNSET;
     }
+#ifdef DREAMCAST /* a modern compiler may do anything when it sees the index leave the row */
+#define RENAME_CONFIRM_COLUMNS 14
+#else
+#define RENAME_CONFIRM_COLUMNS 16
+#endif
     for (i = 0; i < 4; i++) {
-        for (j = 0; j < 16; j++) {
+        for (j = 0; j < RENAME_CONFIRM_COLUMNS; j++) {
             map[i + 2][j + 1] = kDialogRenameConfirm[i][j] | TEXT_CLUT(MENU_CLUT_TEXT);
         }
     }

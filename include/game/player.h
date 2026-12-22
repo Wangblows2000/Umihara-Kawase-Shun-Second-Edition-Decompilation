@@ -255,7 +255,11 @@ void PlayerDrawAll(void);
 /* ---- player_rope.c ---- */
 
 /* (short x, short y, short facingLeft); no parameters here because callers pass int values: */
+#ifdef DREAMCAST /* the SH-4 code needs the conversion in the caller */
+void PlayerPlaceAtStart(short x, short y, short facingLeft);
+#else
 void PlayerPlaceAtStart();
+#endif
 void PlayerStartDeath(Player *player, short type);
 void DoorStartOpening(short x, short y);
 /* switches 3 cells of a row of the door (gMapBackCells) to the open door, 0x2A lines further down in the texture */
@@ -267,7 +271,11 @@ void PlayerMaskHeldPad(void);
 /* hud.c */
 void PlayerAddScore(Player *player, short points);
 /* (Player *player, short count); no parameters here because callers pass int values: */
+#ifdef DREAMCAST /* the SH-4 code needs the conversion in the caller */
+void PlayerAddLives(Player *player, short count);
+#else
 void PlayerAddLives();
+#endif
 
 /* ---- Line: player_rope.c ---- */
 
@@ -295,7 +303,11 @@ short MapTraceLine(short x0, short y0, short x1, short y1, short *out);
 
 #define ROPE_STEP_BUDGET 0x100
 extern short gRopeStepBudget;     /* work left for the line in this frame, starts at ROPE_STEP_BUDGET */
+#ifndef DREAMCAST
 extern short gRopeStepBudget_abs; /* the same variable, for RopeUpdateAnchors (not through $gp) */
+#else
+#define gRopeStepBudget_abs gRopeStepBudget
+#endif
 
 /* ---- Graphics ---- */
 

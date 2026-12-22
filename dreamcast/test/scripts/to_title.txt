@@ -1,0 +1,3 @@
+# from the start through the logo movie to the title, picture at rest
+until gTitleState==1 3000
+until gTitleState==2 600

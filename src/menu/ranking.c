@@ -219,6 +219,11 @@ short RankingShow(void) {
     }
     gRankingOwnField = 0;
     gRankingOwnIndex = (u_char)RandomNext() * RANKING_SIZE / 256 + 1; /* random picture */
+#ifdef DREAMCAST
+    if (gRankingOwnIndex == RANKING_SIZE) { /* one more than there are pictures: the original stops here */
+        gRankingOwnIndex = 0;
+    }
+#endif
     RankingLoadBackground();
     gRankingOwnIndex = -1;
     NameEntryReset();

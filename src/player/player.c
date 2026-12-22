@@ -23,8 +23,10 @@ short gDoorPixelX;
 short gDoorPixelY;
 
 /* do not match with the short parameters and result of the definitions */
+#ifndef DREAMCAST /* the headers have the real types there */
 short MathLength2D();
 int MathAtan2();
+#endif
 
 /* Door sequence, PLAYER_DOOR_FRAMES long: the door opens, the player goes in, the door closes, the stage is
    cleared. */

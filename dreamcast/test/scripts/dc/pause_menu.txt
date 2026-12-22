@@ -1,0 +1,16 @@
+# pause (START) and the pause menu (SELECT) of the normal game, its lists and dialogs
+include ../new_game.txt
+press start 4 20
+shot pause
+press y 4 40
+shot pause_menu
+until gMenuMainSlide==0 200
+wait 10
+press down 4 20
+print gMenuMainCursor
+shot pause_menu_2
+# back to the game
+press up 4 20
+press x 4 40
+press start 4 20
+shot pause_end

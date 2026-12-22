@@ -263,7 +263,12 @@ short *ReplayGetInfo(short index) {
         }
         gReplayInfoLength = gReplayRing[lengthIndex];
         gReplayInfoResult = (flags >> REPLAY_FLAG_RESULT_SHIFT) & 3;
+#ifdef DREAMCAST /* the blocks of a VMU are small, so the error would show for most replays */
+        gReplayInfoBlocks =
+            (REPLAY_FILE_SIZE(gReplayInfoLength) + CARD_HEADER_SIZE + CARD_BLOCK_SIZE - 1) / CARD_BLOCK_SIZE;
+#else
         gReplayInfoBlocks = (gReplayInfoLength + 2 + CARD_HEADER_SIZE + CARD_BLOCK_SIZE - 1) / CARD_BLOCK_SIZE;
+#endif
     }
     return &gReplayInfo;
 }

@@ -7,6 +7,9 @@
 #include "game/file.h"
 #include "game/main.h"
 #include "game/sound.h"
+#ifdef DREAMCAST
+#include "sound_dc.h"
+#endif
 
 #define VOLUME_MAX 0x7F
 #define MUSIC_VOLUME 0x61
@@ -57,6 +60,17 @@ void SoundInit(void) {
     gMusicBusy = 0;
     gSoundUnused = 0;
     SsInit();
+#ifdef DREAMCAST
+    offsets = FileLoad("\\U3SE.BIN;1", 0);
+    gSeSampleCount = offsets[0] / 4 - 1;
+    if (gSeSampleCount >= SE_SAMPLE_MAX + 1) {
+        FatalError();
+    }
+    for (i = 0; i < gSeSampleCount; i++) {
+        SoundEffectLoad(i, (char *)offsets + offsets[i] + SE_SAMPLE_HEADER_SIZE,
+                        offsets[i + 1] - offsets[i] - SE_SAMPLE_HEADER_SIZE);
+    }
+#else
     mix.val0 = mix.val2 = 0x80;
     mix.val1 = mix.val3 = 0;
     CdMix(&mix);
@@ -84,6 +98,7 @@ void SoundInit(void) {
             SpuIsTransferCompleted(SPU_TRANSFER_WAIT);
         }
     }
+#endif
     FileRelease(offsets);
     for (i = 0; i < SE_VOICE_COUNT; i++) {
         gSeVoicePriorities[i] = gSeVoiceIds[i] = 0;
@@ -91,8 +106,10 @@ void SoundInit(void) {
     gSeVoiceIndex = 0;
     SsSetReservedVoice(SE_FIRST_VOICE); /* the voices behind them are for the sound effects */
     SsSetTableSize(gSeqAttrTable, 1, 1);
+#ifndef DREAMCAST
     SsSetTickMode(SS_NOTICK);
     SsStart();
+#endif
     SsUtSetReverbType(SS_REV_TYPE_OFF);
     SsUtSetReverbFeedback(0);
     SsUtSetReverbDelay(0);
@@ -150,7 +167,9 @@ void MusicPlay(short song) {
     }
     SsSetRVol(0, 0);
     SsUtSetReverbDepth(0, 0);
+#ifndef DREAMCAST /* always at the maximum there */
     SsSetMVol(VOLUME_MAX, VOLUME_MAX);
+#endif
     SsSeqSetVol(0, MUSIC_VOLUME, MUSIC_VOLUME);
     SsSeqPlay(gMusicSeqId, SSPLAY_PLAY, SSPLAY_INFINITY);
     gMusicBusy = 0;
@@ -224,6 +243,9 @@ void SoundPlaySe(short id) {
     }
     gSeVoiceIds[gSeVoiceIndex] = id;
     gSeVoicePriorities[gSeVoiceIndex] = kSeTable[id].priority;
+#ifdef DREAMCAST
+    SoundEffectPlay(gSeVoiceIndex + SE_FIRST_VOICE, sample, kSeTable[id].note, kSeTable[id].volume);
+#else
     attr.voice = 1 << (short)(gSeVoiceIndex + SE_FIRST_VOICE);
     attr.mask = 0; /* all fields */
     attr.volume.left = attr.volume.right = kSeTable[id].volume;
@@ -245,8 +267,10 @@ void SoundPlaySe(short id) {
     attr.adsr1 = 0;
     attr.adsr2 = 0;
     SpuSetKeyOnWithAttr(&attr);
+#endif
 }
 
+#ifndef DREAMCAST /* dreamcast/src/sound/xa_stream.c */
 /* Stops the CD; track >= 0: finds the file of the XA track (index of
    kXaFileNames) and starts it. */
 void XaPlayTrack(short track) {
@@ -312,6 +336,8 @@ void XaUpdateLoop(void) {
     }
 }
 
+#endif
+
 /* Stops both voices of the sound effects and waits until they are silent. */
 void SoundStopAllSe(void) {
     short i;
@@ -365,6 +391,7 @@ void MusicFadeOut(speed)
     }
 }
 
+#ifndef DREAMCAST
 /* Switches XaUpdateLoop off. Never called. */
 void XaStopLoopCheck(void) {
     gXaPollTimer = -1;
@@ -379,3 +406,4 @@ void XaRestart(void) {
         gXaCurrentPos = gXaStartPos;
     }
 }
+#endif

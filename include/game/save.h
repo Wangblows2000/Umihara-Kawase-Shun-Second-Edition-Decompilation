@@ -26,10 +26,17 @@
 #define CARD_SAVE_OK 0
 #define CARD_SAVE_FULL 1
 
+#define CARD_NAME_LENGTH 8     /* characters of a replay name in the file name */
+#ifdef DREAMCAST
+/* VMU: 200 blocks, 241 on some cards. The smallest replay takes two */
+#define CARD_FILE_MAX 120
+#define CARD_BLOCK_SIZE 0x200
+#define CARD_HEADER_SIZE (0x280 + CARD_NAME_LENGTH) /* titles, icon and replay name in front of the data */
+#else
 #define CARD_BLOCK_COUNT 15
 #define CARD_BLOCK_SIZE 0x2000
 #define CARD_HEADER_SIZE 0x100 /* title and icon in front of the data */
-#define CARD_NAME_LENGTH 8     /* characters of a replay name in the file name */
+#endif
 #define CARD_ESCAPE_LENGTH 6   /* the first ones can be replaced, see CardMakeFileName; the last two are the marks */
 
 /* replay file on the card, 0x10 bytes. Instances: gCardFiles[CARD_BLOCK_COUNT] */

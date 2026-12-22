@@ -31,6 +31,10 @@ short MathLength3D(short x, short y, short z);
      short MathAtan2(short x, short y);
          boss_init.c needs int parameters; boss_update.c, player.c, player_draw.c, player_rope.c and
          rope.c an int result with int or no parameters */
+#ifdef DREAMCAST /* the SH-4 code needs the real types in every file */
+short MathLength2D(short x, short y);
+short MathAtan2(short x, short y);
+#endif
 short MathNestedSine(short phase, short *params);
 void RandomInitFromStage(void);
 short RandomNext(void); /* ranking.c casts the result to u_char */

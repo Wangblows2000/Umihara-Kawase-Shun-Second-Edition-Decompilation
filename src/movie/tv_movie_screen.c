@@ -7,6 +7,9 @@
 #include "game/main.h"
 #include "game/movie.h"
 #include "game/ranking.h"
+#ifdef DREAMCAST
+#include "movie_dc.h"
+#endif
 
 #define TV_SCREEN_X 52
 #define TV_SCREEN_Y 138
@@ -28,6 +31,9 @@ short gDrawBufferIndex;
    sound out. */
 void TvMovieVSyncCallback(void) {
     if (gFlipEnabled) {
+#ifdef DREAMCAST
+        TvMovieUploadPicture();
+#endif
         PutDispEnv(&gDispEnvs[gDisplayBufferIndex]);
         gDisplayBufferIndex = !gDisplayBufferIndex;
         PutDrawEnv(&gDrawEnvs[gDisplayBufferIndex]);
@@ -46,6 +52,7 @@ void TvMovieVSyncCallback(void) {
 
 /* Runs the name entry; the movie starts again until the entry is finished. */
 void NameEntryRunWithMovie(void) {
+#ifndef DREAMCAST
     char buf[0x13000];
 
     gTvMovieRingBuffer = (u_long *)buf;
@@ -53,6 +60,7 @@ void NameEntryRunWithMovie(void) {
     gTvMovieVlcBuffer1 = (u_long *)(buf + 0x11000);
     gTvMovieImageBuffer0 = (u_short *)(buf + 0x12000);
     gTvMovieImageBuffer1 = (u_short *)(buf + 0x12800);
+#endif
     gFlipEnabled = 0;
     gTvMovieLastVSync = 0;
     VSyncCallback(TvMovieVSyncCallback);
@@ -73,12 +81,19 @@ void NameEntryRunWithMovie(void) {
 /* Updates and draws one frame: the last complete picture of the movie and the
    name entry. */
 void NameEntryDrawWithMovie(void) {
+#ifdef DREAMCAST
+    short time = VSync(-1); /* the scan line is the same in each call here */
+#else
     short time = VSync(1);
+#endif
 
     if (gTvMovieLastVSync != time) {
         gTvMovieLastVSync = time;
         gDrawBufferIndex = gDrawBufferIndex == 0;
         ClearOTag(gOrderingTables[gDrawBufferIndex].ot, OT_LENGTH);
+#ifdef DREAMCAST
+        TvMovieAddPicture(gOrderingTables[gDrawBufferIndex].ot, TV_SCREEN_X, TV_SCREEN_Y);
+#else
         SetSprt(&gTvMovieSprites[gDrawBufferIndex]);
         SetShadeTex(&gTvMovieSprites[gDrawBufferIndex], 1);
         setXY0(&gTvMovieSprites[gDrawBufferIndex], TV_SCREEN_X, TV_SCREEN_Y);
@@ -88,6 +103,7 @@ void NameEntryDrawWithMovie(void) {
         SetDrawMode(&gTvMovieDrawModes[gDrawBufferIndex], 0, 0, GetTPage(2, 0, TV_X, TV_Y), 0);
         AddPrim(gOrderingTables[gDrawBufferIndex].ot, &gTvMovieSprites[gDrawBufferIndex]);
         AddPrim(gOrderingTables[gDrawBufferIndex].ot, &gTvMovieDrawModes[gDrawBufferIndex]);
+#endif
         RankingUpdateDuringMovie();
     }
 }

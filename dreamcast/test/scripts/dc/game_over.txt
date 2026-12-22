@@ -1,0 +1,29 @@
+# game over (XA music) and the name entry of the ranking: the last life is lost by falling out of the map
+include ../new_game.txt
+poke gPlayer+0x1AC:s16 0          # last life
+poke gPlayer+0x8:s32 0x200000     # y below the map
+until gPlayer+0x1AC:s16==-1 1500
+poke gStageDefs:s16 35            # field reached: first place in the ranking
+wav game_over
+wait 200
+shots game_over 24
+# it ends by itself after 600 frames
+until gRankingOwnField==35 1500
+wav ranking_entry
+wait 200
+shot ranking_entry
+press right 4 30
+press x 4 10
+press right 4 30
+press x 4 10
+shot ranking_entry_2
+wait 400
+wav off
+press left 4 30
+press left 4 30
+press left 4 30
+shot ranking_entry_end
+press x 4 10
+until gTitleState==1 1500
+until gTitleState==2 1500
+shot title_again

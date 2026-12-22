@@ -20,7 +20,9 @@ short gDoorPixelX;
 short gDoorPixelY;
 short gDrawBufferIndex;
 
+#ifndef DREAMCAST /* the headers have the real types there */
 int MathAtan2(); /* does not match with the short parameters and result of the definition */
+#endif
 
 /* Puts the player at the start position of the map (pixels), settles him on the floor with one box move and gives
    him the speed of a belt there. Old-style definition because the header declares no parameters. */

@@ -201,7 +201,11 @@ void CameraFollowPlayer(void) {
 /* Tag of a packet with `words` words behind the tag, followed by the packet at
    prev (an address from 0x80000000 on). The length is one too large: the GPU also
    gets the word behind the packet, which is the next tag or the -1 at the end. */
+#ifdef DREAMCAST /* other addresses */
+#define PACKET_TAG(prev, words) (((prev) & 0xFFFFFF) | (words) << 24)
+#else
 #define PACKET_TAG(prev, words) ((prev) ^ (0x80000000 | ((words) + 1) << 24))
+#endif
 
 /* appends a draw mode packet in front of the chain */
 #define ADD_DRAW_MODE(index) \

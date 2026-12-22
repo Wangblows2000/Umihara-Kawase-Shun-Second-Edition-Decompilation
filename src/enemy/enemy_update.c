@@ -36,7 +36,9 @@ short kSnailSlopeMasks[4];
 extern short gPlayerCatchProgress;
 
 short ObjectRandom(void);
+#ifndef DREAMCAST /* the headers have the real types there */
 void SpriteDrawShaded(void *ot, short x, short y, int shade, SpriteDef *sprite);
+#endif
 
 /* Sets `side` to PLAYER_HIT_FROM_LEFT or 0: from where the object runs into the player */
 #define GET_HIT_SIDE(side, speed, o, player)                                 \

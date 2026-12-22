@@ -1,0 +1,9 @@
+# replay menu of the title without a memory card file, its list of files
+include title_menu.txt
+press down 4 6
+press start 4 0
+wait 300
+shot replay_menu
+press down 4 10
+press square 4 120
+shot replay_card_list

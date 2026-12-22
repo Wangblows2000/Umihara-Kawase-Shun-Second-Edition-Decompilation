@@ -14,7 +14,9 @@ short gMapPixelHeight;
 short gMapWidth;
 short gRopeStepBudget;
 
+#ifndef DREAMCAST /* the headers have the real types there */
 short MathLength2D(int, int); /* int parameters: does not match with the real type (short) */
+#endif
 
 /* flags of one frame only */
 #define ROPE_NODE_FRAME_MASK (ROPE_NODE_MOVED | ROPE_NODE_SIDE_KNOWN | ROPE_NODE_SIDE_VALUE)

@@ -1,0 +1,956 @@
+# Variables of the game in the data section, and the pointers in it. Written by tools/mkdata.py --layout.
+# symbol: address name      pointer: address > target
+80067164 kTextTimeUp
+80067188 kTextPause
+80067194 kGameOverImagePos
+800671A0 kPlayerBodyCels
+800673A0 kPlayerArmCels
+800675A0 kPlayerArmOffsets
+80067784 kDoorAnglePhases
+800677AC kDoorPlayerDepth
+800677D4 kDeathFrameSpeed
+800677EC kDeathBodyFrames
+80067804 kSlideAccel
+80067844 kLedgeClimbStep
+80067874 kLedgeHandOffset
+800678C4 kLadderTopFrames
+800678E4 kLedgeHangOffsetY
+80067964 kRodTipOffset
+800679EC kLureBodyCells
+80067BEC kLureHookCells
+80067C6C kPadToDirection
+80067CAC kCastStartAngle
+80067CBC kDirectionX
+80067CCC kDirectionY
+80067CDC kStepToDirection
+80067CF4 kTileColumnMasks
+80067DF4 kTileRowMasks
+80067EF4 kTileSolidTop
+800680F4 kTileSolidBottom
+800682F4 kTileShapeAbove
+80068314 kTileShapeBelow
+80068334 kRopeOutlineModes
+80068374 kTileTopRows
+80068394 kTileBottomRows
+800683B4 kCornerOffsetX
+800683C4 kCornerOffsetY
+800683D4 kRopeDirectionOrder
+800683F4 kLureOffsets
+800684F4 kBackgroundFiles
+80068504 kHypotTable
+80068608 kAtanTable
+8006880C gObjectDefs
+80068974 gObjectDefPuff
+8006934C kSlipperySlopeAccel
+8006936C kObjectNoiseParams
+8006937C kShooterParams
+80069384 kShooterParamsUnused
+8006938C kSnailTurnVelocity
+800693AC kSnailCrawlVelocity
+800693CC kSnailProbeOffset
+800693EC kSnailProbeStep
+8006940C kSnailOuterCornerOffset
+8006942C kSnailWallFlags
+8006943C kSnailAttachDirection
+8006945C kPerchOffsetsStand
+80069468 kPerchOffsetsCrouch
+80069474 kTadpoleSpitFrames
+80069480 kTadpoleChargeSpeed
+8006948C kTadpoleLastPhase
+80069490 kLeggedBarrelScript
+80069618 kBarrelHookTargetOffsetY
+80069658 kSquidSwimFrames
+80069688 kLiftTopTiles
+80069694 kLiftBottomTiles
+800696A0 kTallLiftTopTiles
+800696AC kTallLiftBottomTiles
+800696B8 kPegAngles
+800696C8 kWaterWaveParams
+800696D8 gStageDefs
+8006A0D8 kSinTable
+8006A8D8 kCommonTimList
+8006A9FC kBackgroundFileNames
+8006AA0C kBackgroundTimLists
+8006AA1C kWallPatternModes
+8006AA24 kHudGlyphCodes
+8006AA34 kMusicVabNames
+8006AA44 kMusicSeqNames
+8006AA54 kMusicReverbTypes
+8006AA5C kMusicReverbDepths
+8006AA78 kSeTable
+8006AB90 kXaFileNames
+8006ABA4 kXaChannels
+8006ABB0 kXaLengths
+8006ABC4 gReplayCardHeader
+8006ACC4 gSystemCardHeader
+8006ADC4 kAsciiToSjis
+8006AE84 kAsciiToGameChar
+8006B608 kDemoReplays
+8006B618 kLessonReplays
+8006B63C kTitleTextStart
+8006B648 kTitleTextReplay
+8006B658 kTitleTextPractice
+8006B670 kTitleCursorFrames
+8006B6A0 kPanelTextureSlots
+8006B6C8 kTextFieldLabel
+8006B6D4 kTextTimeLabel
+8006B6E0 kTextRecordLabel
+8006B6F0 kTextTimeColon
+8006B6F4 kTextTimePoint
+8006B6F8 kNameGridChars
+8006B768 kDefaultNamePrefix
+8006B76C kReplayMenuActions
+8006B778 kTextReplayTitle
+8006B788 kTextReplayBack
+8006B794 kTextReplayPlay
+8006B7A4 kTextReplaySave
+8006B7B4 kTextReplayRename
+8006B7C4 kTextReplayDelete
+8006B7D4 kTextPauseTitle
+8006B7E4 kTextPauseBack
+8006B7F0 kTextPauseSave
+8006B800 kTextPauseRename
+8006B810 kTextPauseDelete
+8006B820 kTextPauseQuit
+8006B834 kTextAbortTitle
+8006B844 kTextAbortBack
+8006B850 kTextAbortQuit
+8006B864 kTextPracticeTitle
+8006B878 kTextPracticeBack
+8006B884 kTextPracticePlay
+8006B890 kTextPracticeLoad
+8006B89C kTextPracticeSave
+8006B8A8 kTextPracticeEnd
+8006B8B8 kTextCardTitle
+8006B8D0 kTextCardFreeBlocks
+8006B8E8 kTextCardBack
+8006B8F4 kTextCardDisplay
+8006B900 kTextCardByField
+8006B910 kTextCardByBlock
+8006B928 kTextCardEmptyRow
+8006B934 kDialogPlayConfirm
+8006B950 kTextBufferFld
+8006B958 kTextBufferTitle
+8006B968 kTextBufferCount
+8006B980 kTextBufferBack
+8006B998 kTextBufferEmptyRow
+8006B9A4 kTextBufferSeparatorRow
+8006B9B0 kTextNameTitle
+8006B9BC kDialogSaveConfirm
+8006B9F4 kDialogRenameConfirm
+8006BA2C kDialogLoadDone
+8006BA38 kDialogLoadFailed
+8006BA50 kDialogFileNotFound
+8006BA60 kDialogFileBroken
+8006BA70 kDialogSaveDone
+8006BA7C kDialogSaveFailed
+8006BA94 kDialogNoCard
+8006BAAC kDialogCardBroken
+8006BAC4 kDialogCardFull
+8006BAE0 kDialogFormatConfirm
+8006BB0C kDialogFormatDone
+8006BB18 kDialogFormatFailed
+8006BB34 kDialogCardUnformatted
+8006BB50 kDialogDeleteFailed
+8006BB64 kDialogRenameFailed
+8006BB78 kDialogRenameDone
+8006BB84 kDialogDeleteConfirm
+8006BBB0 kDialogStartWord
+8006BBB8 kTextReplayFailed
+8006BBCC kTextConfirmQuit
+8006BBE8 kTextConfirmLoad
+8006BC04 kTextConfirmSave
+8006BC20 kNameEntryChars
+8006BC4C kDefaultRanking
+8006BC88 kNameEntryGlyphPos
+8006BCA8 kRankingPlaceNames
+8006BCD0 kTextCleared
+8006BCD8 kRankingColon
+8006BCDC kRankingPeriod
+8006BCE0 kExitPictures
+8006BD08 kExitPictureStrips
+8006BD28 kExitPictureCaptionTPages
+8006BD30 kExitPictureStripY
+8007F22C gMapFileName
+8007F234 gPlayerGfxFile
+8007F238 kFootMaskLeft
+8007F240 kFootMaskRight
+8007F248 kBoxTopRowMask
+8007F250 kProbeTopRowMask
+8007F258 kProbeBottomRowMask
+8007F260 kBitMask
+8007F268 kFeetFirstColMask
+8007F270 kFeetLastColMask
+8007F278 kPixelRowBits
+8007F280 kDiagonalStepX
+8007F288 kDiagonalStepY
+8007F290 gEnemyFileName
+8007F294 gEnemyFileIndex
+8007F298 kSnailSlopeMasks
+8007F2A0 kPegUpperTiles
+8007F2A8 kPegLowerTiles
+8007F2B0 kMapNamePrefix
+8007F2B4 kEnemyNamePrefix
+8007F2BC gVramRects
+8007F2C0 kVramPixelShift
+8007F2C8 kPixelsPerVramUnit
+8007F2D0 gMusicReverbDelay
+8007F2D4 kMusicFadeTimes
+8007F2DC kCardWildcard
+8007F2E4 gPracticeTransition
+8007F2E8 kPanelExitOffsetX
+8007F2F0 kPanelExitOffsetY
+8007F2F8 kDebugErrorText
+8007F2FC kDialogDeleteDone
+8007F308 gFontTPage
+8007F30A gMapPixelWidth
+8007F30C gMapPixelHeight
+8007F310 gMapShapes
+8007F314 gStageMusic
+8007F318 gMapAttrs
+8007F31C gDisplayBufferIndex
+8007F31E gFontClut
+8007F320 gPadPressed
+8007F324 gMapShapesBuffer
+8007F328 gMapAttrsBuffer
+8007F32C gLivePadHeld
+8007F330 gStageRunFlags
+8007F334 gLivePadPressed
+8007F338 gFrameTotalTime
+8007F33A gFlipEnabled
+8007F33C gStageEndTimer
+8007F33E gFrameCpuTime
+8007F340 gGameRunning
+8007F342 gStageFlags
+8007F344 gMapShapesBelow
+8007F348 gMapShapesAbove
+8007F34C gMapAttrsBelow
+8007F350 gStageFrameCount
+8007F354 gPadHeld
+8007F358 gMapAttrsAbove
+8007F35C gPadRaw
+8007F360 gTimeLeftFrames
+8007F362 gTimeLeftMinutes
+8007F364 gDrawBufferIndex
+8007F366 gTimeLeftSeconds
+8007F368 gStageIndex
+8007F36A gTimerBlinkCount
+8007F36C gPlayTimeFrames
+8007F36E gPlayTimeMinutes
+8007F370 gPlayTimeSeconds
+8007F378 gStaffRollRect
+8007F380 gStaffRollImage
+8007F384 gStunStarSprites
+8007F388 gMapWidth
+8007F38A gMapHeight
+8007F390 gPlayerHookImage
+8007F394 gDoorAngle
+8007F398 gDoorTiles
+8007F3A0 gPlayerClutX
+8007F3A2 gPlayerClutY
+8007F3A4 gHookClutX
+8007F3A6 gHookClutY
+8007F3A8 gPlayerInputHeld
+8007F3AC gPlayerBodyCels
+8007F3B0 gPlayerArmCels
+8007F3B4 gPlayerInputPressed
+8007F3B6 gDoorPixelX
+8007F3B8 gDoorPixelY
+8007F3C0 gRopeStepBudget
+8007F3CC gMapBackHeight
+8007F3CE gMapFrontHeight
+8007F3D0 gMapBackWidth
+8007F3D2 gMapFrontWidth
+8007F3D4 gCameraX
+8007F3D6 gCameraY
+8007F3D8 gCameraRatioX
+8007F3DA gCameraRatioY
+8007F3E0 gRandomState
+8007F3E4 gHeapHead
+8007F3E8 gHeapEnd
+8007F3EC gHeapHeadPtr
+8007F3F0 gSpritePacketPos
+8007F3F2 gEnemySpawnWait
+8007F3F4 gBossDefeated
+8007F3F6 gEnemyLoad
+8007F3FC gPerchPointCount
+8007F400 gConveyorPalettePhase
+8007F404 gActiveGimmickKinds
+8007F408 gGimmickPrims
+8007F40C gGimmickPrimUsed
+8007F40E gWaterPhase
+8007F410 gWaterMode
+8007F412 gWaterBaseLevel
+8007F414 gWaterSprite
+8007F418 gTrapFile
+8007F41C gWaterLevel
+8007F41E gPrevWaterLevel
+8007F420 gEnemyArchiveSector
+8007F424 gLastFileSize
+8007F428 gMapArchiveSector
+8007F430 gClutAllocRect
+8007F438 gWallPatternMode
+8007F43A gVramRectCount
+8007F43C gVramSearchMode
+8007F43E gSpriteDefCount
+8007F440 gVramSearchHeight
+8007F442 gVramSearchWidth
+8007F448 gHudMessageWidth
+8007F44A gHudMessageTimer
+8007F44C gHudLivesCache
+8007F450 gHudScoreCache
+8007F458 gHudTimeCache
+8007F460 gHudMessageLength
+8007F468 gMusicData
+8007F46C gMusicBusy
+8007F46E gMusicVabId
+8007F470 gMusicSeqId
+8007F474 gMusicSeqData
+8007F478 gXaEndPos
+8007F47C gXaCurrentPos
+8007F480 gXaPollTimer
+8007F482 gSeSampleCount
+8007F484 gSeSpuBase
+8007F488 gSoundUnused
+8007F48C gSeSpuSize
+8007F490 gXaStartPos
+8007F494 gMusicIndex
+8007F496 gSeVoiceIndex
+8007F498 gSeVoiceIds
+8007F49C gSeVoicePriorities
+8007F4A0 gCardInfoResult
+8007F4A2 gCardState
+8007F4A4 gCardUsedBlocks
+8007F4A6 gCardFileCount
+8007F4A8 gCardRequestPending
+8007F4AC gCardSwEventDone
+8007F4B0 gCardSwEventError
+8007F4B4 gCardSwEventTimeout
+8007F4B8 gCardSwEventNew
+8007F4BC gCardHwEventDone
+8007F4C0 gCardHwEventError
+8007F4C4 gCardHwEventTimeout
+8007F4C8 gCardHwEventNew
+8007F4CC gCardJustFormatted
+8007F4D0 gReplayInfo
+8007F4D2 gReplayInfoLength
+8007F4D4 gReplayInfoResult
+8007F4D6 gReplayInfoBlocks
+8007F4D8 gReplayFirst
+8007F4DC gReplayData
+8007F4E0 gReplayRepeatCount
+8007F4E2 gReplayPos
+8007F4E4 gReplayRecordIndex
+8007F4E6 gReplayState
+8007F4E8 gLogoMovieRingBuffer
+8007F4EC gLogoMovieVlcBuffer0
+8007F4F0 gLogoMovieVlcBuffer1
+8007F4F4 gLogoMovieImageBuffer0
+8007F4F8 gLogoMovieImageBuffer1
+8007F4FC gLogoMovieWidth
+8007F500 gLogoMovieHeight
+8007F504 gLogoMovieDone
+8007F508 gTvMovieSliceRect
+8007F510 gTvMovieRingBuffer
+8007F514 gTvMovieVlcBuffer0
+8007F518 gTvMovieVlcBuffer1
+8007F51C gTvMovieImageBuffer0
+8007F520 gTvMovieImageBuffer1
+8007F524 gTvMovieWidth
+8007F528 gTvMovieHeight
+8007F52C gTvMovieDone
+8007F530 gTvMovieLastVSync
+8007F538 gTitleScrollY
+8007F53C gTitleMenuCursor
+8007F544 gTitleDrawModeCount
+8007F548 gTitleSprites
+8007F54C gTitleState
+8007F54E gTitleUnused
+8007F552 gTitleTimer
+8007F554 gTitleSpriteCount
+8007F556 gTitleSlideOffset
+8007F558 gTitleCursorTimer
+8007F560 gTitleDrawModes
+8007F568 gPanelDigitBitmaps
+8007F56C gPracticeLeftField
+8007F570 gPadHeldCopy
+8007F574 gPracticeSprites
+8007F578 gPracticeDrawModeCount
+8007F57C gPanelPictures
+8007F580 gPracticeSpriteCount
+8007F584 gPanelTimData
+8007F588 gPracticePathPos
+8007F58A gPracticeField
+8007F58C gPracticeDrawModes
+8007F590 gPracticeOpenMenu
+8007F594 gPracticePanels
+8007F598 gMenuMainWindow
+8007F59A gMenuSubWindow
+8007F59C gMenuCardFile
+8007F59E gNameGridScroll
+8007F5A0 gBufferListCursor
+8007F5A2 gMenuBlinkTimer
+8007F5A4 gCardListScroll
+8007F5A6 gMenuDialog
+8007F5A8 gMenuReturnWindow
+8007F5AA gMenuMainSlide
+8007F5AC gMenuSubSlide
+8007F5AE gCardListCursor
+8007F5B0 gMenuMainCursor
+8007F5B2 gMenuDialogClosed
+8007F5B4 gMenuSprites
+8007F5B8 gMenuDrawModeCount
+8007F5BA gNameEntryClosed
+8007F5BC gNameEntryArea
+8007F5BE gNameCursor
+8007F5C0 gNameGridColumn
+8007F5C2 gNameGridRow
+8007F5C4 gMenuSpriteCount
+8007F5C6 gNameEntryResult
+8007F5C8 gMenuPlayedFile
+8007F5CA gNameEntryBlocks
+8007F5CC gCardListShowBlocks
+8007F5CE gMenuBufferReplay
+8007F5D0 gMenuDrawModes
+8007F5D4 gMenuRepeatState
+8007F5D6 gMenuRepeatTimer
+8007F5D8 gMenuDrawCallback
+8007F5DC gBufferListScroll
+8007F5E0 gRankingOwnIndex
+8007F5E2 gNameEntryFinished
+8007F5E4 gRankingSprites
+8007F5E8 gRankingDrawModeCount
+8007F5EA gNameEntryDone
+8007F5EC gRankingSpriteCount
+8007F5EE gNameEntryEndTimer
+8007F5F0 gNameEntryPrevGlyph
+8007F5F2 gNameEntryPos
+8007F5F4 gNameEntryGlyphAnim
+8007F5F8 gRankingDrawModes
+8007F5FC gRankingOwnField
+8007F5FE gRankingColorPhase
+8007F600 gNameEntryChar
+8007F618 gExitPictureStripHeight
+8007F61A gExitCaptionLayerHeight
+8007F61C gExitCaptionHeight
+8007F61E gExitPictureWidth
+8007F620 gExitPictureHeight
+8007F622 gExitCaptionWidth
+8007F630 gTileAttrMoveY
+8007F830 gTileAttrFlags
+8007FA30 gTileAttrMoveX
+8007FC30 gOrderingTables
+8007FCA8 gOtLiftSides
+8007FCB0 gOtGimmickCaps
+8007FCB8 gOtLiftSpikes
+8007FCBC gOtLiftFront
+8007FCE4 gOtWater
+8007FD68 gHudOrderTable
+8007FEB0 gDrawEnvs
+8007FF68 gDispEnvs
+8007FF90 gTileAttrSpeedAccum
+80080190 gTileAttrBeltSpeed
+80080390 gSpriteDefs
+80081390 gDoorLeafPolys
+800813E0 gDoorEdgePolys
+80081430 gPlayer
+8008144A gPlayerGroundType
+8008144C gPlayerPadHeld
+800814B0 gPlayerCatchProgress
+800819E8 gLureEyeOffsets
+80081A68 gMapFrontCells
+80084A68 gMapBackCells
+80088688 gFrontTilePackets
+8008CB90 gBackTilePackets
+800931B0 gMapCluts
+800933B0 gMapPolys
+8009F3B0 gMapPolyPackets
+800A33B0 gMapDrawModes
+800A3BD0 gPegRowsById
+800A3FB0 gBackgroundLeftModes
+800A3FC8 gBackgroundRightModes
+800A3FE0 gBackgroundLeftSprites
+800A4008 gBackgroundRightSprites
+800A4030 gCameraXByDepth
+800A4060 gDoorLayerScrollX
+800A4070 gCameraCenterX
+800A40B8 gCameraYByDepth
+800A40E8 gDoorLayerScrollY
+800A40F8 gCameraCenterY
+800A4140 gSpritePackets
+800A4940 gObjects
+800A4C80 gPerchPoints
+800A4D80 gSquidTurnHistory
+800A4DC0 gPegRows
+800A5050 gGimmickPrimBuffers
+800A66E0 gTallLoadLiftsById
+800A76C0 gLoadLiftsById
+800A7880 gLoopLiftsById
+800A7DC0 gPistonsById
+800A8050 gConveyorPaletteA
+800A80D0 gConveyorPaletteB
+800A8150 gTallLoadLifts
+800A8440 gLoopLifts
+800A8A20 gPistons
+800A8E40 gLoadLifts
+800A9420 gEnemyFileSectors
+800A94A0 gMapFileSizes
+800A95A0 gEnemyFileSizes
+800A96A0 gSectorBuffer
+800A9EA0 gFileCacheBuffers
+800A9F20 gFileCacheNames
+800AA320 gFileCacheSizes
+800AA3A0 gFileCacheStates
+800AA3E0 gLastFileInfo
+800AA3F8 gMapFileSectors
+800AA478 gClutRowUsage
+800AA498 gHudFieldSprites
+800AA4C0 gHudLivesSprites
+800AA4E8 gHudScoreLabelSprites
+800AA510 gHudScoreSprites
+800AA538 gHudLivesPixels
+800AA5D8 gHudScorePixels
+800AA6C8 gHudTimeSprites
+800AA6F0 gHudTimePixels
+800AA830 gHudMessageSprites
+800AAA10 gHudMessageText
+800AAA28 gHudGlyphs
+800AAC58 gHudDrawModes
+800AAC70 gSeSampleAddrs
+800AACD0 gSeqAttrTable
+800AB0F0 gMusicBuffer
+800B30F0 gCardFileName
+800B3110 gCardNewFileName
+800B3130 gRanking
+800B3170 gCardFileEscaped
+800B3190 gReplayLoadBuffer
+800B5190 gCardFiles
+800B5280 gReplayRing
+800B7280 gLogoMovieDecoder
+800B72B8 gTvMovieSprites
+800B72E8 gTvMovieDrawModes
+800B7308 gTvMovieDecoder
+800B7350 gTitleMenuBoxes
+800B7370 gPracticePath
+800B7570 gPanelSlotFields
+800B7580 gMenuShadowTiles
+800B75A0 gNameEntryOldText
+800B75B0 gNameEntryText
+800B75C0 gRankingBoxTiles
+800B75E0 gRankingPlaces
+800B75F0 gNameEntryGlyph
+800684F4 > kBackgroundPictureNames+36
+800684F8 > kBackgroundPictureNames+24
+800684FC > kBackgroundPictureNames+12
+80068500 > kBackgroundPictureNames
+80068814 > ObjectUpdateNothing
+80068818 > ObjectDrawOt21
+8006881C > ObjectInitNothing
+80068820 > ObjectMoveBox12
+80068824 > ObjectUpdateStunned
+80068828 > ObjectUpdateHooked
+8006882C > ObjectTouchKillPlayer
+80068830 > ObjectUpdateCaught
+80068850 > ObjectUpdateNothing
+80068854 > ObjectDrawOt21
+80068858 > ObjectInitNothing
+8006885C > ObjectMoveBox12
+80068860 > ObjectUpdateStunned
+80068864 > ObjectUpdateHooked
+80068868 > ObjectTouchKillPlayer
+8006886C > ObjectUpdateCaught
+8006888C > ObjectUpdateNothing
+80068890 > ObjectDrawOt21
+80068894 > ObjectInitNothing
+80068898 > ObjectMoveBox12
+8006889C > ObjectUpdateStunned
+800688A0 > ObjectUpdateHooked
+800688A4 > ObjectTouchKillPlayer
+800688A8 > ObjectUpdateCaught
+800688C8 > SplashUpdateSlow
+800688CC > SplashDraw
+800688D0 > ObjectInitNothing
+800688D4 > ObjectMoveBox12
+800688D8 > ObjectUpdateStunned
+800688DC > ObjectUpdateHooked
+800688E0 > ObjectTouchKillPlayer
+800688E4 > ObjectUpdateCaught
+80068904 > SplashUpdateFast
+80068908 > SplashDraw
+8006890C > ObjectInitNothing
+80068910 > ObjectMoveBox12
+80068914 > ObjectUpdateStunned
+80068918 > ObjectUpdateHooked
+8006891C > ObjectTouchKillPlayer
+80068920 > ObjectUpdateCaught
+80068940 > SplashUpdateSlow
+80068944 > SplashDraw
+80068948 > ObjectInitNothing
+8006894C > ObjectMoveBox12
+80068950 > ObjectUpdateStunned
+80068954 > ObjectUpdateHooked
+80068958 > ObjectTouchKillPlayer
+8006895C > ObjectUpdateCaught
+8006897C > PuffUpdate
+80068980 > ObjectDrawPlainOt22
+80068984 > ObjectInitNothing
+80068988 > ObjectMoveBox12
+8006898C > ObjectIgnoreStun
+80068990 > ObjectUpdateHooked
+80068994 > ObjectTouchKillPlayer
+80068998 > ObjectUpdateCaught
+800689B8 > BackpackUpdate
+800689BC > ObjectDrawOt21
+800689C0 > BackpackInit
+800689C4 > ObjectMoveBox12
+800689C8 > ObjectIgnoreStun
+800689CC > ObjectUpdateHooked
+800689D0 > ObjectTouchKillPlayer
+800689D4 > ObjectUpdateCaught
+800689F4 > WalkFishUpdate
+800689F8 > ObjectDrawOt21
+800689FC > WalkFishInit
+80068A00 > ObjectMoveBox16x32
+80068A04 > ObjectUpdateStunned
+80068A08 > ObjectUpdateHooked
+80068A0C > ObjectTouchKillPlayer
+80068A10 > ObjectUpdateCaught
+80068A30 > WalkFishUpdate
+80068A34 > ObjectDrawOt21
+80068A38 > WalkFishInit
+80068A3C > ObjectMoveBox16x32
+80068A40 > ObjectUpdateStunned
+80068A44 > ObjectUpdateHooked
+80068A48 > ObjectTouchKillPlayer
+80068A4C > ObjectUpdateCaught
+80068A6C > ShooterFishUpdate
+80068A70 > ObjectDrawOt21
+80068A74 > ShooterFishInit
+80068A78 > ObjectMoveBox16x32
+80068A7C > ObjectUpdateStunned
+80068A80 > ObjectUpdateHooked
+80068A84 > ObjectTouchKillPlayer
+80068A88 > ObjectUpdateCaught
+80068AA8 > PelletUpdate
+80068AAC > ObjectDrawPlainOt22
+80068AB0 > PelletInit
+80068AB4 > ObjectMoveBox4
+80068AB8 > ObjectIgnoreStun
+80068ABC > ObjectUpdateHooked
+80068AC0 > ObjectHitPlayerAndVanish
+80068AC4 > ObjectUpdateCaught
+80068AE4 > SmallFishBucketUpdate
+80068AE8 > ObjectDrawOt21
+80068AEC > BucketInit
+80068AF0 > ObjectMoveBox16x32
+80068AF4 > ObjectIgnoreStun
+80068AF8 > SmallFishBucketUpdateHooked
+80068AFC > ObjectTouchKillPlayer
+80068B00 > ObjectUpdateCaught
+80068B20 > SmallFishUpdate
+80068B24 > ObjectDrawOt20
+80068B28 > SmallFishInit
+80068B2C > ObjectMoveBox4
+80068B30 > SmallFishUpdateStunned
+80068B34 > ObjectUpdateHooked
+80068B38 > ObjectHitPlayerAndVanish
+80068B3C > ObjectUpdateCaught
+80068B5C > FlyingFishBucketUpdate
+80068B60 > ObjectDrawOt21
+80068B64 > BucketInit
+80068B68 > ObjectMoveBox16x32
+80068B6C > ObjectIgnoreStun
+80068B70 > FlyingFishBucketUpdateHooked
+80068B74 > ObjectTouchKillPlayer
+80068B78 > ObjectUpdateCaught
+80068B98 > FlyingFishUpdate
+80068B9C > ObjectDrawOt21
+80068BA0 > FlyingFishInit
+80068BA4 > ObjectMoveBox4
+80068BA8 > ObjectUpdateStunned
+80068BAC > ObjectUpdateHooked
+80068BB0 > ObjectHitPlayerAndVanish
+80068BB4 > ObjectUpdateCaught
+80068BD4 > SnailUpdate
+80068BD8 > SnailDraw
+80068BDC > SnailInit
+80068BE0 > ObjectMoveBox12
+80068BE4 > SnailUpdateStunned
+80068BE8 > ObjectUpdateHooked
+80068BEC > ObjectHitPlayerAndTurn
+80068BF0 > ObjectUpdateCaught
+80068C10 > SnailUpdate
+80068C14 > SnailDraw
+80068C18 > SnailInit
+80068C1C > ObjectMoveBox12
+80068C20 > SnailUpdateStunned
+80068C24 > ObjectUpdateHooked
+80068C28 > ObjectHitPlayerAndTurn
+80068C2C > ObjectUpdateCaught
+80068C4C > PiranhaBucketUpdate
+80068C50 > ObjectDrawOt21
+80068C54 > BucketInit
+80068C58 > ObjectMoveBox16x32
+80068C5C > ObjectIgnoreStun
+80068C60 > PiranhaBucketUpdateHooked
+80068C64 > ObjectTouchKillPlayer
+80068C68 > ObjectUpdateCaught
+80068C88 > PiranhaUpdate
+80068C8C > ObjectDrawOt20
+80068C90 > PiranhaInit
+80068C94 > ObjectMoveBox16x32
+80068C98 > ObjectUpdateStunned
+80068C9C > ObjectUpdateHooked
+80068CA0 > ObjectHitPlayerAndTurn
+80068CA4 > ObjectUpdateCaught
+80068CC4 > ShooterFishUpdate
+80068CC8 > ObjectDrawOt21
+80068CCC > ShooterFishInit
+80068CD0 > ObjectMoveBox16x32
+80068CD4 > ObjectUpdateStunned
+80068CD8 > ObjectUpdateHooked
+80068CDC > ObjectTouchKillPlayer
+80068CE0 > ObjectUpdateCaught
+80068D00 > DropFishUpdate
+80068D04 > ObjectDrawOt22
+80068D08 > DropFishInit
+80068D0C > ObjectMoveBox4
+80068D10 > DropFishUpdateStunned
+80068D14 > ObjectUpdateHooked
+80068D18 > ObjectHitPlayerAndVanish
+80068D1C > ObjectUpdateCaught
+80068D3C > ObjectUpdateNothing
+80068D40 > ObjectDrawOt21
+80068D44 > ObjectInitNothing
+80068D48 > ObjectMoveBox12
+80068D4C > ObjectUpdateStunned
+80068D50 > ObjectUpdateHooked
+80068D54 > ObjectTouchKillPlayer
+80068D58 > ObjectUpdateCaught
+80068D78 > ObjectUpdateNothing
+80068D7C > ObjectDrawOt21
+80068D80 > ObjectInitNothing
+80068D84 > ObjectMoveBox12
+80068D88 > ObjectUpdateStunned
+80068D8C > ObjectUpdateHooked
+80068D90 > ObjectTouchKillPlayer
+80068D94 > ObjectUpdateCaught
+80068DB4 > BirdUpdate
+80068DB8 > BirdDraw
+80068DBC > BirdInitNear
+80068DC0 > ObjectMoveBox4
+80068DC4 > ObjectUpdateStunned
+80068DC8 > ObjectUpdateHooked
+80068DCC > ObjectTouchKillPlayer
+80068DD0 > ObjectUpdateCaught
+80068DF0 > BirdUpdate
+80068DF4 > BirdDraw
+80068DF8 > BirdInitFar
+80068DFC > ObjectMoveBox4
+80068E00 > ObjectUpdateStunned
+80068E04 > ObjectUpdateHooked
+80068E08 > ObjectTouchKillPlayer
+80068E0C > ObjectUpdateCaught
+80068E2C > ObjectUpdateNothing
+80068E30 > ObjectDrawOt21
+80068E34 > PerchInitNear
+80068E38 > ObjectMoveBox12
+80068E3C > ObjectUpdateStunned
+80068E40 > ObjectUpdateHooked
+80068E44 > ObjectTouchKillPlayer
+80068E48 > ObjectUpdateCaught
+80068E68 > ObjectUpdateNothing
+80068E6C > ObjectDrawOt21
+80068E70 > PerchInitFar
+80068E74 > ObjectMoveBox12
+80068E78 > ObjectUpdateStunned
+80068E7C > ObjectUpdateHooked
+80068E80 > ObjectTouchKillPlayer
+80068E84 > ObjectUpdateCaught
+80068EA4 > BirdUpdate
+80068EA8 > BirdDraw
+80068EAC > BirdInitNear
+80068EB0 > ObjectMoveBox4
+80068EB4 > ObjectUpdateStunned
+80068EB8 > ObjectUpdateHooked
+80068EBC > ObjectTouchKillPlayer
+80068EC0 > ObjectUpdateCaught
+80068EE0 > BirdUpdate
+80068EE4 > BirdDraw
+80068EE8 > BirdInitFar
+80068EEC > ObjectMoveBox4
+80068EF0 > ObjectUpdateStunned
+80068EF4 > ObjectUpdateHooked
+80068EF8 > ObjectTouchKillPlayer
+80068EFC > ObjectUpdateCaught
+80068F1C > ObjectUpdateNothing
+80068F20 > ObjectDrawOt21
+80068F24 > ObjectInitNothing
+80068F28 > ObjectMoveBox12
+80068F2C > ObjectUpdateStunned
+80068F30 > ObjectUpdateHooked
+80068F34 > ObjectTouchKillPlayer
+80068F38 > ObjectUpdateCaught
+80068F58 > ObjectUpdateNothing
+80068F5C > ObjectDrawOt21
+80068F60 > ObjectInitNothing
+80068F64 > ObjectMoveBox12
+80068F68 > ObjectUpdateStunned
+80068F6C > ObjectUpdateHooked
+80068F70 > ObjectTouchKillPlayer
+80068F74 > ObjectUpdateCaught
+80068F94 > TadpoleUpdateSingle
+80068F98 > TadpoleDraw
+80068F9C > TadpoleInit
+80068FA0 > ObjectMoveBox16x32
+80068FA4 > ObjectIgnoreStun
+80068FA8 > ObjectUpdateHooked
+80068FAC > ObjectTouchKillPlayer
+80068FB0 > ObjectUpdateCaught
+80068FD0 > FrogUpdate
+80068FD4 > ObjectDrawOt21
+80068FD8 > FrogInit
+80068FDC > ObjectMoveBox12
+80068FE0 > FrogUpdateStunned
+80068FE4 > ObjectUpdateHooked
+80068FE8 > ObjectHitPlayerAndVanish
+80068FEC > ObjectUpdateCaught
+8006900C > ExitLadderUpdate
+80069010 > ExitLadderDraw
+80069014 > ExitLadderInit
+80069018 > ObjectMoveBox12
+8006901C > ObjectUpdateStunned
+80069020 > ObjectUpdateHooked
+80069024 > ObjectHitPlayerAndVanish
+80069028 > ObjectUpdateCaught
+80069048 > ObjectUpdateNothing
+8006904C > ObjectDrawOt21
+80069050 > ObjectInitNothing
+80069054 > ObjectMoveBox12
+80069058 > ObjectUpdateStunned
+8006905C > ObjectUpdateHooked
+80069060 > ObjectTouchKillPlayer
+80069064 > ObjectUpdateCaught
+80069084 > LeggedBarrelUpdate
+80069088 > ObjectDrawOt21
+8006908C > LeggedBarrelInit
+80069090 > ObjectMoveBox16x32
+80069094 > ObjectIgnoreStun
+80069098 > ObjectUpdateHooked
+8006909C > ObjectTouchKillPlayer
+800690A0 > ObjectUpdateCaught
+800690C0 > BarrelHookTargetUpdate
+800690C4 > ObjectDrawNothing
+800690C8 > BarrelHookTargetInit
+800690CC > ObjectMoveBox16x32
+800690D0 > ObjectIgnoreStun
+800690D4 > BarrelHookTargetUpdateHooked
+800690D8 > ObjectHitPlayerAndTurn
+800690DC > ObjectUpdateCaught
+800690FC > SquidSwarmUpdate
+80069100 > ObjectDrawNothing
+80069104 > SquidSwarmInit
+80069108 > ObjectMoveBox12
+8006910C > ObjectUpdateStunned
+80069110 > ObjectUpdateHooked
+80069114 > ObjectTouchKillPlayer
+80069118 > ObjectUpdateCaught
+80069138 > SquidUpdate
+8006913C > SquidDraw
+80069140 > SquidInit
+80069144 > ObjectMoveBox4
+80069148 > SquidUpdateStunned
+8006914C > ObjectUpdateHooked
+80069150 > ObjectHitPlayerAndVanish
+80069154 > ObjectUpdateCaught
+80069174 > DoorBoardsUpdate
+80069178 > DoorBoardsDraw
+8006917C > DoorBoardsInit
+80069180 > ObjectMoveBox12
+80069184 > ObjectUpdateStunned
+80069188 > ObjectUpdateHooked
+8006918C > ObjectTouchKillPlayer
+80069190 > ObjectUpdateCaught
+800691B0 > ObjectUpdateNothing
+800691B4 > ObjectDrawOt21
+800691B8 > ObjectInitNothing
+800691BC > ObjectMoveBox12
+800691C0 > ObjectUpdateStunned
+800691C4 > ObjectUpdateHooked
+800691C8 > ObjectTouchKillPlayer
+800691CC > ObjectUpdateCaught
+800691EC > PufferfishUpdate
+800691F0 > PufferfishDraw
+800691F4 > PufferfishInit
+800691F8 > ObjectMoveBox16x32
+800691FC > PufferfishUpdateReleased
+80069200 > PufferfishUpdateHooked
+80069204 > ObjectHitPlayerAndTurn
+80069208 > ObjectUpdateCaught
+80069228 > ObjectUpdateNothing
+8006922C > ObjectDrawOt21
+80069230 > ObjectInitNothing
+80069234 > ObjectMoveBox12
+80069238 > ObjectUpdateStunned
+8006923C > ObjectUpdateHooked
+80069240 > ObjectTouchKillPlayer
+80069244 > ObjectUpdateCaught
+80069264 > TadpoleUpdatePair
+80069268 > TadpoleDraw
+8006926C > TadpoleInit
+80069270 > ObjectMoveBox16x32
+80069274 > ObjectIgnoreStun
+80069278 > ObjectUpdateHooked
+8006927C > ObjectTouchKillPlayer
+80069280 > ObjectUpdateCaught
+800692A0 > FrogUpdate
+800692A4 > ObjectDrawOt21
+800692A8 > FrogInit
+800692AC > ObjectMoveBox12
+800692B0 > FrogUpdateStunned
+800692B4 > ObjectUpdateHooked
+800692B8 > ObjectHitPlayerAndVanish
+800692BC > ObjectUpdateCaught
+8006A9FC > kBackgroundFileNameText+36
+8006AA00 > kBackgroundFileNameText+24
+8006AA04 > kBackgroundFileNameText+12
+8006AA08 > kBackgroundFileNameText
+8006AA0C > kCommonTimList+52
+8006AA10 > kCommonTimList+112
+8006AA14 > kCommonTimList+172
+8006AA18 > kCommonTimList+232
+8006AA34 > kMusicVabFiles+60
+8006AA38 > kMusicVabFiles+40
+8006AA3C > kMusicVabFiles+20
+8006AA40 > kMusicVabFiles
+8006AA44 > kMusicSeqFiles+60
+8006AA48 > kMusicSeqFiles+40
+8006AA4C > kMusicSeqFiles+20
+8006AA50 > kMusicSeqFiles
+8006AB90 > kXaFiles+12
+8006AB94 > kXaFiles+12
+8006AB98 > kXaFiles+12
+8006AB9C > kXaFiles+12
+8006ABA0 > kXaFiles
+8006B608 > kAsciiToGameChar+96
+8006B60C > kAsciiToGameChar+896
+8006B610 > kAsciiToGameChar+296
+8006B614 > kAsciiToGameChar+620
+8006B618 > kAsciiToGameChar+1456
+8006B61C > kAsciiToGameChar+1456
+8006B620 > kAsciiToGameChar+1504
+8006B624 > kAsciiToGameChar+1532
+8006B628 > kAsciiToGameChar+1568
+8006B62C > kAsciiToGameChar+1628
+8006B630 > kAsciiToGameChar+1700
+8006B634 > kAsciiToGameChar+1812
+8006B638 > kAsciiToGameChar+1812
+8006BCE0 > kExitPictureFileA
+8006BCE8 > kExitPictureFileB
+8006BCF0 > kExitPictureFileC
+8006BCF8 > kExitPictureFileD
+8006BD00 > kExitPictureFileE
+8007F2A0 > kPegTileShapes+8
+8007F2A4 > kPegTileShapes+28
+8007F2A8 > kPegTileShapes
+8007F2AC > kPegTileShapes+36

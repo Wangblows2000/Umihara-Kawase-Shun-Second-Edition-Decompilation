@@ -29,10 +29,12 @@ extern short gPlayerCatchProgress;
 
 /* These differ from the definitions (short parameters or results): the code of the
    original has no conversion at the calls. */
+#ifndef DREAMCAST /* the headers have the real types there */
 int MathAtan2(int x, int y);
 short MathLength2D(int x, int y);
 int ObjectRandom(void);
 int MapTestBox4(); /* (short x, short y) */
+#endif
 
 /* Entry of the ordering table being built. A function, not a macro: the code differs otherwise. */
 static inline u_long *OtSlotCurrent(short index) {

@@ -1,0 +1,123 @@
+diff -ru '--exclude=.git' '--exclude=SDL' flycast/core/emulator.cpp harness/flycast-src/core/emulator.cpp
+--- flycast/core/emulator.cpp	2026-12-22 08:30:53.267484815 +0000
++++ harness/flycast-src/core/emulator.cpp	2026-12-22 08:55:20.637317706 +0000
+@@ -644,7 +644,10 @@
+ 				{
+ 					// Elf only supported with HLE BIOS
+ 					nvmem::loadHle();
+-					gdr::initDrive("");
++					// lrrun: disc in the drive while an ELF is started
++					const char *disc = getenv("LRRUN_DISC");
++					if (!gdr::initDrive(disc == nullptr ? "" : disc))
++						throw FlycastException("LRRUN_DISC cannot be loaded");
+ 				}
+ 			}
+ 			if (settings.content.path.empty())
+diff -ru '--exclude=.git' '--exclude=SDL' flycast/core/hw/pvr/spg.cpp harness/flycast-src/core/hw/pvr/spg.cpp
+--- flycast/core/hw/pvr/spg.cpp	2026-12-22 08:30:53.285133022 +0000
++++ harness/flycast-src/core/hw/pvr/spg.cpp	2026-12-22 08:36:04.790829530 +0000
+@@ -15,6 +15,11 @@
+ 
+ //SPG emulation; Scanline/Raster beam registers & interrupts
+ 
++// lrrun: called right before the vblank-in interrupt is raised
++extern "C" {
++__attribute__((visibility("default"))) void (*lrrun_vblank_hook)(void) = nullptr;
++}
++
+ static u32 clc_pvr_scanline;
+ static u32 pvr_numscanlines = 512;
+ static u32 prv_cur_scanline = -1;
+@@ -120,6 +125,8 @@
+ 				maple_int_pending = false;
+ 				SB_MDST = 0;
+ 			}
++			if (lrrun_vblank_hook != nullptr)
++				lrrun_vblank_hook();
+ 			asic_RaiseInterrupt(holly_SCANINT1);
+ 		}
+ 
+diff -ru '--exclude=.git' '--exclude=SDL' flycast/core/hw/sh4/modules/serial.cpp harness/flycast-src/core/hw/sh4/modules/serial.cpp
+--- flycast/core/hw/sh4/modules/serial.cpp	2026-12-22 08:30:53.290958555 +0000
++++ harness/flycast-src/core/hw/sh4/modules/serial.cpp	2026-12-22 08:36:04.791076933 +0000
+@@ -443,11 +443,18 @@
+ 	SCIF_SCBRR2 &= 0xff;	// work around previous issues with dynarecs
+ }
+ 
++// lrrun: receives the console output of the guest
++extern "C" {
++__attribute__((visibility("default"))) void (*lrrun_serial_hook)(unsigned char) = nullptr;
++}
++
+ struct PTYPipe : public SerialPort::Pipe
+ {
+ 	void write(u8 data) override
+ 	{
+-		if (config::SerialConsole) {
++		if (lrrun_serial_hook != nullptr)
++			lrrun_serial_hook(data);
++		else if (config::SerialConsole) {
+ 			int rc = ::write(tty, &data, 1);
+ 			(void)rc;
+ 		}
+diff -ru '--exclude=.git' '--exclude=SDL' flycast/shell/libretro/libretro.cpp harness/flycast-src/shell/libretro/libretro.cpp
+--- flycast/shell/libretro/libretro.cpp	2026-12-22 08:30:53.432014867 +0000
++++ harness/flycast-src/shell/libretro/libretro.cpp	2026-12-22 08:39:24.546698017 +0000
+@@ -50,6 +50,8 @@
+ #include "rend/dx11/dx11context_lr.h"
+ #endif
+ #include "emulator.h"
++#include "hw/aica/aica_if.h"
++#include "hw/pvr/pvr_mem.h"
+ #include "hw/gdrom/gdromv3.h"
+ #include "hw/sh4/sh4_mem.h"
+ #include "hw/sh4/sh4_sched.h"
+@@ -2456,10 +2458,16 @@
+ 
+ 
+ // Memory/Serialization
++#define LRRUN_MEMORY_AICA_RAM 0x100 // lrrun: sound RAM
++
+ void *retro_get_memory_data(unsigned type)
+ {
+    if (type == RETRO_MEMORY_SYSTEM_RAM)
+       return &mem_b[0];
++   if (type == RETRO_MEMORY_VIDEO_RAM)
++      return &vram[0];
++   if (type == LRRUN_MEMORY_AICA_RAM)
++      return &aica::aica_ram[0];
+    return nullptr;
+ }
+ 
+@@ -2467,6 +2475,10 @@
+ {
+    if (type == RETRO_MEMORY_SYSTEM_RAM)
+       return RAM_SIZE;
++   if (type == RETRO_MEMORY_VIDEO_RAM)
++      return VRAM_SIZE;
++   if (type == LRRUN_MEMORY_AICA_RAM)
++      return ARAM_SIZE;
+    return 0;
+ }
+ 
+diff -ru '--exclude=.git' '--exclude=SDL' flycast/shell/libretro/link.T harness/flycast-src/shell/libretro/link.T
+--- flycast/shell/libretro/link.T	2026-12-22 08:30:53.439484826 +0000
++++ harness/flycast-src/shell/libretro/link.T	2026-12-22 08:36:04.790374174 +0000
+@@ -1,4 +1,4 @@
+ {
+-   global: retro_*;
++   global: retro_*; lrrun_*;
+    local: *;
+ };
+diff -ru '--exclude=.git' '--exclude=SDL' flycast/shell/libretro/option.cpp harness/flycast-src/shell/libretro/option.cpp
+--- flycast/shell/libretro/option.cpp	2026-12-22 08:30:53.439484826 +0000
++++ harness/flycast-src/shell/libretro/option.cpp	2026-12-22 08:36:04.790476817 +0000
+@@ -101,7 +101,7 @@
+ 
+ // Misc
+ 
+-Option<bool> SerialConsole("");
++Option<bool> SerialConsole("", true);
+ Option<bool> SerialPTY("");
+ Option<bool> UseReios(CORE_OPTION_NAME "_hle_bios");
+ 

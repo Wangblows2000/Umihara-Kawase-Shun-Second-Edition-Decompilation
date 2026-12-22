@@ -88,13 +88,17 @@ void FileSystemInit(void) {
     short count;
     short i;
 
+#ifndef DREAMCAST
     CdInit();
     CdSetDebug(0);
+#endif
     FileCacheClearInline();
     gPlayerGfxFile = FileLoad("\\U3PLY.BIN;1", NULL);
 
     table = FileLoadPart("\\U3MAP.BIN;1", NULL, ARCHIVE_TABLE_SIZE);
+#ifndef DREAMCAST
     gMapArchiveSector = CdPosToInt(&gLastFileInfo.pos);
+#endif
     count = table[0] >> 2;
     if (count > ARCHIVE_PART_MAX) {
         count = ARCHIVE_PART_MAX;
@@ -106,7 +110,9 @@ void FileSystemInit(void) {
     FileRelease(table);
 
     table = FileLoadPart("\\U3TEKI.BIN;1", NULL, ARCHIVE_TABLE_SIZE);
+#ifndef DREAMCAST
     gEnemyArchiveSector = CdPosToInt(&gLastFileInfo.pos);
+#endif
     count = table[0] >> 2;
     if (count > ARCHIVE_PART_MAX) {
         count = ARCHIVE_PART_MAX;

@@ -11,7 +11,11 @@ void SoundTick(void);
 
 void MusicPlay(short song);
 /* (short speed); no parameters here because callers pass int values: */
+#ifdef DREAMCAST /* the SH-4 code needs the conversion in the caller */
+void MusicFadeOut(short speed);
+#else
 void MusicFadeOut();
+#endif
 void MusicResetVolume(void);
 void MusicSetPauseVolume(short isRunning); /* 0 = paused: quieter */
 

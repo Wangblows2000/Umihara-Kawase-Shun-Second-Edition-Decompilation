@@ -82,11 +82,15 @@ long _SsVmKeyOn(short seq_sep_no, short vab_id, short prog, u_short note, u_shor
                 _svm_voice[_svm_cur.voice].prior = _svm_cur.prior;
                 _svm_voice[_svm_cur.voice].vag = _svm_cur.vag;
                 _SsVmDoAllocate();
+#ifdef DREAMCAST /* the instruments of the game have no noise */
+                _SsVmKeyOnNow(n, note2pitch());
+#else
                 if (_svm_cur.vag == VAG_NOISE) {
                     vmNoiseOn(_svm_cur.voice);
                 } else {
                     _SsVmKeyOnNow(n, note2pitch());
                 }
+#endif
                 mask |= 1 << _svm_cur.voice;
             } else {
                 mask = -1;
@@ -105,6 +109,11 @@ long _SsVmKeyOff(short seq_sep_no, short vab_id, short prog, u_short note)
     for (i = 0; i < spuVmMaxVoice; i++) {
         if (!(_snd_vmask & (1 << i)) && _svm_voice[i].note == note && _svm_voice[i].fake_prog == prog
             && _svm_voice[i].seq_sep_no == seq_sep_no && _svm_voice[i].vab_id == vab_id) {
+#ifdef DREAMCAST
+            _svm_cur.voice = i;
+            _SsVmKeyOffNow(0);
+            count++;
+#else
             if (_svm_voice[i].vag == VAG_NOISE) {
                 vmNoiseOff(i);
                 count++;
@@ -113,6 +122,7 @@ long _SsVmKeyOff(short seq_sep_no, short vab_id, short prog, u_short note)
                 _SsVmKeyOffNow(0);
                 count++;
             }
+#endif
         }
     }
     return count;

@@ -1,0 +1,14 @@
+# song 2 for 90 seconds, in stage 0, which stands still (no sound effects)
+include title_menu.txt
+press start 4 0
+until gStageFlags:u16==0x8100 1200
+poke gStageDefs+0x3:u8 2         # song of stage 0
+until gStageFrameCount==10 1200
+press start 4 0
+until gStageFlags:u16==0x8000||gStageFlags:u16==0x8001 1500
+wav music2
+press start 4 0
+until gStageFrameCount==1 600
+poke gGameRunning 0
+wait 5400
+wav off

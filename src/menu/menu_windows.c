@@ -764,6 +764,13 @@ void MenuBuildCardList(short hiddenRows, u_short *dst) {
     freeBlocks = CardGetFreeBlocks();
     if (freeBlocks >= 0) {
         map[1][13] = (freeBlocks % 10 + TEXT_DIGIT) | TEXT_CLUT(MENU_CLUT_BOX);
+#ifdef DREAMCAST /* a VMU has 200 blocks; the text has a dash in this column */
+        if (freeBlocks >= 100) {
+            map[1][11] = (freeBlocks / 100 + TEXT_DIGIT) | TEXT_CLUT(MENU_CLUT_BOX);
+            freeBlocks %= 100;
+            map[1][12] = TEXT_DIGIT | TEXT_CLUT(MENU_CLUT_BOX);
+        }
+#endif
         if (freeBlocks >= 10) {
             map[1][12] = (freeBlocks / 10 + TEXT_DIGIT) | TEXT_CLUT(MENU_CLUT_BOX);
         }

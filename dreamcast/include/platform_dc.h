@@ -1,0 +1,18 @@
+/* Start and system functions of the Dreamcast version. This header needs no other one, so files with the headers of
+   KallistiOS and files with those of the game can both use it. */
+#ifndef PLATFORM_DC_H
+#define PLATFORM_DC_H
+
+/* timer.c: starts the thread that runs the VSync callback of the game */
+void TimerInit(void);
+
+/* input.c */
+unsigned long InputReadPad(void);
+
+/* gfx.c: called after the VSync callback; clears the screen if the game has done so without drawing a frame */
+void GfxVBlank(void);
+
+/* main_dc.c: stops the program after an error that the game cannot handle; a red screen as on the original */
+void PlatformFatalError(void);
+
+#endif /* PLATFORM_DC_H */

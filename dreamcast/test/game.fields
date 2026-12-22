@@ -1,0 +1,59 @@
+# fields of the reference traces: ADDRESS:LENGTH (bytes). The same names on both systems.
+# always there: trace.py uses them to line up the frames
+gStageIndex:2
+gStageFrameCount:2
+gStageFlags:2
+gPadHeld:4
+gPadPressed:4
+gRandomState:2
+gPlayer:0x1B0            # without the drawing packets behind it
+gCameraX:2
+gCameraY:2
+gObjects:0x340
+# length 0: only the address, for Object.def
+gObjectDefs:0
+gStageRunFlags:2
+gStageEndTimer:2
+gGameRunning:2
+gPlayerInputHeld:2
+gPlayerInputPressed:2
+gDoorAngle:2
+gDoorPixelX:2
+gDoorPixelY:2
+gRopeStepBudget:2
+gCameraRatioX:2
+gCameraRatioY:2
+gCameraXByDepth:0x82
+gCameraYByDepth:0x82
+gEnemySpawnWait:2
+gEnemyLoad:2
+gBossDefeated:2
+gPerchPointCount:2
+gTimeLeftMinutes:2
+gTimeLeftSeconds:2
+gTimeLeftFrames:2
+gTimerBlinkCount:2
+gPlayTimeMinutes:2
+gPlayTimeSeconds:2
+gPlayTimeFrames:2
+gHudMessageTimer:2
+gWaterPhase:2
+gWaterLevel:2
+gPrevWaterLevel:2
+gConveyorPalettePhase:2
+gActiveGimmickKinds:4
+gPegRows:0x290
+gLoopLifts:0x5E0
+gPistons:0x420
+gLoadLifts:0x2F0
+gTallLoadLifts:0x2F0
+gTileAttrMoveX:0x200
+gTileAttrMoveY:0x200
+gTileAttrSpeedAccum:0x200
+gSquidTurnHistory:0x40
+gReplayPos:2
+# timing, not compared
+gFrameCpuTime:2
+gFrameTotalTime:2
+gFlipEnabled:2
+gDrawBufferIndex:2

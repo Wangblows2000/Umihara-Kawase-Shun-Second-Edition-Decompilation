@@ -1,0 +1,15 @@
+# new game: title menu, lesson before stage 0 (left with START), scroll to the player, stage 0 under control
+include title_menu.txt
+shot title_menu
+press start 4 0
+until gStageFlags:u16==0x8100 1200
+until gStageFrameCount==60 1200
+shot lesson0
+press start 4 0
+until gStageFlags:u16==0x8001 1500
+wait 40
+shot intro0
+press start 4 0
+until gStageFlags:u16==0x8000 600
+until gStageFrameCount==30 600
+shot game0

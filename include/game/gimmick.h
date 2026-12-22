@@ -143,7 +143,11 @@ void LoadLiftAdd(short tileX, short tileY, short surface);
 /* ---- peg_row.c ---- */
 
 /* (PegRow *row, u_char surface); no parameters here because the caller passes a short: */
+#ifdef DREAMCAST /* the SH-4 code needs the conversion in the caller */
+void PegRowUpdate(PegRow *row, u_char surface);
+#else
 void PegRowUpdate();
+#endif
 void PegRowDraw(PegRow *row, short surface);
 void PegDrawCap(short x, short y, short angle, short spriteIndex, u_short shade);
 void PegDrawBody(short x, short y, short height, short angle, short spriteIndex, short standing);

@@ -1,0 +1,4 @@
+# title menu open, cursor on START
+include to_title.txt
+wait 30
+press start 4 20

@@ -1,0 +1,118 @@
+# Attract mode: logo movie, title, the four demos with the ranking behind each one, title again. Trace: demos.trc
+until gTitleState==1 3000
+until gTitleSlideOffset==90 200
+shot title_slide_b
+until gTitleState==2 600
+trace demos
+wait 120
+shot title
+until gStageFlags&0x2000 1500
+until gStageFrameCount==1 1500
+log demo 0
+until gStageFrameCount==100 400
+shot demo0_0100
+until gStageFrameCount==300 400
+shot demo0_0300
+until gStageFrameCount==500 400
+shot demo0_0500
+until gStageFrameCount==700 400
+shot demo0_0700
+until gStageFrameCount==900 400
+shot demo0_0900
+until gStageFrameCount==1100 400
+shot demo0_1100
+until gStageEndTimer==1 1000
+until gRankingOwnIndex==-1 1000
+wait 200
+shot ranking0
+until gTitleSlideOffset==177 3000
+until gStageFlags&0x2000 1500
+until gStageFrameCount==1 1500
+log demo 1
+until gStageFrameCount==100 400
+shot demo1_0100
+until gStageFrameCount==300 400
+shot demo1_0300
+until gStageFrameCount==500 400
+shot demo1_0500
+until gStageFrameCount==700 400
+shot demo1_0700
+until gStageFrameCount==900 400
+shot demo1_0900
+until gStageFrameCount==1100 400
+shot demo1_1100
+until gStageFrameCount==1300 400
+shot demo1_1300
+until gStageFrameCount==1500 400
+shot demo1_1500
+until gStageFrameCount==1700 400
+shot demo1_1700
+until gStageFrameCount==1900 400
+shot demo1_1900
+until gStageFrameCount==2100 400
+shot demo1_2100
+until gStageFrameCount==2300 400
+shot demo1_2300
+until gStageFrameCount==2500 400
+shot demo1_2500
+until gStageFrameCount==2700 400
+shot demo1_2700
+until gStageFrameCount==2900 400
+shot demo1_2900
+until gStageFrameCount==3100 400
+shot demo1_3100
+until gStageFrameCount==3300 400
+shot demo1_3300
+until gStageFrameCount==3500 400
+shot demo1_3500
+until gStageFrameCount==3700 400
+shot demo1_3700
+until gStageFrameCount==3900 400
+shot demo1_3900
+until gStageEndTimer==1 1000
+until gRankingOwnIndex==-1 1000
+wait 200
+shot ranking1
+until gTitleSlideOffset==177 3000
+until gStageFlags&0x2000 1500
+until gStageFrameCount==1 1500
+log demo 2
+until gStageFrameCount==100 400
+shot demo2_0100
+until gStageFrameCount==300 400
+shot demo2_0300
+until gStageFrameCount==500 400
+shot demo2_0500
+until gStageFrameCount==700 400
+shot demo2_0700
+until gStageFrameCount==900 400
+shot demo2_0900
+until gStageFrameCount==1100 400
+shot demo2_1100
+until gStageFrameCount==1300 400
+shot demo2_1300
+until gStageEndTimer==1 1000
+until gRankingOwnIndex==-1 1000
+wait 200
+shot ranking2
+until gTitleSlideOffset==177 3000
+until gStageFlags&0x2000 1500
+until gStageFrameCount==1 1500
+log demo 3
+until gStageFrameCount==100 400
+shot demo3_0100
+until gStageFrameCount==300 400
+shot demo3_0300
+until gStageFrameCount==500 400
+shot demo3_0500
+until gStageFrameCount==700 400
+shot demo3_0700
+until gStageFrameCount==900 400
+shot demo3_0900
+until gStageFrameCount==1100 400
+shot demo3_1100
+until gStageEndTimer==1 1000
+until gRankingOwnIndex==-1 1000
+wait 200
+shot ranking3
+until gTitleSlideOffset==177 3000

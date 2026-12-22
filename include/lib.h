@@ -4,7 +4,9 @@
 /* Common header for PsyQ library objects (src/lib/). The public headers of the
    libraries are in psyq/, the private ones next to the sources (<lib>_int.h). */
 
+#ifndef DREAMCAST
 #include "include_asm.h"
+#endif
 
 #include "psyq/types.h"
 

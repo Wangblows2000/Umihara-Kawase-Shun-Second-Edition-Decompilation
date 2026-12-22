@@ -13,3 +13,6 @@ reports/
 /asm/
 ref/text_full.s
 ref/rodata_full.s
+dreamcast/test/lrrun
+dreamcast/test/out/
+dreamcast/test/flycast-*/

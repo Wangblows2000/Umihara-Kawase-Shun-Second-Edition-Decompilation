@@ -60,7 +60,11 @@ extern RECT kPanelTextureSlots[]; /* [PANEL_SLOT_COUNT] x, y: texture page; w, h
 int PanelGetTextureSlot(short field);
 void PanelFreeTextureSlot(short slot);
 /* (short slot, short area, short number); no parameters here because callers pass int values: */
+#ifdef DREAMCAST /* the SH-4 code needs the conversion in the caller */
+void PanelUploadTexture(short slot, short area, short number);
+#else
 void PanelUploadTexture();
+#endif
 void PanelDrawDigit(u_char *dst, u_char *digit);
 
 /* picture of an area, 8 bits per pixel */
@@ -111,7 +115,11 @@ void PracticeMoveSelection(short pressed);
 void PracticeDrawFrame(void);
 void PracticeDrawBackground(void);
 /* (short field); no parameters here because callers pass int values: */
+#ifdef DREAMCAST /* the SH-4 code needs the conversion in the caller */
+void PracticeDrawFieldTree(short field);
+#else
 void PracticeDrawFieldTree();
+#endif
 void PracticeDrawFieldInfo(short field);
 void PracticeDrawString(short x, short y, u_short *text);
 void PanelDrawRotating(Panel *panel, int x, int y, int z, short size);

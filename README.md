@@ -11,6 +11,9 @@ The repository contains **no game code, assets or disc data**. You need your
 own legally dumped disc; the tooling regenerates the disassembly it needs from
 your executable.
 
+**[Dreamcast port](dreamcast/README.md)**: the same source also builds as a native
+Dreamcast program (KallistiOS, 640x480).
+
 ## Target
 
 | Version | Serial | Executable | SHA-1 |
@@ -43,7 +46,7 @@ Other releases (the *Kanzenban* reissue, PS one Books) are not configured yet.
 
 <!-- dashboard:start -->
 
-_Verified progress, updated 2026-12-22 05:14:06Z (`python3 tools/dashboard.py`)._
+_Verified progress, updated 2026-12-22 09:45:14Z (`python3 tools/dashboard.py`)._
 
 | Module | Matched code | Bytes | Functions | Remaining |
 | ------ | ------------ | ----- | --------- | --------- |
@@ -54,7 +57,7 @@ _Verified progress, updated 2026-12-22 05:14:06Z (`python3 tools/dashboard.py`).
 
 Functions count as matched only when they are compiled from C and the linked executable is byte-identical to the original. Functions that were hand-written assembly in the original PsyQ libraries (kernel call stubs, kernel patches, startup code, setjmp, the VLC decoder) have commented sources in `src/lib/` and are listed on their own row, never as C.
 
-- Executable SHA-1 (`build/SLPS_025.49`): **OK** — 2026-12-22 05:14:06Z
+- Executable SHA-1 (`build/SLPS_025.49`): **OK** — 2026-12-22 09:45:14Z
 
 <!-- dashboard:end -->
 
@@ -77,6 +80,7 @@ src/movie/ ending/ movie playback, pictures at the end
 src/system/        file access and cache, math helpers
 src/lib/<lib>/     PsyQ library objects; link order in libs.txt
 src/lib/asm/       PsyQ functions that were assembly in the SDK
+dreamcast/         Dreamcast port: hardware code, build, tests
 include/game/      types, constants, variables, prototypes of the game
 include/psyq/      the same for the PsyQ libraries
 symbol_addrs.txt   name of every function and variable with its address

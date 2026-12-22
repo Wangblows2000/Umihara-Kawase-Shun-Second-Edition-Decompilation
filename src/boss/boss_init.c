@@ -18,7 +18,9 @@ short gMapWidth;
 
 extern short gDoorTiles[];
 
+#ifndef DREAMCAST /* the headers have the real types there */
 int MathAtan2(int x, int y);
+#endif
 
 /* In water the stunned frog floats to the surface (the same formula as in FrogUpdate). */
 void FrogUpdateStunned(Object *o) {

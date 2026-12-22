@@ -1,0 +1,18 @@
+# practice: field select, moving to a field, its menu, playing it
+include ../title_menu.txt
+press down 4 6
+press down 4 6
+press start 4 0
+until gPanelPictures:u32!=0 600
+wait 120
+shot practice_select
+press x 4 40
+shot practice_menu
+press down 4 10
+press x 4 0
+until gStageFlags:u16==0x8800 1500
+until gStageFrameCount==30 600
+shot practice_stage
+press start 4 20
+press y 4 40
+shot practice_pause_menu

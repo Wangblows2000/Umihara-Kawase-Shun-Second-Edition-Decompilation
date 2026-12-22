@@ -47,7 +47,7 @@ void func_8004B54C(void);
 void func_8004C034(void);
 void func_8004C8F4(void);
 void func_8004C958(short);
-void func_8003AD78(int);
+void func_8003AD78(short id);
 void func_8004D2FC(int, int);
 
 void func_8004AC74(short n, unsigned short *dst) {
@@ -641,7 +641,9 @@ void func_8004C784(short arg0) {
     }
 }
 
-int func_8004C7F8(void) {
+/* a0 is not used; the only caller (func_80044794) passes 0 and sign-extends
+ * the result to short. */
+short func_8004C7F8(int a0) {
     D_8007F5A6 = 0;
     D_8007F5B2 = 8;
     func_8004C8F4();
@@ -660,7 +662,9 @@ int func_8004C7F8(void) {
     }
 }
 
-int func_8004C874(void) {
+/* a0 is not used; the only caller (func_80044794) passes 0, as for
+ * func_8004C7F8. */
+short func_8004C874(int a0) {
     D_8007F5A6 = 0x15;
     D_8007F5B2 = 8;
     func_8004C8F4();

@@ -47,10 +47,10 @@ void func_80027640(Obj *o);
 void func_800275F8(Obj *o);
 void func_80026FB8(Obj *o, int a);
 short func_80022D34(int dx, int dy);
-void func_8003AD78(int a);
+void func_8003AD78(short id);
 short func_8002E224(Obj *o);
 void func_8005317C(RECT *r, void *p);
-void func_8005311C(RECT *r, void *p);
+int func_8005311C(RECT *r, void *p);
 void func_80052E70(int a);
 
 void func_8002F20C(Obj *o) {

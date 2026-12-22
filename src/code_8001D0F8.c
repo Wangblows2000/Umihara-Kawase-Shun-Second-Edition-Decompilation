@@ -51,9 +51,9 @@ typedef struct {
     s16 w, h;
 } Prim20; /* SPRT */
 
-int *func_80037ECC(char *, int);
+void *func_80037ECC(char *name, void *dest);
 void func_80037EEC(void *);
-void func_8005311C(RECT *, void *); /* LoadImage */
+int func_8005311C(RECT *, void *); /* LoadImage */
 void func_80052E70(int);            /* DrawSync */
 extern char *D_800684F4[];
 
@@ -79,7 +79,7 @@ typedef struct {
     s16 w, h;
 } Sprt; /* SPRT */
 
-extern u8 D_80067CF4[];
+extern u8 D_80067CF4[][8]; /* column masks per tile */
 extern u8 D_80067DF4[][8];
 extern u16 D_8007F630[];
 typedef struct {
@@ -129,9 +129,12 @@ extern Prim20 D_800A4008[];
  * tile shapes. Returns (highest attribute hit << 16) | hit mask.
  * mhi must be short: sched1 then treats its set as non-birthing, so mask
  * overlaps px >> 3 and gets $a0. hit must be narrower than best, or
- * reload_cse turns the second zero into a copy. The & 0xFF on the plain
- * char in the loop is redundant, but it gives the target's or operand
- * order (hit |= b is 1 insn off). */
+ * reload_cse turns the second zero into a copy.
+ * The & 0xFF in the loop does not change the stored value. The evidence for
+ * it is the target's `or hit, hit, b`: with a char or u8 hit, `hit |= b` and
+ * the other plain forms tried swap the two operands; with a short hit the
+ * order is right but best is zeroed by a copy; an int hit gets both wrong. It is the same mask as
+ * in the return (plain char is signed); its wording in the loop is inferred. */
 int func_8001D0F8(short x, short y)
 {
     short px, py;
@@ -191,8 +194,13 @@ int func_8001D0F8(short x, short y)
 
 /* Move o by its velocity (unkC, unk10), pushing it out of the terrain: try up
  * to 7 px up, then 7 px down, then back along x; 3 attempts. Returns
- * height << 16 | flags (the height is always 0 when nothing is hit), or 1 if
- * the move is blocked. The leftward scan counts in i but then tests j, so the
+ * height << 16 | flags, or 1 if the move is blocked.
+ * hit is never set after `hit = 0`, so `hit << 16` adds nothing at run time.
+ * The evidence for it is the target frame: the 4 bytes at sp+0x2C, between
+ * two used spill slots, are never touched, and without the term the hole
+ * goes away and the frame is 8 bytes smaller. The wording is inferred from
+ * the same return in func_8001C7BC, where hit is a real height.
+ * The backward scan for unkC >= 0 counts in i but then tests j, so the
  * partial step back is never taken (kept from the original). */
 int func_8001D29C(Obj *o)
 {
@@ -364,7 +372,7 @@ short func_8001D814(short x, short y)
     }
     idx = D_8007F388 * (y >> 3) + (x >> 3);
     c = D_8007F310[idx];
-    bit = D_80067CF4[(x & 7) + c * 8] & D_8007F278[y & 7];
+    bit = D_80067CF4[c][x & 7] & D_8007F278[y & 7];
     if (bit) {
         return (c << 8) | (short)(D_8007F318[idx] | 0x8000);
     }
@@ -399,24 +407,50 @@ int func_8001F6B4(Rope *, short);
 short func_8001D900(Rope *, RSeg *, short *, short *);
 short func_80023580(int, int);
 
-/* Follows the rope from s[1] through the tile map to the next corner (budget D_8007F3C0).
+/* Side of (x, y) relative to the segment's previous position (-1 or 0); the same test as
+ * func_8001F398. Inlined in func_8001D900 and func_8001F6B4: both targets contain this code, and the
+ * separate copy of x that px stands for; that it was one inline function is inferred. */
+static inline short line_side(RSeg *s, short x, short y)
+{
+    short px = x;
+    short yy = y;
+    short idx;
+    int r;
+
+    if ((u16)y >= (u16)D_8007F30C) {
+        if (y < 0) {
+            yy = 0;
+        } else {
+            yy = D_8007F30C - 1;
+        }
+    }
+    idx = D_8007F388 * (yy >> 3) + (px >> 3);
+    if (D_8007F310[idx]) {
+        y -= D_8007F630[D_8007F318[idx]];
+    }
+    r = 0;
+    if ((y - s->unk6) * (s[1].unk4 - s->unk4) - (x - s->unk4) * (s[1].unk6 - s->unk6) < 0) {
+        r = -1;
+    }
+    return r;
+}
+
+/* Follows the tile outline from the hit point (buf[0], buf[1]) to the next corner. s[1] only gives the
+ * side flag and the first direction. Fills out[] with the corner, the point beside it (offsets
+ * D_800683B4 / D_800683C4) and the new flags, and returns 0; returns -1 when the step budget
+ * D_8007F3C0 runs out.
  * Every loop here is an ordinary one: loop.c itself moves the map width D_8007F388 and the address
  * of D_80067CF4 out of all of them (that gives $t7 and $a3). Each value it moves doubles the
  * insn count for the next loop level, so D_80068394 / D_80068374 stay inside, as in the target.
  * With locals for the width and the table those two were moved as well.
- * D_80067CF4 is u8 [][8] (column masks per tile), declared so in the other TUs; this TU declares
- * it flat, hence the TILE_COLS view for the constant columns. */
+ * C has several uses (x or y saved in the slope runs, row inside the tile, table index); the target
+ * keeps all of them in $t1. */
 extern short D_80068334[];
 extern u8 D_80068374[];
 extern u8 D_80068394[];
 extern u16 D_800683B4[];
 extern u16 D_800683C4[];
 extern u16 D_800683D4[];
-
-typedef struct {
-    u8 col[8];
-} TileCols;
-#define TILE_COLS ((TileCols *)D_80067CF4)
 
 short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
 {
@@ -427,14 +461,9 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
     u8 *p, *sp, *q;
     u8 b, c;
     short dx, dy;
-    int d, d3;
-    int d0;
     short d1, d2;
     short nx, ny;
-    short px, py, yy, idx;
-    int e;
     short t;
-    int r;
     short A, B, C;
     short f;
     short ox;
@@ -444,35 +473,14 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
     if (s[1].flags & 0x20) {
         fl = (s[1].flags & 0x10) << 9;
     } else {
-        px = x;
-        py = y;
-        yy = y;
-        if ((u16)py >= (u16)D_8007F30C) {
-            if (py < 0) {
-                yy = 0;
-            } else {
-                yy = D_8007F30C - 1;
-            }
-        }
-        idx = D_8007F388 * (yy >> 3) + (px >> 3);
-        if (D_8007F310[idx]) {
-            py -= D_8007F630[D_8007F318[idx]];
-        }
-        r = 0;
-        if ((py - s->unk6) * (s[1].unk4 - s->unk4) - (x - s->unk4) * (s[1].unk6 - s->unk6) < 0) {
-            r = -1;
-        }
-        fl = r & 0x2000;
+        fl = line_side(s, x, y) & 0x2000;
     }
     dx = s[1].x - s->x;
     dy = s[1].y - s->y;
     A = dx;
     B = dy;
-    d0 = dx < 0 ? 8 : 0;
-    if (dy < 0) {
-        d0 |= 4;
-    }
-    dir = d0;
+    dir = dx < 0 ? 8 : 0;
+    dir |= dy < 0 ? 4 : 0;
     if (dx < 0) {
         A = -dx;
     }
@@ -480,14 +488,14 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
         B = -dy;
     }
     if (A >= B * 2) {
-        dir = d0 | 2;
+        dir |= 2;
     }
     if (A * 2 < B) {
         dir |= 3;
     }
     for (;;) {
         p = &D_8007F310[(x >> 3) + (y >> 3) * (short)D_8007F388];
-        mode = D_80068334[(short)(dir | (short)(fl & 0x2000) >> 9)];
+        mode = D_80068334[dir | (fl & 0x2000) >> 9];
         C = 0;
         switch (mode) {
         case 0:
@@ -522,7 +530,7 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                             if (ox != 7) {
                                 goto found;
                             }
-                            if (!(TILE_COLS[p[1]].col[0] & 2)) {
+                            if (!(D_80067CF4[p[1]][0] & 2)) {
                                 goto found;
                             }
                             p++;
@@ -548,7 +556,7 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                             x = C;
                             ox = f ? 0 : 4;
                             C = 7;
-                            if (!(D_80067CF4[ox + p[(short)D_8007F388] * 8] & 1)) {
+                            if (!(D_80067CF4[p[(short)D_8007F388]][ox] & 1)) {
                                 goto found;
                             }
                             p += (short)D_8007F388;
@@ -573,13 +581,13 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                             }
                             p = sp;
                             y = C;
-                            C = (u8)(D_80068394[(u8)(c ^ 1)] & 7);
+                            C = D_80068394[c ^ 1] & 7;
                             ox = 1;
                             if (c != 7) {
                                 goto found;
                             }
                             q = p + (short)D_8007F388;
-                            if (!(TILE_COLS[*q].col[1] & 1)) {
+                            if (!(D_80067CF4[*q][1] & 1)) {
                                 goto found;
                             }
                             p = q;
@@ -605,7 +613,7 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                             p = sp;
                             y = C;
                             C = f ? 4 : 0;
-                            if (!((TILE_COLS[p[1]].col[0] >> C) & 1)) {
+                            if (!((D_80067CF4[p[1]][0] >> C) & 1)) {
                                 goto found;
                             }
                             p++;
@@ -619,7 +627,7 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                         if (!(c = p[1] & 0x1F)) {
                             goto found;
                         }
-                        if (!((TILE_COLS[c].col[0] >> C) & 1)) {
+                        if (!((D_80067CF4[c][0] >> C) & 1)) {
                             goto found;
                         }
                         p++;
@@ -628,11 +636,11 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                     } else {
                         q = p + (short)D_8007F388;
                         C = 7;
-                        if (!(*q & 0x1F) || !(TILE_COLS[*q & 0x1F].col[7] & 1)) {
+                        if (!(*q & 0x1F) || !(D_80067CF4[*q & 0x1F][7] & 1)) {
                             if (!(c = p[1] & 0x1F)) {
                                 goto found;
                             }
-                            if (!(TILE_COLS[c].col[0] >> 7)) {
+                            if (!(D_80067CF4[c][0] >> 7)) {
                                 goto found;
                             }
                             p++;
@@ -678,7 +686,7 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                             if (ox != 7) {
                                 goto found;
                             }
-                            if (!(TILE_COLS[p[1]].col[0] & 0x40)) {
+                            if (!(D_80067CF4[p[1]][0] & 0x40)) {
                                 goto found;
                             }
                             p++;
@@ -704,7 +712,7 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                             x = C;
                             ox = f ? 0 : 4;
                             C = 0;
-                            if (!(D_80067CF4[ox + p[-(short)D_8007F388] * 8] & 0x80)) {
+                            if (!(D_80067CF4[p[-(short)D_8007F388]][ox] & 0x80)) {
                                 goto found;
                             }
                             p -= (short)D_8007F388;
@@ -729,13 +737,13 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                             }
                             p = sp;
                             y = C;
-                            C = (u8)(D_80068374[(u8)(c ^ 1)] & 7);
+                            C = D_80068374[c ^ 1] & 7;
                             ox = 1;
                             if (C != 0) {
                                 goto found;
                             }
                             q = p - (short)D_8007F388;
-                            if (!(TILE_COLS[*q].col[1] & 0x80)) {
+                            if (!(D_80067CF4[*q][1] & 0x80)) {
                                 goto found;
                             }
                             p = q;
@@ -761,7 +769,7 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                             p = sp;
                             y = C;
                             C = f ? 3 : 7;
-                            if (!((TILE_COLS[p[1]].col[0] >> C) & 1)) {
+                            if (!((D_80067CF4[p[1]][0] >> C) & 1)) {
                                 goto found;
                             }
                             p++;
@@ -775,7 +783,7 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                         if (!(c = p[1] & 0x1F)) {
                             goto found;
                         }
-                        if (!((TILE_COLS[c].col[0] >> C) & 1)) {
+                        if (!((D_80067CF4[c][0] >> C) & 1)) {
                             goto found;
                         }
                         p++;
@@ -784,11 +792,11 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                     } else {
                         q = p - (short)D_8007F388;
                         C = 0;
-                        if (!(*q & 0x1F) || !(TILE_COLS[*q & 0x1F].col[7] & 0x80)) {
+                        if (!(*q & 0x1F) || !(D_80067CF4[*q & 0x1F][7] & 0x80)) {
                             if (!(c = p[1] & 0x1F)) {
                                 goto found;
                             }
-                            if (!(TILE_COLS[c].col[0] & 1)) {
+                            if (!(D_80067CF4[c][0] & 1)) {
                                 goto found;
                             }
                             p++;
@@ -834,7 +842,7 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                             if (ox != 0) {
                                 goto found;
                             }
-                            if (!(TILE_COLS[p[-1]].col[7] & 2)) {
+                            if (!(D_80067CF4[p[-1]][7] & 2)) {
                                 goto found;
                             }
                             p--;
@@ -860,7 +868,7 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                             x = C;
                             ox = f ? 3 : 7;
                             C = 7;
-                            if (!(D_80067CF4[ox + p[(short)D_8007F388] * 8] & 1)) {
+                            if (!(D_80067CF4[p[(short)D_8007F388]][ox] & 1)) {
                                 goto found;
                             }
                             p += (short)D_8007F388;
@@ -885,13 +893,13 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                             }
                             p = sp;
                             y = C;
-                            C = (u8)(D_80068394[(u8)(c ^ 1)] & 7);
+                            C = D_80068394[c ^ 1] & 7;
                             ox = 6;
                             if (C != 7) {
                                 goto found;
                             }
                             q = p + (short)D_8007F388;
-                            if (!(TILE_COLS[*q].col[6] & 1)) {
+                            if (!(D_80067CF4[*q][6] & 1)) {
                                 goto found;
                             }
                             p = q;
@@ -917,7 +925,7 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                             p = sp;
                             y = C;
                             C = f ? 0 : 4;
-                            if (!((TILE_COLS[p[-1]].col[7] >> C) & 1)) {
+                            if (!((D_80067CF4[p[-1]][7] >> C) & 1)) {
                                 goto found;
                             }
                             p--;
@@ -931,7 +939,7 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                         if (!(c = p[-1] & 0x1F)) {
                             goto found;
                         }
-                        if (!((TILE_COLS[c].col[7] >> C) & 1)) {
+                        if (!((D_80067CF4[c][7] >> C) & 1)) {
                             goto found;
                         }
                         p--;
@@ -940,11 +948,11 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                     } else {
                         q = p + (short)D_8007F388;
                         C = 7;
-                        if (!(*q & 0x1F) || !(TILE_COLS[*q & 0x1F].col[0] & 1)) {
+                        if (!(*q & 0x1F) || !(D_80067CF4[*q & 0x1F][0] & 1)) {
                             if (!(c = p[-1] & 0x1F)) {
                                 goto found;
                             }
-                            if (!(TILE_COLS[c].col[7] >> 7)) {
+                            if (!(D_80067CF4[c][7] >> 7)) {
                                 goto found;
                             }
                             p--;
@@ -990,7 +998,7 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                             if (ox != 0) {
                                 goto found;
                             }
-                            if (!(TILE_COLS[p[-1]].col[7] & 0x40)) {
+                            if (!(D_80067CF4[p[-1]][7] & 0x40)) {
                                 goto found;
                             }
                             p--;
@@ -1016,7 +1024,7 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                             x = C;
                             ox = f ? 3 : 7;
                             C = 0;
-                            if (!(D_80067CF4[ox + p[-(short)D_8007F388] * 8] & 0x80)) {
+                            if (!(D_80067CF4[p[-(short)D_8007F388]][ox] & 0x80)) {
                                 goto found;
                             }
                             p -= (short)D_8007F388;
@@ -1041,13 +1049,13 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                             }
                             p = sp;
                             y = C;
-                            C = (u8)(D_80068374[(u8)(c ^ 1)] & 7);
+                            C = D_80068374[c ^ 1] & 7;
                             ox = 6;
                             if (C != 0) {
                                 goto found;
                             }
                             q = p - (short)D_8007F388;
-                            if (!(TILE_COLS[*q].col[6] & 0x80)) {
+                            if (!(D_80067CF4[*q][6] & 0x80)) {
                                 goto found;
                             }
                             p = q;
@@ -1073,7 +1081,7 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                             p = sp;
                             y = C;
                             C = f ? 7 : 3;
-                            if (!((TILE_COLS[p[-1]].col[7] >> C) & 1)) {
+                            if (!((D_80067CF4[p[-1]][7] >> C) & 1)) {
                                 goto found;
                             }
                             p--;
@@ -1087,7 +1095,7 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                         if (!(c = p[-1] & 0x1F)) {
                             goto found;
                         }
-                        if (!((TILE_COLS[c].col[7] >> C) & 1)) {
+                        if (!((D_80067CF4[c][7] >> C) & 1)) {
                             goto found;
                         }
                         p--;
@@ -1096,11 +1104,11 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
                     } else {
                         q = p - (short)D_8007F388;
                         C = 0;
-                        if (!(*q & 0x1F) || !(TILE_COLS[*q & 0x1F].col[0] & 0x80)) {
+                        if (!(*q & 0x1F) || !(D_80067CF4[*q & 0x1F][0] & 0x80)) {
                             if (!(c = p[-1] & 0x1F)) {
                                 goto found;
                             }
-                            if (!(TILE_COLS[c].col[7] & 1)) {
+                            if (!(D_80067CF4[c][7] & 1)) {
                                 goto found;
                             }
                             p--;
@@ -1122,26 +1130,16 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
         y = (y & ~7) | C;
     skip:
         fl = (fl & ~0x1700) | ((*p & 0xE0) << 3);
-        C = mode | (short)(fl & 0x2000) >> 11;
+        C = mode | (fl & 0x2000) >> 11;
         nx = x + D_800683B4[C];
         ny = y + D_800683C4[C];
-        e = fl;
-        if (D_800683C4[C] == 0) {
-            e |= 0x1000;
-        }
-        fl = e;
-        d = (nx - s->x < 0) ? 8 : 0;
-        if (ny - s->y < 0) {
-            d |= 4;
-        }
-        d1 = d;
+        fl |= D_800683C4[C] == 0 ? 0x1000 : 0;
+        d1 = nx - s->x < 0 ? 8 : 0;
+        d1 |= ny - s->y < 0 ? 4 : 0;
         A = dx = nx - s->x;
         B = dy = ny - s->y;
-        d3 = (dx <= 0) ? 8 : 0;
-        if (dy <= 0) {
-            d3 |= 4;
-        }
-        d2 = d3;
+        d2 = dx <= 0 ? 8 : 0;
+        d2 |= dy <= 0 ? 4 : 0;
         if (dx < 0) {
             A = -dx;
         }
@@ -1149,18 +1147,18 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
             B = -dy;
         }
         if (A >= B * 2) {
-            d1 = d | 2;
+            d1 |= 2;
         }
         if (A * 2 < B) {
             d1 |= 3;
         }
         if (B * 2 < A) {
-            d2 = d3 | 2;
+            d2 |= 2;
         }
         if (B >= A * 2) {
             d2 |= 3;
         }
-        if (!(short)(A | B) || dir == d1 || dir == d2) {
+        if (!(A | B) || dir == d1 || dir == d2) {
             break;
         }
         if (d1 != d2) {
@@ -1199,7 +1197,7 @@ short func_8001D900(Rope *o, RSeg *s, short *buf, short *out)
         break;
     }
     if (C >= 0) {
-        C = (mode | (short)(fl & 0x2000) >> 11) ^ 4;
+        C = (mode | (fl & 0x2000) >> 11) ^ 4;
         fl ^= 0x1000;
         nx = x + D_800683B4[C];
         ny = y + D_800683C4[C];
@@ -1470,13 +1468,11 @@ INCLUDE_RODATA("asm/nonmatchings/code_8001D0F8", D_80010560);
  * keeps the loaded value across the func_8001D814 call. */
 const short D_8007F280[4];
 const short D_8007F288[4];
-extern short D_8007F3C0_abs; /* D_8007F3C0: this function does not use $gp for it */
+extern short D_8007F3C0_abs; /* = D_8007F3C0, see func_8001F6B4 */
 extern short D_8007FA30[];
 extern short D_80080190[];
-int func_80022D34();
 
 #define ABS(x) ((x) >= 0 ? (x) : -(x))
-#define SIGN(x) ((x) >= 0 ? 1 : -1)
 
 /* step that moves a point out of the tile it hit: back to where it came
  * from, or along the slope of the tile if it did not move */
@@ -1488,36 +1484,23 @@ int func_80022D34();
         d = (short)D_8007F630[(hit) & 0xFF] >= 0 ? -1 : 1;            \
     }
 
-/* side of (x, y) relative to the segment's previous position */
-static inline short line_side(RSeg *s, short x, short y)
-{
-    short px = x;
-    short yy = y;
-    short idx;
-    int r;
-
-    if ((u16)y >= (u16)D_8007F30C) {
-        if (y < 0) {
-            yy = 0;
-        } else {
-            yy = D_8007F30C - 1;
-        }
-    }
-    idx = D_8007F388 * (yy >> 3) + (px >> 3);
-    if (D_8007F310[idx]) {
-        y -= D_8007F630[D_8007F318[idx]];
-    }
-    r = 0;
-    if ((y - s->unk6) * (s[1].unk4 - s->unk4) - (x - s->unk4) * (s[1].unk6 - s->unk6) < 0) {
-        r = -1;
-    }
-    return r;
-}
-
-/* Rope collision resolver. Lifts segment 0 off the wall it hangs on, pushes
- * every other segment out of the tiles (or drops it when its corner is gone),
- * then turns segment 0 towards segment 1. Returns 1 when stuck, -1 when the
- * step budget D_8007F3C0 runs out. */
+/* Rope collision resolver. Lifts segment 0 off the wall it hangs on and pushes
+ * every other segment out of the tiles (or drops it when its corner is gone).
+ * Then, in state 0x8000 of o->unk6C, it places s[1] from the arm angle or moves
+ * s to fit s[1]; otherwise it turns the arm towards s[2] by at most 12 (further
+ * only to get out of a tile) and places s[1] at its end. Returns 0, 1 when
+ * stuck, or -1 when the step budget D_8007F3C0 runs out.
+ * Inferred from the target:
+ * - three locals have a second, unrelated use: d ($s2) push step, then shift
+ *   index; n ($s1) tries left, then last segment; k ($s4) loop counter, then new
+ *   arm angle. The second use crosses no call, yet the target keeps it in the
+ *   same saved register; a variable of its own gets a caller-saved one.
+ * - hit is compared as u16 with 0xFFFF, k in the loop below it with -1.
+ * - func_80022D34 has no declaration here: its real prototype (short parameters
+ *   and result) does not match, so it was probably called undeclared.
+ * - the budget is read and written with lui here but through $gp in the rest of
+ *   the file. D_8007F3C0_abs is our second name for it, only to get that; how the
+ *   original did it is unknown. */
 int func_8001F6B4(Rope *o, short a)
 {
     RSeg *s;
@@ -1525,7 +1508,7 @@ int func_8001F6B4(Rope *o, short a)
     int f;
     short r;
     short d; /* push direction, also the shift index */
-    short k;
+    short k; /* counter, also the new arm angle */
     short n; /* tries left, last segment */
     short x0, y0, x1, y1, x2, y2;
     short dx, dy;
@@ -1534,6 +1517,7 @@ int func_8001F6B4(Rope *o, short a)
     short ang;
     short step;
     short hit;
+    short bits; /* new flags for segment 0 */
     u16 c;
 
     s = o->seg;
@@ -1689,7 +1673,7 @@ int func_8001F6B4(Rope *o, short a)
                                 k = func_8001D814(x2, y2);
                                 if (k) {
                                     if (D_80080190[k & 0xFF] != 0 &&
-                                        (short)(D_80080190[k & 0xFF] ^ D_80080190[s->unkB]) >= 0) {
+                                        (D_80080190[k & 0xFF] ^ D_80080190[s->unkB]) >= 0) {
                                         s->unkC = x1;
                                         s->unkE = y1;
                                         s->flags ^= 0x1000;
@@ -1894,7 +1878,7 @@ int func_8001F6B4(Rope *o, short a)
     }
 
     f = func_80022D34(s[2].x - s->x, s[2].y - s->y);
-    k = 0;
+    bits = 0;
     ang = s->flags & 0xFC;
     st = ang - (((f - 0xF8) >> 2) & 0xFC);
     if (st & 0x80) {
@@ -1928,7 +1912,7 @@ int func_8001F6B4(Rope *o, short a)
                 return 1;
             }
         }
-        k = step >= 0 ? -0x6000 : -0x8000;
+        bits = step >= 0 ? -0x6000 : -0x8000;
     }
     if (lim > 0) {
         ang -= st;
@@ -1943,11 +1927,11 @@ int func_8001F6B4(Rope *o, short a)
             if (k == 0x40) {
                 goto stuck;
             }
-            k = st >= 0 ? -0x6000 : -0x8000;
+            bits = st >= 0 ? -0x6000 : -0x8000;
         }
     }
     f = ang & 0xFC;
-    s->flags = k | (f | (s->flags & 0x5F00));
+    s->flags = bits | (f | (s->flags & 0x5F00));
     s[1].x = s->x + D_800683F4[f >> 2][0];
     s[1].y = s->y + D_800683F4[f >> 2][1];
     s[1].flags |= 0x4000;
@@ -2048,7 +2032,7 @@ short func_80020CB4(short x0, short y0, short x1, short y1, short *out)
         err = maj / 2;
         mask = 1 << fy;
         flag = 0;
-        q = &D_80067CF4[*p * 8] + fx;
+        q = &D_80067CF4[*p][fx];
         for (dx = maj + 1; dx != 0; dx--) {
             if (*q & mask) {
                 out[0] = fx + cx * 8;
@@ -2086,7 +2070,7 @@ short func_80020CB4(short x0, short y0, short x1, short y1, short *out)
             }
             if (flag) {
                 flag = 0;
-                q = &D_80067CF4[*p * 8] + fx;
+                q = &D_80067CF4[*p][fx];
             }
         }
         return 0;
@@ -2096,7 +2080,7 @@ short func_80020CB4(short x0, short y0, short x1, short y1, short *out)
         err = maj / 2;
         mask = 1 << fy;
         flag = 0;
-        q = &D_80067CF4[*p * 8] + fx;
+        q = &D_80067CF4[*p][fx];
         for (dx = maj + 1; dx != 0; dx--) {
             if (*q & mask) {
                 out[0] = fx + cx * 8;
@@ -2134,7 +2118,7 @@ short func_80020CB4(short x0, short y0, short x1, short y1, short *out)
             mask = 1 << fy;
             if (flag) {
                 flag = 0;
-                q = &D_80067CF4[*p * 8] + fx;
+                q = &D_80067CF4[*p][fx];
             }
         }
     }

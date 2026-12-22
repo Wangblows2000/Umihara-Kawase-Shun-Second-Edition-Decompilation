@@ -344,8 +344,12 @@ extern short D_8007F350;
 extern short D_800A40F8;
 extern short D_800A40B8[]; /* camera y per zoom level */
 void func_80032880(short, short, short, short, short, short);
-void func_80032EF8(short, short, int, short, int);
+void func_80032EF8(short, short, int, short, short);
 
+/* The shorts are scaled with `<< 3` and `<< 2`, not `* 8` and `* 4`: the target
+ * loads them with lhu, which cc1 only does for the shift. In y the order
+ * `- 1 - p->unk6` gives the target's x - (unk6 + 1); written as
+ * `- p->unk6 - 1` the constant is added last. */
 void func_80034E38(ObjE38 *p, short s)
 {
     short i;
@@ -353,25 +357,23 @@ void func_80034E38(ObjE38 *p, short s)
     short y;
     short h;
     short c;
-    int e;
     u16 ty;
 
     if (p->unk6 == 0) {
         return;
     }
     for (i = 0; i < 8; i++) {
-        e = (u16)p->unk12[i];
         if (p->unk12[i] != 0) {
             ty = p->unk32[i] * 8;
-            y = (ty + p->unk8) - (short)(p->unk6 + 1);
+            y = ty + p->unk8 - 1 - p->unk6;
             x = p->unk22[i] * 8;
             if (D_8007F3D4 < x + 0x45 && x - 0x15 <= D_8007F3D4 + 0x140) {
-                h = e * 8;
+                h = p->unk12[i] << 3;
                 if (p->unk6 < p->unk8 - h) {
                     continue;
                 }
                 if (y + h + 0xF > D_8007F3D6 && y - 0xF <= D_8007F3D6 + 0xE0) {
-                    c = (u16)D_8007F350 * 4;
+                    c = D_8007F350 << 2;
                     func_80032880(x, y, ty + h - y, 0, c, s);
                     if (D_800A40B8[0x20] < y) {
                         func_80032EF8(x, y, c, p->unk10, 0x9D);
@@ -386,30 +388,28 @@ void func_80034FF0(ObjE38 *p, short s)
 {
     short i;
     short x;
-    int y;
+    short y;
     short h;
     short c;
-    int e;
-    int ty;
+    short ty;
 
     if (p->unk6 == 0) {
         return;
     }
     for (i = 0; i < 8; i++) {
-        e = (u16)p->unk12[i];
         if (p->unk12[i] != 0) {
-            ty = (u16)p->unk32[i];
-            y = (u16)p->unk6 + (ty * 8 - ((u16)p->unk8 - e * 8));
+            ty = p->unk32[i] * 8;
+            y = ty - (p->unk8 - (p->unk12[i] << 3)) + p->unk6;
             x = p->unk22[i] * 8;
             if (D_8007F3D4 < x + 0x45 && x - 0x15 <= D_8007F3D4 + 0x140) {
-                h = e * 8;
+                h = p->unk12[i] << 3;
                 if (p->unk6 < p->unk8 - h) {
                     continue;
                 }
-                if ((short)y + 0xF > D_8007F3D6 && (short)(ty * 8) - 0xF <= D_8007F3D6 + 0xE0) {
-                    c = -((u16)D_8007F350 * 4);
-                    func_80032880(x, ty * 8, y - ty * 8, ty * 8 - y, c, s);
-                    if ((short)y < D_800A40F8) {
+                if (y + 0xF > D_8007F3D6 && ty - 0xF <= D_8007F3D6 + 0xE0) {
+                    c = -(D_8007F350 << 2);
+                    func_80032880(x, ty, y - ty, ty - y, c, s);
+                    if (y < D_800A40F8) {
                         func_80032EF8(x, y - 1, c, p->unk10, 0x40);
                     }
                 }
@@ -778,7 +778,9 @@ void func_80035998(short x, short y, short h, short a, short idx, short flip)
     }
 }
 
-/* `ys + 16 - lvl` must be written in that order: fold turns (a + c) - b into
+/* xs and ys use `<< 3` because the target loads x[i] and y[i] with lhu there
+ * (`* 8` gives lh).
+ * `ys + 16 - lvl` must be written in that order: fold turns (a + c) - b into
  * a - (b - c), the target's shape, but turns a - (b - c) into (a + c) - b.
  * The compares keep the camera on the right, so the coordinate is computed
  * first. Camera y is D_800A40B8[0x20] (array: the lui is split off).
@@ -808,8 +810,8 @@ void func_80035E94(Obj1C0 *p, short id)
         }
         k = i * 3;
         pos = p->pos[i];
-        xs = (u16)p->x[i] * 8;
-        ys = (u16)p->y[i] * 8;
+        xs = p->x[i] << 3;
+        ys = p->y[i] << 3;
         kstep = ((p->x[i] + p->y[i]) & 3) + 1;
         thr = p->thr[i];
         mod = p->mod[i];
@@ -1344,7 +1346,7 @@ int D_8007F428;
 
 void func_80055E24();
 void func_8005604C();
-int func_80037ECC();
+void *func_80037ECC(char *name, void *dest);
 void func_80037EEC();
 void *func_800377C4(char *name, void *dest, int flag);
 int func_8005A178();

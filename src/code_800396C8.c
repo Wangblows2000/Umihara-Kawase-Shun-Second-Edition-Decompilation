@@ -48,7 +48,7 @@ extern int D_8006AA34[];
 extern int D_8006AA44[];
 extern short D_8006AA54[];
 extern char D_800AB0F0[];
-int *func_80037ECC();
+void *func_80037ECC(char *name, void *dest);
 
 typedef struct {
     short left, right;

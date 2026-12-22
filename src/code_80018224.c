@@ -222,19 +222,19 @@ void func_80055BD4(void *ot, void *p);
 extern u8 D_80067CF4[][8];
 
 int func_8001AD60(Player *o);
-void func_8003AD78(int a);
+void func_8003AD78(short id);
 void func_80014864(Player *o);
 int func_80022D34();
 void func_80026C78(Obj *o);
 int func_8001EBD8(Player *o, int a);
-void func_80013A34(char *s);
+void func_80013A34(char *fmt, ...);
 void func_800186E0(Player *o);
 void func_80013AF8(void);
 void func_80025D84();
-void func_80030C8C(short x, short y, int t);
-void func_800305DC(short x, short y, int t);
-void func_80030A7C(short x, short y, int t);
-void func_80030828(short x, short y, int t);
+void func_80030C8C(short x, int y, short idx);
+void func_800305DC(short x, int y, short idx);
+void func_80030A7C(short x, int y, short idx);
+void func_80030828(short x, int y, short idx);
 short func_8001C290(short idx, short bx, short h, u8 m0, u8 m1, short n, u8 *out);
 
 void func_80018224(x, y, dir)
@@ -362,18 +362,23 @@ void func_80018620(Player *o) {
 }
 
 #ifdef NON_MATCHING
-/* func_800186E0: 1269/1269 insns, 6 aligned differ, two causes:
- * 1. Init block, `sh 0xAE` vs `sh 0x86` around the jal. The unk86 store is preceded by exactly 32
- *    pending memory refs in its block. sched.c (sched_analyze_1) flushes the pending lists when
- *    pending_lists_length > 32; the target needs the flush at 32 (both sched passes), i.e. one more
- *    memory ref before the store than the asm shows, or `>= 32` in the original cc1. A cc1 with
- *    `>= 32` fixes this diff and changes none of the matched game functions; `>= 31` breaks
- *    func_8003AD78. The statement order here is right.
+/* func_800186E0: 1269/1269 insns, 2 aligned differ (item 2):
+ * 1. Solved: init block, `sh 0xAE` before `sh 0x86`. The target order needs sched1 to flush its
+ *    pending list at the unk86 store, so more than 32 memory refs were pending there, but only 32 are
+ *    left in the asm. The original had one more store that reload_cse_regs deleted: a second store of a
+ *    register value the field already holds. sched2 keeps the sched1 dependences, so the order stays.
+ *    `unk76 = 1` set twice gives this. Which field was repeated and where is inferred: unkA4, unk72
+ *    or another place in the list give the same code. A repeated 0 does not (it is not deleted).
  * 2. Tail divisor `sll/sra` vs `addu v1,t0,zero`. combine drops the extension only if every set of
  *    the pseudo has known bits; `bi = n` in the nearest-object loop spoils it, so the loop length is
  *    a separate short. Alone it gets a2 (pri 6000, conflicts v0 v1 a0 a1 a3), the target has t0: a2
  *    must be in conflict or preferred by a lower-priority allocno. Splitting d (`d = bi + n` and the
- *    p[1] direction) gives t0 but puts the new variable in a2 instead of a1 (19 differ). */
+ *    p[1] direction) gives t0 but puts the new variable in a2 instead of a1 (19 differ).
+ *    Checked with gccdbg: only `removed` (pri 2777) and the D_80067CBC base have a lower priority and
+ *    conflict with len, and neither prefers a2. d does ({a1,a2}) but has pri 27777. Merging the loop
+ *    variables with each other or with existing locals (about 100 variants) never gives t0 with n/d
+ *    still in a1, except when the variable stays live past the p[2].y load.
+ */
 extern char D_80010158[];
 extern u16 D_8007F630[];
 extern u16 D_8007F830[];
@@ -496,6 +501,7 @@ void func_800186E0(Player *o) {
             o->unk78 = 0;
             o->unk7A = 0;
             o->unk96 = 0;
+            o->unk76 = 1;
             o->unk86 = 0;
             func_8003AD78(4);
             if (func_8001EBD8(o, 0)) {
@@ -863,7 +869,6 @@ void func_80019AB4(Player *o, short x, short y, short a, short b, short ot) {
 extern short D_800A4030[];
 extern short D_800A40B8[];
 extern SVec2 D_80067964[];
-void func_80019AB4();
 
 #define PRJX(v) (((v) - D_800A4030[0x20]) * 60 / 64 + 0xA0)
 #define PRJY(v) (((v) - D_800A40B8[0x20]) * 60 / 64 + 0x70)
@@ -1175,12 +1180,16 @@ INCLUDE_RODATA("asm/nonmatchings/code_80018224", D_80010468);
 INCLUDE_RODATA("asm/nonmatchings/code_80018224", D_800104A8);
 
 /* func_8001AD60: player vs. map collision. What fixed the allocation:
-   - The scans sit in do{}while(0) macros: their pseudos need one more loop-depth unit of refs
-     (c0..c3/s/q before i, b, a). The macro borders also explain the sched barriers (m50/res).
+   - The three probes (floor, ceiling, walls) sit in do{}while(0) macros that set bx/top, clamp top
+     and, for floor and ceiling, scan 16 columns: the scan pseudos need one more loop-depth unit of
+     refs (c0..c3/s/q before i, b, a), and sched does not move insns over the macro borders.
+   - ABS_DIFF and LAND_ON_FLOOR are inferred. Each is used once; the evidence is only that the
+     target's allocation needs a loop note around these statements (written out plainly, 32 and 47
+     insns differ). The names, the contents and the exact borders of all these macros are inferred.
    - The "2 or 3 by direction" exit is written out at all five places (BUMP); jump2 merges the copies
      after allocation, but flow counted their refs of dir and res.
-   - a, b and top hold first the column/base of a scan and then its extremum: with separate variables
-     the sll/sra retests of the target disappear (24 insns).
+   - a and b hold first the column/base of a scan and then its extremum: with separate variables
+     the allocation changes (56 insns differ).
    - r is computed first and d set inside the if; otherwise thread_jumps joins the two d tests.
    - flags is signed: ~0xC0 is then no andi constant until combine sees the 3-insn group, which gives
      the operand order (flags, m50). buf has 24 entries because the frame reserves 0x30 bytes. */
@@ -1206,13 +1215,19 @@ u8 D_8007F240[8];
     } \
     goto sw;
 
-#define CLEAR_HIT() \
-    do { \
-        m50 = res = 0; \
-    } while (0)
-
 #define SCAN_FLOOR() \
     do { \
+        lift = 0; \
+        sny = ny; \
+        bx = (nx >> 8) - 8; \
+        top = (ny >> 8) - 0x10; \
+        y0 = py0; \
+        if (top < -0x20) { \
+            y0 = top = -0x20; \
+        } \
+        if (top >= D_8007F30C) { \
+            y0 = top = D_8007F30C; \
+        } \
         p = D_8007F310 + (top >> 3) * D_8007F388 + (bx >> 3); \
         q = buf; \
         a = bx & 7; \
@@ -1267,6 +1282,8 @@ u8 D_8007F240[8];
 
 #define SCAN_CEILING() \
     do { \
+        bx = (nx >> 8) - 8; \
+        top = (ny >> 8) + 0xF; \
         y0 = py0; \
         if (top < 0) { \
             y0 = top = 0; \
@@ -1330,12 +1347,12 @@ u8 D_8007F240[8];
     do { \
         y0 = a - 0x20; \
         p = D_8007F310 + (y0 >> 3) * D_8007F388 + (bx >> 3); \
-        top = bx & 7; \
+        col = bx & 7; \
         k = y0 & 0xFFF8; \
         b = y0; \
-        c2 = &D_800680F4[p[D_8007F388 * 2]][top]; \
-        c1 = &D_800680F4[p[D_8007F388]][top]; \
-        c0 = &D_800680F4[p[0]][top]; \
+        c2 = &D_800680F4[p[D_8007F388 * 2]][col]; \
+        c1 = &D_800680F4[p[D_8007F388]][col]; \
+        c0 = &D_800680F4[p[0]][col]; \
         s = p + 1; \
         for (n = 16; n != 0; n--) { \
             v = *c0 + k; \
@@ -1348,7 +1365,7 @@ u8 D_8007F240[8];
             c0++; \
             c1++; \
             c2++; \
-            if ((++top & 7) == 0) { \
+            if ((++col & 7) == 0) { \
                 c2 = D_800680F4[s[D_8007F388 * 2]]; \
                 c1 = D_800680F4[s[D_8007F388]]; \
                 c0 = D_800680F4[s[0]]; \
@@ -1363,8 +1380,10 @@ u8 D_8007F240[8];
         } \
     } while (0)
 
-#define CLAMP_TOP() \
+#define SET_WALL_PROBE() \
     do { \
+        bx = (nx >> 8) - 8; \
+        top = (ny >> 8) - 8; \
         if (top < -0x18) { \
             top = -0x18; \
         } \
@@ -1385,6 +1404,7 @@ int func_8001AD60(Player *o) {
     short i, n;
     short d, r;
     short x2, sx, sy;
+    short col;
     short *c0, *c1, *c2, *c3;
     short *q;
     u8 *p, *s;
@@ -1410,18 +1430,7 @@ int func_8001AD60(Player *o) {
     }
     count = 3;
     do {
-        CLEAR_HIT();
-        lift = 0;
-        sny = ny;
-        bx = (nx >> 8) - 8;
-        top = (ny >> 8) - 0x10;
-        y0 = py0;
-        if (top < -0x20) {
-            y0 = top = -0x20;
-        }
-        if (top >= D_8007F30C) {
-            y0 = top = D_8007F30C;
-        }
+        m50 = res = 0;
         SCAN_FLOOR();
         if (a > top) {
             ABS_DIFF(b, bx, px0);
@@ -1463,8 +1472,6 @@ int func_8001AD60(Player *o) {
             LAND_ON_FLOOR();
         }
 
-        bx = (nx >> 8) - 8;
-        top = (ny >> 8) + 0xF;
         SCAN_CEILING();
         if (a <= top) {
             k = 8;
@@ -1498,9 +1505,7 @@ int func_8001AD60(Player *o) {
             ny = (a << 8) - 0xF01;
         }
 
-        bx = (nx >> 8) - 8;
-        top = (ny >> 8) - 8;
-        CLAMP_TOP();
+        SET_WALL_PROBE();
         p = D_8007F310 + (top >> 3) * D_8007F388;
         if (D_80067CF4[p[bx >> 3]][bx & 7] || D_80067CF4[p[(bx >> 3) + D_8007F388]][bx & 7]) {
             res = 3;
@@ -1827,10 +1832,9 @@ int func_8001C7BC(Player *o) {
     int av;
     short hit, flags, tx;
     short sx;
-    short i, j, yy, x3, by, py, k;
+    short i, j, yy, x3, by;
     int m;
     int prev;
-    int idx;
     u8 c;
 
     loop = 2;

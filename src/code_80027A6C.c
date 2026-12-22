@@ -83,7 +83,7 @@ void func_80027640(Actor *o);                            /* kill actor */
 short func_800276F8(Actor *o, short a1, short a2, short a3);
 short func_800278A8(Actor *o, int a);
 void func_80028104(Actor *o);
-void func_8003AD78(int a);                               /* play sfx */
+void func_8003AD78(short id);                               /* play sfx */
 
 void func_80027A6C(Actor *o, Actor *b)
 {

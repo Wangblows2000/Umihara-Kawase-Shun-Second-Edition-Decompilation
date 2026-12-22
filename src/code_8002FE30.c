@@ -254,7 +254,7 @@ typedef struct {
     char pad6[0x22];
 } StageDef; /* 0x28 */
 extern StageDef D_800696D8[];
-int *func_80037ECC(char *, int);
+void *func_80037ECC(char *name, void *dest);
 void func_80037EEC(void *);
 short func_80038DDC();
 
@@ -971,8 +971,10 @@ void func_800316F4(short x, short y, short w, short h, int flags)
 extern OTBUF D_8007FCA8[];
 
 /* Shaded side walls of a water block: up to four quads between the front face
- * and its 56/64 projection. ox/oy hold the camera origin; oy is reused as the
- * texture offset of the vertical walls (one pseudo, a3 in both places). */
+ * and its 56/64 projection. ox/oy hold the camera origin, sx/sy the screen
+ * origin. oy is reused as the texture offset of the vertical walls: the target
+ * keeps both values in a3, and a separate variable gets another register. That
+ * the original reused this variable is inferred from that. */
 void func_80031D7C(short x, short y, short w, short h, int flags)
 {
     POLY_FT4 p;
@@ -988,6 +990,7 @@ void func_80031D7C(short x, short y, short w, short h, int flags)
     short fb;
     short ox;
     short oy;
+    short sx, sy;
 
     c = 0xE;
     if (flags & 1) {
@@ -1000,10 +1003,12 @@ void func_80031D7C(short x, short y, short w, short h, int flags)
     p.tpage = func_80055B74(0, 0, 0x200, 0);
     ox = D_800A4070[0];
     oy = D_800A40F8[0];
-    nl = x - (short)(ox - 0xA0);
-    nr = x + w - (short)(ox - 0xA0);
-    nt = y - (short)(oy - 0x70);
-    nb = y + h - (short)(oy - 0x70);
+    sx = D_800A4070[0] - 0xA0;
+    sy = D_800A40F8[0] - 0x70;
+    nl = x - sx;
+    nr = x + w - sx;
+    nt = y - sy;
+    nb = y + h - sy;
     fl = (x - ox) * 56 / 64 + 0xA0;
     fr = (x + w - ox) * 56 / 64 + 0xA0;
     ft = (y - oy) * 56 / 64 + 0x70;
@@ -1050,7 +1055,7 @@ void func_80031D7C(short x, short y, short w, short h, int flags)
         AddPrim(&D_8007FCA8[D_8007F364], q);
         D_8007F40C += 10;
     }
-    oy = y & 0xF;
+    oy = y & 0xF;           /* now the texture offset */
     p.u0 = oy;
     p.v0 = 0x40;
     p.u1 = oy + h - 1;

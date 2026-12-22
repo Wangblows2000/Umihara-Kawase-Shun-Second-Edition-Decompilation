@@ -41,22 +41,25 @@ typedef struct {
 } Quad;
 
 typedef struct {
-    char data[16];
-} Spr16;
+    short x, y, w, h;
+    unsigned short u, v;
+    short tpage;
+    unsigned short clut;
+} SprDef;
 
 short D_8007F3FC;
 short D_8007F364;           /* current buffer index */
 extern Quad D_800A4C80[];
-extern Spr16 D_80080390[];
+extern SprDef D_80080390[];
 extern short D_800A4060[];  /* camera x */
 extern short D_800A40E8[];  /* camera y */
 extern short D_800A4070[];
 extern short D_800A40F8[];
 
-void *func_80023B98(void *ot, short x, short y, short z, void *p);
+void *func_80023B98(void *ot, short x, short y, short flags, SprDef *d);
 void func_80055C84(void *p, int abe);
-void *func_80024468(void *ot, short x, short y, short z, void *p, short a, short b);
-void func_8003AD78(int a);
+void *func_80024468(void *ot, short x, short y, short flags, SprDef *d, short ang, short sc);
+void func_8003AD78(short id);
 void func_8003A7EC(void *p, short a);
 int func_80022D34(int dx, int dy);
 
@@ -133,7 +136,7 @@ void func_8002ACC0(Obj *o) {
 }
 
 void func_8002ACF0(Obj *o) {
-    Spr16 *p;
+    SprDef *p;
     short x, y;
     unsigned char *prim;
     short v;
@@ -859,7 +862,9 @@ extern short D_800A4D80[];
 extern short D_8007F3F6;
 short D_8007F30A;
 short D_8007F30C;
-int func_8001D0F8(int x, int y);
+/* (short x, short y); no prototype in scope here: the target's calls pass the
+ * ints without the sign extension a prototype would give */
+int func_8001D0F8();
 void func_800275F8(Obj *o);
 
 void func_8002CC0C(Obj *o) {
@@ -963,12 +968,12 @@ void func_8002CC0C(Obj *o) {
 
 extern unsigned short D_800814B0;
 void func_80024E18(Obj *o, short a, short b);
-void *func_80024864(void *ot, short x, short y, short z, void *p, short a, short b);
+void *func_80024864(void *ot, short x, short y, short flags, SprDef *d, short a, short sc);
 
 /* `pri` must be a variable: its REG_EQUIV constant is rematerialised
  * (li 0x20; sll; sra) in the join block, folded in the fallthrough one. */
 void func_8002D104(Obj *o) {
-    Spr16 *p;
+    SprDef *p;
     short x, y;
     int cy;
     short pri;
@@ -1128,7 +1133,7 @@ void func_8002D354(Obj *o) {
 }
 
 void func_8002D9EC(Obj *o) {
-    Spr16 *p;
+    SprDef *p;
     short x, y;
 
     p = &D_80080390[o->unk28->unk2];
@@ -1138,7 +1143,7 @@ void func_8002D9EC(Obj *o) {
 }
 
 void func_8002DAD8(Obj *o) {
-    Spr16 *p;
+    SprDef *p;
     short x, y;
     unsigned char *prim;
     short v;

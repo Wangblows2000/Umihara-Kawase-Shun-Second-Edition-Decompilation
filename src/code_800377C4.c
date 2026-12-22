@@ -74,7 +74,7 @@ LoadHdr *func_80037FB4(LoadHdr *hdr, unsigned char *name);
 void *func_800377C4(char *name, void *dest, int flag);
 void *func_80037ECC(char *name, void *dest);
 void func_80037EEC(void *p);
-int *func_80023164(void *file, int idx);
+void *func_80023164(void *file, void *dest);
 void func_800234D0(void *p);
 void *func_80023468(int size);
 short func_80037E3C(void);

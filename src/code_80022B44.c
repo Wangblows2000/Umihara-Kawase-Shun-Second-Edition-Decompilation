@@ -29,7 +29,7 @@ typedef struct {
 
 typedef struct {
     short x, y, w, h;
-    unsigned char u, pad9, v, padB;
+    unsigned short u, v;
     short tpage;
     unsigned short clut;
 } SprDef;
@@ -81,17 +81,13 @@ typedef struct Actor {
     short unk32;
 } Actor;
 
-typedef struct {
-    char data[16];
-} Spr16;
-
-extern Spr16 D_80080390[];
+extern SprDef D_80080390[];
 extern short D_800A4070[];
 extern short D_800A40F8[];
 extern unsigned short D_800814B0[];
 
 void func_80024E18(Actor *o, short a, short b);
-void *func_80023B98(void *ot, short x, short y, short z, SprDef *p);
+void *func_80023B98(void *ot, short x, short y, short flags, SprDef *d);
 void *func_80024864(void *ot, short x, short y, short flags, SprDef *d, short a, short sc);
 
 SprDef *D_8007F384;
@@ -222,7 +218,10 @@ static inline void *func_80023164_alloc(int size)
     }
 }
 
-/* LZ-style decompressor: 256-byte ring buffer */
+/* LZ-style decompressor: 256-byte ring buffer. dest == NULL allocates the
+ * output. The run length has its own variable n: the target computes len + 1
+ * first and then adds count, while count + len + 1 in one expression adds the
+ * 1 last. That it was a named variable is inferred. */
 void *func_80023164(void *file, void *dest)
 {
     unsigned char ring[256];
@@ -425,13 +424,13 @@ void func_80023690(void *ptr)
     }
 }
 
-void *func_80023740(char *name, int idx)
+void *func_80023740(char *name, void *dest)
 {
     void *file;
     void *r;
 
     file = func_80037ECC(name, 0);
-    r = func_80023164(file, (void *)idx);
+    r = func_80023164(file, dest);
     func_80037EEC(file);
     return r;
 }
@@ -537,7 +536,7 @@ void func_80023850(void)
         }
     }
     func_80052E70(0);
-    D_8007F384 = (SprDef *)&D_80080390[D_8006880C[1].unk2];
+    D_8007F384 = &D_80080390[D_8006880C[1].unk2];
     D_8007F3F6 = 0;
     for (i = 0; i < 0x10; i++) {
         if (D_800A4940[i].flags & 0x8000) {
@@ -880,9 +879,9 @@ void *func_80024864(void *ot, short x, short y, short flags, SprDef *d, short a,
     x2 = d->x * ba / 16 * sc / 4096;
     x3 = (d->x + d->w) * ba / 16 * sc / 4096;
     y2 = y3 = y + (d->y + d->h) * ta / 16 * sc / 4096;
-    v0 = *(unsigned short *)&d->v;
+    v0 = d->v;
     v2 = v0 + h;
-    u0 = *(unsigned short *)&d->u;
+    u0 = d->u;
     u1 = u0 + w;
     if (flags & 1) {
         x0 = x + x0;
@@ -1015,7 +1014,7 @@ void func_80024E18(Actor *o, short a, short b)
 
 void func_80025090(Actor *o, short pri)
 {
-    Spr16 *p;
+    SprDef *p;
     short x, y;
     int cy;
 
@@ -1028,13 +1027,13 @@ void func_80025090(Actor *o, short pri)
         }
         if ((unsigned short)o->unk24 >= 0x40 || (o->unk24 & 8)) {
             if (o->unk24 != -0x20) {
-                func_80023B98(&D_8007FC30[D_8007F364].ot[pri], x, y, o->flags, (SprDef *)p);
+                func_80023B98(&D_8007FC30[D_8007F364].ot[pri], x, y, o->flags, p);
             } else {
                 func_80024864(&D_8007FC30[D_8007F364].ot[33], x, y, o->flags, p, (short)D_800814B0[0] >> 5, 0x1000);
             }
         }
     } else {
-        func_80023B98(&D_8007FC30[D_8007F364].ot[pri], x, y, o->flags, (SprDef *)&p[(o->unk1C >> 8) + 1]);
+        func_80023B98(&D_8007FC30[D_8007F364].ot[pri], x, y, o->flags, &p[(o->unk1C >> 8) + 1]);
     }
 }
 
@@ -1043,7 +1042,7 @@ void func_80025090(Actor *o, short pri)
  * part a low LUID, so sched1 places it early. */
 void func_800252B0(Actor *o, short pri)
 {
-    Spr16 *p;
+    SprDef *p;
     short x, y;
     int cy;
 
@@ -1056,14 +1055,14 @@ void func_800252B0(Actor *o, short pri)
         }
         if ((unsigned short)o->unk24 >= 0x40 || (o->unk24 & 8)) {
             if (o->unk24 != -0x20) {
-                func_80024C44(&D_8007FC30[D_8007F364].ot[pri], x, y, 0x80, (SprDef *)p);
+                func_80024C44(&D_8007FC30[D_8007F364].ot[pri], x, y, 0x80, p);
             } else {
                 short s = (short)D_800814B0[0] >> 5;
                 func_80024864(&D_8007FC30[D_8007F364].ot[33], x, y, 0, p, s, 0x1000);
             }
         }
     } else {
-        func_80024C44(&D_8007FC30[D_8007F364].ot[pri], x, y, 0x80, (SprDef *)&p[(o->unk1C >> 8) + 1]);
+        func_80024C44(&D_8007FC30[D_8007F364].ot[pri], x, y, 0x80, &p[(o->unk1C >> 8) + 1]);
     }
 }
 
@@ -1092,7 +1091,7 @@ short D_8007F30C;
 void func_80029174(void);
 void func_800279A8(Actor *o, int y);
 void func_80026A54(Actor *o);
-void func_8003AD78(int);
+void func_8003AD78(short id);
 
 /* Remove an actor that died or fell below the screen; lets go of the
  * player's hook when it is attached to this actor. */
@@ -1110,27 +1109,13 @@ static inline void Actor_Remove(Actor *o)
     func_80026A54(o);
 }
 
-/* Actor o touches the player: run its touch callback, or, when it is stunned
- * (t = o->unk24 < 0), knock it out. */
-#define ACTOR_TOUCH(o, pl, t)                     \
-    do {                                          \
-        if ((t) == 0 || ((o)->flags & 0x4000)) {  \
-            if (!((o)->flags & 0x2000)) {         \
-                (o)->unk28->unk20(o, pl);         \
-            }                                     \
-        } else {                                  \
-            (pl)->unk80 = 0x200;                  \
-            (o)->unk24 = -0x20;                   \
-            (o)->flags |= 0x1000;                 \
-            (pl)->unk6C &= 0x7FFF;                \
-            func_8003AD78(0x10);                  \
-        }                                         \
-    } while (0)
-
 /* Actor update loop. Actor_Remove is inlined twice and the copies are
  * cross-jumped; the extra D_80081430 reference orders i/&D_80081430 in s3/s2.
- * The loop notes of ACTOR_TOUCH's do/while weight t above the unk20 temp
- * (t0/t1) and make reorg predict its skip branch as not taken. */
+ * The player contact test is a one-trip do/while (0) with break as the early
+ * exit. The target supports a loop there: t gets t0 ahead of the unk20 temp
+ * (t1), and the delay slot of the 0x2000 test is filled from the callback
+ * path, not from its branch target; with plain ifs and continue, or an inline
+ * function, 11 or more insns differ. The extent of the block is inferred. */
 void func_800254D0(void)
 {
     short i;
@@ -1195,22 +1180,35 @@ void func_800254D0(void)
             Actor_Remove(o);
             return;
         }
-        t = o->unk24;
-        if (t > 0) {
-            continue;
-        }
-        pl = &D_80081430;
-        if (t < 0 && (pl->unkA4 != 1 || pl->unk80 != 0)) {
-            continue;
-        }
-        w = o->unk14 + pl->unk14;
-        h = o->unk16 + pl->unk16;
-        if ((unsigned short)(w + (o->unk1E - pl->unk38)) > w * 2) {
-            continue;
-        }
-        if ((unsigned short)(h + (o->unk20 + o->unk18 - (pl->unk3A + pl->unk18))) > h * 2) {
-            continue;
-        }
-        ACTOR_TOUCH(o, pl, t);
+        do {
+            t = o->unk24;
+            if (t > 0) {
+                break;
+            }
+            pl = &D_80081430;
+            if (t < 0 && (pl->unkA4 != 1 || pl->unk80 != 0)) {
+                break;
+            }
+            w = o->unk14 + pl->unk14;
+            h = o->unk16 + pl->unk16;
+            if ((unsigned short)(w + (o->unk1E - pl->unk38)) > w * 2) {
+                break;
+            }
+            if ((unsigned short)(h + (o->unk20 + o->unk18 - (pl->unk3A + pl->unk18))) > h * 2) {
+                break;
+            }
+            /* touching the player: run the callback, or knock out a stunned actor */
+            if (t == 0 || (o->flags & 0x4000)) {
+                if (!(o->flags & 0x2000)) {
+                    o->unk28->unk20(o, pl);
+                }
+            } else {
+                pl->unk80 = 0x200;
+                o->unk24 = -0x20;
+                o->flags |= 0x1000;
+                pl->unk6C &= 0x7FFF;
+                func_8003AD78(0x10);
+            }
+        } while (0);
     }
 }

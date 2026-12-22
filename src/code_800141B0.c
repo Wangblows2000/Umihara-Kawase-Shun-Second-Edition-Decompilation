@@ -22,9 +22,9 @@ short D_8007F3A0;
 short D_8007F3A2;
 short D_8007F3A4;
 short D_8007F3A6;
-int *func_80037ECC(char *, int);
+void *func_80037ECC(char *name, void *dest);
 RECT *func_80038CC8(short);
-void func_8005311C(RECT *, void *);
+int func_8005311C(RECT *, void *);
 extern s16 D_80067784[];
 extern s16 D_800677AC[];
 short func_8001BF00(short, short);
@@ -177,7 +177,6 @@ extern s16 D_800673A0[];
 extern s16 D_800675A0[][2];
 extern short D_800A4070[];
 extern short D_800A40F8[];
-int func_80022D34();
 void func_80019CF0(Player *o);
 void func_80055BD4(void *ot, void *p); /* AddPrim */
 
@@ -364,11 +363,18 @@ void func_8001435C(Player *o) {
 /* Player update: stick/buttons, ledge climb (0x1000), wall climb (0x2000), walk/jump, line pull, collision.
  * What mattered for the match:
  *  - D_8007F388 is short (as defined in code_80018224.c). As u16 the climb loop loads it twice.
- *  - s4 is one short for tile, dir, counters, stick and frame; t0 and a3 are shared the same way.
- *    y is shared by the wall-climb step and the ledge-grab row ($s1 in both).
+ *  - a few locals are reused for unrelated values, loop counters included. The target keeps all uses of
+ *    each in one register: s4 (tile, dir, counters, stick, angle, collision flags) in $s4, s5 (retry
+ *    counter, old unk30, speed step, angle, wall side) in $s5, t0 (map index, counter, tile) in $t0,
+ *    y (wall-climb step, ledge-grab row) in $s1. The sharing is inferred from that.
  *  - the state blocks are left with break (do {} while (0)): the loop depth sets the ref weights that
- *    give o/s3/s4 = $s2/$s3/$s4, and jump.c moves the unk62 exit to the block's end.
- *  - statement order in the wall-hang arm (unk38, unk3A, unk6C, then the vertex pointer). */
+ *    give o/s3/s4 = $s2/$s3/$s4, and jump.c moves the unk62 exit to the block's end. The exact wording
+ *    of these blocks is inferred, most of all the inner one around the wall-climb step, for which the
+ *    register weights are the only evidence.
+ *  - statement order in the arm that starts the unk5C sequence (unk38, unk3A, unk6C, then the pointer
+ *    into the map cells D_80084A68).
+ *  - func_80023580 is declared without parameter types: with its real short parameters the call
+ *    does not match. */
 typedef struct {
     s16 unk0;
     s16 unk2;
@@ -408,7 +414,7 @@ extern short D_8007F3D0;
 extern Byte4 D_80084A68[];
 int func_80014048(Player *o, int a1);
 short func_8001D814(short x, short y);
-short func_80023580(int, int);
+short func_80023580();
 
 void func_80014864(Player *o) {
     PlayerHead saved;
@@ -1421,7 +1427,10 @@ tail:
  * - img, the entry that describes the upload, is a whole SprEnt (12 bytes) of which only .rect is used.
  *   The only evidence for that type is the frame: the target has 16 bytes of locals and never touches
  *   the upper 8. With a plain RECT everything else matches but the frame is 0x28 instead of 0x30.
- * - The frame selection is a block left with break: without loop notes the unk5C load delay gets filled.
+ * - The frame selection is a one-trip block left with break: without loop notes the unk5C load delay,
+ *   a nop in the target, gets filled. The exact wording (do {} while (0)) is inferred.
+ * - func_80022D34 has no declaration here: its real prototype (short parameters and result) does not
+ *   match, so the original probably called it undeclared (inferred).
  * - angle: the whole `((f() + 0x110) >> 5) & 0x1F` is in both arms (cross-jumped), so s has two sets.
  * - u constants are literals and w is signed, otherwise 0xA0 + w is folded with +0xA0 instead of -0x60. */
 void func_80016DD0(Player *o) {
@@ -1446,7 +1455,7 @@ void func_80016DD0(Player *o) {
         return;
     }
     f = o->unk20;
-    for (;;) {
+    do {
         if (o->unk5C != 0 || o->unk50 != 0) {
             if (o->unk0 & 0x2000) {
                 o->unk78 = 0x20;
@@ -1514,21 +1523,16 @@ void func_80016DD0(Player *o) {
                 o->unk20 = s + k;
             }
         }
-        break;
-    }
+    } while (0);
     if (D_800671A0[o->unk20] < 0) {
         return;
     }
     if (o->unk6A != 0) {
-        int cy;
-
         x = ((o->unk4 >> 8) - D_800A4070[0]) * (o->unk6A + 0x3C) / 64 + 0xA0;
-        y = ((o->unk8 >> 8) - (cy = D_800A40F8[0] - 16)) * (o->unk6A + 0x3C) / 64 + 0x62;
+        y = ((o->unk8 >> 8) + 16 - D_800A40F8[0]) * (o->unk6A + 0x3C) / 64 + 0x62;
     } else {
-        int cy;
-
         x = ((o->unk4 >> 8) - D_800A4070[0]) * 60 / 64 + 0xA0;
-        y = ((o->unk8 >> 8) - (cy = D_800A40F8[0] - 16)) * 60 / 64 + 0x62;
+        y = ((o->unk8 >> 8) + 16 - D_800A40F8[0]) * 60 / 64 + 0x62;
     }
     o->unk22 = f;
     e = &((SprEnt *)(D_8007F3B0 + 8))[D_800673A0[f]];

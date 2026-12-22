@@ -70,8 +70,8 @@ typedef struct {
 extern StageInfo D_800696D8[];
 
 void func_80041C38();
-int func_80044608();
-short func_80044794(int, int (*)());
+void func_80044608(void);
+short func_80044794(short mode, void (*cb)(void));
 
 int D_8007F320;
 int D_8007F354;

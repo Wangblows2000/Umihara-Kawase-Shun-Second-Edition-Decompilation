@@ -102,12 +102,12 @@ short D_8007F61E;
 short D_8007F620;
 short D_8007F622;
 
-int *func_80037ECC();
+void *func_80037ECC(char *name, void *dest);
 void func_80037EEC();
-TimHead *func_80023164();
+void *func_80023164(void *file, void *dest);
 void func_80023690();
 void func_8005317C(RECT16 *r, void *p);
-void func_8005311C(RECT16 *r, void *p);
+int func_8005311C(RECT16 *r, void *p);
 void func_80052E70(int a);
 void func_8004F9BC(void *data, int cx, int cy, int x, int y);
 
@@ -172,7 +172,7 @@ void func_8004F034(short x, short y, short *str);
 ShortPair func_8004F69C(ShortPair v, short ang);
 void func_8004EB38(short a, short x, short y, short s);
 extern unsigned char D_8006BC20[];
-void func_8003AD78(int a);
+void func_8003AD78(short id);
 
 void func_80055D14();
 void func_80055C84();

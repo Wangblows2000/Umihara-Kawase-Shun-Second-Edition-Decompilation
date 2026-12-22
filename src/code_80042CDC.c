@@ -151,9 +151,9 @@ void func_8003AD78();
 char *D_8007F568;
 unsigned char *D_8007F57C;
 char *D_8007F584;
-int *func_80037ECC(const char *name, int dest);
+void *func_80037ECC(char *name, void *dest);
 void func_80037EEC(void *p);
-void *func_80023164(void *file, int idx);
+void *func_80023164(void *file, void *dest);
 void func_8004F9BC();
 void *func_80050794(void *, int, int);
 
@@ -556,19 +556,19 @@ short func_80045488(short flag, short mode);
 short func_80045CBC(short flag);
 short func_80046960(short flag);
 short func_80047160(short flag);
-int func_8004CE98();
+short func_8004CE98(int a0);
 int func_8004CF18(void);
 short func_8003CF88(short slot);
 void func_8004CB98(void);
 void func_8004CAE0(void);
 short *func_8003EAD8(short);
-short func_8004C7F8();
+short func_8004C7F8(int a0);
 int func_80047EFC(short arg);
 int func_8004D0A0(void);
 int func_8004CFC0(short a0);
 void func_8004D120(void);
 void func_8004C760(void);
-short func_8004C874();
+short func_8004C874(int a0);
 int func_8004D600(short a0);
 void func_8004D6FC(void);
 int func_8004D17C(void);
@@ -757,7 +757,7 @@ short func_80044794(short mode, void (*cb)(void)) {
                     goto top;
                 }
                 D_8007F59C = sel - 2;
-                if ((short)func_8004CE98(0) == -1) {
+                if (func_8004CE98(0) == -1) {
                     sub = 2;
                     continue;
                 }

@@ -25,9 +25,9 @@ short D_8007F3A0;
 short D_8007F3A2;
 short D_8007F3A4;
 short D_8007F3A6;
-int *func_80037ECC(char *, int);
+void *func_80037ECC(char *name, void *dest);
 RECT *func_80038CC8(short);
-void func_8005311C(RECT *, void *);
+int func_8005311C(RECT *, void *);
 extern s16 D_80067784[];
 extern s16 D_800677AC[];
 short func_8001BF00(short, short);
@@ -331,8 +331,8 @@ extern short D_8007F3D6;
 extern u16 D_80067164[];
 extern u16 D_80067188[];
 extern char D_80010100[];
-char *func_80023740(char *, int);
-RECT *func_8003880C(int, int, int);
+void *func_80023740(char *, void *);
+RECT *func_8003880C(short, short, short);
 short func_80023580(short, short);
 void func_8003A83C(u16 *, short, short);
 void func_8003E464(u16);
@@ -348,7 +348,10 @@ void func_80013B34(void);
  * modes (0, 0x2000, 0x3000) set up through func_8003EDBC. Returns -1 on an early exit.
  * The repeated tails (the exit code in each menu case, the tile/dm calls in each
  * draw branch) are separate copies in the source: cross-jumping merges them only
- * after loop.c has counted them, which decides the invariants it hoists. */
+ * after loop.c has counted them, which decides the invariants it hoists.
+ * i is a loop counter and also holds table fields (unk26, unk3, unk0, the next stage from
+ * unk8), the upload row and the fade level. The target keeps all of them in $s3, so the
+ * sharing of one variable is inferred from that. */
 int func_80011A44(short mode) {
     u8 buf[0x8000];
     short i;

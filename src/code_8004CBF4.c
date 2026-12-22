@@ -101,7 +101,9 @@ void func_8004CE3C(void) {
     func_8004C958(8);
 }
 
-int func_8004CE98(void) {
+/* a0 is not used; the only caller (func_80044794) passes 0 and sign-extends
+ * the result to short. */
+short func_8004CE98(int a0) {
     D_8007F5A6 = 9;
     D_8007F5B2 = 8;
     func_8004C8F4();
